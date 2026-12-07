@@ -1,3 +1,4 @@
+using MusicSoftware.Audio.Music;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.ViewModels;
 
@@ -534,5 +535,156 @@ public class PianoRollViewModelTests
         roll.MouseMove(200, roll.NoteToY(59) + 1);
         roll.MouseUp();
         Assert.Equal(new[] { inside }, roll.Selection);
+    }
+
+    // ───── コードツール・置ける音の制限 ─────
+
+    [Fact]
+    public void コード_クリックした段のオクターブに和音を置き_ドラッグで全部の長さ_1つの操作()
+    {
+        var (roll, doc, track) = Create();
+        roll.Tool = EditTool.Chord;
+        roll.Chord = ChordSymbol.Parse("Am");
+        var previews = new List<NotePreviewEventArgs>();
+        roll.PreviewRequested += (_, e) => previews.Add(e);
+        roll.MouseDown(30, Y60, false);
+        Assert.Equal(new[] { 69, 72, 76 }, track.Notes.Select(n => n.Note).OrderBy(n => n));
+        Assert.Equal(3, roll.Selection.Count);
+        roll.MouseMove(72, Y60);
+        roll.MouseUp();
+        Assert.All(track.Notes, n => Assert.Equal((240L, 480L), (n.StartTick, n.LengthTicks)));
+        Assert.Equal(3, previews.Count(p => p.IsOn));
+        Assert.Equal(3, previews.Count(p => !p.IsOn));
+        Assert.Equal("コードの入力", doc.History.UndoName);
+        doc.History.Undo();
+        Assert.Empty(track.Notes);
+    }
+
+    [Fact]
+    public void コード_転回形()
+    {
+        var (roll, _, track) = Create();
+        roll.Tool = EditTool.Chord;
+        roll.Chord = ChordSymbol.Parse("C");
+        roll.Inversion = 1;
+        roll.MouseDown(0, Y60, false);
+        roll.MouseUp();
+        Assert.Equal(new[] { 64, 67, 72 }, track.Notes.Select(n => n.Note).OrderBy(n => n));
+    }
+
+    [Fact]
+    public void コード_コード名が読めないとき_高さが範囲外のときは置かずに知らせる()
+    {
+        var (roll, doc, track) = Create();
+        roll.Tool = EditTool.Chord;
+        var messages = new List<string>();
+        roll.PlacementRejected += (_, m) => messages.Add(m);
+        roll.MouseDown(0, Y60, false);
+        roll.MouseUp();
+        Assert.Contains("コード名を入力してください", messages[0]);
+
+        // ルートを 132（範囲外）に置く Cm/Bb の分数コードでも、範囲内の音があれば置く。すべて範囲外なら置かない
+        roll.Chord = ChordSymbol.Parse("B");
+        roll.Inversion = 2;
+        roll.TopNote = 127;
+        roll.MouseDown(0, roll.NoteToY(127) + 1, false);
+        roll.MouseUp();
+        Assert.Empty(track.Notes);
+        Assert.Contains("この高さにはコードを置けません", messages[1]);
+        Assert.False(doc.History.CanUndo);
+    }
+
+    [Fact]
+    public void コード_置ける音の制限を受けない()
+    {
+        var (roll, _, track) = Create();
+        roll.IsNoteAllowed = n => n % 12 == 0;
+        roll.Tool = EditTool.Chord;
+        roll.Chord = ChordSymbol.Parse("C");
+        roll.MouseDown(0, Y60, false);
+        roll.MouseUp();
+        Assert.Equal(3, track.Notes.Count);
+    }
+
+    [Fact]
+    public void 鉛筆_置けない段には置かない()
+    {
+        var (roll, doc, track) = Create();
+        roll.IsNoteAllowed = n => n != 60;
+        roll.Tool = EditTool.Pencil;
+        string? message = null;
+        roll.PlacementRejected += (_, m) => message = m;
+        roll.MouseDown(0, Y60, false);
+        roll.MouseUp();
+        Assert.Empty(track.Notes);
+        Assert.Contains("この段には置けません", message);
+        Assert.False(doc.History.CanUndo);
+        roll.MouseDown(0, Y60 - 12, false);
+        roll.MouseUp();
+        Assert.Single(track.Notes);
+    }
+
+    [Fact]
+    public void 置けないときの通知_受け取り手がいなくても例外にならない()
+    {
+        var (roll, _, track) = Create();
+
+        // コード未入力
+        roll.Tool = EditTool.Chord;
+        roll.MouseDown(0, Y60, false);
+        roll.MouseUp();
+
+        // コードの音がすべて範囲外
+        roll.Chord = ChordSymbol.Parse("B");
+        roll.Inversion = 2;
+        roll.TopNote = 127;
+        roll.MouseDown(0, roll.NoteToY(127) + 1, false);
+        roll.MouseUp();
+
+        // 鉛筆で置けない段
+        roll.Tool = EditTool.Pencil;
+        roll.IsNoteAllowed = _ => false;
+        roll.MouseDown(0, 10, false);
+        roll.MouseUp();
+        Assert.Empty(track.Notes);
+    }
+
+    [Fact]
+    public void 移動_置けない段に来るときは前の高さのまま()
+    {
+        var n = new NoteEvent(0, 480, 60, 100);
+        var (roll, _, _) = Create(n);
+
+        // 60・62・64 だけ置ける
+        roll.IsNoteAllowed = x => x is 60 or 62 or 64;
+        roll.MouseDown(10, Y60, false);
+        roll.MouseMove(10, Y60 - 12);
+        Assert.Equal(60, n.Note);
+        roll.MouseMove(10, Y60 - 24);
+        Assert.Equal(62, n.Note);
+        roll.MouseMove(10, Y60 - 36);
+        Assert.Equal(62, n.Note);
+        roll.MouseMove(10, Y60);
+        Assert.Equal(60, n.Note);
+        roll.MouseUp();
+    }
+
+    [Fact]
+    public void 高さの変更_制限があれば置ける段まで進める_1オクターブ先までなければ何もしない()
+    {
+        var n = new NoteEvent(0, 480, 60, 100);
+        var (roll, _, _) = Create(n);
+        roll.SelectAll();
+        roll.IsNoteAllowed = x => x is 60 or 63 or 72;
+        Assert.True(roll.Transpose(1));
+        Assert.Equal(63, n.Note);
+        Assert.True(roll.Transpose(1));
+        Assert.Equal(72, n.Note);
+        Assert.True(roll.Transpose(-1));
+        Assert.Equal(63, n.Note);
+        roll.IsNoteAllowed = x => x == 63;
+        Assert.False(roll.Transpose(1));
+        Assert.False(roll.Transpose(0));
+        Assert.Equal(63, n.Note);
     }
 }

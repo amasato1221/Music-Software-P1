@@ -2,6 +2,7 @@ using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Sequencer.Editing;
+using MusicSoftware.Sequencer.Harmony;
 using MusicSoftware.Sequencer.IO;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.Tests.Fakes;
@@ -854,5 +855,130 @@ public sealed class SequencerViewModelTests : IDisposable
     public void ファイルのエラーの判定(Type type, bool expected)
     {
         Assert.Equal(expected, SequencerViewModel.IsFileError((Exception)Activator.CreateInstance(type)!));
+    }
+
+    // ───── コード・キー ─────
+
+    [Fact]
+    public void コード名_読めればピアノロールに渡す_読めなければメッセージ()
+    {
+        Assert.Equal("C", Vm.ChordText);
+        Assert.Null(Vm.ChordError);
+        Vm.ChordText = "F#m7-5";
+        Assert.Equal("F#m7-5", Vm.PianoRoll.Chord!.Name);
+        Vm.ChordText = "Xyz";
+        Assert.Null(Vm.PianoRoll.Chord);
+        Assert.Equal("コード名を読めません", Vm.ChordError);
+        Vm.ChordText = null!;
+        Assert.Equal(string.Empty, Vm.ChordText);
+        Assert.False(Vm.IsChordTool);
+        Vm.IsChordTool = true;
+        Assert.Equal(EditTool.Chord, Vm.Tool);
+        Assert.True(Vm.IsChordTool);
+        Vm.IsChordTool = false;
+        Assert.Equal(EditTool.Chord, Vm.Tool);
+        Assert.Equal(3, Vm.Inversions.Count);
+        Vm.Inversion = 9;
+        Assert.Equal(2, Vm.Inversion);
+        Assert.Equal(2, Vm.PianoRoll.Inversion);
+    }
+
+    [Fact]
+    public void 置けない段に置こうとしたらステータスで知らせる()
+    {
+        Vm.PlacementLimit = PlacementLimit.Scale;
+        Vm.IsPencilTool = true;
+        Vm.PianoRoll.MouseDown(0, 290 - 12, false);
+        Vm.PianoRoll.MouseUp();
+        Assert.Contains("この段には置けません", _env.Status.Messages[^1]);
+    }
+
+    [Fact]
+    public void キーとスケールと制限_変わったら未保存にする_同じ値なら何もしない()
+    {
+        Assert.Equal(12, Vm.KeyRoots.Count);
+        Assert.Equal("F#/G♭", Vm.KeyRoots[6].Value);
+        Assert.Equal(7, Vm.ScaleTypes.Count);
+        Assert.Equal(3, Vm.PlacementLimits.Count);
+        Vm.KeyRoot = 12;
+        Vm.SelectedScale = Scales.Major;
+        Vm.SelectedScale = null!;
+        Vm.PlacementLimit = PlacementLimit.None;
+        Assert.False(Vm.Document.IsDirty);
+
+        var names = new List<string?>();
+        Vm.PropertyChanged += (_, e) => names.Add(e.PropertyName);
+        Vm.KeyRoot = 17;
+        Vm.SelectedScale = Scales.NaturalMinor;
+        Vm.PlacementLimit = PlacementLimit.Scale;
+        Assert.Equal(5, Vm.KeyRoot);
+        Assert.Same(Scales.NaturalMinor, Vm.SelectedScale);
+        Assert.True(Vm.Document.IsDirty);
+        Assert.Contains(nameof(Vm.KeyRoot), names);
+
+        // F minor のスケール
+        Assert.Equal(new[] { 65, 67, 68, 70, 72, 73, 75 }, Enumerable.Range(65, 12).Where(Vm.IsNoteAllowed));
+
+        // コードの構成音（Fm）
+        Vm.ChordText = "Fm";
+        Vm.PlacementLimit = PlacementLimit.ChordTones;
+        Assert.Equal(new[] { 65, 68, 72 }, Enumerable.Range(65, 12).Where(Vm.PianoRoll.IsNoteAllowed));
+
+        // 読み込んだら表示し直す
+        names.Clear();
+        Vm.Document.Load(SequencerProject.CreateDefault(), null);
+        Assert.Contains(nameof(Vm.PlacementLimit), names);
+        Assert.Equal(PlacementLimit.None, Vm.PlacementLimit);
+    }
+
+    [Fact]
+    public void スケール名が不明なときはメジャーとして扱う()
+    {
+        Vm.Document.Project.ScaleName = "不明";
+        Assert.Same(Scales.Major, Vm.SelectedScale);
+    }
+
+    [Fact]
+    public void コード進行_再生位置の小節の頭から入力_1つの操作()
+    {
+        Vm.Seek(1930);
+        Vm.ProgressionText = "C | Am";
+        Assert.True(Vm.InputProgression());
+        Assert.Null(Vm.ProgressionError);
+        var notes = Vm.Document.SelectedTrack!.Notes;
+        Assert.Equal(6, notes.Count);
+        Assert.Equal(1920, notes.Min(n => n.StartTick));
+        Assert.Equal("コード進行の入力", Vm.Document.History.UndoName);
+        Assert.Contains("2 個のコードを入力しました。", _env.Status.Messages[^1]);
+        Vm.Undo();
+        Assert.Empty(notes);
+    }
+
+    [Fact]
+    public void コード進行_置ける音の制限を受けない_転回形を使う()
+    {
+        Vm.PlacementLimit = PlacementLimit.Scale;
+        Vm.Inversion = 1;
+        Vm.ProgressionText = "C#";
+        Vm.InputProgressionCommand.Execute(null);
+        Assert.Equal(new[] { 53, 56, 61 }, Vm.Document.SelectedTrack!.Notes.Select(n => n.Note).OrderBy(n => n));
+    }
+
+    [Fact]
+    public void コード進行_読めないとき_空のとき_トラックがないとき()
+    {
+        Vm.ProgressionText = "C | Xyz";
+        Assert.False(Vm.InputProgression());
+        Assert.Equal("読めないコード：Xyz", Vm.ProgressionError);
+        Assert.Equal(Vm.ProgressionError, _env.Status.Messages[^1]);
+        Vm.ProgressionText = null!;
+        Assert.Equal(string.Empty, Vm.ProgressionText);
+        Assert.False(Vm.InputProgression());
+        Assert.Equal("コードが入っていません。", Vm.ProgressionError);
+        Assert.Empty(Vm.Document.SelectedTrack!.Notes);
+
+        Vm.Document.Load(new SequencerProject(), null);
+        Vm.ProgressionText = "C";
+        Assert.False(Vm.InputProgression());
     }
 }

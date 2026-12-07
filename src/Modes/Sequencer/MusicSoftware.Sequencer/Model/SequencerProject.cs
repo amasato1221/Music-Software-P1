@@ -1,3 +1,5 @@
+using MusicSoftware.Sequencer.Harmony;
+
 namespace MusicSoftware.Sequencer.Model;
 
 /// <summary>シーケンサーのソングデータ（.msproj に保存する内容）。</summary>
@@ -38,6 +40,15 @@ public sealed class SequencerProject
 
     /// <summary>ループ範囲</summary>
     public LoopRange Loop { get; set; } = new();
+
+    /// <summary>キーの主音（0=C～11=B）</summary>
+    public int KeyRoot { get; set; }
+
+    /// <summary>キーのスケール（Scales の表示名）</summary>
+    public string ScaleName { get; set; } = Scales.Major.Name;
+
+    /// <summary>ピアノロールで手で置ける音の制限</summary>
+    public PlacementLimit PlacementLimit { get; set; } = PlacementLimit.None;
 
     /// <summary>1拍のティック数（分母が8なら8分音符が1拍）</summary>
     public long TicksPerBeat => (long)TicksPerQuarter * 4 / Denominator;

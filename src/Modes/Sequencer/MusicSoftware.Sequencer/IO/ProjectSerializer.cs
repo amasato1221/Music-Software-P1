@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MusicSoftware.Sequencer.Harmony;
 using MusicSoftware.Sequencer.Model;
 
 namespace MusicSoftware.Sequencer.IO;
@@ -79,6 +80,13 @@ public static class ProjectSerializer
         }
 
         project.Loop ??= new LoopRange();
+        project.KeyRoot = Scales.Mod12(project.KeyRoot);
+        project.ScaleName = Scales.Find(project.ScaleName)?.Name ?? Scales.Major.Name;
+        if (!Enum.IsDefined(project.PlacementLimit))
+        {
+            project.PlacementLimit = PlacementLimit.None;
+        }
+
         project.Tracks = (project.Tracks ?? new List<SequencerTrack>()).Where(t => t is not null).Take(SequencerProject.MaxTracks).ToList();
         if (project.Tracks.Count == 0)
         {

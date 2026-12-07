@@ -25,6 +25,8 @@ public sealed class PianoRollControl : FrameworkElement
 
     private static readonly Brush Background = Frozen(new SolidColorBrush(Color.FromRgb(0x26, 0x28, 0x2E)));
     private static readonly Brush BlackRow = Frozen(new SolidColorBrush(Color.FromRgb(0x1E, 0x20, 0x25)));
+    private static readonly Brush DisabledRow = Frozen(new SolidColorBrush(Color.FromArgb(0xA0, 0x08, 0x08, 0x0A)));
+    private static readonly Brush DisabledKey = Frozen(new SolidColorBrush(Color.FromArgb(0x90, 0x60, 0x60, 0x60)));
     private static readonly Brush RulerBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x33, 0x36, 0x3D)));
     private static readonly Brush LoopBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x60, 0x3D, 0xA5, 0xF4)));
     private static readonly Brush LoopOffBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x30, 0x90, 0x90, 0x90)));
@@ -381,7 +383,7 @@ public sealed class PianoRollControl : FrameworkElement
             EditTool.Eraser => Cursors.Cross,
             _ when hit is not null && edge => Cursors.SizeWE,
             _ when hit is not null => Cursors.SizeAll,
-            EditTool.Pencil => Cursors.Pen,
+            EditTool.Pencil or EditTool.Chord => Cursors.Pen,
             _ => Cursors.Arrow,
         };
     }
@@ -398,6 +400,12 @@ public sealed class PianoRollControl : FrameworkElement
             if (NoteUtil.IsBlackKey(n))
             {
                 dc.DrawRectangle(BlackRow, null, new Rect(0, y, w, roll.NoteHeight));
+            }
+
+            // 置けない段は暗くする
+            if (!roll.IsNoteAllowed(n))
+            {
+                dc.DrawRectangle(DisabledRow, null, new Rect(0, y, w, roll.NoteHeight));
             }
 
             if (n % 12 == 0)
@@ -525,7 +533,13 @@ public sealed class PianoRollControl : FrameworkElement
         {
             double y = roll.NoteToY(n);
             bool black = NoteUtil.IsBlackKey(n);
-            dc.DrawRectangle(black ? Brushes.Black : Brushes.White, NotePen, new Rect(0, y, black ? KeyWidth * 0.65 : KeyWidth, roll.NoteHeight));
+            var keyRect = new Rect(0, y, black ? KeyWidth * 0.65 : KeyWidth, roll.NoteHeight);
+            dc.DrawRectangle(black ? Brushes.Black : Brushes.White, NotePen, keyRect);
+            if (!roll.IsNoteAllowed(n))
+            {
+                dc.DrawRectangle(DisabledKey, null, keyRect);
+            }
+
             if (n % 12 == 0 && roll.NoteHeight >= 9)
             {
                 FormattedText label = Text(NoteUtil.ToName(n), Math.Min(11, roll.NoteHeight - 1));

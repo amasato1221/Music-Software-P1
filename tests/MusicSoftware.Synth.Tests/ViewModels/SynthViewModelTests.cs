@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using MusicSoftware.Audio.Midi;
+using MusicSoftware.Audio.Music;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Synth.Engine;
 using MusicSoftware.Synth.Presets;
@@ -558,5 +559,112 @@ public sealed class SynthViewModelTests : IDisposable
         Assert.Equal(3, s.Octave);
         Assert.True(s.IsModified);
         Assert.Equal(999, PatchSerializer.FromJson(s.PatchJson)!.FilterCutoff);
+    }
+
+    // ---- コード演奏 ----
+
+    [Fact]
+    public void コード_選択肢がそろっている()
+    {
+        Assert.Equal(ChordTypes.All.Count, SynthViewModel.ChordTypeChoices.Count);
+        Assert.Equal("メジャー", SynthViewModel.ChordTypeChoices[0].Label);
+        Assert.Equal("m7（マイナーセブンス）", SynthViewModel.ChordTypeChoices.Single(c => c.Value == ChordTypes.MinorSeventh).Label);
+        Assert.Equal(3, SynthViewModel.ChordInversions.Count);
+    }
+
+    [Fact]
+    public void コード_初期状態はオフ_メジャー_基本形()
+    {
+        SynthViewModel vm = Create();
+        Assert.False(vm.ChordEnabled);
+        Assert.Same(ChordTypes.Major, vm.ChordType);
+        Assert.Equal(0, vm.ChordInversion);
+        Assert.Equal(string.Empty, vm.CurrentChordName);
+    }
+
+    [Fact]
+    public void コード_前回の設定を戻す_ない記号はメジャー()
+    {
+        SynthViewModel vm = Create(new SynthSettings { ChordEnabled = true, ChordSymbol = "m7", ChordInversion = 1 });
+        Assert.True(vm.ChordEnabled);
+        Assert.Same(ChordTypes.MinorSeventh, vm.ChordType);
+        Assert.Equal(1, vm.ChordInversion);
+        SynthSettings saved = vm.CreateSettings();
+        Assert.True(saved.ChordEnabled);
+        Assert.Equal("m7", saved.ChordSymbol);
+        Assert.Equal(1, saved.ChordInversion);
+
+        SynthViewModel vm2 = Create(new SynthSettings { ChordSymbol = "ないもの" });
+        Assert.Same(ChordTypes.Major, vm2.ChordType);
+    }
+
+    [Fact]
+    public void コード_設定の変更を通知する_同じ値やnullは何もしない()
+    {
+        SynthViewModel vm = Create();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        vm.ChordEnabled = true;
+        vm.ChordEnabled = true;
+        vm.ChordType = ChordTypes.Seventh;
+        vm.ChordType = ChordTypes.Seventh;
+        vm.ChordType = null!;
+        vm.ChordInversion = 2;
+        vm.ChordInversion = 2;
+        vm.ChordInversion = 5;          // 丸めて 2 のまま
+        Assert.Equal(new[] { nameof(SynthViewModel.ChordEnabled), nameof(SynthViewModel.ChordType), nameof(SynthViewModel.ChordInversion) }, changed);
+        Assert.Same(ChordTypes.Seventh, vm.ChordType);
+        Assert.False(vm.IsModified);    // 音色ではないため編集中にしない
+    }
+
+    [Fact]
+    public void コード_画面の鍵盤1つでコードが鳴り_コード名を出す()
+    {
+        SynthViewModel vm = Create();
+        vm.ChordEnabled = true;
+        vm.ChordType = ChordTypes.MinorSeventh;
+        vm.PressKey(57);
+        Assert.Equal(new[] { 57, 60, 64, 67 }, vm.PressedNotes.OrderBy(n => n));
+        Assert.Equal("Am7", vm.CurrentChordName);
+        Flush();
+        Assert.Equal(4, _engine.ActiveVoiceCount);
+        vm.ReleaseKey(57);
+        Assert.Empty(vm.PressedNotes);
+        Assert.Equal("Am7", vm.CurrentChordName);   // 最後に鳴らしたコードを表示したまま
+        vm.ChordEnabled = false;
+        vm.PressKey(60);
+        Assert.Equal(string.Empty, vm.CurrentChordName);
+    }
+
+    [Fact]
+    public void コード_PCキーボードでも鳴る()
+    {
+        SynthViewModel vm = Create();
+        vm.ChordEnabled = true;
+        vm.ChordInversion = 1;
+        vm.HandleKey(new KeyInput("A", true, false, false, false, false));
+        Assert.Equal(new[] { 64, 67, 72 }, vm.PressedNotes.OrderBy(n => n));
+        Assert.Equal("C/E", vm.CurrentChordName);
+        vm.ReleasePcKeys();
+        Assert.Empty(vm.PressedNotes);
+    }
+
+    [Fact]
+    public void コード_MIDIでも鳴る_画面の更新はUIスレッドへ()
+    {
+        _s.Dispatcher.Immediate = false;
+        SynthViewModel vm = Create();
+        vm.ChordEnabled = true;
+        vm.HandleMidi(Midi(MidiMessageType.NoteOn, 62, 100));
+        Flush();
+        Assert.Equal(3, _engine.ActiveVoiceCount);
+        Assert.Empty(vm.PressedNotes);
+        _s.Dispatcher.Pending.ForEach(a => a());
+        _s.Dispatcher.Pending.Clear();
+        Assert.Equal(new[] { 62, 66, 69 }, vm.PressedNotes.OrderBy(n => n));
+        Assert.Equal("D", vm.CurrentChordName);
+        vm.HandleMidi(Midi(MidiMessageType.NoteOff, 62));
+        _s.Dispatcher.Pending.ForEach(a => a());
+        Assert.Empty(vm.PressedNotes);
     }
 }

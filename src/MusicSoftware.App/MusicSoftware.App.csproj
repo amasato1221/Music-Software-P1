@@ -34,5 +34,6 @@
     <ProjectReference Include="..\Modes\Synth\MusicSoftware.Synth.Views\MusicSoftware.Synth.Views.csproj" />
     <ProjectReference Include="..\Modes\Sequencer\MusicSoftware.Sequencer.Views\MusicSoftware.Sequencer.Views.csproj" />
     <ProjectReference Include="..\Modes\Recorder\MusicSoftware.Recorder.Views\MusicSoftware.Recorder.Views.csproj" />
+    <ProjectReference Include="..\Modes\Sampler\MusicSoftware.Sampler.Views\MusicSoftware.Sampler.Views.csproj" />
   </ItemGroup>
 </Project>

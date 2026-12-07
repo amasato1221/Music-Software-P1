@@ -3,6 +3,8 @@ using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Player.Views;
 using MusicSoftware.Recorder.Views;
+using MusicSoftware.Sampler;
+using MusicSoftware.Sampler.Views;
 using MusicSoftware.Sequencer.Views;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Synth.Views;
@@ -25,6 +27,7 @@ public static class ModeCatalog
             (ModeIds.Synth, "シンセサイザー", 20, () => new SynthModeViewFactory(context)),
             (ModeIds.Sequencer, "シーケンサー", 30, () => new SequencerModeViewFactory(context)),
             (ModeIds.Recorder, "録音・エフェクト", 40, () => new RecorderModeViewFactory(context)),
+            (SamplerMode.Id, SamplerMode.DisplayName, SamplerMode.Order, () => new SamplerModeViewFactory(context)),
         };
 
         var result = new List<IModeViewFactory>();

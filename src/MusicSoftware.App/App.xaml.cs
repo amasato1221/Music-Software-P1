@@ -122,6 +122,7 @@ public partial class App : Application
         IReadOnlyList<IModeViewFactory> factories = ModeCatalog.CreateAll(context, _logger);
 
         // モード同士の連携：実装しているモードがあれば中継先としてつなぐ
+        var instrumentSources = new List<MusicSoftware.Audio.Abstractions.ISynthesizerFactory>();
         foreach (IModeModule module in factories.Select(f => f.Module))
         {
             if (module is IPlaylistSink sink)
@@ -131,8 +132,16 @@ public partial class App : Application
 
             if (module is MusicSoftware.Audio.Abstractions.ISynthesizerFactory factory)
             {
-                synthFactory.Target = factory;
+                instrumentSources.Add(factory);
             }
+        }
+
+        // 楽器の作成元が複数（シンセとサンプラー）なら、音色の一覧を1つにまとめてシーケンサーへ渡す（先頭のシンセが既定）
+        if (instrumentSources.Count > 0)
+        {
+            synthFactory.Target = instrumentSources.Count == 1
+                ? instrumentSources[0]
+                : new CombinedSynthesizerFactory(instrumentSources);
         }
 
         var updater = new UpdateCoordinator(new VelopackUpdateClient(_logger));

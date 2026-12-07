@@ -1,0 +1,846 @@
+using System.Collections.ObjectModel;
+using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Audio.Midi;
+using MusicSoftware.Audio.Music;
+using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
+using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Sampler.Engine;
+using MusicSoftware.Sampler.Input;
+using MusicSoftware.Sampler.IO;
+using MusicSoftware.Sampler.Kits;
+using MusicSoftware.Sampler.Recording;
+using NAudio.Wave;
+
+namespace MusicSoftware.Sampler.ViewModels;
+
+/// <summary>サンプラーの画面のロジック。</summary>
+public sealed class SamplerViewModel : ObservableObject
+{
+    /// <summary>波形の区間の数</summary>
+    public const int PeakCount = 800;
+
+    /// <summary>ピッチベンドの幅（半音）</summary>
+    public const float BendRange = 2f;
+
+    private readonly SamplerEngine _engine;
+    private readonly KitRepository _kits;
+    private readonly ISampleFileDecoder _decoder;
+    private readonly IDialogService _dialogs;
+    private readonly IStatusReporter _status;
+    private readonly IUiDispatcher _dispatcher;
+    private readonly IAudioInput _input;
+    private readonly SamplerKeyMapper _mapper = new();
+    private readonly SampleRecorder _recorder = new();
+    private readonly KitPad[] _pads = Enumerable.Repeat(KitPad.Empty, SamplerEngine.PadCount).ToArray();
+    private readonly HashSet<int> _pressed = new();
+    private int _selectedPadIndex;
+    private float[] _peaks = Array.Empty<float>();
+    private string _kitName = string.Empty;
+    private string? _currentKitName;
+    private string? _selectedKitName;
+    private bool _isDirty;
+    private bool _isRecording;
+    private string _recordingTime = string.Empty;
+    private int _lastPostedTenths = -1;
+    private IReadOnlyCollection<int> _pressedNotes = Array.Empty<int>();
+
+    /// <summary>作成する。</summary>
+    public SamplerViewModel(
+        SamplerEngine engine,
+        KitRepository kits,
+        ISampleFileDecoder decoder,
+        IDialogService dialogs,
+        IStatusReporter status,
+        IUiDispatcher dispatcher,
+        IAudioInput input,
+        SamplerSettings settings)
+    {
+        _engine = engine ?? throw new ArgumentNullException(nameof(engine));
+        _kits = kits ?? throw new ArgumentNullException(nameof(kits));
+        _decoder = decoder ?? throw new ArgumentNullException(nameof(decoder));
+        _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
+        _status = status ?? throw new ArgumentNullException(nameof(status));
+        _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _input = input ?? throw new ArgumentNullException(nameof(input));
+        settings ??= new SamplerSettings();
+
+        Pads = Enumerable.Range(0, SamplerEngine.PadCount).Select(i => new PadViewModel(i)).ToArray();
+        KitNames = new ObservableCollection<string>();
+
+        LoadFileCommand = new RelayCommand(LoadFiles, () => !IsRecording);
+        RecordCommand = new RelayCommand(ToggleRecording);
+        ClearPadCommand = new RelayCommand(ClearPad, () => SelectedHasSample && !IsRecording);
+        SelectPadCommand = new RelayCommand(p => SelectedPadIndex = Convert.ToInt32(p, System.Globalization.CultureInfo.InvariantCulture), _ => true);
+        NewKitCommand = new RelayCommand(NewKit, () => !IsRecording);
+        SaveKitCommand = new RelayCommand(SaveKit, () => !IsRecording);
+        LoadKitCommand = new RelayCommand(LoadSelectedKit, () => SelectedKitName is not null && !IsRecording);
+        DeleteKitCommand = new RelayCommand(DeleteSelectedKit, () => SelectedKitName is not null && !IsRecording);
+        OctaveUpCommand = new RelayCommand(() => ChangeOctave(1), () => Octave < SamplerKeyMapper.MaxOctave);
+        OctaveDownCommand = new RelayCommand(() => ChangeOctave(-1), () => Octave > SamplerKeyMapper.MinOctave);
+        ResetRegionCommand = new RelayCommand(ResetRegion, () => SelectedHasSample);
+
+        _mapper.Octave = settings.Octave;
+        RefreshKitNames();
+        if (settings.LastKit is not null && _kits.Exists(settings.LastKit))
+        {
+            ApplyKit(settings.LastKit, _kits.Load(settings.LastKit));
+        }
+        else
+        {
+            ApplyStyleToEngine();
+        }
+
+        SelectedPadIndex = settings.SelectedPad;
+        UpdatePadSelection();
+        RefreshSelected();
+    }
+
+    /// <summary>パッド16個</summary>
+    public IReadOnlyList<PadViewModel> Pads { get; }
+
+    /// <summary>保存したキットの名前</summary>
+    public ObservableCollection<string> KitNames { get; }
+
+    /// <summary>ファイルを読み込む</summary>
+    public RelayCommand LoadFileCommand { get; }
+
+    /// <summary>録音の開始・停止</summary>
+    public RelayCommand RecordCommand { get; }
+
+    /// <summary>選択中のパッドを空にする</summary>
+    public RelayCommand ClearPadCommand { get; }
+
+    /// <summary>パッドを選ぶ（引数は番号 0～15）</summary>
+    public RelayCommand SelectPadCommand { get; }
+
+    /// <summary>新しいキット</summary>
+    public RelayCommand NewKitCommand { get; }
+
+    /// <summary>キットを保存</summary>
+    public RelayCommand SaveKitCommand { get; }
+
+    /// <summary>一覧で選んだキットを開く</summary>
+    public RelayCommand LoadKitCommand { get; }
+
+    /// <summary>一覧で選んだキットを削除</summary>
+    public RelayCommand DeleteKitCommand { get; }
+
+    /// <summary>オクターブを上げる</summary>
+    public RelayCommand OctaveUpCommand { get; }
+
+    /// <summary>オクターブを下げる</summary>
+    public RelayCommand OctaveDownCommand { get; }
+
+    /// <summary>切り出し範囲を全体に戻す</summary>
+    public RelayCommand ResetRegionCommand { get; }
+
+    /// <summary>選択中のパッド（0～15。範囲外は丸める）</summary>
+    public int SelectedPadIndex
+    {
+        get => _selectedPadIndex;
+        set
+        {
+            if (SetProperty(ref _selectedPadIndex, Math.Clamp(value, 0, SamplerEngine.PadCount - 1)))
+            {
+                _engine.KeyboardPad = _selectedPadIndex;
+                UpdatePadSelection();
+                RefreshSelected();
+            }
+        }
+    }
+
+    /// <summary>選択中のパッドに音があるか</summary>
+    public bool SelectedHasSample => _pads[_selectedPadIndex].Buffer is not null;
+
+    /// <summary>選択中のパッドの説明</summary>
+    public string SelectedDescription
+    {
+        get
+        {
+            KitPad pad = _pads[_selectedPadIndex];
+            return pad.Buffer is null
+                ? $"パッド {_selectedPadIndex + 1}：空（ファイルを読み込むか録音してください）"
+                : $"パッド {_selectedPadIndex + 1}：{pad.Settings.Name}（{pad.Buffer.Duration.TotalSeconds:0.00} 秒）";
+        }
+    }
+
+    /// <summary>選択中のパッドの波形</summary>
+    public float[] Peaks
+    {
+        get => _peaks;
+        private set => SetProperty(ref _peaks, value);
+    }
+
+    /// <summary>鳴らし始める位置（0～1）</summary>
+    public double RegionStart
+    {
+        get => Selected.Region.Start;
+        set => UpdateRegion(Selected.Region with { Start = value });
+    }
+
+    /// <summary>鳴らし終わる位置（0～1）</summary>
+    public double RegionEnd
+    {
+        get => Selected.Region.End;
+        set => UpdateRegion(Selected.Region with { End = value });
+    }
+
+    /// <summary>ループの始まり（0～1）</summary>
+    public double LoopStart
+    {
+        get => Selected.Region.LoopStart;
+        set => UpdateRegion(Selected.Region with { LoopStart = value });
+    }
+
+    /// <summary>ループの終わり（0～1）</summary>
+    public double LoopEnd
+    {
+        get => Selected.Region.LoopEnd;
+        set => UpdateRegion(Selected.Region with { LoopEnd = value });
+    }
+
+    /// <summary>ループするか</summary>
+    public bool LoopEnabled
+    {
+        get => Selected.Region.LoopEnabled;
+        set => UpdateRegion(Selected.Region with { LoopEnabled = value });
+    }
+
+    /// <summary>元の音の高さ（0～127）</summary>
+    public int RootNote
+    {
+        get => Selected.RootNote;
+        set => UpdateSettings(Selected with { RootNote = value });
+    }
+
+    /// <summary>元の音の高さの名前（C4 など）</summary>
+    public string RootNoteName => NoteUtil.ToName(RootNote);
+
+    /// <summary>音量（0～1）</summary>
+    public double Volume
+    {
+        get => Selected.Volume;
+        set => UpdateSettings(Selected with { Volume = (float)value });
+    }
+
+    /// <summary>離したら止めるか（false なら最後まで鳴らす）</summary>
+    public bool IsGate
+    {
+        get => Selected.Gate;
+        set => UpdateSettings(Selected with { Gate = value });
+    }
+
+    /// <summary>立ち上がり（ミリ秒）</summary>
+    public double AttackMs
+    {
+        get => Selected.AttackMs;
+        set => UpdateSettings(Selected with { AttackMs = value });
+    }
+
+    /// <summary>余韻（ミリ秒）</summary>
+    public double ReleaseMs
+    {
+        get => Selected.ReleaseMs;
+        set => UpdateSettings(Selected with { ReleaseMs = value });
+    }
+
+    /// <summary>鍵盤で弾く（false ならパッドで鳴らす）</summary>
+    public bool IsKeyboardStyle
+    {
+        get => _engine.Style == SamplerPlayStyle.Keyboard;
+        set
+        {
+            if (value == IsKeyboardStyle)
+            {
+                return;
+            }
+
+            ReleaseAll();
+            _engine.Style = value ? SamplerPlayStyle.Keyboard : SamplerPlayStyle.Pads;
+            ApplyStyleToEngine();
+            MarkDirty();
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>PC キーボードのオクターブ</summary>
+    public int Octave => _mapper.Octave;
+
+    /// <summary>画面の鍵盤の左端（PC キーボードのオクターブの1つ下の C）</summary>
+    public int KeyboardLowestNote => Math.Clamp((_mapper.Octave) * 12, 0, 96);
+
+    /// <summary>押されているノート（鍵盤の表示用）</summary>
+    public IReadOnlyCollection<int> PressedNotes
+    {
+        get => _pressedNotes;
+        private set => SetProperty(ref _pressedNotes, value);
+    }
+
+    /// <summary>キット名の入力欄</summary>
+    public string KitName
+    {
+        get => _kitName;
+        set => SetProperty(ref _kitName, value ?? string.Empty);
+    }
+
+    /// <summary>開いているキットの名前（未保存なら null）</summary>
+    public string? CurrentKitName
+    {
+        get => _currentKitName;
+        private set => SetProperty(ref _currentKitName, value);
+    }
+
+    /// <summary>一覧で選んだキット</summary>
+    public string? SelectedKitName
+    {
+        get => _selectedKitName;
+        set
+        {
+            if (SetProperty(ref _selectedKitName, value))
+            {
+                LoadKitCommand.RaiseCanExecuteChanged();
+                DeleteKitCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>保存していない変更があるか</summary>
+    public bool IsDirty
+    {
+        get => _isDirty;
+        private set => SetProperty(ref _isDirty, value);
+    }
+
+    /// <summary>録音中か</summary>
+    public bool IsRecording
+    {
+        get => _isRecording;
+        private set
+        {
+            // 録音の開始・停止のときだけ変わる（同じ値が入ることはない）
+            _isRecording = value;
+            OnPropertyChanged();
+            RaiseCommandStates();
+        }
+    }
+
+    /// <summary>録音した長さ（表示用）</summary>
+    public string RecordingTime
+    {
+        get => _recordingTime;
+        private set => SetProperty(ref _recordingTime, value);
+    }
+
+    /// <summary>今のキット（保存・シーケンサー用）</summary>
+    public SamplerKit CurrentKit => new(_pads.ToArray(), _engine.Style, _selectedPadIndex);
+
+    private PadSettings Selected => _pads[_selectedPadIndex].Settings;
+
+    /// <summary>パッドを押した（画面のマウス操作）。そのパッドを選び、元の高さで鳴らす。</summary>
+    public void PressPad(int pad)
+    {
+        SelectedPadIndex = pad;
+        PressNote(NoteForPad(pad), 1f);
+    }
+
+    /// <summary>パッドを離した（画面のマウス操作）。</summary>
+    public void ReleasePad(int pad) => ReleaseNote(NoteForPad(pad));
+
+    /// <summary>ノートを鳴らす（画面の鍵盤・PC キーボード）。</summary>
+    public void PressNote(int note, float velocity)
+    {
+        _engine.NoteOn(note, velocity);
+        SetPressed(note, true);
+    }
+
+    /// <summary>ノートを止める。</summary>
+    public void ReleaseNote(int note)
+    {
+        _engine.NoteOff(note);
+        SetPressed(note, false);
+    }
+
+    /// <summary>PC キーボードの入力を処理する。サンプラーで使ったキーなら true。</summary>
+    public bool HandleKey(KeyInput key)
+    {
+        SamplerKeyAction action = _mapper.Handle(key);
+        switch (action.Type)
+        {
+            case SamplerKeyActionType.NoteOn:
+                PressNote(action.Note, 0.9f);
+                return true;
+            case SamplerKeyActionType.NoteOff:
+                ReleaseNote(action.Note);
+                return true;
+            case SamplerKeyActionType.OctaveChanged:
+                OnOctaveChanged();
+                return true;
+            case SamplerKeyActionType.Consumed:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// MIDI キーボードからのメッセージを処理する（MIDI スレッドから呼ばれる）。
+    /// 音源へはそのまま渡し、画面の更新は UI スレッドへ回す。チャンネルは問わない。
+    /// </summary>
+    public void HandleMidi(MidiMessage message)
+    {
+        switch (message.Type)
+        {
+            case MidiMessageType.NoteOn:
+                _engine.NoteOn(message.Data1, message.Data2 / 127f);
+                _dispatcher.Post(() => SetPressed(message.Data1, true));
+                break;
+            case MidiMessageType.NoteOff:
+                _engine.NoteOff(message.Data1);
+                _dispatcher.Post(() => SetPressed(message.Data1, false));
+                break;
+            case MidiMessageType.ControlChange:
+                _engine.SetControl(message.Data1, message.Data2 / 127f);
+                break;
+            case MidiMessageType.PitchBend:
+                _engine.SetPitchBend(message.Value14 / 8192f * BendRange);
+                break;
+            default:
+                // プログラムチェンジは使わない
+                break;
+        }
+    }
+
+    /// <summary>押しているキーと鳴っている音をすべて止める（タブ切替時など）。</summary>
+    public void ReleaseAll()
+    {
+        foreach (int note in _mapper.ReleaseAll())
+        {
+            ReleaseNote(note);
+        }
+
+        _engine.AllNotesOff();
+        _pressed.Clear();
+        PressedNotes = Array.Empty<int>();
+        foreach (PadViewModel pad in Pads)
+        {
+            pad.IsActive = false;
+        }
+    }
+
+    /// <summary>録音中なら止める（タブ切替時・終了時）。</summary>
+    public void StopRecordingIfNeeded()
+    {
+        if (IsRecording)
+        {
+            StopRecording(null);
+        }
+    }
+
+    /// <summary>設定を作る（終了時に保存する）。</summary>
+    public SamplerSettings CreateSettings() => new()
+    {
+        LastKit = CurrentKitName,
+        SelectedPad = _selectedPadIndex,
+        Octave = _mapper.Octave,
+    };
+
+    /// <summary>終了してよいか。保存していない音があれば確認する。</summary>
+    public bool ConfirmClose() => !IsDirty || !_pads.Any(p => p.Buffer is not null)
+        || _dialogs.Confirm("サンプラー", "保存していないキットの変更があります。保存せずに終了しますか？");
+
+    /// <summary>録音の入力を受け取る（音声スレッド）。</summary>
+    internal void OnInputData(object? sender, AudioInputEventArgs e)
+    {
+        bool full = _recorder.Append(e.Samples.AsSpan(0, e.Count));
+        int tenths = (int)(_recorder.Elapsed.TotalSeconds * 10);
+        if (tenths != _lastPostedTenths)
+        {
+            _lastPostedTenths = tenths;
+            _dispatcher.Post(() => RecordingTime = FormatTime(tenths));
+        }
+
+        if (full)
+        {
+            _dispatcher.Post(() => StopRecording($"{SampleBuffer.MaxSeconds} 秒に達したので録音を止めました"));
+        }
+    }
+
+    /// <summary>入力が止まった（音声スレッド）。</summary>
+    internal void OnInputStopped(object? sender, Exception? error)
+    {
+        if (error is not null)
+        {
+            _dispatcher.Post(() => StopRecording("録音デバイスが止まりました：" + error.Message));
+        }
+    }
+
+    private static string FormatTime(int tenths) => $"{tenths / 10}.{tenths % 10} 秒";
+
+    private int NoteForPad(int pad)
+    {
+        if (_engine.Style == SamplerPlayStyle.Pads)
+        {
+            return SamplerEngine.NoteOfPad(pad);
+        }
+
+        return _pads[pad].Settings.RootNote;
+    }
+
+    private void SetPressed(int note, bool pressed)
+    {
+        bool changed = pressed ? _pressed.Add(note) : _pressed.Remove(note);
+        if (!changed)
+        {
+            return;
+        }
+
+        PressedNotes = _pressed.ToArray();
+        int pad = _engine.Style == SamplerPlayStyle.Pads ? SamplerEngine.PadOfNote(note) : _selectedPadIndex;
+        if (pad >= 0)
+        {
+            Pads[pad].IsActive = _engine.Style == SamplerPlayStyle.Pads ? pressed : _pressed.Count > 0;
+        }
+    }
+
+    private void ChangeOctave(int delta)
+    {
+        _mapper.Octave += delta;
+        OnOctaveChanged();
+    }
+
+    private void OnOctaveChanged()
+    {
+        OnPropertyChanged(nameof(Octave));
+        OnPropertyChanged(nameof(KeyboardLowestNote));
+        OctaveUpCommand.RaiseCanExecuteChanged();
+        OctaveDownCommand.RaiseCanExecuteChanged();
+    }
+
+    private void ApplyStyleToEngine()
+    {
+        _mapper.Style = _engine.Style;
+        _engine.KeyboardPad = _selectedPadIndex;
+    }
+
+    private void UpdateRegion(SampleRegion region) => UpdateSettings(Selected with { Region = region });
+
+    private void UpdateSettings(PadSettings settings)
+    {
+        PadSettings normalized = settings.Normalize();
+        if (normalized == Selected)
+        {
+            RaiseSettingProperties();
+            return;
+        }
+
+        SetPadContent(_selectedPadIndex, _pads[_selectedPadIndex] with { Settings = normalized }, refreshWaveform: false);
+        MarkDirty();
+        RaiseSettingProperties();
+    }
+
+    private void ResetRegion() => UpdateRegion(SampleRegion.Full with { LoopEnabled = Selected.Region.LoopEnabled });
+
+    private void SetPadContent(int index, KitPad pad, bool refreshWaveform)
+    {
+        _pads[index] = pad;
+        _engine.SetPad(index, pad.ToSound());
+        Pads[index].Update(pad.Settings.Name, pad.Buffer?.Duration);
+        if (index == _selectedPadIndex && refreshWaveform)
+        {
+            RefreshSelected();
+        }
+    }
+
+    private void RefreshSelected()
+    {
+        Peaks = _pads[_selectedPadIndex].Buffer?.BuildPeaks(PeakCount) ?? Array.Empty<float>();
+        OnPropertyChanged(nameof(SelectedHasSample));
+        OnPropertyChanged(nameof(SelectedDescription));
+        RaiseSettingProperties();
+        ClearPadCommand.RaiseCanExecuteChanged();
+        ResetRegionCommand.RaiseCanExecuteChanged();
+    }
+
+    private void RaiseSettingProperties()
+    {
+        OnPropertyChanged(nameof(RegionStart));
+        OnPropertyChanged(nameof(RegionEnd));
+        OnPropertyChanged(nameof(LoopStart));
+        OnPropertyChanged(nameof(LoopEnd));
+        OnPropertyChanged(nameof(LoopEnabled));
+        OnPropertyChanged(nameof(RootNote));
+        OnPropertyChanged(nameof(RootNoteName));
+        OnPropertyChanged(nameof(Volume));
+        OnPropertyChanged(nameof(IsGate));
+        OnPropertyChanged(nameof(AttackMs));
+        OnPropertyChanged(nameof(ReleaseMs));
+    }
+
+    private void UpdatePadSelection()
+    {
+        foreach (PadViewModel pad in Pads)
+        {
+            pad.IsSelected = pad.Index == _selectedPadIndex;
+        }
+    }
+
+    private void MarkDirty() => IsDirty = true;
+
+    private void LoadFiles()
+    {
+        IReadOnlyList<string> files = _dialogs.OpenFiles("サンプラーに読み込む音声ファイル（複数選ぶと次のパッドへ順に入ります）", _decoder.DialogFilter, true);
+        int index = _selectedPadIndex;
+        int loaded = 0;
+        foreach (string path in files)
+        {
+            if (index >= SamplerEngine.PadCount)
+            {
+                _status.Report("パッドが足りないため、残りのファイルは読み込みませんでした");
+                break;
+            }
+
+            try
+            {
+                SampleBuffer buffer = _decoder.Decode(path);
+                AssignBuffer(index, buffer, Path.GetFileNameWithoutExtension(path));
+                index++;
+                loaded++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or FormatException or ArgumentException or NotSupportedException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+            {
+                _dialogs.ShowError("読み込みエラー", $"「{Path.GetFileName(path)}」を読み込めませんでした。\n{ex.Message}");
+            }
+        }
+
+        if (loaded > 0)
+        {
+            _status.Report($"{loaded} 個の音を読み込みました");
+        }
+    }
+
+    private void AssignBuffer(int index, SampleBuffer buffer, string name)
+    {
+        // 元の設定（音の高さ・音量など）は残し、切り出し範囲だけ全体に戻す
+        PadSettings settings = _pads[index].Settings with { Name = name, Region = SampleRegion.Full };
+        SetPadContent(index, new KitPad(buffer, settings), refreshWaveform: true);
+        MarkDirty();
+        if (buffer.IsTruncated)
+        {
+            _status.Report($"「{name}」は {SampleBuffer.MaxSeconds} 秒を超えた部分を切りました");
+        }
+    }
+
+    private void ClearPad()
+    {
+        SetPadContent(_selectedPadIndex, KitPad.Empty, refreshWaveform: true);
+        MarkDirty();
+    }
+
+    private void ToggleRecording()
+    {
+        if (IsRecording)
+        {
+            StopRecording(null);
+            return;
+        }
+
+        if (_input.IsRunning)
+        {
+            _status.Report("録音デバイスはほかのモード（録音・エフェクト）で使用中です。止めてから録音してください");
+            return;
+        }
+
+        _input.DataAvailable += OnInputData;
+        _input.Stopped += OnInputStopped;
+        try
+        {
+            _input.Start(null, WaveFormat.CreateIeeeFloatWaveFormat(SampleBuffer.SampleRate, SampleBuffer.Channels));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or NotSupportedException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.COMException)
+        {
+            Unsubscribe();
+            _dialogs.ShowError("録音エラー", "録音を始められませんでした。\n" + ex.Message);
+            return;
+        }
+
+        WaveFormat format = _input.CurrentFormat ?? WaveFormat.CreateIeeeFloatWaveFormat(SampleBuffer.SampleRate, SampleBuffer.Channels);
+        _lastPostedTenths = -1;
+        _recorder.Start(format.Channels, format.SampleRate);
+        RecordingTime = FormatTime(0);
+        IsRecording = true;
+        _status.Report($"パッド {_selectedPadIndex + 1} に録音しています（もう一度押すと止まります。最大 {SampleBuffer.MaxSeconds} 秒）");
+    }
+
+    private void StopRecording(string? message)
+    {
+        if (!IsRecording)
+        {
+            return;
+        }
+
+        Unsubscribe();
+        try
+        {
+            _input.Stop();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            // 止めるときの失敗は録れた音に影響しないので、表示だけにする
+            _status.Report("録音デバイスを止めるときにエラーが起きました：" + ex.Message);
+        }
+
+        IsRecording = false;
+        SampleBuffer? buffer = _recorder.Stop();
+        if (buffer is null)
+        {
+            _status.Report(message ?? "音が録れていませんでした");
+            return;
+        }
+
+        AssignBuffer(_selectedPadIndex, buffer, "録音");
+        _status.Report(message ?? $"パッド {_selectedPadIndex + 1} に録音しました（{buffer.Duration.TotalSeconds:0.0} 秒）");
+    }
+
+    private void Unsubscribe()
+    {
+        _input.DataAvailable -= OnInputData;
+        _input.Stopped -= OnInputStopped;
+    }
+
+    private void NewKit()
+    {
+        if (!ConfirmDiscard())
+        {
+            return;
+        }
+
+        ApplyKit(null, SamplerKit.Empty);
+        KitName = string.Empty;
+        _status.Report("新しいキットにしました");
+    }
+
+    private void SaveKit()
+    {
+        string name = KitName.Trim();
+        if (!KitRepository.IsValidName(name))
+        {
+            _dialogs.ShowError("キットの保存", $"キットの名前を入力してください（{KitRepository.MaxNameLength} 文字まで。\\ / : * ? \" < > | は使えません）。");
+            return;
+        }
+
+        bool overwrite = _kits.Exists(name) && !string.Equals(name, CurrentKitName, StringComparison.OrdinalIgnoreCase);
+        if (overwrite && !_dialogs.Confirm("キットの保存", $"「{name}」はすでにあります。上書きしますか？"))
+        {
+            return;
+        }
+
+        if (_kits.Save(name, CurrentKit) != KitSaveResult.Saved)
+        {
+            _dialogs.ShowError("キットの保存", $"「{name}」を保存できませんでした。ログを確認してください。");
+            return;
+        }
+
+        CurrentKitName = name;
+        IsDirty = false;
+        RefreshKitNames();
+        SelectedKitName = name;
+        _status.Report($"キット「{name}」を保存しました（シーケンサーの音色にも出ます）");
+    }
+
+    private void LoadSelectedKit()
+    {
+        // コマンドは一覧で選んでいるときだけ実行できる
+        string name = SelectedKitName!;
+        if (!ConfirmDiscard())
+        {
+            return;
+        }
+
+        SamplerKit? kit = _kits.Load(name);
+        if (kit is null)
+        {
+            _dialogs.ShowError("キットを開く", $"「{name}」を読み込めませんでした。");
+            RefreshKitNames();
+            return;
+        }
+
+        ApplyKit(name, kit);
+        _status.Report($"キット「{name}」を開きました");
+    }
+
+    private void DeleteSelectedKit()
+    {
+        // コマンドは一覧で選んでいるときだけ実行できる
+        string name = SelectedKitName!;
+        if (!_dialogs.Confirm("キットの削除", $"キット「{name}」を削除しますか？（録音した音も消えます）"))
+        {
+            return;
+        }
+
+        if (!_kits.Delete(name))
+        {
+            _dialogs.ShowError("キットの削除", $"「{name}」を削除できませんでした。");
+            return;
+        }
+
+        if (string.Equals(name, CurrentKitName, StringComparison.OrdinalIgnoreCase))
+        {
+            // 開いているキットを消した場合、音は残して未保存の状態にする
+            CurrentKitName = null;
+            IsDirty = true;
+        }
+
+        RefreshKitNames();
+        _status.Report($"キット「{name}」を削除しました");
+    }
+
+    private bool ConfirmDiscard() => !IsDirty || !_pads.Any(p => p.Buffer is not null)
+        || _dialogs.Confirm("サンプラー", "保存していない変更があります。破棄してよいですか？");
+
+    private void ApplyKit(string? name, SamplerKit? kit)
+    {
+        kit ??= SamplerKit.Empty;
+        ReleaseAll();
+        for (int i = 0; i < SamplerEngine.PadCount; i++)
+        {
+            // キットは KitRepository.Load か SamplerKit.Empty なので、必ず16個ある
+            SetPadContent(i, kit.Pads[i], refreshWaveform: false);
+        }
+
+        _engine.Style = kit.Style;
+        CurrentKitName = name;
+        if (name is not null)
+        {
+            KitName = name;
+        }
+
+        IsDirty = false;
+        _selectedPadIndex = -1;
+        SelectedPadIndex = kit.KeyboardPad;
+        ApplyStyleToEngine();
+        OnPropertyChanged(nameof(IsKeyboardStyle));
+    }
+
+    private void RefreshKitNames()
+    {
+        string? selected = SelectedKitName;
+        KitNames.Clear();
+        foreach (string name in _kits.ListKits())
+        {
+            KitNames.Add(name);
+        }
+
+        SelectedKitName = selected is not null && KitNames.Contains(selected) ? selected : null;
+    }
+
+    private void RaiseCommandStates()
+    {
+        LoadFileCommand.RaiseCanExecuteChanged();
+        ClearPadCommand.RaiseCanExecuteChanged();
+        NewKitCommand.RaiseCanExecuteChanged();
+        SaveKitCommand.RaiseCanExecuteChanged();
+        LoadKitCommand.RaiseCanExecuteChanged();
+        DeleteKitCommand.RaiseCanExecuteChanged();
+    }
+}

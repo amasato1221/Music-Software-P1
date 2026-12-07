@@ -37,6 +37,7 @@ public partial class MainWindow : Window
         shell.SettingsRequested += (_, _) => OpenSettings();
         shell.AboutRequested += (_, _) => new AboutWindow(shell) { Owner = this }.ShowDialog();
         shell.ReleaseNotesRequested += (_, _) => new ReleaseNotesWindow(shell) { Owner = this }.ShowDialog();
+        shell.ChangelogRequested += (_, _) => new ChangelogWindow("更新履歴", shell.Changelog) { Owner = this }.ShowDialog();
         shell.ExitRequested += (_, _) => Close();
 
         // ステータスメッセージを一定時間で消すためのタイマー

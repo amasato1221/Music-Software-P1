@@ -9,12 +9,20 @@
     <AssemblyName>MusicSoftware</AssemblyName>
     <StartupObject>MusicSoftware.App.Program</StartupObject>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- exe・ショートカット・タスクバーのアイコン（元の絵は Assets/app-icon.svg） -->
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <!-- Velopack は独自の Main で初期化するため、App.xaml を ApplicationDefinition にしない -->
     <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
   </PropertyGroup>
   <ItemGroup>
     <Page Remove="App.xaml" />
     <Page Include="App.xaml" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- ウィンドウのアイコン -->
+    <Resource Include="Assets\app.ico" />
+    <!-- 更新履歴（リポジトリ直下の CHANGELOG.md をそのまま埋め込む） -->
+    <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CHANGELOG.md" Link="CHANGELOG.md" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Velopack" />

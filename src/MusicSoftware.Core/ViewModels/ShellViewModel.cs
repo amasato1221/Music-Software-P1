@@ -1,3 +1,4 @@
+using MusicSoftware.Core.Changelog;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
@@ -60,6 +61,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         ShowReleaseNotesCommand = new RelayCommand(() => ReleaseNotesRequested?.Invoke(this, EventArgs.Empty), () => HasReleaseNotes);
         OpenSettingsCommand = new RelayCommand(() => SettingsRequested?.Invoke(this, EventArgs.Empty));
         OpenAboutCommand = new RelayCommand(() => AboutRequested?.Invoke(this, EventArgs.Empty));
+        ShowChangelogCommand = new RelayCommand(() => ChangelogRequested?.Invoke(this, EventArgs.Empty));
         ExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty));
         SwitchModeCommand = new RelayCommand(p => SwitchTo(p as string ?? string.Empty), _ => true);
     }
@@ -75,6 +77,9 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
 
     /// <summary>終了の要求</summary>
     public event EventHandler? ExitRequested;
+
+    /// <summary>更新履歴を開く要求</summary>
+    public event EventHandler? ChangelogRequested;
 
     /// <summary>モードの一覧（タブの並び順）</summary>
     public IReadOnlyList<IModeModule> Modes { get; }
@@ -105,6 +110,12 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
 
     /// <summary>終了</summary>
     public RelayCommand ExitCommand { get; }
+
+    /// <summary>更新履歴を表示</summary>
+    public RelayCommand ShowChangelogCommand { get; }
+
+    /// <summary>更新履歴（新しい版が先頭）。<see cref="LoadChangelog"/> で読み込む。</summary>
+    public IReadOnlyList<ChangelogEntry> Changelog { get; private set; } = Array.Empty<ChangelogEntry>();
 
     /// <summary>モードIDを引数にしてタブを切り替える（メニュー用）</summary>
     public RelayCommand SwitchModeCommand { get; }
@@ -188,7 +199,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     public string? AvailableVersion => _updater.Available?.Version;
 
     /// <summary>新しい版の更新内容</summary>
-    public string? ReleaseNotes => _updater.Available?.ReleaseNotesMarkdown;
+    public string? ReleaseNotes => ChangelogParser.FormatForDisplay(_updater.Available?.ReleaseNotesMarkdown);
 
     /// <summary>
     /// 起動時に呼ぶ。設定を読み、前回のタブを選ぶ。
@@ -281,6 +292,37 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         }
 
         return false;
+    }
+
+    /// <summary>更新履歴（CHANGELOG.md の内容）を読み込む。null や空なら空の一覧。</summary>
+    public void LoadChangelog(string? markdown)
+    {
+        Changelog = ChangelogParser.Parse(markdown);
+        OnPropertyChanged(nameof(Changelog));
+    }
+
+    /// <summary>
+    /// <see cref="Initialize"/> と <see cref="LoadChangelog"/> のあとに呼ぶ。
+    /// 更新して最初の起動なら、今の版の変更点を返す（それ以外は null）。
+    /// 今の版を「見た版」として記録し、次からは出さない。
+    /// </summary>
+    public ChangelogEntry? TakeWhatsNew()
+    {
+        ChangelogEntry? entry = ChangelogParser.Find(Changelog, AppVersion);
+        bool show = WhatsNewPolicy.ShouldShow(
+            _appSettings.LastSeenVersion,
+            usedBefore: _appSettings.LastModeId is not null,
+            AppVersion,
+            hasEntry: entry is not null);
+
+        if (_appSettings.LastSeenVersion != AppVersion)
+        {
+            _appSettings.LastSeenVersion = AppVersion;
+            _settings.Save(ModeIds.App, _appSettings);
+            _settings.Flush();
+        }
+
+        return show ? entry : null;
     }
 
     /// <summary>設定画面で OK が押されたときに呼ぶ。</summary>

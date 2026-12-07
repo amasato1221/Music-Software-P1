@@ -25,6 +25,7 @@ public sealed class PlayerModeViewFactory : IModeViewFactory
             Engine = new PlaybackEngine(context.AudioOutput, AudioDecoders.Open),
             TagReader = new TagLibTagReader(),
             WaveformLoader = new WaveformLoader(),
+            ChordAnalyzer = new ChordAnalyzer(),
         };
         Module = PlayerMode.Create(context, deps);
         _viewModel = (PlayerViewModel)Module.ViewModel;

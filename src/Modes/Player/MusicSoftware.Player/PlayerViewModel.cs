@@ -3,6 +3,7 @@ using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Player.Chords;
 using MusicSoftware.Player.Features;
 using MusicSoftware.Player.Models;
 using MusicSoftware.Player.Playback;
@@ -70,6 +71,14 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     private string _equalizerPreset = EqualizerPresets.Flat;
     private bool _equalizerEnabled;
     private int _pitchSemitones;
+    private CancellationTokenSource? _chordCancel;
+    private string? _loadedPath;
+    private ChordTimeline _chords = ChordTimeline.Empty;
+    private bool _showChords = true;
+    private string _chordStatus = string.Empty;
+    private string _currentChord = string.Empty;
+    private string _nextChord = string.Empty;
+    private IReadOnlyList<ChordLaneItem> _chordLane = Array.Empty<ChordLaneItem>();
     private double _speed = 1.0;
     private bool _applyingPreset;
     private bool _disposed;
@@ -273,6 +282,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             {
                 _engine.PitchSemitones = clamped;
                 OnPropertyChanged(nameof(PitchText));
+                RefreshChordNames();
             }
         }
     }
@@ -298,6 +308,59 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     /// <summary>速度の表示（"1.25倍" など）</summary>
     public string SpeedText => $"{_speed:0.00}倍";
+
+    /// <summary>コードを表示するか。オンにしたとき曲を読み込んでいれば解析を始める。</summary>
+    public bool ShowChords
+    {
+        get => _showChords;
+        set
+        {
+            if (!SetProperty(ref _showChords, value))
+            {
+                return;
+            }
+
+            if (value && _loadedPath is not null)
+            {
+                LoadChordsInBackground(_loadedPath);
+            }
+            else if (!value)
+            {
+                ClearChords();
+            }
+        }
+    }
+
+    /// <summary>今のコード（キーに合わせて移調済み。解析前・範囲外は空）</summary>
+    public string CurrentChordText
+    {
+        get => _currentChord;
+        private set => SetProperty(ref _currentChord, value);
+    }
+
+    /// <summary>次のコード（なければ空）</summary>
+    public string NextChordText
+    {
+        get => _nextChord;
+        private set => SetProperty(ref _nextChord, value);
+    }
+
+    /// <summary>コード解析の状態（"コードを解析しています…" など。終わったら空）</summary>
+    public string ChordStatusText
+    {
+        get => _chordStatus;
+        private set => SetProperty(ref _chordStatus, value);
+    }
+
+    /// <summary>コードの帯（画面の描画用）</summary>
+    public IReadOnlyList<ChordLaneItem> ChordLane
+    {
+        get => _chordLane;
+        private set => SetProperty(ref _chordLane, value);
+    }
+
+    /// <summary>解析したコードの並び</summary>
+    public ChordTimeline Chords => _chords;
 
     /// <summary>イコライザーの各バンド</summary>
     public ObservableCollection<EqualizerBandViewModel> EqualizerBands { get; }
@@ -367,6 +430,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     /// <summary>最後に始めたタグ読み込みの処理（テスト用）</summary>
     internal Task LastTagLoad { get; private set; } = Task.CompletedTask;
+
+    /// <summary>最後に始めたコード解析の処理（テスト用）</summary>
+    internal Task LastChordLoad { get; private set; } = Task.CompletedTask;
 
     /// <summary>最後に始めた波形作成の処理（テスト用）</summary>
     internal Task LastWaveformLoad { get; private set; } = Task.CompletedTask;
@@ -640,6 +706,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             }
 
             UpdatePosition();
+            UpdateChordDisplay();
         }
 
         float[]? samples = Interlocked.Exchange(ref _latestSamples, null);
@@ -783,6 +850,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             EqualizerPreset = _equalizerPreset,
             EqualizerGains = EqualizerBands.Select(b => b.Gain).ToArray(),
             PitchSemitones = _pitchSemitones,
+            ShowChords = _showChords,
             Speed = _speed,
             Playlist = Tracks.Select(t => t.Path).ToList(),
         };
@@ -801,6 +869,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         _waveformCancel?.Cancel();
         _waveformCancel?.Dispose();
         _waveformCancel = null;
+        _chordCancel?.Cancel();
+        _chordCancel?.Dispose();
+        _chordCancel = null;
         _engine.PlaybackEnded -= OnEngineEnded;
         _engine.SpectrumSamples -= OnEngineSamples;
         _engine.Dispose();
@@ -832,10 +903,15 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
 
         _engine.Play();
+        _loadedPath = track.Path;
         State = PlaybackState.Playing;
         NowPlaying = track.Info;
         UpdatePosition();
         LoadWaveformInBackground(track.Path);
+        if (_showChords)
+        {
+            LoadChordsInBackground(track.Path);
+        }
     }
 
     /// <summary>曲を閉じて「曲なし」の表示にする。</summary>
@@ -843,9 +919,11 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     {
         _waveformCancel?.Cancel();
         _engine.Unload();
+        _loadedPath = null;
         State = PlaybackState.Stopped;
         NowPlaying = null;
         WaveformPeaks = Array.Empty<float>();
+        ClearChords();
         UpdatePosition();
     }
 
@@ -1134,6 +1212,90 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         });
     }
 
+    /// <summary>曲全体のコードを裏で解析する。前の解析は中断する。</summary>
+    private void LoadChordsInBackground(string path)
+    {
+        ClearChords();
+        var cancel = new CancellationTokenSource();
+        _chordCancel = cancel;
+        CancellationToken token = cancel.Token;
+        ChordStatusText = "コードを解析しています…";
+
+        LastChordLoad = _deps.RunInBackground(() =>
+        {
+            ChordTimeline timeline;
+            try
+            {
+                timeline = _deps.ChordAnalyzer.Analyze(path, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                _context.Logger.Warn($"コードを解析できませんでした: {path}", ex);
+                _context.Dispatcher.Post(() =>
+                {
+                    if (!token.IsCancellationRequested)
+                    {
+                        ChordStatusText = "コードを解析できませんでした";
+                    }
+                });
+                return;
+            }
+
+            _context.Dispatcher.Post(() =>
+            {
+                if (!token.IsCancellationRequested)
+                {
+                    _chords = timeline;
+                    ChordStatusText = string.Empty;
+                    OnPropertyChanged(nameof(Chords));
+                    RefreshChordNames();
+                }
+            });
+        });
+    }
+
+    /// <summary>解析を中断し、表示を消す。</summary>
+    private void ClearChords()
+    {
+        _chordCancel?.Cancel();
+        _chordCancel?.Dispose();
+        _chordCancel = null;
+        _chords = ChordTimeline.Empty;
+        ChordStatusText = string.Empty;
+        OnPropertyChanged(nameof(Chords));
+        RefreshChordNames();
+    }
+
+    /// <summary>コードの帯と今・次のコードの表示を作り直す（解析の完了・キーの変更）。</summary>
+    private void RefreshChordNames()
+    {
+        double total = _engine.Duration.TotalSeconds;
+        ChordLane = total > 0
+            ? _chords.Segments
+                .Where(seg => seg.Chord is not null)
+                .Select(seg => new ChordLaneItem(
+                    Math.Clamp(seg.Start.TotalSeconds / total, 0, 1),
+                    Math.Clamp(seg.End.TotalSeconds / total, 0, 1),
+                    ChordVocabulary.DisplayName(seg.Chord, _pitchSemitones)))
+                .ToList()
+            : Array.Empty<ChordLaneItem>();
+        UpdateChordDisplay();
+    }
+
+    /// <summary>今の再生位置のコードと次のコードを表示する。</summary>
+    private void UpdateChordDisplay()
+    {
+        TimeSpan position = _engine.Position;
+        ChordSegment? current = _chords.At(position);
+        ChordSegment? next = _chords.NextChord(position);
+        CurrentChordText = current is null ? string.Empty : ChordVocabulary.DisplayName(current.Chord, _pitchSemitones);
+        NextChordText = next is null ? string.Empty : ChordVocabulary.DisplayName(next.Chord, _pitchSemitones);
+    }
+
     private void OnEngineEnded(object? sender, EventArgs e) => _context.Dispatcher.Post(OnPlaybackEnded);
 
     /// <summary>曲の終わり（UI スレッド）。通知が届くまでに別の曲を読み込んだ場合は何もしない。</summary>
@@ -1206,6 +1368,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         _equalizerEnabled = settings.EqualizerEnabled;
         _engine.EqualizerEnabled = settings.EqualizerEnabled;
 
+        _showChords = settings.ShowChords;
         PitchSemitones = settings.PitchSemitones;
         Speed = settings.Speed;
         _engine.PitchSemitones = _pitchSemitones;

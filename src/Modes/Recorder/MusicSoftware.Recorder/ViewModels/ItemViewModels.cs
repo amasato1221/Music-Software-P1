@@ -1,0 +1,142 @@
+using System.Globalization;
+using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Recorder.Effects;
+using MusicSoftware.Recorder.Library;
+
+namespace MusicSoftware.Recorder.ViewModels;
+
+/// <summary>入力デバイスの選択肢（Id が null は既定のデバイス）。</summary>
+/// <param name="Id">デバイスID</param>
+/// <param name="Name">表示名</param>
+public sealed record InputDeviceOption(string? Id, string Name);
+
+/// <summary>チャンネル数の選択肢。</summary>
+/// <param name="Channels">チャンネル数</param>
+/// <param name="Name">表示名</param>
+public sealed record ChannelOption(int Channels, string Name);
+
+/// <summary>エフェクトのパラメーター1つ分の表示。</summary>
+public sealed class EffectParameterViewModel : ObservableObject
+{
+    /// <summary>作成する。</summary>
+    public EffectParameterViewModel(EffectParameter parameter)
+    {
+        Parameter = parameter ?? throw new ArgumentNullException(nameof(parameter));
+    }
+
+    /// <summary>元のパラメーター</summary>
+    public EffectParameter Parameter { get; }
+
+    /// <summary>表示名</summary>
+    public string Name => Parameter.Name;
+
+    /// <summary>最小値</summary>
+    public double Min => Parameter.Min;
+
+    /// <summary>最大値</summary>
+    public double Max => Parameter.Max;
+
+    /// <summary>初期値</summary>
+    public double Default => Parameter.Default;
+
+    /// <summary>値（つまみと双方向に結びつける）</summary>
+    public double Value
+    {
+        get => Parameter.Value;
+        set
+        {
+            float old = Parameter.Value;
+            Parameter.Value = (float)value;
+            if (old != Parameter.Value)
+            {
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ValueText));
+            }
+        }
+    }
+
+    /// <summary>値の表示（例「350 ms」「1.5 秒」）</summary>
+    public string ValueText
+    {
+        get
+        {
+            float v = Parameter.Value;
+            string number = Math.Abs(v) >= 10 || v == MathF.Round(v)
+                ? v.ToString("0", CultureInfo.InvariantCulture)
+                : v.ToString("0.0", CultureInfo.InvariantCulture);
+            return Parameter.Unit.Length == 0 ? number : $"{number} {Parameter.Unit}";
+        }
+    }
+}
+
+/// <summary>エフェクト1つ分の表示。</summary>
+public sealed class EffectViewModel : ObservableObject
+{
+    /// <summary>作成する。</summary>
+    public EffectViewModel(IEffect effect)
+    {
+        Effect = effect ?? throw new ArgumentNullException(nameof(effect));
+        Parameters = effect.Parameters.Select(p => new EffectParameterViewModel(p)).ToList();
+    }
+
+    /// <summary>元のエフェクト</summary>
+    public IEffect Effect { get; }
+
+    /// <summary>表示名</summary>
+    public string Name => Effect.Name;
+
+    /// <summary>ON/OFF</summary>
+    public bool Enabled
+    {
+        get => Effect.Enabled;
+        set
+        {
+            if (Effect.Enabled != value)
+            {
+                Effect.Enabled = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>パラメーター</summary>
+    public IReadOnlyList<EffectParameterViewModel> Parameters { get; }
+}
+
+/// <summary>録音一覧の1行の表示。</summary>
+public sealed class RecordingItemViewModel
+{
+    /// <summary>作成する。</summary>
+    public RecordingItemViewModel(RecordingInfo info)
+    {
+        Info = info ?? throw new ArgumentNullException(nameof(info));
+    }
+
+    /// <summary>元の情報</summary>
+    public RecordingInfo Info { get; }
+
+    /// <summary>パス</summary>
+    public string FilePath => Info.FilePath;
+
+    /// <summary>ファイル名</summary>
+    public string FileName => Info.FileName;
+
+    /// <summary>WAV かどうか（MP3 変換の対象）</summary>
+    public bool IsWav => string.Equals(Path.GetExtension(Info.FilePath), ".wav", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>長さの表示（例「1:23」、1時間以上は「1:02:03」、不明は「--:--」）</summary>
+    public string DurationText => Info.Duration is TimeSpan d ? FormatDuration(d) : "--:--";
+
+    /// <summary>大きさの表示（KB / MB）</summary>
+    public string SizeText => Info.SizeBytes >= 1024 * 1024
+        ? (Info.SizeBytes / 1024.0 / 1024.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB"
+        : (Info.SizeBytes / 1024.0).ToString("0", CultureInfo.InvariantCulture) + " KB";
+
+    /// <summary>更新日時の表示</summary>
+    public string ModifiedText => Info.Modified.ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>長さを「分:秒」（1時間以上は「時:分:秒」）にする。</summary>
+    public static string FormatDuration(TimeSpan d) => d.TotalHours >= 1
+        ? $"{(int)d.TotalHours}:{d.Minutes:00}:{d.Seconds:00}"
+        : $"{d.Minutes}:{d.Seconds:00}";
+}

@@ -1,11 +1,12 @@
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Synth.Presets;
 
 namespace MusicSoftware.Synth;
 
 /// <summary>
 /// シンセサイザーモードの入口。シェル（App の ModeCatalog）はここからモードを作る。
-/// シンセサイザー担当は、実装ができたら Create が本物の IModeModule を返すように変更する。
+/// Create はシンセサイザーモード本体（<see cref="SynthModeModule"/>）を返す。
 /// </summary>
 public static class SynthMode
 {
@@ -13,7 +14,7 @@ public static class SynthMode
     public const string DisplayName = "シンセサイザー";
 
     /// <summary>説明</summary>
-    public const string Description = "鍵盤で音を鳴らすシンセサイザー（第2段階）";
+    public const string Description = "鍵盤・PC キーボード・MIDI キーボードで演奏するシンセサイザー";
 
     /// <summary>タブの並び順</summary>
     public const int Order = 20;
@@ -23,8 +24,10 @@ public static class SynthMode
     public static IModeModule Create(ModeContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-
-        // 実装ができるまでは「準備中」を表示する
-        return new PlaceholderModeModule(ModeIds.Synth, DisplayName, Description, Order);
+        return new SynthModeModule(context, new PresetRepository(PresetDirectory, context.Logger));
     }
+
+    /// <summary>利用者のプリセットの置き場所（%APPDATA%\MusicSoftwareP1\presets\synth）</summary>
+    public static string PresetDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MusicSoftwareP1", "presets", "synth");
 }

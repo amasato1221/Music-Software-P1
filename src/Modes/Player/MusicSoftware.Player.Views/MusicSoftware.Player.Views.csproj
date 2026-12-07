@@ -7,6 +7,11 @@
     <RootNamespace>MusicSoftware.Player.Views</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- 版数は Directory.Packages.props で一元管理（共通基盤で登録済み） -->
+    <PackageReference Include="NAudio" />
+    <PackageReference Include="TagLibSharp" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\MusicSoftware.Player\MusicSoftware.Player.csproj" />
     <ProjectReference Include="..\..\..\MusicSoftware.Shared.Wpf\MusicSoftware.Shared.Wpf.csproj" />
   </ItemGroup>

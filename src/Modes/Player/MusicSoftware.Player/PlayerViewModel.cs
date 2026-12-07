@@ -1,0 +1,1176 @@
+using System.Collections.ObjectModel;
+using MusicSoftware.Audio.Dsp;
+using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Player.Features;
+using MusicSoftware.Player.Models;
+using MusicSoftware.Player.Playback;
+using MusicSoftware.Player.Playlist;
+
+namespace MusicSoftware.Player;
+
+/// <summary>再生の状態</summary>
+public enum PlaybackState
+{
+    /// <summary>停止</summary>
+    Stopped,
+
+    /// <summary>再生中</summary>
+    Playing,
+
+    /// <summary>一時停止</summary>
+    Paused,
+}
+
+/// <summary>
+/// プレイヤー画面の ViewModel。UI スレッドからだけ呼ぶこと（再生エンジンの通知は UI スレッドへ移してから処理する）。
+/// </summary>
+public sealed class PlayerViewModel : ObservableObject, IDisposable
+{
+    /// <summary>波形の区間の数</summary>
+    public const int WaveformPoints = 800;
+
+    /// <summary>スペクトラムの棒の本数</summary>
+    public const int SpectrumBarCount = 32;
+
+    /// <summary>「前へ」で曲の先頭に戻す境目</summary>
+    public static readonly TimeSpan RestartThreshold = TimeSpan.FromSeconds(3);
+
+    /// <summary>←→キーで移動する秒数</summary>
+    public static readonly TimeSpan SeekStep = TimeSpan.FromSeconds(5);
+
+    /// <summary>↑↓キーで変える音量</summary>
+    public const double VolumeStep = 0.05;
+
+    private const string SettingsSection = ModeIds.Player;
+
+    private readonly ModeContext _context;
+    private readonly PlayerDependencies _deps;
+    private readonly IPlaybackEngine _engine;
+    private readonly ABRepeat _abRepeat = new();
+    private readonly SleepTimer _sleepTimer;
+    private readonly SpectrumAnalyzer _analyzer = new(PlaybackEngine.SpectrumBlockSize, SpectrumBarCount);
+    private CancellationTokenSource? _waveformCancel;
+    private float[]? _latestSamples;
+    private PlaybackState _state;
+    private double _volume;
+    private bool _muted;
+    private float _fade = 1f;
+    private TimeSpan _position;
+    private TimeSpan _duration;
+    private Track? _selectedTrack;
+    private string _searchText = string.Empty;
+    private float[] _spectrumBars = new float[SpectrumBarCount];
+    private float[] _waveformPeaks = Array.Empty<float>();
+    private TrackInfo? _nowPlaying;
+    private string _equalizerPreset = EqualizerPresets.Flat;
+    private bool _equalizerEnabled;
+    private bool _applyingPreset;
+    private bool _disposed;
+
+    /// <summary>作成する。前回の設定（音量・プレイリストなど）を読み込む。</summary>
+    public PlayerViewModel(ModeContext context, PlayerDependencies deps)
+    {
+        _context = context ?? throw new ArgumentNullException(nameof(context));
+        _deps = deps ?? throw new ArgumentNullException(nameof(deps));
+        _engine = deps.Engine;
+        _sleepTimer = new SleepTimer(deps.Time);
+        Playlist = new PlaylistManager(deps.Random);
+
+        EqualizerBands = new ObservableCollection<EqualizerBandViewModel>(
+            Enumerable.Range(0, EqualizerSampleProvider.BandCount).Select(i => new EqualizerBandViewModel(i, OnBandChanged)));
+
+        PlayPauseCommand = new RelayCommand(PlayPause);
+        StopCommand = new RelayCommand(Stop);
+        NextCommand = new RelayCommand(() => Next(true));
+        PreviousCommand = new RelayCommand(Previous);
+        SeekCommand = new RelayCommand(p => SeekToRatio(Convert.ToDouble(p, System.Globalization.CultureInfo.InvariantCulture)), _ => _engine.IsLoaded);
+        PlayTrackCommand = new RelayCommand(p => PlayTrack(p as Track), null);
+        AddFilesCommand = new RelayCommand(AddFilesFromDialog);
+        AddFolderCommand = new RelayCommand(AddFolderFromDialog);
+        RemoveSelectedCommand = new RelayCommand(RemoveSelected);
+        ClearCommand = new RelayCommand(ClearPlaylist);
+        MoveUpCommand = new RelayCommand(() => MoveSelected(-1));
+        MoveDownCommand = new RelayCommand(() => MoveSelected(1));
+        SortCommand = new RelayCommand(p => Sort(Enum.Parse<TrackSortKey>(Convert.ToString(p, System.Globalization.CultureInfo.InvariantCulture)!)), null);
+        OpenPlaylistCommand = new RelayCommand(OpenPlaylistFromDialog);
+        SavePlaylistCommand = new RelayCommand(SavePlaylistFromDialog);
+        ToggleMuteCommand = new RelayCommand(() => IsMuted = !IsMuted);
+        CycleRepeatCommand = new RelayCommand(CycleRepeat);
+        ABRepeatCommand = new RelayCommand(PressABRepeat);
+        StartSleepTimerCommand = new RelayCommand(p => StartSleepTimer(Convert.ToInt32(p, System.Globalization.CultureInfo.InvariantCulture)), null);
+        CancelSleepTimerCommand = new RelayCommand(CancelSleepTimer);
+
+        _engine.PlaybackEnded += OnEngineEnded;
+        _engine.SpectrumSamples += OnEngineSamples;
+        Playlist.CurrentChanged += (_, _) => OnPropertyChanged(nameof(CurrentTrack));
+
+        RestoreSettings();
+    }
+
+    // ───────────── 表示する値 ─────────────
+
+    /// <summary>プレイリスト</summary>
+    public PlaylistManager Playlist { get; }
+
+    /// <summary>曲の一覧</summary>
+    public ObservableCollection<Track> Tracks => Playlist.Tracks;
+
+    /// <summary>再生中（または最後に再生した）曲</summary>
+    public Track? CurrentTrack => Playlist.Current;
+
+    /// <summary>一覧で選択中の曲</summary>
+    public Track? SelectedTrack
+    {
+        get => _selectedTrack;
+        set => SetProperty(ref _selectedTrack, value);
+    }
+
+    /// <summary>再生の状態</summary>
+    public PlaybackState State
+    {
+        get => _state;
+        private set
+        {
+            if (SetProperty(ref _state, value))
+            {
+                OnPropertyChanged(nameof(IsPlaying));
+            }
+        }
+    }
+
+    /// <summary>再生中か（再生／一時停止ボタンの表示切替用）</summary>
+    public bool IsPlaying => _state == PlaybackState.Playing;
+
+    /// <summary>再生中の曲の情報（なければ null）</summary>
+    public TrackInfo? NowPlaying
+    {
+        get => _nowPlaying;
+        private set
+        {
+            if (SetProperty(ref _nowPlaying, value))
+            {
+                OnPropertyChanged(nameof(NowPlayingTitle));
+                OnPropertyChanged(nameof(NowPlayingSubtitle));
+                OnPropertyChanged(nameof(CoverImage));
+            }
+        }
+    }
+
+    /// <summary>曲名の表示</summary>
+    public string NowPlayingTitle => _nowPlaying?.Title ?? "曲が選ばれていません";
+
+    /// <summary>アーティストとアルバムの表示</summary>
+    public string NowPlayingSubtitle => _nowPlaying is null
+        ? string.Empty
+        : string.Join(" ／ ", new[] { _nowPlaying.Artist, _nowPlaying.Album }.Where(s => s.Length > 0));
+
+    /// <summary>ジャケット画像（なければ null）</summary>
+    public byte[]? CoverImage => _nowPlaying?.CoverImage;
+
+    /// <summary>再生位置（秒）。設定するとシークする（スライダー用）。</summary>
+    public double PositionSeconds
+    {
+        get => _position.TotalSeconds;
+        set => Seek(TimeSpan.FromSeconds(value));
+    }
+
+    /// <summary>曲の長さ（秒）</summary>
+    public double DurationSeconds => _duration.TotalSeconds;
+
+    /// <summary>再生位置の表示</summary>
+    public string PositionText => TimeFormat.Format(_position);
+
+    /// <summary>曲の長さの表示</summary>
+    public string DurationText => TimeFormat.Format(_duration);
+
+    /// <summary>再生位置の割合（0～1、波形表示用）</summary>
+    public double Progress => _duration > TimeSpan.Zero ? Math.Clamp(_position / _duration, 0, 1) : 0;
+
+    /// <summary>音量（0～1）</summary>
+    public double Volume
+    {
+        get => _volume;
+        set
+        {
+            if (SetProperty(ref _volume, Math.Clamp(value, 0, 1)))
+            {
+                OnPropertyChanged(nameof(VolumePercent));
+                ApplyVolume();
+            }
+        }
+    }
+
+    /// <summary>音量（%）の表示</summary>
+    public int VolumePercent => (int)Math.Round(_volume * 100);
+
+    /// <summary>ミュート</summary>
+    public bool IsMuted
+    {
+        get => _muted;
+        set
+        {
+            if (SetProperty(ref _muted, value))
+            {
+                ApplyVolume();
+            }
+        }
+    }
+
+    /// <summary>シャッフル</summary>
+    public bool Shuffle
+    {
+        get => Playlist.Shuffle;
+        set
+        {
+            if (Playlist.Shuffle != value)
+            {
+                Playlist.Shuffle = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>リピートの種類</summary>
+    public RepeatMode Repeat
+    {
+        get => Playlist.Repeat;
+        set
+        {
+            if (Playlist.Repeat != value)
+            {
+                Playlist.Repeat = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(RepeatText));
+            }
+        }
+    }
+
+    /// <summary>リピートの表示</summary>
+    public string RepeatText => Playlist.Repeat switch
+    {
+        RepeatMode.All => "全曲リピート",
+        RepeatMode.One => "1曲リピート",
+        _ => "リピートなし",
+    };
+
+    /// <summary>イコライザーの各バンド</summary>
+    public ObservableCollection<EqualizerBandViewModel> EqualizerBands { get; }
+
+    /// <summary>プリセット名の一覧</summary>
+    public IReadOnlyList<string> EqualizerPresetNames => EqualizerPresets.Names;
+
+    /// <summary>選択中のプリセット名（手動で変えると「カスタム」）。設定するとプリセットを当てる。</summary>
+    public string EqualizerPreset
+    {
+        get => _equalizerPreset;
+        set => ApplyPreset(value);
+    }
+
+    /// <summary>イコライザーを使うか</summary>
+    public bool EqualizerEnabled
+    {
+        get => _equalizerEnabled;
+        set
+        {
+            if (SetProperty(ref _equalizerEnabled, value))
+            {
+                _engine.EqualizerEnabled = value;
+            }
+        }
+    }
+
+    /// <summary>スペクトラムの棒（0～1）</summary>
+    public float[] SpectrumBars
+    {
+        get => _spectrumBars;
+        private set => SetProperty(ref _spectrumBars, value);
+    }
+
+    /// <summary>波形（0～1、曲を読み込むと裏で作る）</summary>
+    public float[] WaveformPeaks
+    {
+        get => _waveformPeaks;
+        private set => SetProperty(ref _waveformPeaks, value);
+    }
+
+    /// <summary>プレイリストの検索文字（タイトル・アーティスト・アルバム・ファイル名）</summary>
+    public string SearchText
+    {
+        get => _searchText;
+        set => SetProperty(ref _searchText, value ?? string.Empty);
+    }
+
+    /// <summary>A-B リピートの状態</summary>
+    public ABRepeatState ABRepeatState => _abRepeat.State;
+
+    /// <summary>A-B リピートの表示</summary>
+    public string ABRepeatText => _abRepeat.State switch
+    {
+        ABRepeatState.PointASet => $"A={TimeFormat.Format(_abRepeat.PointA)}（B を待っています）",
+        ABRepeatState.Active => $"A={TimeFormat.Format(_abRepeat.PointA)} ～ B={TimeFormat.Format(_abRepeat.PointB)}",
+        _ => "A-B リピート：なし",
+    };
+
+    /// <summary>スリープタイマーの選択肢（分）</summary>
+    public IReadOnlyList<int> SleepTimerChoices => SleepTimer.Choices;
+
+    /// <summary>スリープタイマーの表示</summary>
+    public string SleepTimerText => _sleepTimer.IsRunning
+        ? $"スリープ：残り {TimeFormat.Format(_sleepTimer.Remaining)}"
+        : "スリープ：なし";
+
+    /// <summary>最後に始めたタグ読み込みの処理（テスト用）</summary>
+    internal Task LastTagLoad { get; private set; } = Task.CompletedTask;
+
+    /// <summary>最後に始めた波形作成の処理（テスト用）</summary>
+    internal Task LastWaveformLoad { get; private set; } = Task.CompletedTask;
+
+    // ───────────── コマンド ─────────────
+
+    /// <summary>再生／一時停止</summary>
+    public RelayCommand PlayPauseCommand { get; }
+
+    /// <summary>停止</summary>
+    public RelayCommand StopCommand { get; }
+
+    /// <summary>次の曲</summary>
+    public RelayCommand NextCommand { get; }
+
+    /// <summary>前の曲</summary>
+    public RelayCommand PreviousCommand { get; }
+
+    /// <summary>シーク（引数は 0～1）</summary>
+    public RelayCommand SeekCommand { get; }
+
+    /// <summary>指定した曲を再生（引数は Track）</summary>
+    public RelayCommand PlayTrackCommand { get; }
+
+    /// <summary>ファイルを追加</summary>
+    public RelayCommand AddFilesCommand { get; }
+
+    /// <summary>フォルダを追加</summary>
+    public RelayCommand AddFolderCommand { get; }
+
+    /// <summary>選択中の曲を削除</summary>
+    public RelayCommand RemoveSelectedCommand { get; }
+
+    /// <summary>全て削除</summary>
+    public RelayCommand ClearCommand { get; }
+
+    /// <summary>選択中の曲を上へ</summary>
+    public RelayCommand MoveUpCommand { get; }
+
+    /// <summary>選択中の曲を下へ</summary>
+    public RelayCommand MoveDownCommand { get; }
+
+    /// <summary>並べ替え（引数は "Title"／"Artist"／"Duration"）</summary>
+    public RelayCommand SortCommand { get; }
+
+    /// <summary>プレイリストを開く</summary>
+    public RelayCommand OpenPlaylistCommand { get; }
+
+    /// <summary>プレイリストを保存</summary>
+    public RelayCommand SavePlaylistCommand { get; }
+
+    /// <summary>ミュート切替</summary>
+    public RelayCommand ToggleMuteCommand { get; }
+
+    /// <summary>リピート切替（なし → 全曲 → 1曲）</summary>
+    public RelayCommand CycleRepeatCommand { get; }
+
+    /// <summary>A-B リピート</summary>
+    public RelayCommand ABRepeatCommand { get; }
+
+    /// <summary>スリープタイマー開始（引数は分）</summary>
+    public RelayCommand StartSleepTimerCommand { get; }
+
+    /// <summary>スリープタイマー取り消し</summary>
+    public RelayCommand CancelSleepTimerCommand { get; }
+
+    // ───────────── 曲の追加・削除 ─────────────
+
+    /// <summary>
+    /// 曲を追加する。M3U/M3U8 は中の曲を追加する。対応していない形式は読み飛ばしてステータスに件数を出す。
+    /// </summary>
+    /// <returns>追加した曲の数</returns>
+    public int AddFiles(IEnumerable<string> paths, bool playNow)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        var tracks = new List<Track>();
+        int skipped = 0;
+        foreach (string path in paths)
+        {
+            if (SupportedFormats.IsPlaylist(path))
+            {
+                tracks.AddRange(ReadPlaylistFile(path));
+            }
+            else if (SupportedFormats.IsAudio(path))
+            {
+                tracks.Add(new Track(path));
+            }
+            else
+            {
+                skipped++;
+            }
+        }
+
+        if (skipped > 0)
+        {
+            _context.Status.Report($"対応していない形式のファイルを {skipped} 件読み飛ばしました");
+        }
+
+        int first = Playlist.Add(tracks);
+        LoadTagsInBackground(tracks);
+        if (playNow && first >= 0)
+        {
+            PlayIndex(first);
+        }
+
+        return tracks.Count;
+    }
+
+    /// <summary>ほかのモードから曲を受け取る（IPlaylistSink）。UI スレッド以外から呼ばれた場合は UI スレッドへ移す。</summary>
+    public void Enqueue(IEnumerable<string> filePaths, bool playNow)
+    {
+        ArgumentNullException.ThrowIfNull(filePaths);
+        string[] copy = filePaths.ToArray();
+        if (_context.Dispatcher.CheckAccess())
+        {
+            AddFiles(copy, playNow);
+        }
+        else
+        {
+            _context.Dispatcher.Post(() => AddFiles(copy, playNow));
+        }
+    }
+
+    /// <summary>曲を削除する。再生中の曲なら停止して「曲なし」にする。</summary>
+    public void RemoveAt(int index)
+    {
+        bool wasCurrent = index == Playlist.CurrentIndex;
+        if (Playlist.RemoveAt(index) && wasCurrent)
+        {
+            CloseCurrent();
+        }
+    }
+
+    /// <summary>曲を移動する（ドラッグ＆ドロップ用）。</summary>
+    public bool MoveTrack(int from, int to) => Playlist.Move(from, to);
+
+    /// <summary>検索文字に合う曲か（画面の絞り込み用）。</summary>
+    public bool Matches(Track track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        if (_searchText.Length == 0)
+        {
+            return true;
+        }
+
+        return Contains(track.Title) || Contains(track.Artist) || Contains(track.Info.Album) || Contains(Path.GetFileName(track.Path));
+    }
+
+    // ───────────── 再生操作 ─────────────
+
+    /// <summary>
+    /// 再生／一時停止。停止中は、選択中の曲が現在の曲と違えばその曲、現在の曲があればその曲、なければ再生順の先頭を再生する。
+    /// </summary>
+    public void PlayPause()
+    {
+        switch (_state)
+        {
+            case PlaybackState.Playing:
+                _engine.Pause();
+                State = PlaybackState.Paused;
+                return;
+            case PlaybackState.Paused:
+                _engine.Play();
+                State = PlaybackState.Playing;
+                return;
+        }
+
+        int selected = _selectedTrack is null ? -1 : Tracks.IndexOf(_selectedTrack);
+        if (selected >= 0 && selected != Playlist.CurrentIndex)
+        {
+            PlayIndex(selected);
+        }
+        else if (Playlist.CurrentIndex >= 0)
+        {
+            PlayIndex(Playlist.CurrentIndex);
+        }
+        else if (Tracks.Count > 0)
+        {
+            PlayIndex(Playlist.FirstIndex());
+        }
+        else
+        {
+            _context.Status.Report("再生する曲がありません");
+        }
+    }
+
+    /// <summary>指定した曲を再生する（一覧のダブルクリック）。</summary>
+    public void PlayTrack(Track? track)
+    {
+        int index = track is null ? -1 : Tracks.IndexOf(track);
+        if (index >= 0)
+        {
+            PlayIndex(index);
+        }
+    }
+
+    /// <summary>停止して先頭へ戻す。</summary>
+    public void Stop()
+    {
+        _engine.Stop();
+        State = PlaybackState.Stopped;
+        UpdatePosition();
+    }
+
+    /// <summary>次の曲へ。次がなければ停止する。</summary>
+    /// <param name="userRequested">ボタン・キー操作なら true、曲の終わりなら false</param>
+    public void Next(bool userRequested)
+    {
+        if (Playlist.MoveNext(userRequested))
+        {
+            LoadAndPlay(Playlist.Current!);
+        }
+        else
+        {
+            Stop();
+        }
+    }
+
+    /// <summary>
+    /// 前の曲へ。再生中または一時停止中で3秒を超えていれば曲の先頭へ戻す。前の曲がなければ曲の先頭へ戻す。
+    /// </summary>
+    public void Previous()
+    {
+        bool active = _state == PlaybackState.Playing || _state == PlaybackState.Paused;
+        if (active && _engine.Position > RestartThreshold)
+        {
+            Seek(TimeSpan.Zero);
+        }
+        else if (Playlist.MovePrevious())
+        {
+            LoadAndPlay(Playlist.Current!);
+        }
+        else
+        {
+            Seek(TimeSpan.Zero);
+        }
+    }
+
+    /// <summary>指定位置へ移動する（曲の範囲に丸める）。</summary>
+    public void Seek(TimeSpan position)
+    {
+        if (!_engine.IsLoaded)
+        {
+            return;
+        }
+
+        _engine.Position = position;
+        UpdatePosition();
+    }
+
+    /// <summary>曲の割合（0～1）の位置へ移動する（波形のクリック）。</summary>
+    public void SeekToRatio(double ratio) => Seek(_engine.Duration * Math.Clamp(ratio, 0, 1));
+
+    /// <summary>
+    /// 定期処理（画面のタイマーから約30回／秒）。再生位置・スペクトラム・A-B リピート・スリープタイマーを更新する。
+    /// </summary>
+    public void Tick()
+    {
+        if (_engine.IsLoaded)
+        {
+            TimeSpan? jump = _abRepeat.CheckJump(_engine.Position);
+            if (jump is TimeSpan pointA)
+            {
+                _engine.Position = pointA;
+            }
+
+            UpdatePosition();
+        }
+
+        float[]? samples = Interlocked.Exchange(ref _latestSamples, null);
+        if (samples is not null)
+        {
+            SpectrumBars = _analyzer.ComputeBars(samples, _engine.SampleRate);
+        }
+        else if (_state != PlaybackState.Playing && _spectrumBars.Any(v => v > 0.001f))
+        {
+            // 止まっているときは棒をゆっくり下げる
+            SpectrumBars = _spectrumBars.Select(v => v * 0.8f).ToArray();
+        }
+
+        UpdateSleepTimer();
+    }
+
+    // ───────────── 音量・リピート・A-B・スリープ ─────────────
+
+    /// <summary>音量を増減する。</summary>
+    public void ChangeVolume(double delta) => Volume = _volume + delta;
+
+    /// <summary>リピートを「なし → 全曲 → 1曲 → なし」と切り替える。</summary>
+    public void CycleRepeat() => Repeat = Playlist.Repeat switch
+    {
+        RepeatMode.None => RepeatMode.All,
+        RepeatMode.All => RepeatMode.One,
+        _ => RepeatMode.None,
+    };
+
+    /// <summary>A-B リピートのボタン。</summary>
+    public void PressABRepeat()
+    {
+        if (!_engine.IsLoaded)
+        {
+            _context.Status.Report("曲を再生してから A-B リピートを設定してください");
+            return;
+        }
+
+        if (!_abRepeat.Press(_engine.Position))
+        {
+            _context.Status.Report("B は A より後ろの位置で設定してください");
+        }
+
+        NotifyABRepeat();
+    }
+
+    /// <summary>スリープタイマーを開始する。</summary>
+    public void StartSleepTimer(int minutes)
+    {
+        _sleepTimer.Start(minutes);
+        SetFade(1f);
+        _context.Status.Report($"{minutes} 分後に停止します");
+        OnPropertyChanged(nameof(SleepTimerText));
+    }
+
+    /// <summary>スリープタイマーを取り消す。</summary>
+    public void CancelSleepTimer()
+    {
+        _sleepTimer.Cancel();
+        SetFade(1f);
+        OnPropertyChanged(nameof(SleepTimerText));
+    }
+
+    // ───────────── キー操作 ─────────────
+
+    /// <summary>キー操作（詳細設計書 4.4）。処理したら true。</summary>
+    public bool HandleKey(KeyInput key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (!key.IsDown || key.Alt)
+        {
+            return false;
+        }
+
+        switch (key.Key)
+        {
+            case "Space" when !key.Ctrl:
+                if (!key.IsRepeat)
+                {
+                    PlayPause();
+                }
+
+                return true;
+            case "Left":
+                if (key.Ctrl)
+                {
+                    Previous();
+                }
+                else
+                {
+                    Seek(_engine.Position - SeekStep);
+                }
+
+                return true;
+            case "Right":
+                if (key.Ctrl)
+                {
+                    Next(true);
+                }
+                else
+                {
+                    Seek(_engine.Position + SeekStep);
+                }
+
+                return true;
+            case "Up":
+                ChangeVolume(VolumeStep);
+                return true;
+            case "Down":
+                ChangeVolume(-VolumeStep);
+                return true;
+            case "M" when !key.Ctrl:
+                IsMuted = !IsMuted;
+                return true;
+            case "Delete":
+                RemoveSelected();
+                return true;
+            case "O" when key.Ctrl:
+                AddFilesFromDialog();
+                return true;
+            case "S" when key.Ctrl:
+                SavePlaylistFromDialog();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // ───────────── 設定 ─────────────
+
+    /// <summary>設定を保存する。</summary>
+    public void SaveState()
+    {
+        var settings = new PlayerSettings
+        {
+            Volume = _volume,
+            Muted = _muted,
+            Shuffle = Playlist.Shuffle,
+            Repeat = Playlist.Repeat,
+            EqualizerEnabled = _equalizerEnabled,
+            EqualizerPreset = _equalizerPreset,
+            EqualizerGains = EqualizerBands.Select(b => b.Gain).ToArray(),
+            Playlist = Tracks.Select(t => t.Path).ToList(),
+        };
+        _context.Settings.Save(SettingsSection, settings);
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _waveformCancel?.Cancel();
+        _waveformCancel?.Dispose();
+        _waveformCancel = null;
+        _engine.PlaybackEnded -= OnEngineEnded;
+        _engine.SpectrumSamples -= OnEngineSamples;
+        _engine.Dispose();
+    }
+
+    // ───────────── 内部処理 ─────────────
+
+    private void PlayIndex(int index)
+    {
+        Playlist.Select(index);
+        LoadAndPlay(Playlist.Current!);
+    }
+
+    /// <summary>曲を読み込んで再生する。読み込めなければ停止し、自動で次へは進まない。</summary>
+    private void LoadAndPlay(Track track)
+    {
+        _abRepeat.Clear();
+        NotifyABRepeat();
+        try
+        {
+            _engine.Load(track.Path);
+        }
+        catch (Exception ex)
+        {
+            _context.Logger.Warn($"再生できませんでした: {track.Path}", ex);
+            _context.Status.Report($"再生できませんでした（{track.Title}）：{ex.Message}");
+            CloseCurrent();
+            return;
+        }
+
+        _engine.Play();
+        State = PlaybackState.Playing;
+        NowPlaying = track.Info;
+        UpdatePosition();
+        LoadWaveformInBackground(track.Path);
+    }
+
+    /// <summary>曲を閉じて「曲なし」の表示にする。</summary>
+    private void CloseCurrent()
+    {
+        _waveformCancel?.Cancel();
+        _engine.Unload();
+        State = PlaybackState.Stopped;
+        NowPlaying = null;
+        WaveformPeaks = Array.Empty<float>();
+        UpdatePosition();
+    }
+
+    private void UpdatePosition()
+    {
+        TimeSpan position = _engine.Position;
+        TimeSpan duration = _engine.Duration;
+        bool durationChanged = duration != _duration;
+        _duration = duration;
+        if (position != _position || durationChanged)
+        {
+            _position = position;
+            OnPropertyChanged(nameof(PositionSeconds));
+            OnPropertyChanged(nameof(PositionText));
+            OnPropertyChanged(nameof(Progress));
+        }
+
+        if (durationChanged)
+        {
+            OnPropertyChanged(nameof(DurationSeconds));
+            OnPropertyChanged(nameof(DurationText));
+            SeekCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    private void UpdateSleepTimer()
+    {
+        bool wasRunning = _sleepTimer.IsRunning;
+        SleepTimerTick tick = _sleepTimer.Update();
+        if (tick.Expired)
+        {
+            Stop();
+            SetFade(1f);
+            _context.Status.Report("スリープタイマーで停止しました");
+        }
+        else
+        {
+            SetFade(tick.VolumeFactor);
+        }
+
+        if (wasRunning)
+        {
+            OnPropertyChanged(nameof(SleepTimerText));
+        }
+    }
+
+    private void SetFade(float fade)
+    {
+        _fade = fade;
+        ApplyVolume();
+    }
+
+    private void ApplyVolume() => _engine.Volume = _muted ? 0f : (float)(_volume * _fade);
+
+    private void RemoveSelected()
+    {
+        int index = _selectedTrack is null ? -1 : Tracks.IndexOf(_selectedTrack);
+        if (index < 0)
+        {
+            return;
+        }
+
+        RemoveAt(index);
+        SelectedTrack = Tracks.Count == 0 ? null : Tracks[Math.Min(index, Tracks.Count - 1)];
+    }
+
+    private void ClearPlaylist()
+    {
+        if (Tracks.Count == 0 || !_context.Dialogs.Confirm("プレイリスト", "プレイリストの曲を全て削除しますか？"))
+        {
+            return;
+        }
+
+        Playlist.Clear();
+        SelectedTrack = null;
+        CloseCurrent();
+    }
+
+    private void MoveSelected(int offset)
+    {
+        int index = _selectedTrack is null ? -1 : Tracks.IndexOf(_selectedTrack);
+        if (index >= 0)
+        {
+            Playlist.Move(index, index + offset);
+        }
+    }
+
+    private void Sort(TrackSortKey key) => Playlist.Sort(TrackComparers.For(key), descending: false);
+
+    private void AddFilesFromDialog()
+    {
+        IReadOnlyList<string> files = _context.Dialogs.OpenFiles("曲を追加", SupportedFormats.AudioFilter, multiselect: true);
+        if (files.Count > 0)
+        {
+            AddFiles(files, playNow: false);
+        }
+    }
+
+    private void AddFolderFromDialog()
+    {
+        string? folder = _context.Dialogs.PickFolder("フォルダの曲を追加");
+        if (folder is null)
+        {
+            return;
+        }
+
+        try
+        {
+            AddFiles(_deps.EnumerateFolder(folder).Where(SupportedFormats.IsAudio).Order(StringComparer.OrdinalIgnoreCase).ToList(), playNow: false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _context.Dialogs.ShowError("フォルダの曲を追加", $"フォルダを読み込めませんでした。\n{ex.Message}");
+        }
+    }
+
+    private void OpenPlaylistFromDialog()
+    {
+        IReadOnlyList<string> files = _context.Dialogs.OpenFiles("プレイリストを開く", SupportedFormats.PlaylistFilter, multiselect: false);
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        List<Track> tracks;
+        try
+        {
+            tracks = ReadPlaylistFileOrThrow(files[0]);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _context.Dialogs.ShowError("プレイリストを開く", $"プレイリストを読み込めませんでした。\n{ex.Message}");
+            return;
+        }
+
+        // 開いたプレイリストで置き換える
+        Playlist.Clear();
+        SelectedTrack = null;
+        CloseCurrent();
+        Playlist.Add(tracks);
+        LoadTagsInBackground(tracks);
+        _context.Status.Report($"プレイリストを開きました（{tracks.Count} 曲）");
+    }
+
+    private void SavePlaylistFromDialog()
+    {
+        if (Tracks.Count == 0)
+        {
+            _context.Status.Report("保存する曲がありません");
+            return;
+        }
+
+        string? path = _context.Dialogs.SaveFile("プレイリストを保存", SupportedFormats.PlaylistFilter, "プレイリスト.m3u8");
+        if (path is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _deps.FileStore.WriteAllText(path, M3uPlaylist.Serialize(Tracks, path));
+            _context.Status.Report($"プレイリストを保存しました：{Path.GetFileName(path)}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _context.Dialogs.ShowError("プレイリストを保存", $"保存できませんでした。\n{ex.Message}");
+        }
+    }
+
+    /// <summary>プレイリストファイル（ドロップ・追加されたもの）を読む。読めなければステータスに出して空を返す。</summary>
+    private List<Track> ReadPlaylistFile(string path)
+    {
+        try
+        {
+            return ReadPlaylistFileOrThrow(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _context.Status.Report($"プレイリストを読み込めませんでした：{Path.GetFileName(path)}");
+            return new List<Track>();
+        }
+    }
+
+    /// <summary>プレイリストファイルを読む。存在しない曲は読み飛ばす。</summary>
+    private List<Track> ReadPlaylistFileOrThrow(string path)
+    {
+        string text = _deps.FileStore.ReadAllText(path);
+        string directory = Path.GetDirectoryName(Path.GetFullPath(path))!;   // ファイルの絶対パスなので必ずフォルダがある
+        var tracks = new List<Track>();
+        int missing = 0;
+        foreach (M3uEntry entry in M3uPlaylist.Parse(text, directory))
+        {
+            if (!_deps.FileExists(entry.Path))
+            {
+                missing++;
+                continue;
+            }
+
+            var track = new Track(entry.Path);
+            if (entry.Title is not null)
+            {
+                track.Info = track.Info with { Title = entry.Title };
+            }
+
+            tracks.Add(track);
+        }
+
+        if (missing > 0)
+        {
+            _context.Status.Report($"見つからない曲を {missing} 件読み飛ばしました");
+        }
+
+        return tracks;
+    }
+
+    private void LoadTagsInBackground(IReadOnlyList<Track> tracks)
+    {
+        if (tracks.Count == 0)
+        {
+            return;
+        }
+
+        LastTagLoad = _deps.RunInBackground(() =>
+        {
+            foreach (Track track in tracks)
+            {
+                TrackInfo info;
+                try
+                {
+                    info = _deps.TagReader.Read(track.Path);
+                }
+                catch (Exception ex)
+                {
+                    // タグが読めなくてもファイル名のまま再生はできる
+                    _context.Logger.Warn($"タグを読めませんでした: {track.Path}", ex);
+                    continue;
+                }
+
+                _context.Dispatcher.Post(() => ApplyTrackInfo(track, info));
+            }
+        });
+    }
+
+    private void ApplyTrackInfo(Track track, TrackInfo info)
+    {
+        track.Info = info;
+        if (ReferenceEquals(track, Playlist.Current) && _engine.IsLoaded)
+        {
+            NowPlaying = info;
+        }
+    }
+
+    private void LoadWaveformInBackground(string path)
+    {
+        _waveformCancel?.Cancel();
+        _waveformCancel?.Dispose();
+        var cancel = new CancellationTokenSource();
+        _waveformCancel = cancel;
+        WaveformPeaks = Array.Empty<float>();
+        CancellationToken token = cancel.Token;
+
+        LastWaveformLoad = _deps.RunInBackground(() =>
+        {
+            float[] peaks;
+            try
+            {
+                peaks = _deps.WaveformLoader.Load(path, WaveformPoints, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                _context.Logger.Warn($"波形を作れませんでした: {path}", ex);
+                return;
+            }
+
+            _context.Dispatcher.Post(() =>
+            {
+                if (!token.IsCancellationRequested)
+                {
+                    WaveformPeaks = peaks;
+                }
+            });
+        });
+    }
+
+    private void OnEngineEnded(object? sender, EventArgs e) => _context.Dispatcher.Post(OnPlaybackEnded);
+
+    /// <summary>曲の終わり（UI スレッド）。通知が届くまでに別の曲を読み込んだ場合は何もしない。</summary>
+    private void OnPlaybackEnded()
+    {
+        if (_disposed || !_engine.HasEnded)
+        {
+            return;
+        }
+
+        Next(userRequested: false);
+    }
+
+    private void OnEngineSamples(object? sender, float[] samples) => Volatile.Write(ref _latestSamples, samples);
+
+    private void OnBandChanged(int band, float gain)
+    {
+        _engine.SetEqualizerGain(band, gain);
+        if (!_applyingPreset)
+        {
+            SetEqualizerPresetName(EqualizerPresets.Custom);
+        }
+    }
+
+    private void ApplyPreset(string? name)
+    {
+        if (!EqualizerPresets.TryGet(name, out float[] gains))
+        {
+            // 「カスタム」や不明な名前は、今のゲインのまま表示名だけ変える
+            SetEqualizerPresetName(EqualizerPresets.Custom);
+            return;
+        }
+
+        _applyingPreset = true;
+        try
+        {
+            for (int i = 0; i < gains.Length; i++)
+            {
+                EqualizerBands[i].Gain = gains[i];
+            }
+        }
+        finally
+        {
+            _applyingPreset = false;
+        }
+
+        SetEqualizerPresetName(name!);
+    }
+
+    private void SetEqualizerPresetName(string name)
+    {
+        _equalizerPreset = name;
+        OnPropertyChanged(nameof(EqualizerPreset));
+    }
+
+    private void NotifyABRepeat()
+    {
+        OnPropertyChanged(nameof(ABRepeatState));
+        OnPropertyChanged(nameof(ABRepeatText));
+    }
+
+    private bool Contains(string text) => text.Contains(_searchText, StringComparison.CurrentCultureIgnoreCase);
+
+    private void RestoreSettings()
+    {
+        PlayerSettings settings = _context.Settings.Load<PlayerSettings>(SettingsSection);
+        Volume = settings.Volume;
+        IsMuted = settings.Muted;
+        Repeat = settings.Repeat;
+        _equalizerEnabled = settings.EqualizerEnabled;
+        _engine.EqualizerEnabled = settings.EqualizerEnabled;
+
+        float[] gains = settings.EqualizerGains ?? Array.Empty<float>();
+        _applyingPreset = true;
+        for (int i = 0; i < EqualizerBands.Count; i++)
+        {
+            EqualizerBands[i].Gain = i < gains.Length ? gains[i] : 0f;
+        }
+
+        _applyingPreset = false;
+        SetEqualizerPresetName(settings.EqualizerPreset ?? EqualizerPresets.Custom);
+
+        List<Track> tracks = (settings.Playlist ?? new List<string>())
+            .Where(p => SupportedFormats.IsAudio(p) && _deps.FileExists(p))
+            .Select(p => new Track(p))
+            .ToList();
+        Playlist.Add(tracks);
+        Shuffle = settings.Shuffle;
+        ApplyVolume();
+        LoadTagsInBackground(tracks);
+    }
+}

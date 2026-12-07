@@ -1,0 +1,39 @@
+using MusicSoftware.Core.Services;
+using MusicSoftware.Player.Playback;
+using MusicSoftware.Player.Services;
+
+namespace MusicSoftware.Player;
+
+/// <summary>
+/// プレイヤーが使う部品。画面側（Views）が本物を、テストが偽物を渡す。
+/// </summary>
+public sealed class PlayerDependencies
+{
+    /// <summary>再生エンジン</summary>
+    public required IPlaybackEngine Engine { get; init; }
+
+    /// <summary>タグの読み取り</summary>
+    public required ITagReader TagReader { get; init; }
+
+    /// <summary>波形の作成</summary>
+    public required IWaveformLoader WaveformLoader { get; init; }
+
+    /// <summary>プレイリストファイルの読み書き</summary>
+    public ITextFileStore FileStore { get; init; } = new TextFileStore();
+
+    /// <summary>時刻（スリープタイマー用）</summary>
+    public TimeProvider Time { get; init; } = TimeProvider.System;
+
+    /// <summary>乱数（シャッフル用）</summary>
+    public Random Random { get; init; } = new();
+
+    /// <summary>ファイルがあるか</summary>
+    public Func<string, bool> FileExists { get; init; } = File.Exists;
+
+    /// <summary>フォルダの中のファイルを下の階層まで列挙する</summary>
+    public Func<string, IEnumerable<string>> EnumerateFolder { get; init; } =
+        folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories);
+
+    /// <summary>裏のスレッドで処理を動かす（テストではその場で実行する）</summary>
+    public Func<Action, Task> RunInBackground { get; init; } = Task.Run;
+}

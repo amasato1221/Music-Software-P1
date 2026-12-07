@@ -71,12 +71,37 @@
                 <RadioButton Content="選択" IsChecked="{Binding IsSelectTool}" GroupName="Tool" VerticalAlignment="Center" Margin="4,0" />
                 <RadioButton Content="鉛筆" IsChecked="{Binding IsPencilTool}" GroupName="Tool" VerticalAlignment="Center" Margin="4,0" />
                 <RadioButton Content="消しゴム" IsChecked="{Binding IsEraserTool}" GroupName="Tool" VerticalAlignment="Center" Margin="4,0" />
+                <RadioButton Content="コード" IsChecked="{Binding IsChordTool}" GroupName="Tool" VerticalAlignment="Center" Margin="4,0"
+                             ToolTip="空いた場所をクリックすると、下のコード名の和音をまとめて置く" />
                 <TextBlock Text="グリッド" Margin="12,0,3,0" />
                 <ComboBox ItemsSource="{Binding Grids}" SelectedItem="{Binding SelectedGrid}" Width="86" VerticalAlignment="Center" />
                 <Button Content="クオンタイズ" Command="{Binding QuantizeCommand}" ToolTip="選択中（なければすべて）のノートをグリッドに合わせる（Q）" />
                 <Button Content="すべて選択" Command="{Binding SelectAllCommand}" ToolTip="Ctrl+A" />
                 <Button Content="削除" Command="{Binding DeleteCommand}" ToolTip="Delete" />
                 <TextBlock Text="PCキーボード：A～L＝白鍵、W/E/T/Y/U/O/P＝黒鍵、Z/X＝オクターブ" Foreground="Gray" Margin="12,0,0,0" />
+            </WrapPanel>
+
+            <!-- 4段目：コードとキー（置ける音の制限） -->
+            <WrapPanel DockPanel.Dock="Top" Margin="4,0,4,4">
+                <TextBlock Text="コード" />
+                <TextBox Text="{Binding ChordText, UpdateSourceTrigger=PropertyChanged}" Width="80" VerticalAlignment="Center"
+                         ToolTip="例 C、Am7、F#m7-5、B♭maj7、C/E" />
+                <ComboBox ItemsSource="{Binding Inversions}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                          SelectedValue="{Binding Inversion}" Width="96" Margin="4,0" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding ChordError}" Foreground="Firebrick" Margin="2,0,8,0" />
+                <TextBlock Text="コード進行" />
+                <TextBox Text="{Binding ProgressionText, UpdateSourceTrigger=PropertyChanged}" Width="220" VerticalAlignment="Center"
+                         ToolTip="「|」で小節を区切る。1小節に2つ書くと半分ずつ。- は休み、% は前のコード。再生位置の小節から入力" />
+                <Button Content="入力" Command="{Binding InputProgressionCommand}" />
+                <TextBlock Text="{Binding ProgressionError}" Foreground="Firebrick" Margin="2,0,8,0" />
+                <TextBlock Text="置ける音" Margin="12,0,3,0" />
+                <ComboBox ItemsSource="{Binding PlacementLimits}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                          SelectedValue="{Binding PlacementLimit}" Width="112" VerticalAlignment="Center"
+                          ToolTip="スケールの音：キーのスケールの段だけ。コードの構成音：左のコードの段だけ" />
+                <TextBlock Text="キー" />
+                <ComboBox ItemsSource="{Binding KeyRoots}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                          SelectedValue="{Binding KeyRoot}" Width="72" VerticalAlignment="Center" />
+                <ComboBox ItemsSource="{Binding ScaleTypes}" SelectedItem="{Binding SelectedScale}" Width="150" Margin="4,0" VerticalAlignment="Center" />
             </WrapPanel>
 
             <Grid>

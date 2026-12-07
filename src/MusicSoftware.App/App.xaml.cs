@@ -2,6 +2,7 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Threading;
+using MusicSoftware.App.Diagnostics;
 using MusicSoftware.App.Services;
 using MusicSoftware.App.Update;
 using MusicSoftware.App.Views;
@@ -31,6 +32,8 @@ public partial class App : Application
     public const string DataFolderName = "MusicSoftwareP1";
 
     private IAppLogger _logger = NullLogger.Instance;
+    private CrashReporter? _crashReporter;
+    private ShellViewModel? _shell;
     private WasapiAudioOutput? _audioOutput;
     private WasapiAudioInput? _audioInput;
     private NAudioMidiInput? _midiInput;
@@ -72,6 +75,13 @@ public partial class App : Application
 
         var settings = new JsonSettingsStore(Path.Combine(RoamingDataFolder, "settings.json"), _logger);
         AppSettings appSettings = settings.Load<AppSettings>(ModeIds.App);
+
+        // 不具合の送信。同意は設定画面で変わるので、送るたびにそのときの値を見る
+        _crashReporter = new CrashReporter(
+            AppVersion,
+            () => (_shell?.AppSettings ?? appSettings).SendCrashReports,
+            ReadTodayLog,
+            _logger);
         var dispatcher = new WpfUiDispatcher(Dispatcher);
         var bridge = new ShellBridge();
 
@@ -134,12 +144,14 @@ public partial class App : Application
         _audioOutput.DeviceChanged += (_, _) => dispatcher.Post(() => shell.OutputDeviceName = _audioOutput.DeviceName);
 
         shell.Initialize();
+        _shell = shell;
         shell.LoadChangelog(ReadEmbeddedChangelog());
         var services = new AppServices(_audioOutput, _audioInput, _midiInput, _logger);
         mainWindow = new MainWindow(shell, factories, services);
         MainWindow = mainWindow;
         mainWindow.Show();
         ShowWhatsNew(shell, mainWindow);
+        AskCrashReportConsent(shell, mainWindow);
 
         // 起動の邪魔をしないよう、更新の確認は裏で行う
         _ = shell.CheckForUpdateAsync(manual: false);
@@ -164,6 +176,52 @@ public partial class App : Application
             _logger.Warn("更新履歴を読めませんでした", ex);
             return null;
         }
+    }
+
+    /// <summary>今日のログを読む（書き込み中でも読めるように共有して開く）。読めなければ null。</summary>
+    private string? ReadTodayLog()
+    {
+        if (_logger is not FileLogger fileLogger)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var stream = new FileStream(fileLogger.CurrentFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>まだ聞いていなければ、不具合の情報を作成者へ送るかを聞く（初回だけ）。</summary>
+    private void AskCrashReportConsent(ShellViewModel shell, Window owner)
+    {
+        if (!shell.NeedsCrashReportConsent)
+        {
+            return;
+        }
+
+        owner.Dispatcher.BeginInvoke(
+            () =>
+            {
+                MessageBoxResult answer = MessageBox.Show(
+                    owner,
+                    "アプリで不具合やクラッシュが起きたとき、その情報を作成者に自動で送ってもよいですか？\n\n"
+                    + "送るもの：エラーの内容、アプリと Windows の版、直前のログ（50行まで）\n"
+                    + "送らないもの：ユーザー名、PC 名、IP アドレス、ファイルの名前と場所（拡張子だけ残します）\n\n"
+                    + "あとから「ツール > 設定」でいつでも変えられます。",
+                    "不具合の情報の送信",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question,
+                    MessageBoxResult.No);
+                shell.SetCrashReportConsent(answer == MessageBoxResult.Yes);
+            },
+            DispatcherPriority.ApplicationIdle);
     }
 
     /// <summary>更新して最初の起動なら、メイン画面が出たあとにこの版の変更点を見せる。</summary>
@@ -192,6 +250,7 @@ public partial class App : Application
         _audioInput?.Dispose();
         _audioOutput?.Dispose();
         _logger.Info("終了しました");
+        _crashReporter?.Dispose();
         base.OnExit(e);
     }
 
@@ -211,6 +270,7 @@ public partial class App : Application
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         _logger.Error("想定外のエラーが発生しました", e.Exception);
+        _crashReporter?.Capture(e.Exception);
         MessageBox.Show(
             $"想定外のエラーが発生しました。\n\n{e.Exception.Message}\n\n詳しい内容はログに記録しました。\n{Path.Combine(LocalDataFolder, "logs")}",
             "エラー",

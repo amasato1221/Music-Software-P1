@@ -26,6 +26,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Velopack" />
+    <PackageReference Include="Sentry" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MusicSoftware.Shared.Wpf\MusicSoftware.Shared.Wpf.csproj" />

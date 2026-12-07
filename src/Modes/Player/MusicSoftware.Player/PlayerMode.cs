@@ -4,8 +4,7 @@ using MusicSoftware.Core.Modes;
 namespace MusicSoftware.Player;
 
 /// <summary>
-/// プレイヤーモードの入口。シェル（App の ModeCatalog）はここからモードを作る。
-/// プレイヤー担当は、実装ができたら Create が本物の IModeModule を返すように変更する。
+/// プレイヤーモードの入口。画面側の PlayerModeViewFactory が、再生エンジンなどの部品をそろえてここから作る。
 /// </summary>
 public static class PlayerMode
 {
@@ -13,18 +12,18 @@ public static class PlayerMode
     public const string DisplayName = "プレイヤー";
 
     /// <summary>説明</summary>
-    public const string Description = "音楽ファイルの再生・プレイリスト・イコライザー（第1段階）";
+    public const string Description = "音楽ファイルの再生・プレイリスト・イコライザー";
 
     /// <summary>タブの並び順</summary>
     public const int Order = 10;
 
     /// <summary>モードを作る。</summary>
     /// <param name="context">共通サービス</param>
-    public static IModeModule Create(ModeContext context)
+    /// <param name="deps">再生エンジンなどの部品</param>
+    public static IModeModule Create(ModeContext context, PlayerDependencies deps)
     {
         ArgumentNullException.ThrowIfNull(context);
-
-        // 実装ができるまでは「準備中」を表示する
-        return new PlaceholderModeModule(ModeIds.Player, DisplayName, Description, Order);
+        ArgumentNullException.ThrowIfNull(deps);
+        return new PlayerModeModule(context, deps);
     }
 }

@@ -1,4 +1,5 @@
 using MusicSoftware.Core.Changelog;
+using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
@@ -323,6 +324,18 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         }
 
         return show ? entry : null;
+    }
+
+    /// <summary>不具合の情報を送ることへの同意をまだ聞いていないか</summary>
+    public bool NeedsCrashReportConsent => CrashReportPolicy.NeedsConsent(_appSettings.SendCrashReports);
+
+    /// <summary>初回の同意の答えを保存する。</summary>
+    public void SetCrashReportConsent(bool consented)
+    {
+        _appSettings.SendCrashReports = consented;
+        _settings.Save(ModeIds.App, _appSettings);
+        _settings.Flush();
+        OnPropertyChanged(nameof(NeedsCrashReportConsent));
     }
 
     /// <summary>設定画面で OK が押されたときに呼ぶ。</summary>

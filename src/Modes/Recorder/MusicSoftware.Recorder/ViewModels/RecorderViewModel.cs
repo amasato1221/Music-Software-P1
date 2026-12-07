@@ -1,0 +1,1290 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Audio.Dsp;
+using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Recorder.Effects;
+using MusicSoftware.Recorder.Library;
+using MusicSoftware.Recorder.Platform;
+using MusicSoftware.Recorder.Processing;
+using MusicSoftware.Recorder.Recording;
+using MusicSoftware.Recorder.Tuning;
+using NAudio.Wave;
+
+namespace MusicSoftware.Recorder.ViewModels;
+
+/// <summary>
+/// 録音・エフェクト画面（M-04）の ViewModel。
+/// 入力デバイス・形式の選択、録音、モニター、チューナー、エフェクトチェーン、プリセット、録音一覧、ファイルへのエフェクト適用を扱う。
+/// </summary>
+public sealed class RecorderViewModel : ObservableObject, IDisposable
+{
+    /// <summary>入力を止めているときのレベル表示</summary>
+    private const string NoLevelText = "-- dB";
+
+    private readonly ModeContext _context;
+    private readonly RecorderPlatform _platform;
+    private readonly RecorderSettings _settings;
+    private readonly RecordingSession _session;
+    private readonly RecordingLibrary _library;
+    private readonly EffectPresetStore _presets;
+    private readonly FileEffectProcessor _processor;
+    private readonly LevelAccumulator _levels = new();
+    private readonly Tuner _tuner;
+    private readonly EffectChain _chain = new();
+
+    private InputDeviceOption? _selectedDevice;
+    private int _selectedSampleRate;
+    private int _selectedBitDepth;
+    private int _selectedChannels;
+    private double _leftLevel;
+    private double _rightLevel;
+    private string _levelText = NoLevelText;
+    private RecordingState _state = RecordingState.Stopped;
+    private string _elapsedText = "00:00:00";
+    private bool _isMonitorOn;
+    private volatile MonitorBuffer? _monitorBuffer;
+    private IDisposable? _monitorHandle;
+    private volatile bool _tunerEnabled;
+    private string _tunerText = "—";
+    private EffectViewModel? _selectedEffect;
+    private EffectTypeInfo? _selectedEffectType;
+    private string? _selectedPreset;
+    private string _presetName = "";
+    private RecordingItemViewModel? _selectedRecording;
+    private string _renameText = "";
+    private IDisposable? _previewHandle;
+    private IAudioFile? _previewFile;
+    private bool _isProcessing;
+    private double _processingProgress;
+    private string _processingText = "";
+    private CancellationTokenSource? _processingCts;
+    private bool _isActive;
+    private bool _disposed;
+
+    /// <summary>作成する。</summary>
+    public RecorderViewModel(ModeContext context, RecorderPlatform platform)
+    {
+        _context = context ?? throw new ArgumentNullException(nameof(context));
+        _platform = platform ?? throw new ArgumentNullException(nameof(platform));
+        _settings = context.Settings.Load<RecorderSettings>(ModeIds.Recorder);
+
+        RecordingFormat format = _settings.GetFormat();
+        _selectedSampleRate = format.SampleRate;
+        _selectedBitDepth = format.BitDepth;
+        _selectedChannels = format.Channels;
+        _tunerEnabled = _settings.TunerEnabled;
+
+        _session = new RecordingSession(platform.FileSystem);
+        _session.WriteFailed += OnWriteFailed;
+        string folder = string.IsNullOrWhiteSpace(_settings.RecordingFolder) ? platform.DefaultRecordingFolder : _settings.RecordingFolder;
+        _library = new RecordingLibrary(platform.FileSystem, platform.RecycleBin, platform.FileOpener.TryGetDuration, folder);
+        _presets = new EffectPresetStore(platform.FileSystem, platform.PresetFolder);
+        _processor = new FileEffectProcessor(platform.FileOpener, platform.FileSystem);
+        _tuner = new Tuner(platform.TunerScheduler);
+        _tuner.ReadingAvailable += OnTunerReading;
+
+        _chain.Changed += (_, _) => RebuildEffects();
+        _chain.ReplaceAll(EffectChainSerializer.CreateEffects(_settings.Effects ?? EffectChainSerializer.DefaultStates()));
+
+        _context.AudioInput.DataAvailable += OnInputData;
+        _context.AudioInput.Stopped += OnInputStopped;
+
+        RecordCommand = new RelayCommand(Record, () => _state != RecordingState.Recording);
+        PauseCommand = new RelayCommand(Pause, () => _state == RecordingState.Recording);
+        StopCommand = new RelayCommand(() => RunSafe(StopRecordingAsync), () => _state != RecordingState.Stopped);
+        ToggleMonitorCommand = new RelayCommand(ToggleMonitor);
+        RefreshDevicesCommand = new RelayCommand(RefreshDevices);
+        AddEffectCommand = new RelayCommand(AddEffect, () => _selectedEffectType is not null);
+        RemoveEffectCommand = new RelayCommand(p => _chain.Remove(((EffectViewModel)p!).Effect), p => p is EffectViewModel);
+        MoveEffectUpCommand = new RelayCommand(p => MoveEffect((EffectViewModel)p!, -1), p => p is EffectViewModel);
+        MoveEffectDownCommand = new RelayCommand(p => MoveEffect((EffectViewModel)p!, +1), p => p is EffectViewModel);
+        SavePresetCommand = new RelayCommand(SavePreset);
+        LoadPresetCommand = new RelayCommand(LoadPreset, () => _selectedPreset is not null);
+        DeletePresetCommand = new RelayCommand(DeletePreset, () => _selectedPreset is not null);
+        ChangeFolderCommand = new RelayCommand(ChangeFolder, () => _state == RecordingState.Stopped);
+        RefreshRecordingsCommand = new RelayCommand(RefreshRecordings);
+        PlayRecordingCommand = new RelayCommand(TogglePreview, () => IsPreviewPlaying || _selectedRecording is not null);
+        RenameRecordingCommand = new RelayCommand(RenameRecording, () => _selectedRecording is not null);
+        DeleteRecordingCommand = new RelayCommand(DeleteRecording, () => _selectedRecording is not null);
+        SendToPlayerCommand = new RelayCommand(SendToPlayer, () => _selectedRecording is not null);
+        ConvertToMp3Command = new RelayCommand(() => RunSafe(ConvertToMp3Async), CanConvertToMp3);
+        ApplyEffectsToFileCommand = new RelayCommand(() => RunSafe(ApplyEffectsToFileAsync), () => !_isProcessing);
+        CancelProcessingCommand = new RelayCommand(CancelProcessing, () => _isProcessing);
+
+        RefreshPresets();
+    }
+
+    // ───────────── 入力デバイスと形式 ─────────────
+
+    /// <summary>入力デバイスの一覧（先頭は「既定のデバイス」）</summary>
+    public ObservableCollection<InputDeviceOption> Devices { get; } = new();
+
+    /// <summary>選んでいる入力デバイス</summary>
+    public InputDeviceOption? SelectedDevice
+    {
+        get => _selectedDevice;
+        set
+        {
+            if (value is null || !SetProperty(ref _selectedDevice, value))
+            {
+                return;
+            }
+
+            if (_settings.DeviceId != value.Id)
+            {
+                _settings.DeviceId = value.Id;
+                RestartInputIfRunning();
+            }
+        }
+    }
+
+    /// <summary>選べるサンプリング周波数</summary>
+    public IReadOnlyList<int> SampleRates => RecordingFormat.SampleRates;
+
+    /// <summary>選べるビット数</summary>
+    public IReadOnlyList<int> BitDepths => RecordingFormat.BitDepths;
+
+    /// <summary>選べるチャンネル数</summary>
+    public IReadOnlyList<ChannelOption> ChannelOptions { get; } = new[] { new ChannelOption(1, "モノラル"), new ChannelOption(2, "ステレオ") };
+
+    /// <summary>サンプリング周波数（録音中は変えられない）</summary>
+    public int SelectedSampleRate
+    {
+        get => _selectedSampleRate;
+        set
+        {
+            if (!CanChangeFormat || !RecordingFormat.SampleRates.Contains(value) || !SetProperty(ref _selectedSampleRate, value))
+            {
+                return;
+            }
+
+            _settings.SampleRate = value;
+            RestartInputIfRunning();
+        }
+    }
+
+    /// <summary>ビット数（録音中は変えられない）</summary>
+    public int SelectedBitDepth
+    {
+        get => _selectedBitDepth;
+        set
+        {
+            if (!CanChangeFormat || !RecordingFormat.BitDepths.Contains(value) || !SetProperty(ref _selectedBitDepth, value))
+            {
+                return;
+            }
+
+            _settings.BitDepth = value;
+        }
+    }
+
+    /// <summary>チャンネル数（録音中は変えられない）</summary>
+    public int SelectedChannels
+    {
+        get => _selectedChannels;
+        set
+        {
+            if (!CanChangeFormat || !RecordingFormat.ChannelCounts.Contains(value) || !SetProperty(ref _selectedChannels, value))
+            {
+                return;
+            }
+
+            _settings.Channels = value;
+            RestartInputIfRunning();
+        }
+    }
+
+    /// <summary>デバイスと形式を変えられるか（停止中のみ）</summary>
+    public bool CanChangeFormat => _state == RecordingState.Stopped;
+
+    /// <summary>入力デバイスが動いているか</summary>
+    public bool IsInputRunning => _context.AudioInput.IsRunning;
+
+    // ───────────── レベルメーター ─────────────
+
+    /// <summary>左のレベル（0～1）</summary>
+    public double LeftLevel
+    {
+        get => _leftLevel;
+        private set => SetProperty(ref _leftLevel, value);
+    }
+
+    /// <summary>右のレベル（0～1）</summary>
+    public double RightLevel
+    {
+        get => _rightLevel;
+        private set => SetProperty(ref _rightLevel, value);
+    }
+
+    /// <summary>レベルの表示（例「L -12 dB / R -14 dB」）</summary>
+    public string LevelText
+    {
+        get => _levelText;
+        private set => SetProperty(ref _levelText, value);
+    }
+
+    // ───────────── 録音 ─────────────
+
+    /// <summary>録音の状態</summary>
+    public RecordingState State
+    {
+        get => _state;
+        private set
+        {
+            // 呼ばれるのは状態が変わるときだけ
+            _state = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanChangeFormat));
+            OnPropertyChanged(nameof(IsRecording));
+            OnPropertyChanged(nameof(IsPaused));
+            OnPropertyChanged(nameof(StateText));
+            RaiseAllCanExecuteChanged();
+        }
+    }
+
+    /// <summary>録音中か</summary>
+    public bool IsRecording => _state == RecordingState.Recording;
+
+    /// <summary>一時停止中か</summary>
+    public bool IsPaused => _state == RecordingState.Paused;
+
+    /// <summary>状態の表示</summary>
+    public string StateText => _state switch
+    {
+        RecordingState.Recording => "録音中",
+        RecordingState.Paused => "一時停止中",
+        _ => "停止中",
+    };
+
+    /// <summary>録音時間の表示（時:分:秒）</summary>
+    public string ElapsedText
+    {
+        get => _elapsedText;
+        private set => SetProperty(ref _elapsedText, value);
+    }
+
+    /// <summary>今録音しているファイル（停止後は最後のファイル）</summary>
+    public string? CurrentFilePath => _session.FilePath;
+
+    /// <summary>録音（停止中なら開始、一時停止中なら再開）</summary>
+    public RelayCommand RecordCommand { get; }
+
+    /// <summary>一時停止</summary>
+    public RelayCommand PauseCommand { get; }
+
+    /// <summary>停止して保存</summary>
+    public RelayCommand StopCommand { get; }
+
+    /// <summary>入力デバイスの一覧を取り直す</summary>
+    public RelayCommand RefreshDevicesCommand { get; }
+
+    // ───────────── モニター・チューナー ─────────────
+
+    /// <summary>モニター（入力をエフェクトつきで聞く）が ON か</summary>
+    public bool IsMonitorOn
+    {
+        get => _isMonitorOn;
+        private set
+        {
+            if (SetProperty(ref _isMonitorOn, value))
+            {
+                OnPropertyChanged(nameof(MonitorText));
+            }
+        }
+    }
+
+    /// <summary>モニターボタンの表示</summary>
+    public string MonitorText => _isMonitorOn ? "モニター ON" : "モニター OFF";
+
+    /// <summary>モニターの ON/OFF</summary>
+    public RelayCommand ToggleMonitorCommand { get; }
+
+    /// <summary>チューナーを使うか</summary>
+    public bool TunerEnabled
+    {
+        get => _tunerEnabled;
+        set
+        {
+            if (_tunerEnabled == value)
+            {
+                return;
+            }
+
+            _tunerEnabled = value;
+            _settings.TunerEnabled = value;
+            OnPropertyChanged();
+            TunerText = "—";
+        }
+    }
+
+    /// <summary>チューナーの表示（例「A4 +3¢（441.2 Hz）」、検出できないときは「—」）</summary>
+    public string TunerText
+    {
+        get => _tunerText;
+        private set => SetProperty(ref _tunerText, value);
+    }
+
+    // ───────────── エフェクトチェーン ─────────────
+
+    /// <summary>エフェクトチェーン（モニターで使う）</summary>
+    public EffectChain Chain => _chain;
+
+    /// <summary>並び順のエフェクト</summary>
+    public ObservableCollection<EffectViewModel> Effects { get; } = new();
+
+    /// <summary>選んでいるエフェクト</summary>
+    public EffectViewModel? SelectedEffect
+    {
+        get => _selectedEffect;
+        set => SetProperty(ref _selectedEffect, value);
+    }
+
+    /// <summary>追加できるエフェクトの種類</summary>
+    public IReadOnlyList<EffectTypeInfo> EffectTypes => EffectFactory.Types;
+
+    /// <summary>追加するエフェクトの種類</summary>
+    public EffectTypeInfo? SelectedEffectType
+    {
+        get => _selectedEffectType;
+        set
+        {
+            if (SetProperty(ref _selectedEffectType, value))
+            {
+                AddEffectCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>エフェクトを追加</summary>
+    public RelayCommand AddEffectCommand { get; }
+
+    /// <summary>エフェクトを削除（引数は EffectViewModel）</summary>
+    public RelayCommand RemoveEffectCommand { get; }
+
+    /// <summary>エフェクトを上へ（引数は EffectViewModel）</summary>
+    public RelayCommand MoveEffectUpCommand { get; }
+
+    /// <summary>エフェクトを下へ（引数は EffectViewModel）</summary>
+    public RelayCommand MoveEffectDownCommand { get; }
+
+    // ───────────── プリセット ─────────────
+
+    /// <summary>保存されているプリセット</summary>
+    public ObservableCollection<string> Presets { get; } = new();
+
+    /// <summary>選んでいるプリセット</summary>
+    public string? SelectedPreset
+    {
+        get => _selectedPreset;
+        set
+        {
+            if (SetProperty(ref _selectedPreset, value))
+            {
+                if (value is not null)
+                {
+                    PresetName = value;
+                }
+
+                LoadPresetCommand.RaiseCanExecuteChanged();
+                DeletePresetCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>保存するプリセットの名前（D-03 の代わりに画面の入力欄を使う）</summary>
+    public string PresetName
+    {
+        get => _presetName;
+        set => SetProperty(ref _presetName, value ?? "");
+    }
+
+    /// <summary>プリセットを保存</summary>
+    public RelayCommand SavePresetCommand { get; }
+
+    /// <summary>プリセットを読み込む</summary>
+    public RelayCommand LoadPresetCommand { get; }
+
+    /// <summary>プリセットを削除</summary>
+    public RelayCommand DeletePresetCommand { get; }
+
+    // ───────────── 録音一覧 ─────────────
+
+    /// <summary>録音フォルダ</summary>
+    public string RecordingFolder => _library.Folder;
+
+    /// <summary>録音一覧</summary>
+    public ObservableCollection<RecordingItemViewModel> Recordings { get; } = new();
+
+    /// <summary>選んでいる録音</summary>
+    public RecordingItemViewModel? SelectedRecording
+    {
+        get => _selectedRecording;
+        set
+        {
+            if (SetProperty(ref _selectedRecording, value))
+            {
+                RenameText = value is null ? "" : Path.GetFileNameWithoutExtension(value.FileName);
+                RaiseAllCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>新しい名前の入力欄</summary>
+    public string RenameText
+    {
+        get => _renameText;
+        set => SetProperty(ref _renameText, value ?? "");
+    }
+
+    /// <summary>試聴中か</summary>
+    public bool IsPreviewPlaying => _previewHandle is not null;
+
+    /// <summary>MP3 変換が使えるか</summary>
+    public bool IsMp3Available => _platform.Mp3Encoder.IsAvailable;
+
+    /// <summary>録音フォルダを変える（D-01）</summary>
+    public RelayCommand ChangeFolderCommand { get; }
+
+    /// <summary>一覧を取り直す</summary>
+    public RelayCommand RefreshRecordingsCommand { get; }
+
+    /// <summary>試聴の開始／停止</summary>
+    public RelayCommand PlayRecordingCommand { get; }
+
+    /// <summary>名前を変える</summary>
+    public RelayCommand RenameRecordingCommand { get; }
+
+    /// <summary>ごみ箱へ移動（D-02 で確認）</summary>
+    public RelayCommand DeleteRecordingCommand { get; }
+
+    /// <summary>プレイヤーで再生</summary>
+    public RelayCommand SendToPlayerCommand { get; }
+
+    /// <summary>MP3 に変換</summary>
+    public RelayCommand ConvertToMp3Command { get; }
+
+    // ───────────── ファイルへのエフェクト適用・MP3 変換の進捗 ─────────────
+
+    /// <summary>ファイルにエフェクトをかける（D-01 → D-01 → D-05）</summary>
+    public RelayCommand ApplyEffectsToFileCommand { get; }
+
+    /// <summary>処理を中止</summary>
+    public RelayCommand CancelProcessingCommand { get; }
+
+    /// <summary>処理中か（エフェクト適用・MP3 変換）</summary>
+    public bool IsProcessing
+    {
+        get => _isProcessing;
+        private set
+        {
+            // 呼ばれるのは true ⇔ false が変わるときだけ
+            _isProcessing = value;
+            OnPropertyChanged();
+            RaiseAllCanExecuteChanged();
+        }
+    }
+
+    /// <summary>進み具合（0～100）</summary>
+    public double ProcessingProgress
+    {
+        get => _processingProgress;
+        private set => SetProperty(ref _processingProgress, value);
+    }
+
+    /// <summary>処理の説明</summary>
+    public string ProcessingText
+    {
+        get => _processingText;
+        private set => SetProperty(ref _processingText, value);
+    }
+
+    // ───────────── モードの切替 ─────────────
+
+    /// <summary>タブが表示された：デバイス一覧と録音一覧を取り直し、メーターのために入力を開く。</summary>
+    public void Activate()
+    {
+        _isActive = true;
+        RefreshDevices();
+        RefreshRecordings();
+        EnsureInput();
+    }
+
+    /// <summary>別のタブへ：録音中・モニター中でなければ入力を止める。</summary>
+    public void Deactivate()
+    {
+        _isActive = false;
+        StopInputIfIdle();
+    }
+
+    /// <summary>終了してよいか。録音中・処理中なら確認する。</summary>
+    public async Task<bool> CanCloseAsync()
+    {
+        if (_state != RecordingState.Stopped)
+        {
+            if (!_context.Dialogs.Confirm("録音中です", "録音を停止して保存し、終了しますか？"))
+            {
+                return false;
+            }
+
+            await StopRecordingAsync();
+        }
+
+        if (_isProcessing)
+        {
+            if (!_context.Dialogs.Confirm("処理中です", "ファイルの処理を中止して終了しますか？"))
+            {
+                return false;
+            }
+
+            CancelProcessing();
+        }
+
+        return true;
+    }
+
+    /// <summary>設定を保存する。</summary>
+    public void SaveState()
+    {
+        _settings.Effects = EffectChainSerializer.ToStates(_chain);
+        _settings.RecordingFolder = _library.Folder;
+        _context.Settings.Save(ModeIds.Recorder, _settings);
+    }
+
+    /// <summary>
+    /// キー入力。録音一覧やプリセットの名前入力欄で文字を打つときに誤って録音が始まらないよう、
+    /// このモードではキー操作を割り当てない（ボタンで操作する）。
+    /// </summary>
+    public bool HandleKey(KeyInput key) => false;
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _context.AudioInput.DataAvailable -= OnInputData;
+        _context.AudioInput.Stopped -= OnInputStopped;
+        _processingCts?.Cancel();
+        StopPreview();
+        SetMonitor(false);
+        _session.Dispose();
+        if (_context.AudioInput.IsRunning)
+        {
+            _context.AudioInput.Stop();
+        }
+    }
+
+    // ───────────── 入力 ─────────────
+
+    /// <summary>入力デバイスの一覧を取り直す。保存してあったデバイスがなければ既定のデバイスを選ぶ。</summary>
+    public void RefreshDevices()
+    {
+        IReadOnlyList<AudioDeviceInfo> devices;
+        try
+        {
+            devices = _context.AudioInput.GetDevices();
+        }
+        catch (Exception ex)
+        {
+            _context.Logger.Warn("録音デバイスの一覧を取得できませんでした", ex);
+            devices = Array.Empty<AudioDeviceInfo>();
+        }
+
+        Devices.Clear();
+        Devices.Add(new InputDeviceOption(null, "既定のデバイス"));
+        foreach (AudioDeviceInfo d in devices)
+        {
+            Devices.Add(new InputDeviceOption(d.Id, d.Name));
+        }
+
+        InputDeviceOption selected = Devices.FirstOrDefault(d => d.Id == _settings.DeviceId) ?? Devices[0];
+        _settings.DeviceId = selected.Id;
+        _selectedDevice = selected;
+        OnPropertyChanged(nameof(SelectedDevice));
+    }
+
+    /// <summary>入力が止まっていれば開く。開けなければ false（ステータスバーで知らせる）。</summary>
+    public bool EnsureInput()
+    {
+        if (_context.AudioInput.IsRunning)
+        {
+            return true;
+        }
+
+        try
+        {
+            _context.AudioInput.Start(_settings.DeviceId, CurrentFormat.ToInputFormat());
+            OnPropertyChanged(nameof(IsInputRunning));
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _context.Logger.Warn("録音デバイスを開けませんでした", ex);
+            _context.Status.Report("録音デバイスを開けませんでした。デバイスがつながっているか確認してください。");
+            return false;
+        }
+    }
+
+    private RecordingFormat CurrentFormat => new(_selectedSampleRate, _selectedBitDepth, _selectedChannels);
+
+    private void StopInputIfIdle()
+    {
+        if (!_isActive && _state == RecordingState.Stopped && !_isMonitorOn && _context.AudioInput.IsRunning)
+        {
+            _context.AudioInput.Stop();
+            OnPropertyChanged(nameof(IsInputRunning));
+            ResetLevels();
+        }
+    }
+
+    private void RestartInputIfRunning()
+    {
+        if (!_context.AudioInput.IsRunning)
+        {
+            return;
+        }
+
+        bool monitor = _isMonitorOn;
+        SetMonitor(false);
+        _context.AudioInput.Stop();
+        ResetLevels();
+        if (EnsureInput() && monitor)
+        {
+            SetMonitor(true);
+        }
+    }
+
+    /// <summary>入力のサンプルが届いた（入力スレッド）。録音・モニター・チューナー・メーターへ配る。</summary>
+    private void OnInputData(object? sender, AudioInputEventArgs e)
+    {
+        WaveFormat? format = _context.AudioInput.CurrentFormat;
+        if (format is null)
+        {
+            return;
+        }
+
+        ReadOnlySpan<float> samples = e.Samples.AsSpan(0, e.Count);
+        _session.Write(samples);
+        _monitorBuffer?.Write(samples);
+        if (_tunerEnabled)
+        {
+            _tuner.Push(samples, format.Channels, format.SampleRate);
+        }
+
+        if (_levels.Add(samples, format.Channels, format.SampleRate, out float left, out float right))
+        {
+            TimeSpan elapsed = _session.Elapsed;
+            _context.Dispatcher.Post(() =>
+            {
+                LeftLevel = LevelMeter.ToRatio(left);
+                RightLevel = LevelMeter.ToRatio(right);
+                LevelText = $"L {left:0} dB / R {right:0} dB";
+                if (_state != RecordingState.Stopped)
+                {
+                    ElapsedText = FormatElapsed(elapsed);
+                }
+            });
+        }
+    }
+
+    /// <summary>入力デバイスが止まった。エラー（デバイスが外れたなど）なら録音を保存して止める（詳細設計書 7.3）。</summary>
+    private void OnInputStopped(object? sender, Exception? error)
+    {
+        if (error is null)
+        {
+            return;
+        }
+
+        _context.Dispatcher.Post(() => OnDeviceLost(error));
+    }
+
+    private void OnDeviceLost(Exception error) => RunSafe(() => HandleDeviceLostAsync(error));
+
+    /// <summary>入力デバイスが外れたときの処理。</summary>
+    public async Task HandleDeviceLostAsync(Exception error)
+    {
+        _context.Logger.Warn("録音デバイスが使えなくなりました", error);
+        SetMonitor(false);
+        ResetLevels();
+        OnPropertyChanged(nameof(IsInputRunning));
+        if (_state != RecordingState.Stopped)
+        {
+            await StopRecordingAsync();
+            _context.Dialogs.ShowError("録音デバイス", "録音デバイスが使えなくなったため、そこまでの録音を保存して停止しました。");
+        }
+        else
+        {
+            _context.Status.Report("録音デバイスが使えなくなりました。");
+        }
+    }
+
+    private void ResetLevels()
+    {
+        LeftLevel = 0;
+        RightLevel = 0;
+        LevelText = NoLevelText;
+    }
+
+    // ───────────── 録音の操作 ─────────────
+
+    private void Record()
+    {
+        if (_state == RecordingState.Paused)
+        {
+            _session.Resume();
+            State = RecordingState.Recording;
+            _context.Status.Report("録音を再開しました。");
+            return;
+        }
+
+        // ここに来るのは停止中だけ（録音中は RecordCommand が押せない）
+        if (!EnsureInput())
+        {
+            return;
+        }
+
+        try
+        {
+            string path = _library.CreateNewFilePath(_platform.Clock());
+            int inputChannels = _context.AudioInput.CurrentFormat?.Channels ?? _selectedChannels;
+            _session.Start(path, CurrentFormat, inputChannels);
+            ElapsedText = FormatElapsed(TimeSpan.Zero);
+            State = RecordingState.Recording;
+            OnPropertyChanged(nameof(CurrentFilePath));
+            _context.Status.Report($"録音を開始しました: {Path.GetFileName(path)}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            _context.Logger.Error("録音を開始できませんでした", ex);
+            _context.Dialogs.ShowError("録音", $"録音を開始できませんでした。\n{ex.Message}");
+        }
+    }
+
+    private void Pause()
+    {
+        // ここに来るのは録音中だけ（PauseCommand の条件）
+        _session.Pause();
+        State = RecordingState.Paused;
+        _context.Status.Report("録音を一時停止しました。");
+    }
+
+    /// <summary>録音を停止して保存し、一覧に反映する。</summary>
+    public async Task StopRecordingAsync()
+    {
+        if (_state == RecordingState.Stopped)
+        {
+            return;
+        }
+
+        string? path = await _session.StopAsync();
+        State = RecordingState.Stopped;
+        ElapsedText = FormatElapsed(_session.Elapsed);
+        RefreshRecordings();
+        RecordingItemViewModel? saved = Recordings.FirstOrDefault(r => r.FilePath == path);
+        if (saved is not null)
+        {
+            SelectedRecording = saved;
+        }
+
+        if (_session.Failure is Exception failure)
+        {
+            _context.Dialogs.ShowError("録音", $"録音の保存中にエラーが起きました。途中までの内容を保存しました。\n{failure.Message}");
+        }
+        else
+        {
+            _context.Status.Report($"録音を保存しました: {Path.GetFileName(path)}");
+        }
+
+        StopInputIfIdle();
+    }
+
+    private void OnWriteFailed(object? sender, Exception e) =>
+        _context.Logger.Error("録音ファイルへの書き込みに失敗しました", e);
+
+    /// <summary>録音時間を「時:分:秒」にする。</summary>
+    public static string FormatElapsed(TimeSpan t) =>
+        $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
+
+    // ───────────── モニター ─────────────
+
+    private void ToggleMonitor()
+    {
+        if (_isMonitorOn)
+        {
+            SetMonitor(false);
+            StopInputIfIdle();
+            return;
+        }
+
+        // ハウリング防止のため、ON にするときはヘッドホンの使用を確認する（D-02）
+        if (!_context.Dialogs.Confirm("モニター", "ハウリングを防ぐため、ヘッドホンを使ってください。\nヘッドホンを使っていますか？"))
+        {
+            return;
+        }
+
+        if (EnsureInput())
+        {
+            SetMonitor(true);
+        }
+    }
+
+    private void SetMonitor(bool on)
+    {
+        if (!on)
+        {
+            _monitorBuffer = null;
+            _monitorHandle?.Dispose();
+            _monitorHandle = null;
+            IsMonitorOn = false;
+            return;
+        }
+
+        WaveFormat format = _context.AudioInput.CurrentFormat ?? CurrentFormat.ToInputFormat();
+        var buffer = new MonitorBuffer(format.SampleRate, format.Channels);
+        _chain.Reset();
+        _monitorHandle = _context.AudioOutput.AddSource(_chain.Attach(buffer), "録音モニター");
+        _monitorBuffer = buffer;
+        IsMonitorOn = true;
+    }
+
+    // ───────────── チューナー ─────────────
+
+    private void OnTunerReading(object? sender, TunerReading? reading)
+    {
+        string text = reading is TunerReading r
+            ? string.Create(CultureInfo.InvariantCulture, $"{r.NoteName} {r.Cents:+0;-0;±0}¢（{r.Frequency:0.0} Hz）")
+            : "—";
+        _context.Dispatcher.Post(() =>
+        {
+            if (_tunerEnabled)
+            {
+                TunerText = text;
+            }
+        });
+    }
+
+    // ───────────── エフェクト ─────────────
+
+    private void RebuildEffects()
+    {
+        IEffect? selected = _selectedEffect?.Effect;
+        Effects.Clear();
+        foreach (IEffect effect in _chain.Effects)
+        {
+            Effects.Add(new EffectViewModel(effect));
+        }
+
+        SelectedEffect = Effects.FirstOrDefault(e => ReferenceEquals(e.Effect, selected));
+    }
+
+    private void AddEffect()
+    {
+        IEffect effect = EffectFactory.Create(_selectedEffectType!.TypeId);
+        _chain.Add(effect);
+        SelectedEffect = Effects.Last();
+    }
+
+    private void MoveEffect(EffectViewModel effect, int delta)
+    {
+        int index = Effects.IndexOf(effect);
+        if (_chain.Move(index, index + delta))
+        {
+            SelectedEffect = Effects[index + delta];
+        }
+    }
+
+    // ───────────── プリセット ─────────────
+
+    private void RefreshPresets()
+    {
+        string? selected = _selectedPreset;
+        Presets.Clear();
+        try
+        {
+            foreach (string name in _presets.List())
+            {
+                Presets.Add(name);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _context.Logger.Warn("プリセットの一覧を取得できませんでした", ex);
+        }
+
+        _selectedPreset = Presets.Contains(selected ?? "") ? selected : null;
+        OnPropertyChanged(nameof(SelectedPreset));
+        LoadPresetCommand.RaiseCanExecuteChanged();
+        DeletePresetCommand.RaiseCanExecuteChanged();
+    }
+
+    private void SavePreset()
+    {
+        string name = _presetName.Trim();
+        string? error = EffectPresetStore.ValidateName(name);
+        if (error is not null)
+        {
+            _context.Dialogs.ShowError("プリセットの保存", error);
+            return;
+        }
+
+        if (_presets.Exists(name) && !_context.Dialogs.Confirm("プリセットの保存", $"「{name}」はすでにあります。上書きしますか？"))
+        {
+            return;
+        }
+
+        try
+        {
+            _presets.Save(new EffectPreset { Name = name, Effects = EffectChainSerializer.ToStates(_chain) });
+            _selectedPreset = name;
+            RefreshPresets();
+            _context.Status.Report($"プリセット「{name}」を保存しました。");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _context.Logger.Error("プリセットを保存できませんでした", ex);
+            _context.Dialogs.ShowError("プリセットの保存", $"保存できませんでした。\n{ex.Message}");
+        }
+    }
+
+    private void LoadPreset()
+    {
+        string name = _selectedPreset!;
+        EffectPreset? preset;
+        try
+        {
+            preset = _presets.Load(name);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _context.Logger.Warn("プリセットを読み込めませんでした", ex);
+            preset = null;
+        }
+
+        if (preset is null)
+        {
+            _context.Dialogs.ShowError("プリセット", $"「{name}」を読み込めませんでした。ファイルが壊れている可能性があります。");
+            return;
+        }
+
+        _chain.ReplaceAll(EffectChainSerializer.CreateEffects(preset.Effects));
+        _context.Status.Report($"プリセット「{preset.Name}」を読み込みました。");
+    }
+
+    private void DeletePreset()
+    {
+        string name = _selectedPreset!;
+        if (!_context.Dialogs.Confirm("プリセットの削除", $"「{name}」を削除しますか？"))
+        {
+            return;
+        }
+
+        try
+        {
+            _presets.Delete(name);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _context.Logger.Error("プリセットを削除できませんでした", ex);
+            _context.Dialogs.ShowError("プリセットの削除", $"削除できませんでした。\n{ex.Message}");
+        }
+
+        RefreshPresets();
+    }
+
+    // ───────────── 録音一覧 ─────────────
+
+    /// <summary>録音一覧を取り直す（選択はできるだけ保つ）。</summary>
+    public void RefreshRecordings()
+    {
+        string? selected = _selectedRecording?.FilePath;
+        Recordings.Clear();
+        try
+        {
+            foreach (RecordingInfo info in _library.GetRecordings())
+            {
+                Recordings.Add(new RecordingItemViewModel(info));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _context.Logger.Warn("録音一覧を取得できませんでした", ex);
+            _context.Status.Report("録音フォルダを読めませんでした。");
+        }
+
+        SelectedRecording = Recordings.FirstOrDefault(r => r.FilePath == selected);
+    }
+
+    private void ChangeFolder()
+    {
+        string? folder = _context.Dialogs.PickFolder("録音フォルダを選ぶ");
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            return;
+        }
+
+        _library.Folder = folder;
+        _settings.RecordingFolder = folder;
+        OnPropertyChanged(nameof(RecordingFolder));
+        RefreshRecordings();
+    }
+
+    private void TogglePreview()
+    {
+        if (IsPreviewPlaying)
+        {
+            StopPreview();
+            return;
+        }
+
+        try
+        {
+            IAudioFile file = _platform.FileOpener.Open(_selectedRecording!.FilePath);
+            var provider = new EndNotifyingSampleProvider(file.Samples, () => _context.Dispatcher.Post(StopPreview));
+            _previewFile = file;
+            _previewHandle = _context.AudioOutput.AddSource(provider, "録音の試聴");
+            OnPropertyChanged(nameof(IsPreviewPlaying));
+        }
+        catch (Exception ex)
+        {
+            _previewFile?.Dispose();
+            _previewFile = null;
+            _context.Logger.Warn("録音を再生できませんでした", ex);
+            _context.Dialogs.ShowError("再生", $"再生できませんでした。\n{ex.Message}");
+        }
+    }
+
+    /// <summary>試聴を止める。</summary>
+    public void StopPreview()
+    {
+        if (_previewHandle is null)
+        {
+            return;
+        }
+
+        _previewHandle.Dispose();
+        _previewHandle = null;
+        _previewFile!.Dispose();
+        _previewFile = null;
+        OnPropertyChanged(nameof(IsPreviewPlaying));
+        PlayRecordingCommand.RaiseCanExecuteChanged();
+    }
+
+    private void RenameRecording()
+    {
+        StopPreview();
+        try
+        {
+            string newPath = _library.Rename(_selectedRecording!.FilePath, _renameText);
+            _selectedRecording = null;
+            RefreshRecordings();
+            SelectedRecording = Recordings.FirstOrDefault(r => r.FilePath == newPath);
+            _context.Status.Report($"名前を変えました: {Path.GetFileName(newPath)}");
+        }
+        catch (RecordingLibraryException ex)
+        {
+            _context.Dialogs.ShowError("名前の変更", ex.Message);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _context.Logger.Error("名前を変えられませんでした", ex);
+            _context.Dialogs.ShowError("名前の変更", $"名前を変えられませんでした。\n{ex.Message}");
+        }
+    }
+
+    private void DeleteRecording()
+    {
+        RecordingItemViewModel item = _selectedRecording!;
+        if (!_context.Dialogs.Confirm("削除", $"「{item.FileName}」をごみ箱へ移動しますか？"))
+        {
+            return;
+        }
+
+        StopPreview();
+        try
+        {
+            _library.Delete(item.FilePath);
+            _context.Status.Report($"ごみ箱へ移動しました: {item.FileName}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            _context.Logger.Error("ごみ箱へ移動できませんでした", ex);
+            _context.Dialogs.ShowError("削除", $"ごみ箱へ移動できませんでした。\n{ex.Message}");
+        }
+
+        RefreshRecordings();
+    }
+
+    private void SendToPlayer()
+    {
+        string path = _selectedRecording!.FilePath;
+        StopPreview();
+        _context.PlaylistSink.Enqueue(new[] { path }, playNow: true);
+        _context.Navigator.SwitchTo(ModeIds.Player);
+    }
+
+    private bool CanConvertToMp3() => !_isProcessing && _selectedRecording is not null && _selectedRecording.IsWav;
+
+    /// <summary>選んでいる WAV を MP3 に変換して、同じフォルダに保存する。</summary>
+    public async Task ConvertToMp3Async()
+    {
+        RecordingItemViewModel? item = _selectedRecording;
+        if (item is null || _isProcessing)
+        {
+            return;
+        }
+
+        if (!_platform.Mp3Encoder.IsAvailable)
+        {
+            _context.Dialogs.ShowError("MP3 に変換", "この環境では MP3 に変換できません。");
+            return;
+        }
+
+        string folder = Path.GetDirectoryName(Path.GetFullPath(item.FilePath))!;
+        string mp3Path = _library.MakeUniquePath(folder, Path.GetFileNameWithoutExtension(item.FileName), ".mp3");
+        int bitrate = _settings.Mp3BitrateKbps;
+        IsProcessing = true;
+        ProcessingProgress = 0;
+        ProcessingText = $"MP3 に変換しています: {item.FileName}";
+        try
+        {
+            await Task.Run(() => _platform.Mp3Encoder.Encode(item.FilePath, mp3Path, bitrate));
+            RefreshRecordings();
+            _context.Status.Report($"MP3 に変換しました: {Path.GetFileName(mp3Path)}");
+        }
+        catch (Exception ex)
+        {
+            _context.Logger.Error("MP3 に変換できませんでした", ex);
+            _context.Dialogs.ShowError("MP3 に変換", $"MP3 に変換できませんでした。\n{ex.Message}");
+        }
+        finally
+        {
+            ProcessingProgress = 100;
+            IsProcessing = false;
+        }
+    }
+
+    // ───────────── ファイルへのエフェクト適用 ─────────────
+
+    /// <summary>既存の音声ファイルを選び、今のエフェクトチェーンをかけて WAV で保存する。</summary>
+    public async Task ApplyEffectsToFileAsync()
+    {
+        if (_isProcessing)
+        {
+            return;
+        }
+
+        IReadOnlyList<string> files = _context.Dialogs.OpenFiles("エフェクトをかけるファイルを開く", _platform.FileOpener.DialogFilter, false);
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        string source = files[0];
+        string? destination = _context.Dialogs.SaveFile("エフェクトをかけたファイルの保存", "WAV ファイル|*.wav", Path.GetFileNameWithoutExtension(source) + "_エフェクト.wav");
+        if (destination is null)
+        {
+            return;
+        }
+
+        using var cts = new CancellationTokenSource();
+        _processingCts = cts;
+        IsProcessing = true;
+        ProcessingProgress = 0;
+        ProcessingText = $"エフェクトをかけています: {Path.GetFileName(source)}";
+        var progress = new DispatcherProgress(_context, v => ProcessingProgress = Math.Round(v * 100, 1));
+        try
+        {
+            await _processor.ProcessAsync(source, destination, EffectChainSerializer.ToStates(_chain), _selectedBitDepth, progress, cts.Token);
+            _context.Status.Report($"エフェクトをかけて保存しました: {Path.GetFileName(destination)}");
+            RefreshRecordings();
+        }
+        catch (OperationCanceledException)
+        {
+            _context.Status.Report("エフェクトの適用を中止しました。");
+        }
+        catch (Exception ex)
+        {
+            _context.Logger.Error("エフェクトをかけられませんでした", ex);
+            _context.Dialogs.ShowError("エフェクトの適用", $"エフェクトをかけられませんでした。\n{ex.Message}");
+        }
+        finally
+        {
+            _processingCts = null;
+            IsProcessing = false;
+        }
+    }
+
+    /// <summary>処理を中止する（処理中にだけ呼ばれる）。</summary>
+    private void CancelProcessing() => _processingCts!.Cancel();
+
+    // ───────────── 共通 ─────────────
+
+    /// <summary>非同期の処理をコマンドから呼ぶ。想定外の例外はログとメッセージで知らせる（アプリは落とさない）。</summary>
+    private async void RunSafe(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            _context.Logger.Error("録音・エフェクトで想定外のエラーが起きました", ex);
+            _context.Dialogs.ShowError("エラー", $"想定外のエラーが起きました。\n{ex.Message}");
+        }
+    }
+
+    private void RaiseAllCanExecuteChanged()
+    {
+        RecordCommand.RaiseCanExecuteChanged();
+        PauseCommand.RaiseCanExecuteChanged();
+        StopCommand.RaiseCanExecuteChanged();
+        ChangeFolderCommand.RaiseCanExecuteChanged();
+        PlayRecordingCommand.RaiseCanExecuteChanged();
+        RenameRecordingCommand.RaiseCanExecuteChanged();
+        DeleteRecordingCommand.RaiseCanExecuteChanged();
+        SendToPlayerCommand.RaiseCanExecuteChanged();
+        ConvertToMp3Command.RaiseCanExecuteChanged();
+        ApplyEffectsToFileCommand.RaiseCanExecuteChanged();
+        CancelProcessingCommand.RaiseCanExecuteChanged();
+    }
+
+    /// <summary>進み具合を UI スレッドへ渡す。</summary>
+    private sealed class DispatcherProgress(ModeContext context, Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => context.Dispatcher.Post(() => report(value));
+    }
+}
+
+/// <summary>音を素通しし、読み終わったら1回だけ知らせる（試聴の終わりを知るため）。Read は音声スレッドの1か所からだけ呼ばれる。</summary>
+public sealed class EndNotifyingSampleProvider(ISampleProvider source, Action ended) : ISampleProvider
+{
+    private int _notified;
+
+    /// <inheritdoc />
+    public WaveFormat WaveFormat => source.WaveFormat;
+
+    /// <inheritdoc />
+    public int Read(Span<float> buffer)
+    {
+        // 知らせたあとはファイルが閉じられるので、元の音源には触らない
+        if (Volatile.Read(ref _notified) != 0)
+        {
+            return 0;
+        }
+
+        int read = source.Read(buffer);
+        if (read == 0)
+        {
+            Volatile.Write(ref _notified, 1);
+            ended();
+        }
+
+        return read;
+    }
+}

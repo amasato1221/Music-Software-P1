@@ -1,11 +1,11 @@
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Recorder.Platform;
 
 namespace MusicSoftware.Recorder;
 
 /// <summary>
-/// 録音・エフェクトモードの入口。シェル（App の ModeCatalog）はここからモードを作る。
-/// 録音・エフェクト担当は、実装ができたら Create が本物の IModeModule を返すように変更する。
+/// 録音・エフェクトモードの入口。シェル（App の ModeCatalog）は画面側の RecorderModeViewFactory からここを呼ぶ。
 /// </summary>
 public static class RecorderMode
 {
@@ -18,13 +18,17 @@ public static class RecorderMode
     /// <summary>タブの並び順</summary>
     public const int Order = 40;
 
-    /// <summary>モードを作る。</summary>
+    /// <summary>モードを作る（どの OS でも動く既定の構成。WAV のみ、ごみ箱・MP3 は使えない）。</summary>
     /// <param name="context">共通サービス</param>
-    public static IModeModule Create(ModeContext context)
+    public static IModeModule Create(ModeContext context) => Create(context, RecorderPlatform.CreateDefault());
+
+    /// <summary>モードを作る（Windows では画面側がごみ箱・MP3・各種形式の読み込みを渡す）。</summary>
+    /// <param name="context">共通サービス</param>
+    /// <param name="platform">OS に依存するサービス</param>
+    public static IModeModule Create(ModeContext context, RecorderPlatform platform)
     {
         ArgumentNullException.ThrowIfNull(context);
-
-        // 実装ができるまでは「準備中」を表示する
-        return new PlaceholderModeModule(ModeIds.Recorder, DisplayName, Description, Order);
+        ArgumentNullException.ThrowIfNull(platform);
+        return new RecorderModule(context, platform);
     }
 }

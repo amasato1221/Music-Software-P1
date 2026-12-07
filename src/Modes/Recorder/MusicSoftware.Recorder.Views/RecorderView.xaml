@@ -1,0 +1,184 @@
+<UserControl x:Class="MusicSoftware.Recorder.Views.RecorderView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf"
+             xmlns:vm="clr-namespace:MusicSoftware.Recorder.ViewModels;assembly=MusicSoftware.Recorder">
+    <!-- 録音・エフェクト画面（M-04）。配置は画面遷移図 4.4 の図に合わせる -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <!-- エフェクトのパラメーター1つ（つまみ＋名前＋値） -->
+        <DataTemplate x:Key="ParameterTemplate" DataType="{x:Type vm:EffectParameterViewModel}">
+            <StackPanel Width="78" Margin="2">
+                <c:KnobControl Minimum="{Binding Min}" Maximum="{Binding Max}" DefaultValue="{Binding Default}"
+                               Value="{Binding Value, Mode=TwoWay}" SmallChange="0.1" HorizontalAlignment="Center"
+                               ToolTip="上下にドラッグ／ホイールで変更、ダブルクリックで初期値" />
+                <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" FontSize="11" />
+                <TextBlock Text="{Binding ValueText}" HorizontalAlignment="Center" FontSize="11" Foreground="Gray" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- エフェクト1つ（ON/OFF、名前、並べ替え・削除、パラメーター） -->
+        <DataTemplate x:Key="EffectTemplate" DataType="{x:Type vm:EffectViewModel}">
+            <Border BorderBrush="#40808080" BorderThickness="1" CornerRadius="3" Padding="6" Margin="0,0,0,6">
+                <StackPanel>
+                    <DockPanel>
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                            <Button Content="↑" Width="26" ToolTip="上へ"
+                                    Command="{Binding DataContext.MoveEffectUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}" />
+                            <Button Content="↓" Width="26" Margin="2,0" ToolTip="下へ"
+                                    Command="{Binding DataContext.MoveEffectDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}" />
+                            <Button Content="×" Width="26" ToolTip="削除"
+                                    Command="{Binding DataContext.RemoveEffectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}" />
+                        </StackPanel>
+                        <CheckBox IsChecked="{Binding Enabled}" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" FontWeight="Bold" />
+                        </CheckBox>
+                    </DockPanel>
+                    <ItemsControl ItemsSource="{Binding Parameters}" ItemTemplate="{StaticResource ParameterTemplate}" Margin="0,4,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <DockPanel Margin="8">
+            <!-- 上段：入力デバイス・形式・モニター・チューナー、レベルメーターと録音ボタン -->
+            <StackPanel DockPanel.Dock="Top">
+                <WrapPanel>
+                    <TextBlock Text="入力デバイス" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ComboBox Width="220" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}"
+                              DisplayMemberPath="Name" IsEnabled="{Binding CanChangeFormat}" />
+                    <Button Content="更新" Margin="4,0,12,0" Padding="6,0" Command="{Binding RefreshDevicesCommand}" ToolTip="デバイスの一覧を取り直す" />
+                    <TextBlock Text="形式" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ComboBox Width="80" ItemsSource="{Binding SampleRates}" SelectedItem="{Binding SelectedSampleRate}"
+                              IsEnabled="{Binding CanChangeFormat}" ToolTip="サンプリング周波数（Hz）" />
+                    <ComboBox Width="60" Margin="4,0" ItemsSource="{Binding BitDepths}" SelectedItem="{Binding SelectedBitDepth}"
+                              IsEnabled="{Binding CanChangeFormat}" ToolTip="ビット数" />
+                    <ComboBox Width="90" ItemsSource="{Binding ChannelOptions}" SelectedValuePath="Channels" DisplayMemberPath="Name"
+                              SelectedValue="{Binding SelectedChannels}" IsEnabled="{Binding CanChangeFormat}" />
+                    <ToggleButton Margin="12,0" Padding="8,2" IsChecked="{Binding IsMonitorOn, Mode=OneWay}"
+                                  Content="{Binding MonitorText}" Command="{Binding ToggleMonitorCommand}"
+                                  ToolTip="入力をエフェクトつきで聞く（ヘッドホンを使ってください）" />
+                    <CheckBox Content="チューナー" IsChecked="{Binding TunerEnabled}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding TunerText}" Margin="8,0,0,0" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"
+                               Visibility="{Binding TunerEnabled, Converter={StaticResource BoolToVisibility}}" />
+                </WrapPanel>
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="20" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="14" />
+                        <RowDefinition Height="4" />
+                        <RowDefinition Height="14" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="L" VerticalAlignment="Center" FontSize="11" />
+                    <c:LevelMeterView Grid.Column="1" Level="{Binding LeftLevel}" />
+                    <TextBlock Grid.Row="2" Text="R" VerticalAlignment="Center" FontSize="11" />
+                    <c:LevelMeterView Grid.Row="2" Grid.Column="1" Level="{Binding RightLevel}" />
+                    <TextBlock Grid.Column="2" Grid.RowSpan="3" Text="{Binding LevelText}" Width="150" Margin="8,0" VerticalAlignment="Center" />
+                </Grid>
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <Button Content="⏺ 録音" Width="80" Command="{Binding RecordCommand}" Foreground="Firebrick" FontWeight="Bold" />
+                    <Button Content="⏸ 一時停止" Width="80" Margin="4,0" Command="{Binding PauseCommand}" />
+                    <Button Content="⏹ 停止" Width="80" Command="{Binding StopCommand}" />
+                    <TextBlock Text="{Binding ElapsedText}" FontSize="20" FontFamily="Consolas" Margin="16,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding StateText}" VerticalAlignment="Center" Foreground="Gray" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- 下段：左にエフェクトチェーン、右に録音一覧 -->
+            <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="6" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <GroupBox Header="エフェクトチェーン（上から順にかかります）" Padding="6">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                            <ComboBox Width="140" ItemsSource="{Binding EffectTypes}" SelectedItem="{Binding SelectedEffectType}" DisplayMemberPath="Name" />
+                            <Button Content="＋追加" Margin="4,0" Padding="6,0" Command="{Binding AddEffectCommand}" />
+                        </StackPanel>
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+                            <TextBlock Text="プリセット" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <ComboBox Width="130" ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" />
+                            <Button Content="読込" Margin="4,0" Padding="6,0" Command="{Binding LoadPresetCommand}" />
+                            <Button Content="削除" Padding="6,0" Command="{Binding DeletePresetCommand}" />
+                            <TextBox Width="110" Margin="8,0,4,0" Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}" ToolTip="保存するプリセットの名前" />
+                            <Button Content="保存" Padding="6,0" Command="{Binding SavePresetCommand}" />
+                        </StackPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Effects}" ItemTemplate="{StaticResource EffectTemplate}" />
+                        </ScrollViewer>
+                    </DockPanel>
+                </GroupBox>
+
+                <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" />
+
+                <GroupBox Grid.Column="2" Padding="6">
+                    <GroupBox.Header>
+                        <TextBlock>
+                            <Run Text="録音一覧（フォルダ: " /><Run Text="{Binding RecordingFolder, Mode=OneWay}" /><Run Text="）" />
+                        </TextBlock>
+                    </GroupBox.Header>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                            <WrapPanel>
+                                <Button Content="再生／停止" Padding="6,2" Command="{Binding PlayRecordingCommand}" />
+                                <Button Content="削除" Padding="6,2" Margin="4,0" Command="{Binding DeleteRecordingCommand}" ToolTip="ごみ箱へ移動" />
+                                <Button Content="プレイヤーへ" Padding="6,2" Command="{Binding SendToPlayerCommand}" ToolTip="プレイヤーで再生" />
+                                <Button Content="MP3 に変換" Padding="6,2" Margin="4,0" Command="{Binding ConvertToMp3Command}"
+                                        IsEnabled="{Binding IsMp3Available}" />
+                            </WrapPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                <TextBox Width="220" Text="{Binding RenameText, UpdateSourceTrigger=PropertyChanged}" ToolTip="新しい名前（拡張子なし）" />
+                                <Button Content="名前変更" Padding="6,2" Margin="4,0" Command="{Binding RenameRecordingCommand}" />
+                            </StackPanel>
+                            <WrapPanel Margin="0,4,0,0">
+                                <Button Content="ファイルにエフェクトをかける…" Padding="6,2" Command="{Binding ApplyEffectsToFileCommand}" />
+                                <Button Content="フォルダの変更…" Padding="6,2" Margin="4,0" Command="{Binding ChangeFolderCommand}" />
+                                <Button Content="一覧の更新" Padding="6,2" Command="{Binding RefreshRecordingsCommand}" />
+                            </WrapPanel>
+                        </StackPanel>
+                        <ListView ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}">
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Header="ファイル名" Width="220" DisplayMemberBinding="{Binding FileName}" />
+                                    <GridViewColumn Header="長さ" Width="60" DisplayMemberBinding="{Binding DurationText}" />
+                                    <GridViewColumn Header="大きさ" Width="70" DisplayMemberBinding="{Binding SizeText}" />
+                                    <GridViewColumn Header="更新日時" Width="120" DisplayMemberBinding="{Binding ModifiedText}" />
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                    </DockPanel>
+                </GroupBox>
+            </Grid>
+        </DockPanel>
+
+        <!-- D-05 エフェクト適用・MP3 変換の進捗（処理中は画面全体を覆って操作できないようにする） -->
+        <Grid Background="#80000000" Visibility="{Binding IsProcessing, Converter={StaticResource BoolToVisibility}}">
+            <Border Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" Padding="16" Width="420"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="4">
+                <StackPanel>
+                    <TextBlock Text="{Binding ProcessingText}" TextWrapping="Wrap" />
+                    <ProgressBar Height="16" Margin="0,8" Minimum="0" Maximum="100" Value="{Binding ProcessingProgress, Mode=OneWay}" />
+                    <Button Content="中止" Width="80" HorizontalAlignment="Right" Command="{Binding CancelProcessingCommand}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

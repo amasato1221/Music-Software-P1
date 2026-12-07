@@ -1,50 +1,53 @@
-using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Recorder.ViewModels;
 
 namespace MusicSoftware.Recorder.Tests;
 
-/// <summary>
-/// RecorderMode（モードの入口）のテスト。共通基盤が用意した初期状態（準備中）を確認する。
-/// 担当者が本物を実装したら、このテストも実装に合わせて書き換える。
-/// </summary>
-public class RecorderModeTests
+/// <summary>RecorderMode（モードの入口）と RecorderModule のテスト。</summary>
+public class RecorderModeTests : IDisposable
 {
-    private static ModeContext EmptyContext() => new()
-    {
-        Dispatcher = null!,
-        Dialogs = null!,
-        Settings = null!,
-        Logger = null!,
-        Status = null!,
-        Navigator = null!,
-        AudioOutput = null!,
-        AudioInput = null!,
-        MidiInput = null!,
-        SynthesizerFactory = null!,
-        PlaylistSink = null!,
-    };
+    private readonly TestEnvironment _env = new();
+
+    public void Dispose() => _env.Dispose();
 
     [Fact]
-    public void 作成_IDと並び順と名前()
+    public void 作成_IDと並び順と名前_実装済み()
     {
-        IModeModule module = RecorderMode.Create(EmptyContext());
+        using IModeModule module = RecorderMode.Create(_env.Context, _env.Platform);
         Assert.Equal(ModeIds.Recorder, module.Id);
         Assert.Equal(RecorderMode.Order, module.Order);
         Assert.Equal(RecorderMode.DisplayName, module.DisplayName);
         Assert.Equal(RecorderMode.Description, module.Description);
+        Assert.True(module.IsAvailable);
+        Assert.IsType<RecorderViewModel>(module.ViewModel);
     }
 
     [Fact]
-    public void 作成_初期状態は準備中()
+    public void 作成_既定の構成でも作れる()
     {
-        IModeModule module = RecorderMode.Create(EmptyContext());
-        Assert.False(module.IsAvailable);
-        Assert.IsType<PlaceholderViewModel>(module.ViewModel);
+        using IModeModule module = RecorderMode.Create(_env.Context);
+        Assert.False(((RecorderViewModel)module.ViewModel).IsMp3Available);
     }
 
     [Fact]
-    public void 作成_共通サービスがnull_例外()
+    public void 作成_引数がnull_例外()
     {
         Assert.Throws<ArgumentNullException>(() => RecorderMode.Create(null!));
+        Assert.Throws<ArgumentNullException>(() => RecorderMode.Create(_env.Context, null!));
+    }
+
+    [Fact]
+    public async Task モジュール_ViewModelへ任せる()
+    {
+        IModeModule module = RecorderMode.Create(_env.Context, _env.Platform);
+        module.OnActivated();
+        Assert.True(_env.Input.IsRunning);
+        module.OnDeactivated();
+        Assert.False(_env.Input.IsRunning);
+        Assert.False(module.HandleKey(new KeyInput("R", true, false, false, false, false)));
+        Assert.True(await module.CanCloseAsync());
+        module.SaveState();
+        Assert.True(_env.Settings.Sections.ContainsKey(ModeIds.Recorder));
+        module.Dispose();
     }
 }

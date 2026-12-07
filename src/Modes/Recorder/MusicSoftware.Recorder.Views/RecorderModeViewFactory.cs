@@ -1,20 +1,22 @@
 using System.Windows;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Recorder.ViewModels;
+using MusicSoftware.Recorder.Views.Platform;
 using MusicSoftware.Shared.Wpf.Modes;
 
 namespace MusicSoftware.Recorder.Views;
 
 /// <summary>
 /// 録音・エフェクトモードのロジックと画面を作る。App の ModeCatalog に登録済み。
-/// 録音・エフェクト担当は、画面ができたら CreateView が本物の画面を返すように変更する。
+/// Windows 用のごみ箱・MP3 変換・各種形式の読み込みをロジックへ渡す。
 /// </summary>
 public sealed class RecorderModeViewFactory : IModeViewFactory
 {
     /// <summary>作成する。</summary>
     public RecorderModeViewFactory(ModeContext context)
     {
-        Module = RecorderMode.Create(context);
+        Module = RecorderMode.Create(context, WindowsRecorderPlatform.Create());
     }
 
     /// <inheritdoc />
@@ -23,7 +25,8 @@ public sealed class RecorderModeViewFactory : IModeViewFactory
     /// <inheritdoc />
     public FrameworkElement CreateView() => Module.ViewModel switch
     {
+        RecorderViewModel viewModel => new RecorderView { DataContext = viewModel },
         PlaceholderViewModel placeholder => new PlaceholderView(placeholder),
-        _ => throw new InvalidOperationException("録音・エフェクトの画面がまだありません。"),
+        _ => throw new InvalidOperationException("録音・エフェクトの画面を作れません。"),
     };
 }

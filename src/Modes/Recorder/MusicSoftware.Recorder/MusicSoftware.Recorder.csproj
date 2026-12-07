@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 録音・エフェクト モードのロジック・ViewModel（録音・エフェクト 担当） -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MusicSoftware.Recorder</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MusicSoftware.Recorder.Tests" />
+  </ItemGroup>
+</Project>

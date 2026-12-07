@@ -1,0 +1,45 @@
+namespace MusicSoftware.Core.Settings;
+
+/// <summary>アプリ全体の設定（区画 "app"）。</summary>
+public sealed class AppSettings
+{
+    /// <summary>最後に開いていたモードID</summary>
+    public string? LastModeId { get; set; }
+
+    /// <summary>ウィンドウの位置と大きさ</summary>
+    public WindowPlacement? Window { get; set; }
+
+    /// <summary>出力デバイスID（null は既定のデバイス）</summary>
+    public string? OutputDeviceId { get; set; }
+
+    /// <summary>出力のバッファ（ミリ秒）。小さいほど遅延が少ないが音切れしやすい。</summary>
+    public int BufferMs { get; set; } = 50;
+
+    /// <summary>MIDI 入力デバイス名（null は最初のデバイス）</summary>
+    public string? MidiInputDevice { get; set; }
+
+    /// <summary>起動時に自動で更新を確認するか</summary>
+    public bool AutoUpdate { get; set; } = true;
+
+    /// <summary>バッファの選択肢（ミリ秒）</summary>
+    public static IReadOnlyList<int> BufferChoices { get; } = new[] { 20, 30, 50, 80, 100, 150, 200 };
+}
+
+/// <summary>ウィンドウの位置と大きさ。</summary>
+public sealed class WindowPlacement
+{
+    /// <summary>左端</summary>
+    public double Left { get; set; }
+
+    /// <summary>上端</summary>
+    public double Top { get; set; }
+
+    /// <summary>幅</summary>
+    public double Width { get; set; }
+
+    /// <summary>高さ</summary>
+    public double Height { get; set; }
+
+    /// <summary>最大化していたか</summary>
+    public bool Maximized { get; set; }
+}

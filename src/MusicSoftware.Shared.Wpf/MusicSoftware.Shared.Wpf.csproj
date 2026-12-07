@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 共通の画面部品とデバイス実装（WASAPI・MIDI）。共通基盤担当 -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>MusicSoftware.Shared.Wpf</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio" />
+    <ProjectReference Include="..\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
+  </ItemGroup>
+</Project>

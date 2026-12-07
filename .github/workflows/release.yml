@@ -1,0 +1,61 @@
+# タグ（例 v0.1.0）を push すると、インストーラーと更新パッケージを作って GitHub Releases に公開する。
+# 公開されたリリースは、インストール済みのアプリが起動時に見つけて自動で更新する。
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '公開するバージョン（例 0.1.0。先頭の v は付けない）'
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  PACK_ID: MusicSoftwareP1
+  PACK_TITLE: Music Software P1
+  MAIN_EXE: MusicSoftware.exe
+  # Velopack のライブラリ（Directory.Packages.props）と同じ版にする
+  VPK_VERSION: 1.2.161
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: バージョンを決める
+        id: version
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") { $v = "${{ github.event.inputs.version }}" }
+          else { $v = "${{ github.ref_name }}".TrimStart('v') }
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "バージョンの形式が正しくありません: $v" }
+          "value=$v" >> $env:GITHUB_OUTPUT
+
+      - name: .NET 10 を準備
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: テスト（失敗したら公開しない）
+        run: dotnet test MusicSoftware.slnx -c Release
+
+      - name: アプリを発行（.NET 同梱、64bit）
+        run: dotnet publish src/MusicSoftware.App/MusicSoftware.App.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ steps.version.outputs.value }} -o publish
+
+      - name: Velopack のツールを準備
+        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
+
+      - name: 前回のリリースを取得（差分の更新パッケージを作るため。初回はないので失敗してよい）
+        continue-on-error: true
+        run: vpk download github --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      - name: インストーラーと更新パッケージを作成
+        run: vpk pack --packId ${{ env.PACK_ID }} --packVersion ${{ steps.version.outputs.value }} --packDir publish --mainExe ${{ env.MAIN_EXE }} --packTitle "${{ env.PACK_TITLE }}"
+
+      - name: GitHub Releases に公開
+        run: vpk upload github --repoUrl ${{ github.server_url }}/${{ github.repository }} --publish --releaseName "${{ env.PACK_TITLE }} ${{ steps.version.outputs.value }}" --tag v${{ steps.version.outputs.value }} --token ${{ secrets.GITHUB_TOKEN }}

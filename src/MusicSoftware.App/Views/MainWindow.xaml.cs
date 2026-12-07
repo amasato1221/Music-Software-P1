@@ -1,0 +1,211 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Threading;
+using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Settings;
+using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Shared.Wpf.Audio;
+using MusicSoftware.Shared.Wpf.Modes;
+
+namespace MusicSoftware.App.Views;
+
+/// <summary>
+/// メイン画面（シェル）。モードのタブ、メニュー、ステータスバーを持つ。
+/// </summary>
+public partial class MainWindow : Window
+{
+    private readonly ShellViewModel _shell;
+    private readonly AppServices _services;
+    private readonly DispatcherTimer _statusTimer;
+    private bool _closingConfirmed;
+
+    /// <summary>作成する。</summary>
+    public MainWindow(ShellViewModel shell, IReadOnlyList<IModeViewFactory> factories, AppServices services)
+    {
+        _shell = shell ?? throw new ArgumentNullException(nameof(shell));
+        _services = services ?? throw new ArgumentNullException(nameof(services));
+        InitializeComponent();
+        DataContext = shell;
+
+        BuildTabs(factories);
+        BuildViewMenu();
+        RestorePlacement(shell.AppSettings.Window);
+
+        shell.SettingsRequested += (_, _) => OpenSettings();
+        shell.AboutRequested += (_, _) => new AboutWindow(shell) { Owner = this }.ShowDialog();
+        shell.ReleaseNotesRequested += (_, _) => new ReleaseNotesWindow(shell) { Owner = this }.ShowDialog();
+        shell.ExitRequested += (_, _) => Close();
+
+        // ステータスメッセージを一定時間で消すためのタイマー
+        _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _statusTimer.Tick += (_, _) => _shell.ClearExpiredStatus();
+        _statusTimer.Start();
+
+        PreviewKeyDown += (_, e) => e.Handled = RouteKey(e, isDown: true);
+        PreviewKeyUp += (_, e) => e.Handled = RouteKey(e, isDown: false);
+    }
+
+    /// <inheritdoc />
+    protected override async void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_closingConfirmed)
+        {
+            return;
+        }
+
+        // 未保存のデータがあるモードに確認してから閉じる
+        e.Cancel = true;
+        if (!await _shell.CanCloseAsync())
+        {
+            return;
+        }
+
+        _statusTimer.Stop();
+        _shell.Shutdown(CapturePlacement());
+        _closingConfirmed = true;
+        Close();
+    }
+
+    private void BuildTabs(IReadOnlyList<IModeViewFactory> factories)
+    {
+        // シェルと同じ並び（Order 順）にする
+        foreach (IModeModule module in _shell.Modes)
+        {
+            IModeViewFactory factory = factories.First(f => ReferenceEquals(f.Module, module));
+            FrameworkElement view;
+            try
+            {
+                view = factory.CreateView();
+            }
+            catch (Exception ex)
+            {
+                _services.Logger.Error($"モード「{module.DisplayName}」の画面を作成できませんでした", ex);
+                view = new PlaceholderView(new PlaceholderViewModel(module.DisplayName, "画面の読み込みに失敗しました（ログを確認してください）"));
+            }
+
+            view.DataContext ??= module.ViewModel;
+            ModeTabs.Items.Add(new TabItem { Header = module.DisplayName, ToolTip = module.Description, Content = view });
+        }
+
+        ModeTabs.SelectedIndex = _shell.SelectedIndex;
+    }
+
+    private void BuildViewMenu()
+    {
+        for (int i = 0; i < _shell.Modes.Count; i++)
+        {
+            IModeModule module = _shell.Modes[i];
+            ViewMenu.Items.Add(new MenuItem
+            {
+                Header = module.DisplayName,
+                Command = _shell.SwitchModeCommand,
+                CommandParameter = module.Id,
+                InputGestureText = i < 9 ? $"Ctrl+{i + 1}" : string.Empty,
+            });
+        }
+    }
+
+    /// <summary>キー入力をシェルへ渡す。文字入力欄にフォーカスがあるときは渡さない。</summary>
+    private bool RouteKey(KeyEventArgs e, bool isDown)
+    {
+        if (Keyboard.FocusedElement is TextBoxBase or PasswordBox or ComboBox { IsEditable: true })
+        {
+            return false;
+        }
+
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        ModifierKeys modifiers = Keyboard.Modifiers;
+        var input = new KeyInput(
+            key.ToString(),
+            isDown,
+            e.IsRepeat,
+            modifiers.HasFlag(ModifierKeys.Control),
+            modifiers.HasFlag(ModifierKeys.Shift),
+            modifiers.HasFlag(ModifierKeys.Alt));
+        return _shell.HandleKey(input);
+    }
+
+    private void OpenSettings()
+    {
+        var devices = new List<DeviceChoice>();
+        IReadOnlyList<string> midi = Array.Empty<string>();
+        try
+        {
+            devices.AddRange(WasapiAudioOutput.GetDevices().Select(d => new DeviceChoice(d.Id, d.Name)));
+            midi = _services.MidiInput.GetDevices();
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("デバイスの一覧を取得できませんでした", ex);
+        }
+
+        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi);
+        if (new SettingsWindow(vm) { Owner = this }.ShowDialog() != true)
+        {
+            return;
+        }
+
+        AppSettings updated = vm.ToSettings();
+        if (vm.AudioChanged)
+        {
+            try
+            {
+                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs);
+            }
+            catch (Exception ex)
+            {
+                _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
+                MessageBox.Show(this, $"出力デバイスを開けませんでした。\n{ex.Message}", "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        if (vm.MidiChanged)
+        {
+            _services.MidiInput.Open(updated.MidiInputDevice);
+        }
+
+        _shell.ApplySettings(updated);
+    }
+
+    private void RestorePlacement(WindowPlacement? saved)
+    {
+        WindowPlacement? placement = WindowPlacementValidator.Validate(
+            saved,
+            SystemParameters.VirtualScreenLeft,
+            SystemParameters.VirtualScreenTop,
+            SystemParameters.VirtualScreenWidth,
+            SystemParameters.VirtualScreenHeight);
+        if (placement is null)
+        {
+            return;
+        }
+
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Left = placement.Left;
+        Top = placement.Top;
+        Width = placement.Width;
+        Height = placement.Height;
+        if (placement.Maximized)
+        {
+            WindowState = WindowState.Maximized;
+        }
+    }
+
+    private WindowPlacement CapturePlacement()
+    {
+        // 最大化中は「元に戻したときの位置」を保存する
+        Rect bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+        return new WindowPlacement
+        {
+            Left = bounds.Left,
+            Top = bounds.Top,
+            Width = bounds.Width,
+            Height = bounds.Height,
+            Maximized = WindowState == WindowState.Maximized,
+        };
+    }
+}

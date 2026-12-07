@@ -1,0 +1,33 @@
+using NAudio.Wave;
+
+namespace MusicSoftware.Audio.Abstractions;
+
+/// <summary>
+/// 共通ミキサー。全モードの音をここに集めて1つの出力デバイスから鳴らす。
+/// 内部形式は 48kHz・ステレオ・32bit 浮動小数点。
+/// </summary>
+public interface IAudioOutput
+{
+    /// <summary>デバイスの変更・復帰が起きたときに発生する。</summary>
+    event EventHandler? DeviceChanged;
+
+    /// <summary>ミキサーの内部形式（48000Hz、2ch、IEEE float）</summary>
+    WaveFormat MixFormat { get; }
+
+    /// <summary>全体の音量（0～1）</summary>
+    float MasterVolume { get; set; }
+
+    /// <summary>出力デバイス名</summary>
+    string DeviceName { get; }
+
+    /// <summary>出力の遅延</summary>
+    TimeSpan Latency { get; }
+
+    /// <summary>
+    /// 音を追加する。形式が違う場合は自動で変換する（リサンプリング・モノラル→ステレオ）。
+    /// 戻り値を Dispose するとミキサーから外れる。
+    /// </summary>
+    /// <param name="source">追加する音</param>
+    /// <param name="name">名前（ログ・確認用）</param>
+    IDisposable AddSource(ISampleProvider source, string name);
+}

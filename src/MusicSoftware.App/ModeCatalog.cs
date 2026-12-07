@@ -1,0 +1,46 @@
+using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Logging;
+using MusicSoftware.Core.Modes;
+using MusicSoftware.Player.Views;
+using MusicSoftware.Recorder.Views;
+using MusicSoftware.Sequencer.Views;
+using MusicSoftware.Shared.Wpf.Modes;
+using MusicSoftware.Synth.Views;
+
+namespace MusicSoftware.App;
+
+/// <summary>
+/// 全モードの登録。モードを増やす・減らすときはこのファイルだけを変更する（共通基盤担当のみ編集）。
+/// </summary>
+public static class ModeCatalog
+{
+    /// <summary>
+    /// 全モードを作る。あるモードの作成に失敗しても、そのモードを「準備中」にして他のモードは使えるようにする。
+    /// </summary>
+    public static IReadOnlyList<IModeViewFactory> CreateAll(ModeContext context, IAppLogger logger)
+    {
+        var creators = new (string Id, string Name, int Order, Func<IModeViewFactory> Create)[]
+        {
+            (ModeIds.Player, "プレイヤー", 10, () => new PlayerModeViewFactory(context)),
+            (ModeIds.Synth, "シンセサイザー", 20, () => new SynthModeViewFactory(context)),
+            (ModeIds.Sequencer, "シーケンサー", 30, () => new SequencerModeViewFactory(context)),
+            (ModeIds.Recorder, "録音・エフェクト", 40, () => new RecorderModeViewFactory(context)),
+        };
+
+        var result = new List<IModeViewFactory>();
+        foreach (var (id, name, order, create) in creators)
+        {
+            try
+            {
+                result.Add(create());
+            }
+            catch (Exception ex)
+            {
+                logger.Error($"モード「{name}」を作成できませんでした", ex);
+                result.Add(new PlaceholderModeViewFactory(new PlaceholderModeModule(id, name, "読み込みに失敗しました（ログを確認してください）", order)));
+            }
+        }
+
+        return result;
+    }
+}

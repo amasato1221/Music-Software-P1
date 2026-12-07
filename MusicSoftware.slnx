@@ -1,0 +1,33 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MusicSoftware.App/MusicSoftware.App.csproj" />
+    <Project Path="src/MusicSoftware.Audio/MusicSoftware.Audio.csproj" />
+    <Project Path="src/MusicSoftware.Core/MusicSoftware.Core.csproj" />
+    <Project Path="src/MusicSoftware.Shared.Wpf/MusicSoftware.Shared.Wpf.csproj" />
+  </Folder>
+  <Folder Name="/src/Modes/" />
+  <Folder Name="/src/Modes/Player/">
+    <Project Path="src/Modes/Player/MusicSoftware.Player.Views/MusicSoftware.Player.Views.csproj" />
+    <Project Path="src/Modes/Player/MusicSoftware.Player/MusicSoftware.Player.csproj" />
+  </Folder>
+  <Folder Name="/src/Modes/Recorder/">
+    <Project Path="src/Modes/Recorder/MusicSoftware.Recorder.Views/MusicSoftware.Recorder.Views.csproj" />
+    <Project Path="src/Modes/Recorder/MusicSoftware.Recorder/MusicSoftware.Recorder.csproj" />
+  </Folder>
+  <Folder Name="/src/Modes/Sequencer/">
+    <Project Path="src/Modes/Sequencer/MusicSoftware.Sequencer.Views/MusicSoftware.Sequencer.Views.csproj" />
+    <Project Path="src/Modes/Sequencer/MusicSoftware.Sequencer/MusicSoftware.Sequencer.csproj" />
+  </Folder>
+  <Folder Name="/src/Modes/Synth/">
+    <Project Path="src/Modes/Synth/MusicSoftware.Synth.Views/MusicSoftware.Synth.Views.csproj" />
+    <Project Path="src/Modes/Synth/MusicSoftware.Synth/MusicSoftware.Synth.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MusicSoftware.Audio.Tests/MusicSoftware.Audio.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Core.Tests/MusicSoftware.Core.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Player.Tests/MusicSoftware.Player.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Recorder.Tests/MusicSoftware.Recorder.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Sequencer.Tests/MusicSoftware.Sequencer.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Synth.Tests/MusicSoftware.Synth.Tests.csproj" />
+  </Folder>
+</Solution>

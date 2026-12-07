@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 共通音声ロジック（音声の約束事・共通DSP）。共通基盤担当 -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MusicSoftware.Audio</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio.Core" />
+    <ProjectReference Include="..\MusicSoftware.Core\MusicSoftware.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MusicSoftware.Audio.Tests" />
+  </ItemGroup>
+</Project>

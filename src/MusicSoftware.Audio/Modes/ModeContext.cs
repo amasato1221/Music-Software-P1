@@ -1,0 +1,46 @@
+using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Audio.Midi;
+using MusicSoftware.Core.Logging;
+using MusicSoftware.Core.Services;
+using MusicSoftware.Core.Settings;
+
+namespace MusicSoftware.Audio.Modes;
+
+/// <summary>
+/// モードに渡す共通サービスのまとめ。App が起動時に1つ作り、全モードに配る。
+/// </summary>
+public sealed class ModeContext
+{
+    /// <summary>UIスレッドへの処理の受け渡し</summary>
+    public required IUiDispatcher Dispatcher { get; init; }
+
+    /// <summary>ダイアログ</summary>
+    public required IDialogService Dialogs { get; init; }
+
+    /// <summary>設定</summary>
+    public required ISettingsStore Settings { get; init; }
+
+    /// <summary>ログ</summary>
+    public required IAppLogger Logger { get; init; }
+
+    /// <summary>ステータスバー</summary>
+    public required IStatusReporter Status { get; init; }
+
+    /// <summary>モードの切替</summary>
+    public required IModeNavigator Navigator { get; init; }
+
+    /// <summary>共通ミキサー（音の出力）</summary>
+    public required IAudioOutput AudioOutput { get; init; }
+
+    /// <summary>録音デバイスからの入力</summary>
+    public required IAudioInput AudioInput { get; init; }
+
+    /// <summary>MIDI キーボードの入力</summary>
+    public required IMidiInput MidiInput { get; init; }
+
+    /// <summary>楽器の作成（シンセ完成前は簡易なサイン波音源）</summary>
+    public required ISynthesizerFactory SynthesizerFactory { get; init; }
+
+    /// <summary>プレイヤーのプレイリストへの追加</summary>
+    public required IPlaylistSink PlaylistSink { get; init; }
+}

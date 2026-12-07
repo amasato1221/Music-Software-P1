@@ -1,0 +1,44 @@
+<Window x:Class="MusicSoftware.App.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="設定" Width="520" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="16">
+        <GroupBox Header="音声出力" Padding="8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="出力デバイス" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding OutputDevices}" SelectedItem="{Binding SelectedOutput}" Margin="0,2" />
+                <TextBlock Grid.Row="1" Text="バッファ（ミリ秒）" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding BufferChoices}" SelectedItem="{Binding BufferMs}" Margin="0,2" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Foreground="Gray" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="小さいほど遅れが少なくなりますが、音が途切れやすくなります。途切れる場合は大きくしてください。" />
+            </Grid>
+        </GroupBox>
+        <GroupBox Header="MIDI 入力" Padding="8" Margin="0,8,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="MIDI キーボード" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding MidiDevices}" SelectedItem="{Binding SelectedMidi}" />
+            </Grid>
+        </GroupBox>
+        <GroupBox Header="自動更新" Padding="8" Margin="0,8,0,0">
+            <CheckBox Content="起動時に新しいバージョンを確認して自動で更新する" IsChecked="{Binding AutoUpdate}" />
+        </GroupBox>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="OK" IsDefault="True" Click="OnOk" />
+            <Button Content="キャンセル" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

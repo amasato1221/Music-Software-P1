@@ -1,0 +1,97 @@
+using MusicSoftware.Core.Settings;
+
+namespace MusicSoftware.Core.ViewModels;
+
+/// <summary>選択肢に表示するデバイス。Id が null のものは「既定／自動」。</summary>
+/// <param name="Id">デバイスID（またはデバイス名）</param>
+/// <param name="Name">表示名</param>
+public sealed record DeviceChoice(string? Id, string Name)
+{
+    /// <inheritdoc />
+    public override string ToString() => Name;
+}
+
+/// <summary>設定画面の状態。</summary>
+public sealed class SettingsViewModel : ObservableObject
+{
+    private readonly AppSettings _original;
+    private DeviceChoice _selectedOutput;
+    private DeviceChoice _selectedMidi;
+    private int _bufferMs;
+    private bool _autoUpdate;
+
+    /// <summary>作成する。</summary>
+    /// <param name="current">現在の設定</param>
+    /// <param name="outputDevices">出力デバイスの一覧（既定のデバイスは含めない）</param>
+    /// <param name="midiDevices">MIDI 入力デバイス名の一覧</param>
+    public SettingsViewModel(AppSettings current, IEnumerable<DeviceChoice> outputDevices, IEnumerable<string> midiDevices)
+    {
+        _original = current ?? throw new ArgumentNullException(nameof(current));
+        ArgumentNullException.ThrowIfNull(outputDevices);
+        ArgumentNullException.ThrowIfNull(midiDevices);
+
+        OutputDevices = new[] { new DeviceChoice(null, "既定のデバイス") }.Concat(outputDevices).ToList();
+        MidiDevices = new[] { new DeviceChoice(null, "自動（最初のデバイス）") }
+            .Concat(midiDevices.Select(n => new DeviceChoice(n, n))).ToList();
+
+        // 保存されていたデバイスが見つからない場合は「既定／自動」を選ぶ
+        _selectedOutput = OutputDevices.FirstOrDefault(d => d.Id == current.OutputDeviceId) ?? OutputDevices[0];
+        _selectedMidi = MidiDevices.FirstOrDefault(d => d.Id == current.MidiInputDevice) ?? MidiDevices[0];
+        _bufferMs = AppSettings.BufferChoices.Contains(current.BufferMs) ? current.BufferMs : 50;
+        _autoUpdate = current.AutoUpdate;
+    }
+
+    /// <summary>出力デバイスの選択肢</summary>
+    public IReadOnlyList<DeviceChoice> OutputDevices { get; }
+
+    /// <summary>MIDI 入力デバイスの選択肢</summary>
+    public IReadOnlyList<DeviceChoice> MidiDevices { get; }
+
+    /// <summary>バッファの選択肢</summary>
+    public IReadOnlyList<int> BufferChoices => AppSettings.BufferChoices;
+
+    /// <summary>選択中の出力デバイス</summary>
+    public DeviceChoice SelectedOutput
+    {
+        get => _selectedOutput;
+        set => SetProperty(ref _selectedOutput, value ?? OutputDevices[0]);
+    }
+
+    /// <summary>選択中の MIDI 入力デバイス</summary>
+    public DeviceChoice SelectedMidi
+    {
+        get => _selectedMidi;
+        set => SetProperty(ref _selectedMidi, value ?? MidiDevices[0]);
+    }
+
+    /// <summary>バッファ（ミリ秒）</summary>
+    public int BufferMs
+    {
+        get => _bufferMs;
+        set => SetProperty(ref _bufferMs, value);
+    }
+
+    /// <summary>起動時に自動で更新を確認するか</summary>
+    public bool AutoUpdate
+    {
+        get => _autoUpdate;
+        set => SetProperty(ref _autoUpdate, value);
+    }
+
+    /// <summary>音声出力の設定が変わったか（変わった場合は出力デバイスを開き直す）</summary>
+    public bool AudioChanged => SelectedOutput.Id != _original.OutputDeviceId || BufferMs != _original.BufferMs;
+
+    /// <summary>MIDI 入力の設定が変わったか</summary>
+    public bool MidiChanged => SelectedMidi.Id != _original.MidiInputDevice;
+
+    /// <summary>画面の内容を反映した新しい設定を作る（ウィンドウ位置などは元の値を引き継ぐ）。</summary>
+    public AppSettings ToSettings() => new()
+    {
+        LastModeId = _original.LastModeId,
+        Window = _original.Window,
+        OutputDeviceId = SelectedOutput.Id,
+        BufferMs = BufferMs,
+        MidiInputDevice = SelectedMidi.Id,
+        AutoUpdate = AutoUpdate,
+    };
+}

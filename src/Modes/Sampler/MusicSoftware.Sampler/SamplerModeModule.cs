@@ -1,0 +1,145 @@
+using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Audio.Midi;
+using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Modes;
+using MusicSoftware.Sampler.Engine;
+using MusicSoftware.Sampler.IO;
+using MusicSoftware.Sampler.Kits;
+using MusicSoftware.Sampler.ViewModels;
+
+namespace MusicSoftware.Sampler;
+
+/// <summary>
+/// サンプラーモード本体。<see cref="ISynthesizerFactory"/> も実装しているため、
+/// App がシーケンサー用の楽器の作成元としてつなぐ（保存したキットを「サンプラー: 名前 (パッド)」などの音色で選べる）。
+/// </summary>
+public sealed class SamplerModeModule : IModeModule, ISynthesizerFactory
+{
+    private readonly ModeContext _context;
+    private readonly KitRepository _kits;
+    private readonly SamplerEngine _engine;
+    private readonly IDisposable? _output;
+    private bool _midiSubscribed;
+    private bool _disposed;
+
+    /// <summary>作成する。音源を共通ミキサーへつなぎ、前回のキットを開く。</summary>
+    public SamplerModeModule(ModeContext context, KitRepository kits, ISampleFileDecoder decoder)
+    {
+        _context = context ?? throw new ArgumentNullException(nameof(context));
+        _kits = kits ?? throw new ArgumentNullException(nameof(kits));
+        ArgumentNullException.ThrowIfNull(decoder);
+        _engine = new SamplerEngine(kits);
+        SamplerViewModel = new SamplerViewModel(
+            _engine,
+            kits,
+            decoder,
+            context.Dialogs,
+            context.Status,
+            context.Dispatcher,
+            context.AudioInput,
+            context.Settings.Load<SamplerSettings>(SamplerMode.Id));
+
+        try
+        {
+            _output = context.AudioOutput.AddSource(_engine, SamplerMode.DisplayName);
+        }
+        catch (Exception ex)
+        {
+            // 出力デバイスがなくても画面は使えるようにする
+            context.Logger.Error("サンプラーの音を出力へつなげませんでした", ex);
+            context.Status.Report("サンプラーの音を出力へつなげませんでした");
+        }
+    }
+
+    /// <inheritdoc />
+    public string Id => SamplerMode.Id;
+
+    /// <inheritdoc />
+    public string DisplayName => SamplerMode.DisplayName;
+
+    /// <inheritdoc />
+    public string Description => SamplerMode.Description;
+
+    /// <inheritdoc />
+    public int Order => SamplerMode.Order;
+
+    /// <inheritdoc />
+    public bool IsAvailable => true;
+
+    /// <inheritdoc />
+    public object ViewModel => SamplerViewModel;
+
+    /// <summary>画面の ViewModel</summary>
+    public SamplerViewModel SamplerViewModel { get; }
+
+    /// <summary>この画面で鳴らす音源（確認用）</summary>
+    internal SamplerEngine Engine => _engine;
+
+    /// <inheritdoc />
+    public void OnActivated()
+    {
+        // MIDI キーボードは表示中のモードだけが受け取る
+        if (!_midiSubscribed)
+        {
+            _context.MidiInput.MessageReceived += OnMidiMessage;
+            _midiSubscribed = true;
+        }
+    }
+
+    /// <inheritdoc />
+    public void OnDeactivated()
+    {
+        UnsubscribeMidi();
+
+        // 別のタブでキーを離しても届かないため止める。録音デバイスもほかのモードへ譲る
+        SamplerViewModel.ReleaseAll();
+        SamplerViewModel.StopRecordingIfNeeded();
+    }
+
+    /// <inheritdoc />
+    public bool HandleKey(KeyInput key) => SamplerViewModel.HandleKey(key);
+
+    /// <inheritdoc />
+    public Task<bool> CanCloseAsync() => Task.FromResult(SamplerViewModel.ConfirmClose());
+
+    /// <inheritdoc />
+    public void SaveState() => _context.Settings.Save(SamplerMode.Id, SamplerViewModel.CreateSettings());
+
+    /// <inheritdoc />
+    public ISynthesizer Create(string? presetName = null)
+    {
+        var engine = new SamplerEngine(_kits);
+        if (presetName is not null)
+        {
+            engine.LoadPreset(presetName);
+        }
+
+        return engine;
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        UnsubscribeMidi();
+        SamplerViewModel.StopRecordingIfNeeded();
+        _output?.Dispose();
+        _engine.Dispose();
+    }
+
+    private void OnMidiMessage(object? sender, MidiMessage message) => SamplerViewModel.HandleMidi(message);
+
+    private void UnsubscribeMidi()
+    {
+        if (_midiSubscribed)
+        {
+            _context.MidiInput.MessageReceived -= OnMidiMessage;
+            _midiSubscribed = false;
+        }
+    }
+}

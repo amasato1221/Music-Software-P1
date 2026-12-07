@@ -2,12 +2,14 @@ using System.Windows;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Shared.Wpf.Modes;
+using MusicSoftware.Synth.ViewModels;
+using MusicSoftware.Synth.Views.Views;
 
 namespace MusicSoftware.Synth.Views;
 
 /// <summary>
 /// シンセサイザーモードのロジックと画面を作る。App の ModeCatalog に登録済み。
-/// シンセサイザー担当は、画面ができたら CreateView が本物の画面を返すように変更する。
+/// CreateView はシンセサイザーの画面（<see cref="SynthView"/>）を返す。
 /// </summary>
 public sealed class SynthModeViewFactory : IModeViewFactory
 {
@@ -23,7 +25,8 @@ public sealed class SynthModeViewFactory : IModeViewFactory
     /// <inheritdoc />
     public FrameworkElement CreateView() => Module.ViewModel switch
     {
+        SynthViewModel synth => new SynthView(synth),
         PlaceholderViewModel placeholder => new PlaceholderView(placeholder),
-        _ => throw new InvalidOperationException("シンセサイザーの画面がまだありません。"),
+        _ => throw new InvalidOperationException("シンセサイザーの画面を作れません。"),
     };
 }

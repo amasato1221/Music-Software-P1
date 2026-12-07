@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 録音・エフェクト モードの画面とデバイス実装（録音・エフェクト 担当） -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>MusicSoftware.Recorder.Views</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MusicSoftware.Recorder\MusicSoftware.Recorder.csproj" />
+    <ProjectReference Include="..\..\..\MusicSoftware.Shared.Wpf\MusicSoftware.Shared.Wpf.csproj" />
+  </ItemGroup>
+</Project>

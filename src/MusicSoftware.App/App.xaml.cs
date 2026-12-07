@@ -1,0 +1,185 @@
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Threading;
+using MusicSoftware.App.Services;
+using MusicSoftware.App.Update;
+using MusicSoftware.App.Views;
+using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Synthesis;
+using MusicSoftware.Core.Logging;
+using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
+using MusicSoftware.Core.Settings;
+using MusicSoftware.Core.Update;
+using MusicSoftware.Core.Util;
+using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Shared.Wpf.Audio;
+using MusicSoftware.Shared.Wpf.Midi;
+using MusicSoftware.Shared.Wpf.Modes;
+using MusicSoftware.Shared.Wpf.Services;
+
+namespace MusicSoftware.App;
+
+/// <summary>
+/// アプリ本体。共通サービスを組み立て、全モードを作り、メイン画面を表示する。
+/// </summary>
+public partial class App : Application
+{
+    /// <summary>設定などを置くフォルダ名</summary>
+    public const string DataFolderName = "MusicSoftwareP1";
+
+    private IAppLogger _logger = NullLogger.Instance;
+    private WasapiAudioOutput? _audioOutput;
+    private WasapiAudioInput? _audioInput;
+    private NAudioMidiInput? _midiInput;
+
+    /// <summary>%APPDATA%\MusicSoftwareP1</summary>
+    public static string RoamingDataFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), DataFolderName);
+
+    /// <summary>%LOCALAPPDATA%\MusicSoftwareP1</summary>
+    public static string LocalDataFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataFolderName);
+
+    /// <summary>アプリのバージョン（"0.1.0" など）</summary>
+    public static string AppVersion
+    {
+        get
+        {
+            Assembly assembly = typeof(App).Assembly;
+            string? info = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            return VersionFormatter.Format(info, assembly.GetName().Version);
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        _logger = CreateLogger();
+        _logger.Info($"起動しました（バージョン {AppVersion}）");
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            _logger.Error("裏の処理で想定外のエラーが発生しました", args.Exception);
+            args.SetObserved();
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            _logger.Error("想定外のエラーでアプリが終了します", args.ExceptionObject as Exception);
+
+        var settings = new JsonSettingsStore(Path.Combine(RoamingDataFolder, "settings.json"), _logger);
+        AppSettings appSettings = settings.Load<AppSettings>(ModeIds.App);
+        var dispatcher = new WpfUiDispatcher(Dispatcher);
+        var bridge = new ShellBridge();
+
+        // 音声・MIDI デバイス。開けなくてもアプリは起動する
+        _audioOutput = new WasapiAudioOutput(_logger);
+        try
+        {
+            _audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs);
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("出力デバイスを開けませんでした", ex);
+            bridge.Report("出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください");
+        }
+
+        _audioInput = new WasapiAudioInput(_logger);
+        _midiInput = new NAudioMidiInput(_logger);
+        _midiInput.Open(appSettings.MidiInputDevice);
+
+        var playlistSink = new PlaylistSinkProxy(bridge);
+        var synthFactory = new SynthesizerFactoryProxy();
+        MainWindow? mainWindow = null;
+        var context = new ModeContext
+        {
+            Dispatcher = dispatcher,
+            Dialogs = new WpfDialogService(() => mainWindow),
+            Settings = settings,
+            Logger = _logger,
+            Status = bridge,
+            Navigator = bridge,
+            AudioOutput = _audioOutput,
+            AudioInput = _audioInput,
+            MidiInput = _midiInput,
+            SynthesizerFactory = synthFactory,
+            PlaylistSink = playlistSink,
+        };
+
+        IReadOnlyList<IModeViewFactory> factories = ModeCatalog.CreateAll(context, _logger);
+
+        // モード同士の連携：実装しているモードがあれば中継先としてつなぐ
+        foreach (IModeModule module in factories.Select(f => f.Module))
+        {
+            if (module is IPlaylistSink sink)
+            {
+                playlistSink.Target = sink;
+            }
+
+            if (module is MusicSoftware.Audio.Abstractions.ISynthesizerFactory factory)
+            {
+                synthFactory.Target = factory;
+            }
+        }
+
+        var updater = new UpdateCoordinator(new VelopackUpdateClient(_logger));
+        var shell = new ShellViewModel(factories.Select(f => f.Module), settings, updater, dispatcher, _logger, AppVersion)
+        {
+            OutputDeviceName = _audioOutput.DeviceName,
+        };
+        bridge.Shell = shell;
+        _audioOutput.DeviceChanged += (_, _) => dispatcher.Post(() => shell.OutputDeviceName = _audioOutput.DeviceName);
+
+        shell.Initialize();
+        var services = new AppServices(_audioOutput, _audioInput, _midiInput, _logger);
+        mainWindow = new MainWindow(shell, factories, services);
+        MainWindow = mainWindow;
+        mainWindow.Show();
+
+        // 起動の邪魔をしないよう、更新の確認は裏で行う
+        _ = shell.CheckForUpdateAsync(manual: false);
+    }
+
+    /// <inheritdoc />
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _midiInput?.Dispose();
+        _audioInput?.Dispose();
+        _audioOutput?.Dispose();
+        _logger.Info("終了しました");
+        base.OnExit(e);
+    }
+
+    private static IAppLogger CreateLogger()
+    {
+        try
+        {
+            return new FileLogger(Path.Combine(LocalDataFolder, "logs"));
+        }
+        catch (Exception)
+        {
+            // ログのフォルダが作れない場合でも起動は続ける
+            return NullLogger.Instance;
+        }
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        _logger.Error("想定外のエラーが発生しました", e.Exception);
+        MessageBox.Show(
+            $"想定外のエラーが発生しました。\n\n{e.Exception.Message}\n\n詳しい内容はログに記録しました。\n{Path.Combine(LocalDataFolder, "logs")}",
+            "エラー",
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
+        e.Handled = true;
+    }
+}
+
+/// <summary>メイン画面が設定画面などで使うデバイス類。</summary>
+/// <param name="AudioOutput">出力</param>
+/// <param name="AudioInput">入力</param>
+/// <param name="MidiInput">MIDI 入力</param>
+/// <param name="Logger">ログ</param>
+public sealed record AppServices(WasapiAudioOutput AudioOutput, WasapiAudioInput AudioInput, NAudioMidiInput MidiInput, IAppLogger Logger);

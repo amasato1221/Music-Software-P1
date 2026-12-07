@@ -1,0 +1,15 @@
+<Project>
+  <!-- 全プロジェクト共通の設定（共通基盤担当のみ編集） -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- アプリのバージョン（リリース時はワークフローがタグの値で上書きする） -->
+    <Version>0.1.0</Version>
+    <Company>Music-Software-P1</Company>
+    <Product>Music Software P1</Product>
+    <Copyright>Music-Software-P1</Copyright>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

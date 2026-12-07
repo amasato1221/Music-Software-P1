@@ -1,0 +1,553 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using MusicSoftware.Audio.Music;
+using MusicSoftware.Sequencer.Model;
+using MusicSoftware.Sequencer.ViewModels;
+
+namespace MusicSoftware.Sequencer.Views.Controls;
+
+/// <summary>
+/// ピアノロール（ルーラー・鍵盤・ノート・ベロシティ欄）を描き、マウス操作を ViewModel に渡す。
+/// 編集の決まりは PianoRollViewModel 側にあり、ここは座標の変換と描画だけを行う。
+/// </summary>
+public sealed class PianoRollControl : FrameworkElement
+{
+    /// <summary>ルーラーの高さ</summary>
+    public const double RulerHeight = 24;
+
+    /// <summary>鍵盤の幅</summary>
+    public const double KeyWidth = 56;
+
+    /// <summary>ベロシティ欄の高さ</summary>
+    public const double VelocityHeight = 72;
+
+    private static readonly Brush Background = Frozen(new SolidColorBrush(Color.FromRgb(0x26, 0x28, 0x2E)));
+    private static readonly Brush BlackRow = Frozen(new SolidColorBrush(Color.FromRgb(0x1E, 0x20, 0x25)));
+    private static readonly Brush RulerBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x33, 0x36, 0x3D)));
+    private static readonly Brush LoopBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x60, 0x3D, 0xA5, 0xF4)));
+    private static readonly Brush LoopOffBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x30, 0x90, 0x90, 0x90)));
+    private static readonly Brush GhostNote = Frozen(new SolidColorBrush(Color.FromArgb(0x50, 0xB0, 0xB0, 0xB0)));
+    private static readonly Brush SelectedNote = Frozen(new SolidColorBrush(Color.FromRgb(0xFF, 0xC1, 0x07)));
+    private static readonly Brush TextBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xDD, 0xDD, 0xDD)));
+    private static readonly Brush SelectionFill = Frozen(new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)));
+    private static readonly Pen BarPen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x70, 0x74, 0x7C)), 1));
+    private static readonly Pen BeatPen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x48, 0x4B, 0x52)), 1));
+    private static readonly Pen GridPen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x34, 0x36, 0x3C)), 1));
+    private static readonly Pen RowPen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x30, 0x32, 0x38)), 1));
+    private static readonly Pen NotePen = Frozen(new Pen(Brushes.Black, 1));
+    private static readonly Pen SelectedPen = Frozen(new Pen(Brushes.White, 1.5));
+    private static readonly Pen PlayheadPen = Frozen(new Pen(Brushes.OrangeRed, 1.5));
+    private static readonly Pen SelectionPen = Frozen(new Pen(Brushes.White, 1) { DashStyle = DashStyles.Dash });
+    private static readonly Typeface Font = new("Yu Gothic UI");
+
+    private DragArea _dragArea;
+    private long _rulerDownTick;
+    private int _keyNote = -1;
+    private EditTool? _toolBeforeRightDrag;
+
+    private enum DragArea
+    {
+        None,
+        Ruler,
+        Keys,
+        Notes,
+        Velocity,
+    }
+
+    /// <summary>作成する。</summary>
+    public PianoRollControl()
+    {
+        Focusable = true;
+        ClipToBounds = true;
+        DataContextChanged += (_, e) =>
+        {
+            if (e.OldValue is SequencerViewModel oldVm)
+            {
+                oldVm.PianoRoll.Invalidated -= OnInvalidated;
+            }
+
+            if (e.NewValue is SequencerViewModel newVm)
+            {
+                newVm.PianoRoll.Invalidated += OnInvalidated;
+            }
+
+            InvalidateVisual();
+        };
+    }
+
+    /// <summary>表示範囲が変わった（スクロールバーの更新用）</summary>
+    public event EventHandler? ViewChanged;
+
+    /// <summary>ノートを描く領域の幅</summary>
+    public double NotesWidth => Math.Max(0, ActualWidth - KeyWidth);
+
+    /// <summary>ノートを描く領域の高さ</summary>
+    public double NotesHeight => Math.Max(0, ActualHeight - RulerHeight - VelocityHeight);
+
+    private SequencerViewModel? Vm => DataContext as SequencerViewModel;
+
+    /// <inheritdoc />
+    protected override void OnRender(DrawingContext dc)
+    {
+        dc.DrawRectangle(Background, null, new Rect(0, 0, ActualWidth, ActualHeight));
+        if (Vm is not { } vm || ActualWidth <= KeyWidth || ActualHeight <= RulerHeight + VelocityHeight)
+        {
+            return;
+        }
+
+        PianoRollViewModel roll = vm.PianoRoll;
+        SequencerProject project = vm.Document.Project;
+        double w = NotesWidth;
+        double h = NotesHeight;
+        var notesRect = new Rect(KeyWidth, RulerHeight, w, h);
+
+        // ── ノートの領域 ──
+        dc.PushClip(new RectangleGeometry(notesRect));
+        dc.PushTransform(new TranslateTransform(KeyWidth, RulerHeight));
+        DrawRows(dc, roll, w, h);
+        DrawVerticalLines(dc, roll, project, w, h);
+        DrawLoop(dc, roll, project, h, inRuler: false);
+        DrawNotes(dc, vm, roll, project, w, h);
+        if (roll.SelectionRectangle is { } sel)
+        {
+            dc.DrawRectangle(SelectionFill, SelectionPen, new Rect(sel.X, sel.Y, sel.Width, sel.Height));
+        }
+
+        DrawPlayhead(dc, roll, vm.PositionTick, h);
+        dc.Pop();
+        dc.Pop();
+
+        // ── ルーラー ──
+        dc.PushClip(new RectangleGeometry(new Rect(KeyWidth, 0, w, RulerHeight)));
+        dc.PushTransform(new TranslateTransform(KeyWidth, 0));
+        dc.DrawRectangle(RulerBrush, null, new Rect(0, 0, w, RulerHeight));
+        DrawLoop(dc, roll, project, RulerHeight, inRuler: true);
+        DrawRuler(dc, roll, project, w);
+        DrawPlayhead(dc, roll, vm.PositionTick, RulerHeight);
+        dc.Pop();
+        dc.Pop();
+
+        // ── 鍵盤 ──
+        dc.PushClip(new RectangleGeometry(new Rect(0, RulerHeight, KeyWidth, h)));
+        dc.PushTransform(new TranslateTransform(0, RulerHeight));
+        DrawKeys(dc, roll, h);
+        dc.Pop();
+        dc.Pop();
+
+        // ── ベロシティ欄 ──
+        double vy = RulerHeight + h;
+        dc.DrawRectangle(RulerBrush, null, new Rect(0, vy, ActualWidth, VelocityHeight));
+        dc.DrawText(Text("強さ", 11), new Point(6, vy + 4));
+        dc.PushClip(new RectangleGeometry(new Rect(KeyWidth, vy, w, VelocityHeight)));
+        dc.PushTransform(new TranslateTransform(KeyWidth, vy));
+        DrawVelocities(dc, vm, roll);
+        dc.Pop();
+        dc.Pop();
+    }
+
+    /// <inheritdoc />
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (Vm is not { } vm)
+        {
+            return;
+        }
+
+        Focus();
+        Point p = e.GetPosition(this);
+        bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        PianoRollViewModel roll = vm.PianoRoll;
+        if (p.Y < RulerHeight && p.X >= KeyWidth && e.ChangedButton == MouseButton.Left)
+        {
+            _dragArea = DragArea.Ruler;
+            _rulerDownTick = SnapTick(vm, roll.XToTick(p.X - KeyWidth));
+            if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+            {
+                vm.Seek(_rulerDownTick);
+            }
+        }
+        else if (p.X < KeyWidth && p.Y >= RulerHeight && p.Y < RulerHeight + NotesHeight)
+        {
+            _dragArea = DragArea.Keys;
+            _keyNote = roll.YToNote(p.Y - RulerHeight);
+            vm.NoteInput(_keyNote, 100, true);
+        }
+        else if (p.X >= KeyWidth && p.Y >= RulerHeight + NotesHeight)
+        {
+            _dragArea = DragArea.Velocity;
+            roll.VelocityMouseDown(p.X - KeyWidth, p.Y - RulerHeight - NotesHeight, VelocityHeight);
+        }
+        else if (p.X >= KeyWidth && p.Y >= RulerHeight)
+        {
+            _dragArea = DragArea.Notes;
+            if (e.ChangedButton == MouseButton.Right)
+            {
+                // 右ドラッグは消しゴムとして使う
+                _toolBeforeRightDrag = roll.Tool;
+                roll.Tool = EditTool.Eraser;
+            }
+
+            roll.MouseDown(p.X - KeyWidth, p.Y - RulerHeight, ctrl);
+        }
+
+        if (_dragArea != DragArea.None)
+        {
+            CaptureMouse();
+            e.Handled = true;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (Vm is not { } vm)
+        {
+            return;
+        }
+
+        Point p = e.GetPosition(this);
+        PianoRollViewModel roll = vm.PianoRoll;
+        switch (_dragArea)
+        {
+            case DragArea.Ruler:
+                if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+                {
+                    vm.Seek(SnapTick(vm, roll.XToTick(p.X - KeyWidth)));
+                }
+
+                InvalidateVisual();
+                break;
+            case DragArea.Keys:
+                int note = roll.YToNote(p.Y - RulerHeight);
+                if (note != _keyNote)
+                {
+                    vm.NoteInput(_keyNote, 0, false);
+                    _keyNote = note;
+                    vm.NoteInput(_keyNote, 100, true);
+                }
+
+                break;
+            case DragArea.Notes:
+                roll.MouseMove(p.X - KeyWidth, p.Y - RulerHeight);
+                break;
+            case DragArea.Velocity:
+                roll.VelocityMouseMove(p.X - KeyWidth, p.Y - RulerHeight - NotesHeight, VelocityHeight);
+                break;
+            default:
+                UpdateCursor(roll, p);
+                break;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseUp(e);
+        EndDrag(e.GetPosition(this));
+        ReleaseMouseCapture();
+    }
+
+    /// <inheritdoc />
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        EndDrag(e.GetPosition(this));
+    }
+
+    /// <inheritdoc />
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        if (Vm is not { } vm)
+        {
+            return;
+        }
+
+        PianoRollViewModel roll = vm.PianoRoll;
+        Point p = e.GetPosition(this);
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            roll.ZoomAt(e.Delta > 0 ? 1.25 : 0.8, Math.Max(0, p.X - KeyWidth));
+        }
+        else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            roll.ScrollTick -= e.Delta / roll.PixelsPerTick / 4;
+        }
+        else
+        {
+            roll.TopNote += e.Delta > 0 ? 3 : -3;
+        }
+
+        e.Handled = true;
+    }
+
+    /// <summary>再生位置が見えるようにスクロールする（再生中に呼ぶ）。</summary>
+    public void FollowPlayhead(long tick)
+    {
+        if (Vm is not { } vm)
+        {
+            return;
+        }
+
+        PianoRollViewModel roll = vm.PianoRoll;
+        double x = roll.TickToX(tick);
+        if (x < 0 || x > NotesWidth)
+        {
+            roll.ScrollTick = tick;
+        }
+        else
+        {
+            InvalidateVisual();
+        }
+    }
+
+    private static T Frozen<T>(T freezable)
+        where T : Freezable
+    {
+        freezable.Freeze();
+        return freezable;
+    }
+
+    private static long SnapTick(SequencerViewModel vm, double tick) =>
+        Math.Max(0, Editing.Quantizer.Round((long)Math.Round(tick), vm.PianoRoll.GridTicks));
+
+    private static Brush NoteBrush(int velocity)
+    {
+        // 強いほど明るい青
+        byte v = (byte)(80 + (velocity * 175 / 127));
+        var brush = new SolidColorBrush(Color.FromRgb((byte)(v / 4), (byte)(v * 2 / 3), v));
+        brush.Freeze();
+        return brush;
+    }
+
+    private void OnInvalidated(object? sender, EventArgs e)
+    {
+        InvalidateVisual();
+        ViewChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void EndDrag(Point p)
+    {
+        if (Vm is not { } vm || _dragArea == DragArea.None)
+        {
+            _dragArea = DragArea.None;
+            return;
+        }
+
+        PianoRollViewModel roll = vm.PianoRoll;
+        switch (_dragArea)
+        {
+            case DragArea.Ruler when Keyboard.Modifiers.HasFlag(ModifierKeys.Shift):
+                // Shift+ドラッグでループ範囲を決める
+                vm.SetLoopRange(_rulerDownTick, SnapTick(vm, roll.XToTick(p.X - KeyWidth)));
+                break;
+            case DragArea.Keys:
+                vm.NoteInput(_keyNote, 0, false);
+                _keyNote = -1;
+                break;
+            case DragArea.Notes:
+                roll.MouseUp();
+                if (_toolBeforeRightDrag is { } tool)
+                {
+                    roll.Tool = tool;
+                    _toolBeforeRightDrag = null;
+                }
+
+                break;
+            case DragArea.Velocity:
+                roll.VelocityMouseUp();
+                break;
+        }
+
+        _dragArea = DragArea.None;
+        InvalidateVisual();
+    }
+
+    private void UpdateCursor(PianoRollViewModel roll, Point p)
+    {
+        if (p.X < KeyWidth || p.Y < RulerHeight || p.Y >= RulerHeight + NotesHeight)
+        {
+            Cursor = Cursors.Arrow;
+            return;
+        }
+
+        (NoteEvent? hit, bool edge) = roll.HitTest(p.X - KeyWidth, p.Y - RulerHeight);
+        Cursor = roll.Tool switch
+        {
+            EditTool.Eraser => Cursors.Cross,
+            _ when hit is not null && edge => Cursors.SizeWE,
+            _ when hit is not null => Cursors.SizeAll,
+            EditTool.Pencil => Cursors.Pen,
+            _ => Cursors.Arrow,
+        };
+    }
+
+    private FormattedText Text(string s, double size) =>
+        new(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Font, size, TextBrush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+
+    private void DrawRows(DrawingContext dc, PianoRollViewModel roll, double w, double h)
+    {
+        int bottom = roll.YToNote(h);
+        for (int n = roll.TopNote; n >= bottom; n--)
+        {
+            double y = roll.NoteToY(n);
+            if (NoteUtil.IsBlackKey(n))
+            {
+                dc.DrawRectangle(BlackRow, null, new Rect(0, y, w, roll.NoteHeight));
+            }
+
+            if (n % 12 == 0)
+            {
+                dc.DrawLine(BeatPen, new Point(0, y + roll.NoteHeight), new Point(w, y + roll.NoteHeight));
+            }
+            else
+            {
+                dc.DrawLine(RowPen, new Point(0, y + roll.NoteHeight), new Point(w, y + roll.NoteHeight));
+            }
+        }
+    }
+
+    private void DrawVerticalLines(DrawingContext dc, PianoRollViewModel roll, SequencerProject project, double w, double h)
+    {
+        long grid = Math.Max(1, roll.GridTicks);
+        long beat = project.TicksPerBeat;
+        long bar = project.TicksPerBar;
+
+        // 線の間隔が狭すぎる場合は描かない
+        long step = grid * roll.PixelsPerTick >= 5 ? grid : (beat * roll.PixelsPerTick >= 5 ? beat : bar);
+        long first = (long)Math.Floor(roll.ScrollTick / step) * step;
+        long last = (long)roll.XToTick(w);
+        for (long t = first; t <= last; t += step)
+        {
+            double x = Math.Round(roll.TickToX(t)) + 0.5;
+            Pen pen = t % bar == 0 ? BarPen : (t % beat == 0 ? BeatPen : GridPen);
+            dc.DrawLine(pen, new Point(x, 0), new Point(x, h));
+        }
+    }
+
+    private void DrawRuler(DrawingContext dc, PianoRollViewModel roll, SequencerProject project, double w)
+    {
+        long bar = project.TicksPerBar;
+        long first = (long)Math.Floor(roll.ScrollTick / bar) * bar;
+        long last = (long)roll.XToTick(w);
+        double minLabelGap = 30;
+        long labelEvery = Math.Max(1, (long)Math.Ceiling(minLabelGap / (bar * roll.PixelsPerTick)));
+        for (long t = first; t <= last; t += bar)
+        {
+            double x = Math.Round(roll.TickToX(t)) + 0.5;
+            dc.DrawLine(BarPen, new Point(x, RulerHeight / 2), new Point(x, RulerHeight));
+            long barNumber = (t / bar) + 1;
+            if ((barNumber - 1) % labelEvery == 0)
+            {
+                dc.DrawText(Text(barNumber.ToString(CultureInfo.InvariantCulture), 11), new Point(x + 3, 2));
+            }
+        }
+    }
+
+    private void DrawLoop(DrawingContext dc, PianoRollViewModel roll, SequencerProject project, double h, bool inRuler)
+    {
+        LoopRange loop = project.Loop;
+        if (loop.EndTick <= loop.StartTick || (!inRuler && !loop.Enabled))
+        {
+            return;
+        }
+
+        double x1 = roll.TickToX(loop.StartTick);
+        double x2 = roll.TickToX(loop.EndTick);
+        Brush brush = loop.Enabled ? LoopBrush : LoopOffBrush;
+        if (inRuler)
+        {
+            dc.DrawRectangle(brush, null, new Rect(x1, 0, Math.Max(1, x2 - x1), h / 2));
+        }
+        else
+        {
+            dc.DrawRectangle(LoopOffBrush, null, new Rect(x1, 0, Math.Max(1, x2 - x1), h));
+        }
+    }
+
+    private void DrawNotes(DrawingContext dc, SequencerViewModel vm, PianoRollViewModel roll, SequencerProject project, double w, double h)
+    {
+        SequencerTrack? selected = vm.Document.SelectedTrack;
+
+        // 他のトラックのノートは薄く表示する
+        foreach (SequencerTrack track in project.Tracks)
+        {
+            if (ReferenceEquals(track, selected))
+            {
+                continue;
+            }
+
+            foreach (NoteEvent n in track.Notes)
+            {
+                DrawNote(dc, roll, n, GhostNote, null, w, h);
+            }
+        }
+
+        if (selected is null)
+        {
+            return;
+        }
+
+        foreach (NoteEvent n in selected.Notes)
+        {
+            bool isSelected = roll.IsSelected(n);
+            DrawNote(dc, roll, n, isSelected ? SelectedNote : NoteBrush(n.Velocity), isSelected ? SelectedPen : NotePen, w, h);
+        }
+    }
+
+    private static void DrawNote(DrawingContext dc, PianoRollViewModel roll, NoteEvent n, Brush fill, Pen? pen, double w, double h)
+    {
+        double x = roll.TickToX(n.StartTick);
+        double right = roll.TickToX(n.EndTick);
+        double y = roll.NoteToY(n.Note);
+        if (right < 0 || x > w || y + roll.NoteHeight < 0 || y > h)
+        {
+            return;
+        }
+
+        dc.DrawRoundedRectangle(fill, pen, new Rect(x + 0.5, y + 1, Math.Max(2, right - x - 1), Math.Max(2, roll.NoteHeight - 2)), 2, 2);
+    }
+
+    private static void DrawPlayhead(DrawingContext dc, PianoRollViewModel roll, long tick, double h)
+    {
+        double x = Math.Round(roll.TickToX(Math.Max(0, tick))) + 0.5;
+        dc.DrawLine(PlayheadPen, new Point(x, 0), new Point(x, h));
+    }
+
+    private void DrawKeys(DrawingContext dc, PianoRollViewModel roll, double h)
+    {
+        int bottom = roll.YToNote(h);
+        for (int n = roll.TopNote; n >= bottom; n--)
+        {
+            double y = roll.NoteToY(n);
+            bool black = NoteUtil.IsBlackKey(n);
+            dc.DrawRectangle(black ? Brushes.Black : Brushes.White, NotePen, new Rect(0, y, black ? KeyWidth * 0.65 : KeyWidth, roll.NoteHeight));
+            if (n % 12 == 0 && roll.NoteHeight >= 9)
+            {
+                FormattedText label = Text(NoteUtil.ToName(n), Math.Min(11, roll.NoteHeight - 1));
+                label.SetForegroundBrush(Brushes.Black);
+                dc.DrawText(label, new Point(KeyWidth - label.Width - 3, y + ((roll.NoteHeight - label.Height) / 2)));
+            }
+        }
+    }
+
+    private static void DrawVelocities(DrawingContext dc, SequencerViewModel vm, PianoRollViewModel roll)
+    {
+        if (vm.Document.SelectedTrack is not { } track)
+        {
+            return;
+        }
+
+        foreach (NoteEvent n in track.Notes)
+        {
+            double x = roll.TickToX(n.StartTick);
+            double barHeight = (VelocityHeight - 6) * n.Velocity / 127.0;
+            Brush brush = roll.IsSelected(n) ? SelectedNote : NoteBrush(n.Velocity);
+            dc.DrawRectangle(brush, null, new Rect(x, VelocityHeight - barHeight, 3, barHeight));
+        }
+    }
+}

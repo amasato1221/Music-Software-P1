@@ -1,0 +1,102 @@
+using System.Text.Json;
+using MusicSoftware.Sequencer.Model;
+
+namespace MusicSoftware.Sequencer.IO;
+
+/// <summary>.msproj（JSON）の保存・読み込み。</summary>
+public static class ProjectSerializer
+{
+    /// <summary>ファイルの拡張子</summary>
+    public const string Extension = ".msproj";
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
+    /// <summary>JSON 文字列にする。</summary>
+    public static string Serialize(SequencerProject project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        return JsonSerializer.Serialize(project, Options);
+    }
+
+    /// <summary>JSON 文字列から読み込み、範囲外の値は直す。</summary>
+    /// <exception cref="InvalidDataException">JSON として読めない、または対応していない版</exception>
+    public static SequencerProject Deserialize(string json)
+    {
+        SequencerProject? project;
+        try
+        {
+            project = JsonSerializer.Deserialize<SequencerProject>(json, Options);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("プロジェクトファイルが壊れています。", ex);
+        }
+
+        if (project is null)
+        {
+            throw new InvalidDataException("プロジェクトファイルが空です。");
+        }
+
+        if (project.Version > SequencerProject.CurrentVersion)
+        {
+            throw new InvalidDataException("新しい版のソフトで作られたプロジェクトです。ソフトを更新してください。");
+        }
+
+        if (project.TicksPerQuarter != SequencerProject.Ppq)
+        {
+            throw new InvalidDataException($"4分音符のティック数が {SequencerProject.Ppq} ではありません。");
+        }
+
+        Normalize(project);
+        return project;
+    }
+
+    /// <summary>ファイルへ保存する（UTF-8）。一時ファイルに書いてから置き換える。</summary>
+    public static void Save(SequencerProject project, string path)
+    {
+        string json = Serialize(project);
+        string temp = path + ".tmp";
+        File.WriteAllText(temp, json);
+        File.Move(temp, path, overwrite: true);
+    }
+
+    /// <summary>ファイルから読み込む。</summary>
+    public static SequencerProject Load(string path) => Deserialize(File.ReadAllText(path));
+
+    /// <summary>範囲外の値を直す。</summary>
+    internal static void Normalize(SequencerProject project)
+    {
+        project.Version = SequencerProject.CurrentVersion;
+        project.Tempo = SequencerProject.ClampTempo(project.Tempo);
+        project.Numerator = Math.Clamp(project.Numerator, 1, 32);
+        if (!SequencerProject.IsValidDenominator(project.Denominator))
+        {
+            project.Denominator = 4;
+        }
+
+        project.Loop ??= new LoopRange();
+        project.Tracks = (project.Tracks ?? new List<SequencerTrack>()).Where(t => t is not null).Take(SequencerProject.MaxTracks).ToList();
+        if (project.Tracks.Count == 0)
+        {
+            project.Tracks.Add(new SequencerTrack { Name = "トラック 1" });
+        }
+
+        foreach (SequencerTrack track in project.Tracks)
+        {
+            track.Name ??= "トラック";
+            track.Volume = Math.Clamp(track.Volume, 0f, 1f);
+            track.Pan = Math.Clamp(track.Pan, 0f, 1f);
+            track.Notes = (track.Notes ?? new List<NoteEvent>())
+                .Where(n => n is not null && n.StartTick >= 0 && n.LengthTicks > 0 && n.Note >= 0 && n.Note <= 127)
+                .ToList();
+            foreach (NoteEvent note in track.Notes)
+            {
+                note.Velocity = Math.Clamp(note.Velocity, 1, 127);
+            }
+        }
+    }
+}

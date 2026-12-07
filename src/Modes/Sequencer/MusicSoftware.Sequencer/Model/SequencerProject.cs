@@ -1,0 +1,155 @@
+namespace MusicSoftware.Sequencer.Model;
+
+/// <summary>シーケンサーのソングデータ（.msproj に保存する内容）。</summary>
+public sealed class SequencerProject
+{
+    /// <summary>ファイル形式の版数</summary>
+    public const int CurrentVersion = 1;
+
+    /// <summary>4分音符あたりのティック数（固定）</summary>
+    public const int Ppq = 480;
+
+    /// <summary>トラック数の上限</summary>
+    public const int MaxTracks = 16;
+
+    /// <summary>テンポの下限</summary>
+    public const double MinTempo = 20;
+
+    /// <summary>テンポの上限</summary>
+    public const double MaxTempo = 300;
+
+    /// <summary>ファイル形式の版数</summary>
+    public int Version { get; set; } = CurrentVersion;
+
+    /// <summary>テンポ（BPM）</summary>
+    public double Tempo { get; set; } = 120;
+
+    /// <summary>拍子の分子</summary>
+    public int Numerator { get; set; } = 4;
+
+    /// <summary>拍子の分母（2,4,8,16）</summary>
+    public int Denominator { get; set; } = 4;
+
+    /// <summary>4分音符あたりのティック数</summary>
+    public int TicksPerQuarter { get; set; } = Ppq;
+
+    /// <summary>トラック（1～16）</summary>
+    public List<SequencerTrack> Tracks { get; set; } = new();
+
+    /// <summary>ループ範囲</summary>
+    public LoopRange Loop { get; set; } = new();
+
+    /// <summary>1拍のティック数（分母が8なら8分音符が1拍）</summary>
+    public long TicksPerBeat => (long)TicksPerQuarter * 4 / Denominator;
+
+    /// <summary>1小節のティック数</summary>
+    public long TicksPerBar => TicksPerBeat * Numerator;
+
+    /// <summary>最後のノートの終わりのティック（ノートがなければ 0）</summary>
+    public long EndTick => Tracks.SelectMany(t => t.Notes).Select(n => n.EndTick).DefaultIfEmpty(0).Max();
+
+    /// <summary>トラック1つの新しいプロジェクトを作る。</summary>
+    public static SequencerProject CreateDefault()
+    {
+        var project = new SequencerProject();
+        project.Tracks.Add(new SequencerTrack { Name = "トラック 1" });
+        return project;
+    }
+
+    /// <summary>テンポを範囲内に丸める。</summary>
+    public static double ClampTempo(double tempo) => Math.Clamp(tempo, MinTempo, MaxTempo);
+
+    /// <summary>拍子の分母として使える値か。</summary>
+    public static bool IsValidDenominator(int denominator) => denominator is 2 or 4 or 8 or 16;
+}
+
+/// <summary>トラック1つ。</summary>
+public sealed class SequencerTrack
+{
+    /// <summary>トラック名</summary>
+    public string Name { get; set; } = "トラック";
+
+    /// <summary>音色（シンセのプリセット名。null なら既定）</summary>
+    public string? InstrumentPreset { get; set; }
+
+    /// <summary>ドラムトラックか（MIDI のチャンネル10）</summary>
+    public bool IsDrum { get; set; }
+
+    /// <summary>ミュート</summary>
+    public bool Mute { get; set; }
+
+    /// <summary>ソロ</summary>
+    public bool Solo { get; set; }
+
+    /// <summary>音量（0～1）</summary>
+    public float Volume { get; set; } = 0.8f;
+
+    /// <summary>パン（0=左、0.5=中央、1=右）</summary>
+    public float Pan { get; set; } = 0.5f;
+
+    /// <summary>ノート</summary>
+    public List<NoteEvent> Notes { get; set; } = new();
+}
+
+/// <summary>ノート1つ。編集の対象を参照で区別するためクラスにしている。</summary>
+public sealed class NoteEvent
+{
+    /// <summary>空のノートを作る（JSON 読み込み用）。</summary>
+    public NoteEvent()
+    {
+    }
+
+    /// <summary>値を指定して作る。</summary>
+    public NoteEvent(long startTick, long lengthTicks, int note, int velocity)
+    {
+        StartTick = startTick;
+        LengthTicks = lengthTicks;
+        Note = note;
+        Velocity = velocity;
+    }
+
+    /// <summary>開始位置（ティック）</summary>
+    public long StartTick { get; set; }
+
+    /// <summary>長さ（ティック、1以上）</summary>
+    public long LengthTicks { get; set; }
+
+    /// <summary>ノート番号（0～127）</summary>
+    public int Note { get; set; }
+
+    /// <summary>ベロシティ（1～127）</summary>
+    public int Velocity { get; set; } = 100;
+
+    /// <summary>終わりのティック</summary>
+    public long EndTick => StartTick + LengthTicks;
+
+    /// <summary>複製する。</summary>
+    public NoteEvent Clone() => new(StartTick, LengthTicks, Note, Velocity);
+
+    /// <summary>値を写す。</summary>
+    public void CopyFrom(NoteEvent other)
+    {
+        StartTick = other.StartTick;
+        LengthTicks = other.LengthTicks;
+        Note = other.Note;
+        Velocity = other.Velocity;
+    }
+}
+
+/// <summary>ループ範囲。</summary>
+public sealed class LoopRange
+{
+    /// <summary>ループするか</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>開始（ティック）</summary>
+    public long StartTick { get; set; }
+
+    /// <summary>終了（ティック）。開始より後であること</summary>
+    public long EndTick { get; set; } = Ppq * 16;
+
+    private const int Ppq = SequencerProject.Ppq;
+
+    /// <summary>ループとして有効な範囲か（有効かつ開始＜終了）。</summary>
+    public bool IsActive => Enabled && EndTick > StartTick;
+}

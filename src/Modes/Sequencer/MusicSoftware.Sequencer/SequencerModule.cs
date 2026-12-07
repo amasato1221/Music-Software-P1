@@ -1,0 +1,95 @@
+using MusicSoftware.Audio.Midi;
+using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Modes;
+using MusicSoftware.Sequencer.ViewModels;
+
+namespace MusicSoftware.Sequencer;
+
+/// <summary>シーケンサーモードの窓口（IModeModule）。</summary>
+public sealed class SequencerModule : IModeModule
+{
+    private readonly ModeContext _context;
+    private bool _active;
+    private bool _synthsRefreshed;
+
+    /// <summary>作成する。</summary>
+    public SequencerModule(ModeContext context)
+    {
+        _context = context ?? throw new ArgumentNullException(nameof(context));
+        Sequencer = new SequencerViewModel(context);
+    }
+
+    /// <inheritdoc />
+    public string Id => ModeIds.Sequencer;
+
+    /// <inheritdoc />
+    public string DisplayName => SequencerMode.DisplayName;
+
+    /// <inheritdoc />
+    public string Description => SequencerMode.Description;
+
+    /// <inheritdoc />
+    public int Order => SequencerMode.Order;
+
+    /// <inheritdoc />
+    public bool IsAvailable => true;
+
+    /// <inheritdoc />
+    public object ViewModel => Sequencer;
+
+    /// <summary>画面の状態</summary>
+    public SequencerViewModel Sequencer { get; }
+
+    /// <summary>表示中か</summary>
+    public bool IsActive => _active;
+
+    /// <inheritdoc />
+    public void OnActivated()
+    {
+        if (_active)
+        {
+            return;
+        }
+
+        _active = true;
+
+        // 起動時はシンセのモードがつながる前に楽器を作っているため、最初に表示したときに作り直す
+        if (!_synthsRefreshed && !Sequencer.IsPlaying)
+        {
+            Sequencer.RecreateSynths();
+            _synthsRefreshed = true;
+        }
+
+        _context.MidiInput.MessageReceived += OnMidiMessage;
+    }
+
+    /// <inheritdoc />
+    public void OnDeactivated()
+    {
+        if (!_active)
+        {
+            return;
+        }
+
+        _active = false;
+        _context.MidiInput.MessageReceived -= OnMidiMessage;
+    }
+
+    /// <inheritdoc />
+    public bool HandleKey(KeyInput key) => Sequencer.HandleKey(key);
+
+    /// <inheritdoc />
+    public Task<bool> CanCloseAsync() => Task.FromResult(Sequencer.ConfirmDiscard());
+
+    /// <inheritdoc />
+    public void SaveState() => Sequencer.SaveSettings();
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        OnDeactivated();
+        Sequencer.Dispose();
+    }
+
+    private void OnMidiMessage(object? sender, MidiMessage message) => Sequencer.OnMidiMessage(message);
+}

@@ -5,7 +5,6 @@ namespace MusicSoftware.Sequencer;
 
 /// <summary>
 /// シーケンサーモードの入口。シェル（App の ModeCatalog）はここからモードを作る。
-/// シーケンサー担当は、実装ができたら Create が本物の IModeModule を返すように変更する。
 /// </summary>
 public static class SequencerMode
 {
@@ -13,7 +12,7 @@ public static class SequencerMode
     public const string DisplayName = "シーケンサー";
 
     /// <summary>説明</summary>
-    public const string Description = "ピアノロールによる打ち込み（第3段階）";
+    public const string Description = "ピアノロールによる打ち込み・MIDI・WAV 書き出し（第3段階）";
 
     /// <summary>タブの並び順</summary>
     public const int Order = 30;
@@ -23,8 +22,6 @@ public static class SequencerMode
     public static IModeModule Create(ModeContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-
-        // 実装ができるまでは「準備中」を表示する
-        return new PlaceholderModeModule(ModeIds.Sequencer, DisplayName, Description, Order);
+        return new SequencerModule(context);
     }
 }

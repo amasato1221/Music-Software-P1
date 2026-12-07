@@ -1,0 +1,1082 @@
+using System.Collections.ObjectModel;
+using System.Text.Json;
+using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Audio.Midi;
+using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Sequencer.Editing;
+using MusicSoftware.Sequencer.Engine;
+using MusicSoftware.Sequencer.IO;
+using MusicSoftware.Sequencer.Model;
+using MusicSoftware.Sequencer.Recording;
+
+namespace MusicSoftware.Sequencer.ViewModels;
+
+/// <summary>
+/// シーケンサー画面の状態と操作（ファイル、再生、録音、トラック、テンポ、グリッド）。
+/// ピアノロールの編集は <see cref="PianoRoll"/> が受け持つ。
+/// </summary>
+public sealed class SequencerViewModel : ObservableObject, IDisposable
+{
+    /// <summary>プロジェクトのファイルの種類</summary>
+    public const string ProjectFilter = "シーケンサーのプロジェクト (*.msproj)|*.msproj";
+
+    /// <summary>MIDI ファイルの種類</summary>
+    public const string MidiFilter = "標準 MIDI ファイル (*.mid;*.midi)|*.mid;*.midi";
+
+    /// <summary>WAV ファイルの種類</summary>
+    public const string WavFilter = "WAV ファイル (*.wav)|*.wav";
+
+    private const string DialogTitle = "シーケンサー";
+
+    private readonly ModeContext _context;
+    private readonly Dictionary<SequencerTrack, ISynthesizer> _synths = new();
+    private readonly IDisposable _sourceHandle;
+    private readonly SequencerSettings _settings;
+    private GridValue _selectedGrid;
+    private long _positionTick;
+    private bool _isPlaying;
+    private bool _isRecording;
+    private bool _isExporting;
+    private double _exportProgress;
+    private int _keyboardOctave = 4;
+    private CancellationTokenSource? _exportCancel;
+    private TrackViewModel? _selectedTrack;
+    private volatile ISynthesizer? _inputSynth;
+    private bool _disposed;
+
+    /// <summary>作成する。</summary>
+    public SequencerViewModel(ModeContext context)
+    {
+        _context = context ?? throw new ArgumentNullException(nameof(context));
+        _settings = context.Settings.Load<SequencerSettings>(ModeIds.Sequencer);
+        Clock = new TransportClock();
+        Player = new SequencePlayer(Clock)
+        {
+            MetronomeEnabled = _settings.Metronome,
+            MetronomeVolume = _settings.MetronomeVolume,
+        };
+        PianoRoll = new PianoRollViewModel(Document);
+        PianoRoll.PreviewRequested += (_, e) => PreviewNote(e);
+        _selectedGrid = Quantizer.Grids[Math.Clamp(_settings.GridIndex, 0, Quantizer.Grids.Count - 1)];
+        PianoRoll.GridTicks = _selectedGrid.Ticks;
+        if (_settings.ExportBits is not (16 or 24))
+        {
+            _settings.ExportBits = 16;
+        }
+
+        Document.Changed += (_, _) => OnDocumentChanged();
+        Document.ProjectReplaced += (_, _) => OnProjectReplaced();
+        Document.SelectedTrackChanged += (_, _) => SyncSelectedTrack();
+
+        NewCommand = new RelayCommand(() => New());
+        OpenCommand = new RelayCommand(() => Open());
+        SaveCommand = new RelayCommand(() => Save());
+        SaveAsCommand = new RelayCommand(() => SaveAs());
+        ImportMidiCommand = new RelayCommand(() => ImportMidi());
+        ExportMidiCommand = new RelayCommand(() => ExportMidi());
+        ExportWavCommand = new RelayCommand(() => _ = ExportWavAsync(), () => !IsExporting);
+        CancelExportCommand = new RelayCommand(CancelExport);
+        UndoCommand = new RelayCommand(() => Undo(), () => Document.History.CanUndo);
+        RedoCommand = new RelayCommand(() => Redo(), () => Document.History.CanRedo);
+        CutCommand = new RelayCommand(() => PianoRoll.Cut());
+        CopyCommand = new RelayCommand(() => PianoRoll.Copy());
+        PasteCommand = new RelayCommand(() => PianoRoll.Paste(PositionTick));
+        DeleteCommand = new RelayCommand(() => PianoRoll.DeleteSelection());
+        SelectAllCommand = new RelayCommand(PianoRoll.SelectAll);
+        QuantizeCommand = new RelayCommand(() => PianoRoll.Quantize());
+        PlayCommand = new RelayCommand(TogglePlay);
+        StopCommand = new RelayCommand(StopTransport);
+        RewindCommand = new RelayCommand(Rewind);
+        RecordCommand = new RelayCommand(ToggleRecord);
+        AddTrackCommand = new RelayCommand(() => AddTrack(), () => Document.Project.Tracks.Count < SequencerProject.MaxTracks);
+        RemoveTrackCommand = new RelayCommand(() => RemoveTrack(), () => Document.Project.Tracks.Count > 1);
+
+        _sourceHandle = context.AudioOutput.AddSource(Player, "シーケンサー");
+        OnProjectReplaced();
+        OnDocumentChanged();
+    }
+
+    /// <summary>編集中のデータ</summary>
+    public SequencerDocument Document { get; } = new();
+
+    /// <summary>ピアノロール</summary>
+    public PianoRollViewModel PianoRoll { get; }
+
+    /// <summary>テンポと時間の換算</summary>
+    public TransportClock Clock { get; }
+
+    /// <summary>再生エンジン（IAudioOutput に登録済み）</summary>
+    public SequencePlayer Player { get; }
+
+    /// <summary>録音</summary>
+    public MidiRecorder Recorder { get; } = new();
+
+    /// <summary>トラック一覧</summary>
+    public ObservableCollection<TrackViewModel> Tracks { get; } = new();
+
+    /// <summary>選択中のトラック</summary>
+    public TrackViewModel? SelectedTrack
+    {
+        get => _selectedTrack;
+        set
+        {
+            if (value is not null && SetProperty(ref _selectedTrack, value))
+            {
+                Document.SelectedTrackIndex = Tracks.IndexOf(value);
+            }
+        }
+    }
+
+    /// <summary>選べるグリッド</summary>
+    public IReadOnlyList<GridValue> Grids => Quantizer.Grids;
+
+    /// <summary>選択中のグリッド</summary>
+    public GridValue SelectedGrid
+    {
+        get => _selectedGrid;
+        set
+        {
+            if (value is not null && SetProperty(ref _selectedGrid, value))
+            {
+                PianoRoll.GridTicks = value.Ticks;
+                _settings.GridIndex = Quantizer.Grids.ToList().IndexOf(value);
+                PianoRoll.Invalidate();
+            }
+        }
+    }
+
+    /// <summary>選べる拍子の分母</summary>
+    public IReadOnlyList<int> Denominators { get; } = new[] { 2, 4, 8, 16 };
+
+    /// <summary>選べる WAV のビット数</summary>
+    public IReadOnlyList<int> BitDepths { get; } = new[] { 16, 24 };
+
+    /// <summary>テンポ（20～300）</summary>
+    public double Tempo
+    {
+        get => Document.Project.Tempo;
+        set
+        {
+            double tempo = SequencerProject.ClampTempo(Math.Round(value, 2));
+            if (Math.Abs(tempo - Document.Project.Tempo) > 1e-9)
+            {
+                Document.Project.Tempo = tempo;
+                Document.MarkSettingsChanged();
+            }
+
+            // 範囲外の値を入力された場合も、丸めた値を表示し直す
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>拍子の分子（1～32）</summary>
+    public int Numerator
+    {
+        get => Document.Project.Numerator;
+        set
+        {
+            int n = Math.Clamp(value, 1, 32);
+            if (n != Document.Project.Numerator)
+            {
+                Document.Project.Numerator = n;
+                Document.MarkSettingsChanged();
+            }
+
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>拍子の分母</summary>
+    public int Denominator
+    {
+        get => Document.Project.Denominator;
+        set
+        {
+            if (SequencerProject.IsValidDenominator(value) && value != Document.Project.Denominator)
+            {
+                Document.Project.Denominator = value;
+                Document.MarkSettingsChanged();
+            }
+
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>メトロノーム</summary>
+    public bool MetronomeEnabled
+    {
+        get => Player.MetronomeEnabled;
+        set
+        {
+            Player.MetronomeEnabled = value;
+            _settings.Metronome = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>録音前のカウントイン</summary>
+    public bool CountInEnabled
+    {
+        get => _settings.CountIn;
+        set
+        {
+            _settings.CountIn = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>ループ</summary>
+    public bool LoopEnabled
+    {
+        get => Document.Project.Loop.Enabled;
+        set
+        {
+            if (value != Document.Project.Loop.Enabled)
+            {
+                Document.Project.Loop.Enabled = value;
+                Document.MarkSettingsChanged();
+            }
+
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>WAV 書き出しのビット数</summary>
+    public int ExportBits
+    {
+        get => _settings.ExportBits;
+        set
+        {
+            if (value is 16 or 24)
+            {
+                _settings.ExportBits = value;
+            }
+
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>現在のツール</summary>
+    public EditTool Tool
+    {
+        get => PianoRoll.Tool;
+        set
+        {
+            PianoRoll.Tool = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsSelectTool));
+            OnPropertyChanged(nameof(IsPencilTool));
+            OnPropertyChanged(nameof(IsEraserTool));
+        }
+    }
+
+    /// <summary>選択ツールか（ラジオボタン用）</summary>
+    public bool IsSelectTool
+    {
+        get => Tool == EditTool.Select;
+        set => SetToolIf(value, EditTool.Select);
+    }
+
+    /// <summary>鉛筆ツールか</summary>
+    public bool IsPencilTool
+    {
+        get => Tool == EditTool.Pencil;
+        set => SetToolIf(value, EditTool.Pencil);
+    }
+
+    /// <summary>消しゴムツールか</summary>
+    public bool IsEraserTool
+    {
+        get => Tool == EditTool.Eraser;
+        set => SetToolIf(value, EditTool.Eraser);
+    }
+
+    /// <summary>再生位置（ティック）</summary>
+    public long PositionTick
+    {
+        get => _positionTick;
+        private set
+        {
+            if (SetProperty(ref _positionTick, value))
+            {
+                OnPropertyChanged(nameof(PositionText));
+            }
+        }
+    }
+
+    /// <summary>再生位置の表示（小節:拍:ティック）</summary>
+    public string PositionText => Clock.FormatPosition(_positionTick);
+
+    /// <summary>再生中か</summary>
+    public bool IsPlaying
+    {
+        get => _isPlaying;
+        private set => SetProperty(ref _isPlaying, value);
+    }
+
+    /// <summary>録音中か</summary>
+    public bool IsRecording
+    {
+        get => _isRecording;
+        private set => SetProperty(ref _isRecording, value);
+    }
+
+    /// <summary>WAV 書き出し中か</summary>
+    public bool IsExporting
+    {
+        get => _isExporting;
+        private set
+        {
+            // 書き出しの開始（false→true）と終了（true→false）でだけ呼ばれる
+            _isExporting = value;
+            OnPropertyChanged();
+            ExportWavCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    /// <summary>WAV 書き出しの進捗（0～1）</summary>
+    public double ExportProgress
+    {
+        get => _exportProgress;
+        private set => SetProperty(ref _exportProgress, value);
+    }
+
+    /// <summary>PC キーボードで弾くときのオクターブ（A キーの C の高さ。4 なら C4）</summary>
+    public int KeyboardOctave
+    {
+        get => _keyboardOctave;
+        set => SetProperty(ref _keyboardOctave, Math.Clamp(value, 0, 8));
+    }
+
+    /// <summary>画面の題名（ファイル名、変更があれば *）</summary>
+    public string Title => (Document.FilePath is null ? "無題" : Path.GetFileNameWithoutExtension(Document.FilePath)) + (Document.IsDirty ? " *" : string.Empty);
+
+    /// <summary>元に戻す操作の説明</summary>
+    public string UndoText => Document.History.UndoName is { } n ? $"元に戻す：{n}" : "元に戻す";
+
+    /// <summary>やり直す操作の説明</summary>
+    public string RedoText => Document.History.RedoName is { } n ? $"やり直し：{n}" : "やり直し";
+
+    /// <summary>新規</summary>
+    public RelayCommand NewCommand { get; }
+
+    /// <summary>開く</summary>
+    public RelayCommand OpenCommand { get; }
+
+    /// <summary>保存</summary>
+    public RelayCommand SaveCommand { get; }
+
+    /// <summary>名前を付けて保存</summary>
+    public RelayCommand SaveAsCommand { get; }
+
+    /// <summary>MIDI 読み込み</summary>
+    public RelayCommand ImportMidiCommand { get; }
+
+    /// <summary>MIDI 書き出し</summary>
+    public RelayCommand ExportMidiCommand { get; }
+
+    /// <summary>WAV 書き出し</summary>
+    public RelayCommand ExportWavCommand { get; }
+
+    /// <summary>WAV 書き出しの中止</summary>
+    public RelayCommand CancelExportCommand { get; }
+
+    /// <summary>元に戻す</summary>
+    public RelayCommand UndoCommand { get; }
+
+    /// <summary>やり直し</summary>
+    public RelayCommand RedoCommand { get; }
+
+    /// <summary>切り取り</summary>
+    public RelayCommand CutCommand { get; }
+
+    /// <summary>コピー</summary>
+    public RelayCommand CopyCommand { get; }
+
+    /// <summary>貼り付け（再生位置へ）</summary>
+    public RelayCommand PasteCommand { get; }
+
+    /// <summary>削除</summary>
+    public RelayCommand DeleteCommand { get; }
+
+    /// <summary>すべて選択</summary>
+    public RelayCommand SelectAllCommand { get; }
+
+    /// <summary>クオンタイズ</summary>
+    public RelayCommand QuantizeCommand { get; }
+
+    /// <summary>再生／一時停止</summary>
+    public RelayCommand PlayCommand { get; }
+
+    /// <summary>停止</summary>
+    public RelayCommand StopCommand { get; }
+
+    /// <summary>先頭へ</summary>
+    public RelayCommand RewindCommand { get; }
+
+    /// <summary>録音</summary>
+    public RelayCommand RecordCommand { get; }
+
+    /// <summary>トラックの追加</summary>
+    public RelayCommand AddTrackCommand { get; }
+
+    /// <summary>選択中のトラックの削除</summary>
+    public RelayCommand RemoveTrackCommand { get; }
+
+    // ───── ファイル ─────
+
+    /// <summary>新しいプロジェクトにする。</summary>
+    public bool New()
+    {
+        if (!ConfirmDiscard())
+        {
+            return false;
+        }
+
+        Document.Load(SequencerProject.CreateDefault(), null);
+        return true;
+    }
+
+    /// <summary>プロジェクトを開く。</summary>
+    public bool Open()
+    {
+        if (!ConfirmDiscard())
+        {
+            return false;
+        }
+
+        string? path = _context.Dialogs.OpenFiles("プロジェクトを開く", ProjectFilter, false).FirstOrDefault();
+        if (path is null)
+        {
+            return false;
+        }
+
+        return TryFile("プロジェクトを開けませんでした。", path, () =>
+        {
+            Document.Load(ProjectSerializer.Load(path), path);
+            _context.Status.Report($"開きました：{Path.GetFileName(path)}");
+        });
+    }
+
+    /// <summary>上書き保存する（未保存なら名前を付けて保存）。</summary>
+    public bool Save() => Document.FilePath is { } path ? SaveTo(path) : SaveAs();
+
+    /// <summary>名前を付けて保存する。</summary>
+    public bool SaveAs()
+    {
+        string? path = _context.Dialogs.SaveFile("名前を付けて保存", ProjectFilter, DefaultFileName(ProjectSerializer.Extension));
+        return path is not null && SaveTo(path);
+    }
+
+    /// <summary>MIDI ファイルを読み込む（今のプロジェクトと入れ替える）。</summary>
+    public bool ImportMidi()
+    {
+        if (!ConfirmDiscard())
+        {
+            return false;
+        }
+
+        string? path = _context.Dialogs.OpenFiles("MIDI ファイルを読み込む", MidiFilter, false).FirstOrDefault();
+        if (path is null)
+        {
+            return false;
+        }
+
+        return TryFile("MIDI ファイルを読み込めませんでした。", path, () =>
+        {
+            MidiImportResult result;
+            using (FileStream stream = File.OpenRead(path))
+            {
+                result = MidiFileConverter.Import(stream);
+            }
+
+            Document.Load(result.Project, null);
+            string skipped = result.SkippedTracks > 0 ? $"（上限16を超えた {result.SkippedTracks} トラックは読み込んでいません）" : string.Empty;
+            _context.Status.Report($"MIDI を読み込みました：{Path.GetFileName(path)}{skipped}");
+        });
+    }
+
+    /// <summary>MIDI ファイルに書き出す。</summary>
+    public bool ExportMidi()
+    {
+        string? path = _context.Dialogs.SaveFile("MIDI ファイルに書き出す", MidiFilter, DefaultFileName(".mid"));
+        if (path is null)
+        {
+            return false;
+        }
+
+        return TryFile("MIDI ファイルに書き出せませんでした。", path, () =>
+        {
+            using (FileStream stream = File.Create(path))
+            {
+                MidiFileConverter.Export(Document.Project, stream);
+            }
+
+            _context.Status.Report($"MIDI に書き出しました：{Path.GetFileName(path)}");
+        });
+    }
+
+    /// <summary>WAV に書き出す（裏で実行、中止できる）。終わったらプレイヤーで開くか尋ねる。</summary>
+    /// <returns>書き出せたら true</returns>
+    public async Task<bool> ExportWavAsync()
+    {
+        if (IsExporting)
+        {
+            return false;
+        }
+
+        string? path = _context.Dialogs.SaveFile("WAV に書き出す", WavFilter, DefaultFileName(".wav"));
+        if (path is null)
+        {
+            return false;
+        }
+
+        StopTransport();
+        SequencerProject copy = ProjectSerializer.Deserialize(ProjectSerializer.Serialize(Document.Project));
+        int bits = ExportBits;
+        using var cts = new CancellationTokenSource();
+        _exportCancel = cts;
+        ExportProgress = 0;
+        IsExporting = true;
+        var progress = new DispatcherProgress(_context, p => ExportProgress = p);
+        try
+        {
+            await Task.Run(() => WavExporter.ExportToFile(copy, _context.SynthesizerFactory, path, bits, progress, cts.Token)).ConfigureAwait(true);
+            ExportProgress = 1;
+            _context.Status.Report($"WAV に書き出しました：{Path.GetFileName(path)}");
+            if (_context.Dialogs.Confirm(DialogTitle, "書き出しが終わりました。プレイヤーで開きますか？"))
+            {
+                _context.PlaylistSink.Enqueue(new[] { path }, true);
+                _context.Navigator.SwitchTo(ModeIds.Player);
+            }
+
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            _context.Status.Report("WAV の書き出しを中止しました。");
+            return false;
+        }
+        catch (Exception ex) when (IsFileError(ex))
+        {
+            _context.Logger.Warn($"WAV の書き出しに失敗：{path}", ex);
+            _context.Dialogs.ShowError(DialogTitle, $"WAV に書き出せませんでした。\n{ex.Message}");
+            return false;
+        }
+        finally
+        {
+            _exportCancel = null;
+            IsExporting = false;
+        }
+    }
+
+    /// <summary>WAV 書き出しを中止する。</summary>
+    public void CancelExport() => _exportCancel?.Cancel();
+
+    /// <summary>終了してよいか（未保存の変更があれば確認）。</summary>
+    public bool ConfirmDiscard() => !Document.IsDirty || _context.Dialogs.Confirm(DialogTitle, "保存していない変更を破棄しますか？");
+
+    // ───── 編集 ─────
+
+    /// <summary>元に戻す。</summary>
+    public bool Undo() => Document.History.Undo();
+
+    /// <summary>やり直す。</summary>
+    public bool Redo() => Document.History.Redo();
+
+    /// <summary>トラックを追加して選択する（上限16）。</summary>
+    public bool AddTrack()
+    {
+        SequencerProject project = Document.Project;
+        if (project.Tracks.Count >= SequencerProject.MaxTracks)
+        {
+            _context.Status.Report($"トラックは {SequencerProject.MaxTracks} 個までです。");
+            return false;
+        }
+
+        var track = new SequencerTrack { Name = $"トラック {project.Tracks.Count + 1}" };
+        Document.History.Execute(new Editing.AddTrackCommand(project, track, project.Tracks.Count));
+        Document.SelectedTrackIndex = project.Tracks.Count - 1;
+        return true;
+    }
+
+    /// <summary>選択中のトラックを削除する（最後の1つは消さない）。</summary>
+    public bool RemoveTrack()
+    {
+        SequencerTrack? track = Document.SelectedTrack;
+        if (track is null || Document.Project.Tracks.Count <= 1)
+        {
+            return false;
+        }
+
+        Document.History.Execute(new Editing.RemoveTrackCommand(Document.Project, track));
+        return true;
+    }
+
+    /// <summary>トラックの設定（D-06）を反映する。</summary>
+    public void ApplyTrackSettings(TrackViewModel track, string name, string? preset, bool isDrum)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        SequencerTrack model = track.Model;
+        model.Name = string.IsNullOrWhiteSpace(name) ? model.Name : name.Trim();
+        model.IsDrum = isDrum;
+        if (preset != model.InstrumentPreset)
+        {
+            model.InstrumentPreset = preset;
+            if (preset is not null && _synths.TryGetValue(model, out ISynthesizer? synth))
+            {
+                synth.LoadPreset(preset);
+            }
+        }
+
+        track.Refresh();
+        Document.MarkSettingsChanged();
+    }
+
+    /// <summary>トラックの楽器で選べる音色。</summary>
+    public IReadOnlyList<string> GetPresetNames(TrackViewModel track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        return _synths.TryGetValue(track.Model, out ISynthesizer? synth) ? synth.PresetNames : Array.Empty<string>();
+    }
+
+    /// <summary>ループ範囲を設定してループを有効にする（グリッドに丸める）。</summary>
+    public void SetLoopRange(long startTick, long endTick)
+    {
+        long start = Math.Max(0, Quantizer.Round(Math.Min(startTick, endTick), PianoRoll.GridTicks));
+        long end = Quantizer.Round(Math.Max(startTick, endTick), PianoRoll.GridTicks);
+        if (end <= start)
+        {
+            end = start + Math.Max(1, PianoRoll.GridTicks);
+        }
+
+        LoopRange loop = Document.Project.Loop;
+        loop.StartTick = start;
+        loop.EndTick = end;
+        loop.Enabled = true;
+        Document.MarkSettingsChanged();
+        OnPropertyChanged(nameof(LoopEnabled));
+    }
+
+    // ───── 再生・録音 ─────
+
+    /// <summary>再生／停止を切り替える。</summary>
+    public void TogglePlay()
+    {
+        if (IsPlaying)
+        {
+            StopTransport();
+        }
+        else
+        {
+            Player.StopAtEnd = true;
+            Player.Start(PositionTick);
+            RefreshPosition();
+        }
+    }
+
+    /// <summary>止める。録音中なら録音したノートをトラックに加える。</summary>
+    public void StopTransport()
+    {
+        if (IsRecording)
+        {
+            IReadOnlyList<NoteEvent> notes = Recorder.Stop(Player.PositionTick);
+            IsRecording = false;
+            Player.StopAtEnd = true;
+            if (notes.Count > 0 && Document.SelectedTrack is { } track)
+            {
+                Document.History.Execute(new AddNotesCommand(track, notes, "録音"));
+                _context.Status.Report($"{notes.Count} 個のノートを録音しました。");
+            }
+        }
+
+        Player.Stop();
+        RefreshPosition();
+    }
+
+    /// <summary>先頭（ループ中はループの始め）へ戻る。</summary>
+    public void Rewind() => Seek(Document.Project.Loop.IsActive ? Document.Project.Loop.StartTick : 0);
+
+    /// <summary>再生位置を移動する。</summary>
+    public void Seek(long tick)
+    {
+        Player.Seek(tick);
+        RefreshPosition();
+    }
+
+    /// <summary>録音を始める／止める。カウントインが ON なら1小節前からメトロノームを鳴らす。</summary>
+    public void ToggleRecord()
+    {
+        if (IsRecording)
+        {
+            StopTransport();
+            return;
+        }
+
+        if (Document.SelectedTrack is null)
+        {
+            return;
+        }
+
+        if (IsPlaying)
+        {
+            Player.Stop();
+        }
+
+        Recorder.Start();
+        Player.StopAtEnd = false;
+        Player.Start(PositionTick, CountInEnabled ? Clock.TicksPerBar : 0);
+        IsRecording = true;
+        RefreshPosition();
+    }
+
+    /// <summary>再生位置などを画面へ反映する（画面のタイマーから定期的に呼ぶ）。</summary>
+    public void RefreshPosition()
+    {
+        PositionTick = Player.PositionTick;
+        IsPlaying = Player.IsPlaying;
+    }
+
+    /// <summary>鍵盤の入力（PC キーボード・MIDI キーボード・画面の鍵盤）。選択中のトラックの音で鳴らし、録音中なら記録する。</summary>
+    public void NoteInput(int note, int velocity, bool isOn)
+    {
+        // MIDI のスレッドからも呼ばれるため、UI スレッドで決めた楽器（_inputSynth）だけを使う
+        ISynthesizer? synth = _inputSynth;
+        if (note is < 0 or > 127 || synth is null)
+        {
+            return;
+        }
+
+        if (isOn)
+        {
+            synth.NoteOn(note, Math.Clamp(velocity, 1, 127) / 127f);
+            Recorder.NoteOn(note, velocity, Player.PositionTick);
+        }
+        else
+        {
+            synth.NoteOff(note);
+            Recorder.NoteOff(note, Player.PositionTick);
+        }
+    }
+
+    /// <summary>MIDI キーボードからの入力（MIDI のスレッドから呼ばれる）。</summary>
+    public void OnMidiMessage(MidiMessage message)
+    {
+        switch (message.Type)
+        {
+            case MidiMessageType.NoteOn when message.Data2 > 0:
+                NoteInput(message.Data1, message.Data2, true);
+                break;
+            case MidiMessageType.NoteOn:
+            case MidiMessageType.NoteOff:
+                NoteInput(message.Data1, 0, false);
+                break;
+            case MidiMessageType.ControlChange:
+                SelectedSynth()?.SetControl(message.Data1, message.Data2 / 127f);
+                break;
+            case MidiMessageType.PitchBend:
+                SelectedSynth()?.SetPitchBend(message.Value14 / 8192f * 2f);
+                break;
+        }
+    }
+
+    /// <summary>キー入力。処理したら true。</summary>
+    public bool HandleKey(KeyInput key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (key.Alt)
+        {
+            return false;
+        }
+
+        if (key.Ctrl)
+        {
+            return key.IsDown && HandleCtrlKey(key);
+        }
+
+        // PC キーボードで演奏（押したまま押し続けたときの繰り返しは無視）
+        if (PcKeyboardMap.GetOffset(key.Key) is int offset)
+        {
+            if (!key.IsRepeat)
+            {
+                NoteInput(((KeyboardOctave + 1) * 12) + offset, 100, key.IsDown);
+            }
+
+            return true;
+        }
+
+        return key.IsDown && HandlePlainKey(key);
+    }
+
+    /// <summary>設定を保存する。</summary>
+    public void SaveSettings()
+    {
+        _settings.MetronomeVolume = Player.MetronomeVolume;
+        _context.Settings.Save(ModeIds.Sequencer, _settings);
+    }
+
+    /// <summary>楽器を作り直す（シンセが後からつながった場合に、本物の音にするため）。</summary>
+    public void RecreateSynths()
+    {
+        var old = _synths.Values.ToList();
+        _synths.Clear();
+        RebuildPlayback();
+        foreach (ISynthesizer synth in old)
+        {
+            synth.Dispose();
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _exportCancel?.Cancel();
+        Player.Stop();
+        _sourceHandle.Dispose();
+        foreach (ISynthesizer synth in _synths.Values)
+        {
+            synth.Dispose();
+        }
+
+        _synths.Clear();
+    }
+
+    internal static bool IsFileError(Exception ex) =>
+        ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or NotSupportedException or ArgumentException;
+
+    private bool HandleCtrlKey(KeyInput key)
+    {
+        switch (key.Key)
+        {
+            case "Z" when key.Shift:
+            case "Y":
+                Redo();
+                return true;
+            case "Z":
+                Undo();
+                return true;
+            case "C":
+                PianoRoll.Copy();
+                return true;
+            case "X":
+                PianoRoll.Cut();
+                return true;
+            case "V":
+                PianoRoll.Paste(PositionTick);
+                return true;
+            case "A":
+                PianoRoll.SelectAll();
+                return true;
+            case "S":
+                Save();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private bool HandlePlainKey(KeyInput key)
+    {
+        switch (key.Key)
+        {
+            case "Space":
+                TogglePlay();
+                return true;
+            case "Delete":
+            case "Back":
+                PianoRoll.DeleteSelection();
+                return true;
+            case "Home":
+                Rewind();
+                return true;
+            case "Z":
+                KeyboardOctave--;
+                return true;
+            case "X":
+                KeyboardOctave++;
+                return true;
+            case "Q":
+                PianoRoll.Quantize();
+                return true;
+            case "Up":
+                PianoRoll.Transpose(key.Shift ? 12 : 1);
+                return true;
+            case "Down":
+                PianoRoll.Transpose(key.Shift ? -12 : -1);
+                return true;
+            case "Left":
+                PianoRoll.Nudge(-PianoRoll.GridTicks);
+                return true;
+            case "Right":
+                PianoRoll.Nudge(PianoRoll.GridTicks);
+                return true;
+            case "Escape":
+                PianoRoll.ClearSelection();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void SetToolIf(bool value, EditTool tool)
+    {
+        if (value)
+        {
+            Tool = tool;
+        }
+    }
+
+    private ISynthesizer? SelectedSynth() => _inputSynth;
+
+    private void UpdateInputSynth() =>
+        _inputSynth = Document.SelectedTrack is { } track ? _synths.GetValueOrDefault(track) : null;
+
+    private void PreviewNote(NotePreviewEventArgs e)
+    {
+        // 再生中は試し弾きしない（再生の音と重なるため）
+        if (!IsPlaying)
+        {
+            NoteInputPreview(e);
+        }
+    }
+
+    private void NoteInputPreview(NotePreviewEventArgs e)
+    {
+        if (SelectedSynth() is { } synth)
+        {
+            if (e.IsOn)
+            {
+                synth.NoteOn(e.Note, Math.Clamp(e.Velocity, 1, 127) / 127f);
+            }
+            else
+            {
+                synth.NoteOff(e.Note);
+            }
+        }
+    }
+
+    private bool SaveTo(string path)
+    {
+        return TryFile("保存できませんでした。", path, () =>
+        {
+            ProjectSerializer.Save(Document.Project, path);
+            Document.MarkSaved(path);
+            _context.Status.Report($"保存しました：{Path.GetFileName(path)}");
+        });
+    }
+
+    private bool TryFile(string message, string path, Action action)
+    {
+        try
+        {
+            action();
+            return true;
+        }
+        catch (Exception ex) when (IsFileError(ex))
+        {
+            _context.Logger.Warn($"{message} {path}", ex);
+            _context.Dialogs.ShowError(DialogTitle, $"{message}\n{ex.Message}");
+            return false;
+        }
+    }
+
+    private string DefaultFileName(string extension) =>
+        (Document.FilePath is null ? "無題" : Path.GetFileNameWithoutExtension(Document.FilePath)) + extension;
+
+    private void OnProjectReplaced()
+    {
+        if (IsRecording)
+        {
+            Recorder.Stop(0);
+            IsRecording = false;
+        }
+
+        Player.Stop();
+        Player.Seek(0);
+        PianoRoll.ScrollTick = 0;
+        RefreshPosition();
+        OnPropertyChanged(nameof(Tempo));
+        OnPropertyChanged(nameof(Numerator));
+        OnPropertyChanged(nameof(Denominator));
+        OnPropertyChanged(nameof(LoopEnabled));
+    }
+
+    private void OnDocumentChanged()
+    {
+        RebuildPlayback();
+        SyncTracks();
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(UndoText));
+        OnPropertyChanged(nameof(RedoText));
+        UndoCommand.RaiseCanExecuteChanged();
+        RedoCommand.RaiseCanExecuteChanged();
+        AddTrackCommand.RaiseCanExecuteChanged();
+        RemoveTrackCommand.RaiseCanExecuteChanged();
+    }
+
+    /// <summary>楽器をトラックに合わせ、再生エンジンのデータを作り直す。</summary>
+    private void RebuildPlayback()
+    {
+        SequencerProject project = Document.Project;
+        Clock.Apply(project);
+        var removed = _synths.Keys.Where(t => !project.Tracks.Contains(t)).ToList();
+        foreach (SequencerTrack track in project.Tracks)
+        {
+            if (!_synths.ContainsKey(track))
+            {
+                _synths[track] = _context.SynthesizerFactory.Create(track.InstrumentPreset);
+            }
+        }
+
+        Player.SetSnapshot(PlaybackSnapshot.Build(project, project.Tracks.Select(t => _synths[t]).ToList()));
+        foreach (SequencerTrack track in removed)
+        {
+            _synths[track].Dispose();
+            _synths.Remove(track);
+        }
+
+        UpdateInputSynth();
+    }
+
+    /// <summary>トラック一覧をプロジェクトに合わせる。</summary>
+    private void SyncTracks()
+    {
+        List<SequencerTrack> tracks = Document.Project.Tracks;
+        if (!Tracks.Select(t => t.Model).SequenceEqual(tracks))
+        {
+            Tracks.Clear();
+            for (int i = 0; i < tracks.Count; i++)
+            {
+                Tracks.Add(new TrackViewModel(tracks[i], i + 1, _ => Document.MarkSettingsChanged()));
+            }
+        }
+
+        SyncSelectedTrack();
+    }
+
+    private void SyncSelectedTrack()
+    {
+        UpdateInputSynth();
+        int index = Document.SelectedTrackIndex;
+        TrackViewModel? selected = index >= 0 && index < Tracks.Count ? Tracks[index] : null;
+        if (!ReferenceEquals(selected, _selectedTrack))
+        {
+            _selectedTrack = selected;
+            OnPropertyChanged(nameof(SelectedTrack));
+        }
+    }
+
+    /// <summary>裏のスレッドからの進捗を UI スレッドへ渡す。</summary>
+    private sealed class DispatcherProgress(ModeContext context, Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => context.Dispatcher.Post(() => report(value));
+    }
+}

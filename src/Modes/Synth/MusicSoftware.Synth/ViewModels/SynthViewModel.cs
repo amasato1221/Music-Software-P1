@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using MusicSoftware.Audio.Midi;
+using MusicSoftware.Audio.Music;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.ViewModels;
@@ -32,6 +33,7 @@ public sealed class SynthViewModel : ObservableObject
     private readonly IUiDispatcher _dispatcher;
     private readonly IMidiInput _midi;
     private readonly PcKeyboardMapper _mapper = new();
+    private readonly ChordPlayer _chords = new();
     private readonly HashSet<int> _pressed = new();
     private SynthPatch _patch;
     private string _selectedPreset;
@@ -40,6 +42,7 @@ public sealed class SynthViewModel : ObservableObject
     private IReadOnlyCollection<int> _pressedNotes = Array.Empty<int>();
     private float[] _scopeSamples = new float[ScopeDisplayLength];
     private volatile int _bendRange;
+    private string _currentChordName = string.Empty;
 
     /// <summary>作成し、前回の設定を元に戻す。</summary>
     public SynthViewModel(
@@ -67,6 +70,9 @@ public sealed class SynthViewModel : ObservableObject
         _patch = restored ?? _presets.Find(_selectedPreset) ?? new SynthPatch();
         _isModified = restored is not null && settings.IsModified;
         _mapper.Octave = settings.Octave;
+        _chords.Enabled = settings.ChordEnabled;
+        _chords.Type = ChordTypes.FindBySymbol(settings.ChordSymbol) ?? ChordTypes.Major;
+        _chords.Inversion = settings.ChordInversion;
         _bendRange = _patch.PitchBendRange;
         _engine.SetPatch(_patch, _selectedPreset);
 
@@ -140,6 +146,72 @@ public sealed class SynthViewModel : ObservableObject
         new Choice<int>(3, "3連符"),
         new Choice<int>(4, "16分音符"),
     };
+
+    /// <summary>コードの種類の選択肢（コード表の順）</summary>
+    public static IReadOnlyList<Choice<ChordType>> ChordTypeChoices { get; } = ChordTypes.All
+        .Select(t => new Choice<ChordType>(t, t.Symbol.Length == 0 ? t.DisplayName : $"{t.Symbol}（{t.DisplayName}）"))
+        .ToArray();
+
+    /// <summary>転回形の選択肢</summary>
+    public static IReadOnlyList<Choice<int>> ChordInversions { get; } = new[]
+    {
+        new Choice<int>(0, "基本形"),
+        new Choice<int>(1, "第1転回形"),
+        new Choice<int>(2, "第2転回形"),
+    };
+
+    // ---- コード演奏 ----
+
+    /// <summary>鍵盤1つでコードを鳴らすか</summary>
+    public bool ChordEnabled
+    {
+        get => _chords.Enabled;
+        set
+        {
+            if (_chords.Enabled != value)
+            {
+                _chords.Enabled = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>コードの種類</summary>
+    public ChordType ChordType
+    {
+        get => _chords.Type;
+        set
+        {
+            // 選択肢の作り直しで null が来ることがあるため無視する
+            if (value is not null && _chords.Type != value)
+            {
+                _chords.Type = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>転回形（0～2）</summary>
+    public int ChordInversion
+    {
+        get => _chords.Inversion;
+        set
+        {
+            int before = _chords.Inversion;
+            _chords.Inversion = value;
+            if (before != _chords.Inversion)
+            {
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>最後に鳴らしたコード名（コード演奏がオフ、またはまだ鳴らしていなければ空）</summary>
+    public string CurrentChordName
+    {
+        get => _currentChordName;
+        private set => SetProperty(ref _currentChordName, value);
+    }
 
     // ---- プリセット ----
 
@@ -421,15 +493,21 @@ public sealed class SynthViewModel : ObservableObject
     /// <summary>画面の鍵盤・PC キーボードで音を鳴らす。</summary>
     public void PressKey(int note, float velocity = DefaultVelocity)
     {
-        _engine.NoteOn(note, velocity);
-        SetPressed(note, true);
+        foreach (int n in StartKey(note, velocity))
+        {
+            SetPressed(n, true);
+        }
+
+        UpdateChordName(note);
     }
 
     /// <summary>画面の鍵盤・PC キーボードで音を止める。</summary>
     public void ReleaseKey(int note)
     {
-        _engine.NoteOff(note);
-        SetPressed(note, false);
+        foreach (int n in StopKey(note))
+        {
+            SetPressed(n, false);
+        }
     }
 
     /// <summary>PC キーボードの入力を処理する。シンセで使ったキーなら true。</summary>
@@ -472,13 +550,33 @@ public sealed class SynthViewModel : ObservableObject
         switch (message.Type)
         {
             case MidiMessageType.NoteOn:
-                _engine.NoteOn(message.Data1, message.Data2 / 127f);
-                _dispatcher.Post(() => SetPressed(message.Data1, true));
+            {
+                IReadOnlyList<int> started = StartKey(message.Data1, message.Data2 / 127f);
+                _dispatcher.Post(() =>
+                {
+                    foreach (int n in started)
+                    {
+                        SetPressed(n, true);
+                    }
+
+                    UpdateChordName(message.Data1);
+                });
                 break;
+            }
+
             case MidiMessageType.NoteOff:
-                _engine.NoteOff(message.Data1);
-                _dispatcher.Post(() => SetPressed(message.Data1, false));
+            {
+                IReadOnlyList<int> stopped = StopKey(message.Data1);
+                _dispatcher.Post(() =>
+                {
+                    foreach (int n in stopped)
+                    {
+                        SetPressed(n, false);
+                    }
+                });
                 break;
+            }
+
             case MidiMessageType.ControlChange:
                 _engine.SetControl(message.Data1, message.Data2 / 127f);
                 break;
@@ -524,6 +622,9 @@ public sealed class SynthViewModel : ObservableObject
         Octave = Octave,
         PatchJson = PatchSerializer.ToJson(_patch),
         IsModified = IsModified,
+        ChordEnabled = ChordEnabled,
+        ChordSymbol = ChordType.Symbol,
+        ChordInversion = ChordInversion,
     };
 
     private static double ToKnob(double value, double min, double max) => ParamScale.ToKnob(value, min, max);
@@ -599,12 +700,50 @@ public sealed class SynthViewModel : ObservableObject
         OctaveDownCommand.RaiseCanExecuteChanged();
     }
 
+    /// <summary>鍵盤（コード演奏ならその構成音）を鳴らす。新しく鳴らした音を返す。</summary>
+    private IReadOnlyList<int> StartKey(int key, float velocity)
+    {
+        IReadOnlyList<int> notes = _chords.Press(key);
+        foreach (int n in notes)
+        {
+            _engine.NoteOn(n, velocity);
+        }
+
+        return notes;
+    }
+
+    /// <summary>鍵盤（コード演奏ならその構成音）を止める。止めた音を返す。</summary>
+    private IReadOnlyList<int> StopKey(int key)
+    {
+        IReadOnlyList<int> notes = _chords.Release(key);
+        foreach (int n in notes)
+        {
+            _engine.NoteOff(n);
+        }
+
+        return notes;
+    }
+
+    private void UpdateChordName(int key)
+    {
+        CurrentChordName = _chords.Enabled ? ChordPlayer.ChordName(key, _chords.Type, _chords.Inversion) : string.Empty;
+    }
+
+    /// <summary>
+    /// 押された表示を変える。ChordPlayer が音ごとに押している数を数えているため、
+    /// ここへは「新しく鳴らした音」「止めた音」だけが来る。
+    /// </summary>
     private void SetPressed(int note, bool pressed)
     {
-        bool changed = pressed ? _pressed.Add(note) : _pressed.Remove(note);
-        if (changed)
+        if (pressed)
         {
-            PressedNotes = _pressed.ToArray();
+            _pressed.Add(note);
         }
+        else
+        {
+            _pressed.Remove(note);
+        }
+
+        PressedNotes = _pressed.ToArray();
     }
 }

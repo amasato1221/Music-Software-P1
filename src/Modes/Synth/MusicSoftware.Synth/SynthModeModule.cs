@@ -1,0 +1,146 @@
+using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Audio.Midi;
+using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Modes;
+using MusicSoftware.Synth.Engine;
+using MusicSoftware.Synth.Presets;
+using MusicSoftware.Synth.ViewModels;
+
+namespace MusicSoftware.Synth;
+
+/// <summary>
+/// シンセサイザーモード本体。<see cref="ISynthesizerFactory"/> も実装しているため、
+/// App がシーケンサー用の楽器の作成元として自動でつなぐ（詳細設計 2.6）。
+/// </summary>
+public sealed class SynthModeModule : IModeModule, ISynthesizerFactory
+{
+    private readonly ModeContext _context;
+    private readonly PresetRepository _presets;
+    private readonly SynthEngine _engine;
+    private readonly IDisposable? _output;
+    private bool _midiSubscribed;
+    private bool _midiHintShown;
+    private bool _disposed;
+
+    /// <summary>作成する。音源を共通ミキサーへつなぎ、前回の設定を元に戻す。</summary>
+    /// <param name="context">共通サービス</param>
+    /// <param name="presets">プリセットの保管場所</param>
+    public SynthModeModule(ModeContext context, PresetRepository presets)
+    {
+        _context = context ?? throw new ArgumentNullException(nameof(context));
+        _presets = presets ?? throw new ArgumentNullException(nameof(presets));
+        _engine = new SynthEngine(presets);
+        SynthViewModel = new SynthViewModel(
+            _engine,
+            presets,
+            context.Dialogs,
+            context.Status,
+            context.Dispatcher,
+            context.MidiInput,
+            context.Settings.Load<SynthSettings>(ModeIds.Synth));
+
+        try
+        {
+            _output = context.AudioOutput.AddSource(_engine, SynthMode.DisplayName);
+        }
+        catch (Exception ex)
+        {
+            // 出力デバイスがなくても画面は使えるようにする
+            context.Logger.Error("シンセの音を出力へつなげませんでした", ex);
+            context.Status.Report("シンセの音を出力へつなげませんでした");
+        }
+    }
+
+    /// <inheritdoc />
+    public string Id => ModeIds.Synth;
+
+    /// <inheritdoc />
+    public string DisplayName => SynthMode.DisplayName;
+
+    /// <inheritdoc />
+    public string Description => SynthMode.Description;
+
+    /// <inheritdoc />
+    public int Order => SynthMode.Order;
+
+    /// <inheritdoc />
+    public bool IsAvailable => true;
+
+    /// <inheritdoc />
+    public object ViewModel => SynthViewModel;
+
+    /// <summary>画面の ViewModel</summary>
+    public SynthViewModel SynthViewModel { get; }
+
+    /// <summary>この画面で鳴らす音源（確認用）</summary>
+    internal SynthEngine Engine => _engine;
+
+    /// <inheritdoc />
+    public void OnActivated()
+    {
+        // MIDI キーボードは表示中のモードだけが受け取る
+        if (!_midiSubscribed)
+        {
+            _context.MidiInput.MessageReceived += OnMidiMessage;
+            _midiSubscribed = true;
+        }
+
+        SynthViewModel.UpdateMidiStatus();
+        if (!SynthViewModel.IsMidiConnected && !_midiHintShown)
+        {
+            _midiHintShown = true;
+            _context.Status.Report("MIDI キーボードが選ばれていません。ツール → 設定 で選べます（PC キーボードと画面の鍵盤でも演奏できます）");
+        }
+    }
+
+    /// <inheritdoc />
+    public void OnDeactivated()
+    {
+        UnsubscribeMidi();
+
+        // 別のタブでキーを離しても届かないため、押したままの PC キーを離す
+        SynthViewModel.ReleasePcKeys();
+    }
+
+    /// <inheritdoc />
+    public bool HandleKey(KeyInput key) => SynthViewModel.HandleKey(key);
+
+    /// <inheritdoc />
+    public Task<bool> CanCloseAsync() => Task.FromResult(true);
+
+    /// <inheritdoc />
+    public void SaveState() => _context.Settings.Save(ModeIds.Synth, SynthViewModel.CreateSettings());
+
+    /// <inheritdoc />
+    public ISynthesizer Create(string? presetName = null)
+    {
+        var engine = new SynthEngine(_presets);
+        engine.LoadPreset(presetName ?? BuiltInPresets.DefaultName);
+        return engine;
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        UnsubscribeMidi();
+        _output?.Dispose();
+        _engine.Dispose();
+    }
+
+    private void OnMidiMessage(object? sender, MidiMessage message) => SynthViewModel.HandleMidi(message);
+
+    private void UnsubscribeMidi()
+    {
+        if (_midiSubscribed)
+        {
+            _context.MidiInput.MessageReceived -= OnMidiMessage;
+            _midiSubscribed = false;
+        }
+    }
+}

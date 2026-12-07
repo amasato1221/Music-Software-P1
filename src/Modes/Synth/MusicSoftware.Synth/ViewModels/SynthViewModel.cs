@@ -1,0 +1,610 @@
+using System.Collections.ObjectModel;
+using System.Runtime.CompilerServices;
+using MusicSoftware.Audio.Midi;
+using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
+using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Synth.Engine;
+using MusicSoftware.Synth.Input;
+using MusicSoftware.Synth.Presets;
+
+namespace MusicSoftware.Synth.ViewModels;
+
+/// <summary>
+/// シンセ画面の ViewModel。つまみ・選択肢の値を音色（<see cref="SynthPatch"/>）に反映し、音源へ送る。
+/// 画面の鍵盤・PC キーボード・MIDI キーボードからの演奏もここで受ける。
+/// </summary>
+public sealed class SynthViewModel : ObservableObject
+{
+    /// <summary>画面の鍵盤・PC キーボードで鳴らすときのベロシティ</summary>
+    public const float DefaultVelocity = 0.8f;
+
+    /// <summary>オシロスコープに表示するサンプル数</summary>
+    public const int ScopeDisplayLength = 1024;
+
+    /// <summary>つまみを対数目盛にする値の範囲</summary>
+    internal const double MinSeconds = 0.001, MaxSeconds = 10, MinCutoff = 20, MaxCutoff = 20000, MinLfoRate = 0.05, MaxLfoRate = 20;
+
+    private readonly SynthEngine _engine;
+    private readonly PresetRepository _presets;
+    private readonly IDialogService _dialogs;
+    private readonly IStatusReporter _status;
+    private readonly IUiDispatcher _dispatcher;
+    private readonly IMidiInput _midi;
+    private readonly PcKeyboardMapper _mapper = new();
+    private readonly HashSet<int> _pressed = new();
+    private SynthPatch _patch;
+    private string _selectedPreset;
+    private bool _isModified;
+    private string _midiStatus = string.Empty;
+    private IReadOnlyCollection<int> _pressedNotes = Array.Empty<int>();
+    private float[] _scopeSamples = new float[ScopeDisplayLength];
+    private volatile int _bendRange;
+
+    /// <summary>作成し、前回の設定を元に戻す。</summary>
+    public SynthViewModel(
+        SynthEngine engine,
+        PresetRepository presets,
+        IDialogService dialogs,
+        IStatusReporter status,
+        IUiDispatcher dispatcher,
+        IMidiInput midi,
+        SynthSettings? settings)
+    {
+        _engine = engine ?? throw new ArgumentNullException(nameof(engine));
+        _presets = presets ?? throw new ArgumentNullException(nameof(presets));
+        _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
+        _status = status ?? throw new ArgumentNullException(nameof(status));
+        _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _midi = midi ?? throw new ArgumentNullException(nameof(midi));
+        settings ??= new SynthSettings();
+
+        PresetNames = new ObservableCollection<string>(_presets.Names);
+        _selectedPreset = settings.PresetName is string saved && PresetNames.Contains(saved) ? saved : BuiltInPresets.DefaultName;
+
+        // 前回の音色 → 前回のプリセット → 初期設定 の順に探す
+        SynthPatch? restored = PatchSerializer.FromJson(settings.PatchJson);
+        _patch = restored ?? _presets.Find(_selectedPreset) ?? new SynthPatch();
+        _isModified = restored is not null && settings.IsModified;
+        _mapper.Octave = settings.Octave;
+        _bendRange = _patch.PitchBendRange;
+        _engine.SetPatch(_patch, _selectedPreset);
+
+        OctaveUpCommand = new RelayCommand(() => Octave++, () => Octave < PcKeyboardMapper.MaxOctave);
+        OctaveDownCommand = new RelayCommand(() => Octave--, () => Octave > PcKeyboardMapper.MinOctave);
+        SavePresetCommand = new RelayCommand(AskAndSavePreset);
+        DeletePresetCommand = new RelayCommand(DeletePreset, () => CanDeletePreset);
+        UpdateMidiStatus();
+    }
+
+    // ---- 選択肢 ----
+
+    /// <summary>オシレーターの波形の選択肢</summary>
+    public static IReadOnlyList<Choice<OscWaveform>> OscWaveforms { get; } = new[]
+    {
+        new Choice<OscWaveform>(OscWaveform.Sine, "サイン"),
+        new Choice<OscWaveform>(OscWaveform.Square, "矩形"),
+        new Choice<OscWaveform>(OscWaveform.Saw, "ノコギリ"),
+        new Choice<OscWaveform>(OscWaveform.Triangle, "三角"),
+        new Choice<OscWaveform>(OscWaveform.Noise, "ノイズ"),
+    };
+
+    /// <summary>フィルターの種類の選択肢</summary>
+    public static IReadOnlyList<Choice<FilterMode>> FilterModes { get; } = new[]
+    {
+        new Choice<FilterMode>(FilterMode.LowPass, "ローパス"),
+        new Choice<FilterMode>(FilterMode.HighPass, "ハイパス"),
+        new Choice<FilterMode>(FilterMode.BandPass, "バンドパス"),
+    };
+
+    /// <summary>LFO の波形の選択肢</summary>
+    public static IReadOnlyList<Choice<LfoWaveform>> LfoWaveforms { get; } = new[]
+    {
+        new Choice<LfoWaveform>(LfoWaveform.Sine, "サイン"),
+        new Choice<LfoWaveform>(LfoWaveform.Triangle, "三角"),
+        new Choice<LfoWaveform>(LfoWaveform.Square, "矩形"),
+        new Choice<LfoWaveform>(LfoWaveform.Saw, "ノコギリ"),
+        new Choice<LfoWaveform>(LfoWaveform.Random, "ランダム"),
+    };
+
+    /// <summary>LFO の適用先の選択肢</summary>
+    public static IReadOnlyList<Choice<LfoTarget>> LfoTargets { get; } = new[]
+    {
+        new Choice<LfoTarget>(LfoTarget.Pitch, "音程"),
+        new Choice<LfoTarget>(LfoTarget.Filter, "フィルター"),
+        new Choice<LfoTarget>(LfoTarget.Volume, "音量"),
+    };
+
+    /// <summary>発音方式の選択肢</summary>
+    public static IReadOnlyList<Choice<VoiceMode>> VoiceModes { get; } = new[]
+    {
+        new Choice<VoiceMode>(VoiceMode.Poly, "ポリ"),
+        new Choice<VoiceMode>(VoiceMode.Mono, "モノ"),
+        new Choice<VoiceMode>(VoiceMode.Legato, "レガート"),
+    };
+
+    /// <summary>アルペジエーターの並び順の選択肢</summary>
+    public static IReadOnlyList<Choice<ArpMode>> ArpModes { get; } = new[]
+    {
+        new Choice<ArpMode>(ArpMode.Up, "上昇"),
+        new Choice<ArpMode>(ArpMode.Down, "下降"),
+        new Choice<ArpMode>(ArpMode.UpDown, "往復"),
+        new Choice<ArpMode>(ArpMode.Random, "ランダム"),
+    };
+
+    /// <summary>アルペジエーターの音符の選択肢</summary>
+    public static IReadOnlyList<Choice<int>> ArpDivisions { get; } = new[]
+    {
+        new Choice<int>(1, "4分音符"),
+        new Choice<int>(2, "8分音符"),
+        new Choice<int>(3, "3連符"),
+        new Choice<int>(4, "16分音符"),
+    };
+
+    // ---- プリセット ----
+
+    /// <summary>プリセット名の一覧</summary>
+    public ObservableCollection<string> PresetNames { get; }
+
+    /// <summary>選んでいるプリセット。選ぶとその音色を読み込む</summary>
+    public string? SelectedPreset
+    {
+        get => _selectedPreset;
+        set
+        {
+            // 一覧の作り直しで null が来ることがあるため無視する
+            if (value is not null && value != _selectedPreset)
+            {
+                LoadPreset(value);
+            }
+        }
+    }
+
+    /// <summary>プリセットから音色を変えたか</summary>
+    public bool IsModified
+    {
+        get => _isModified;
+        private set => SetProperty(ref _isModified, value);
+    }
+
+    /// <summary>選んでいるプリセットを削除できるか（利用者のプリセットだけ）</summary>
+    public bool CanDeletePreset => !PresetRepository.IsBuiltIn(_selectedPreset);
+
+    /// <summary>プリセット名を入力する処理（画面側が設定する。キャンセルなら null を返す）</summary>
+    public Func<string, string?>? PresetNamePrompt { get; set; }
+
+    /// <summary>プリセットを保存する</summary>
+    public RelayCommand SavePresetCommand { get; }
+
+    /// <summary>プリセットを削除する</summary>
+    public RelayCommand DeletePresetCommand { get; }
+
+    // ---- 演奏 ----
+
+    /// <summary>PC キーボードのオクターブ（1～7）</summary>
+    public int Octave
+    {
+        get => _mapper.Octave;
+        set
+        {
+            int before = _mapper.Octave;
+            _mapper.Octave = value;
+            if (before != _mapper.Octave)
+            {
+                OnOctaveChanged();
+            }
+        }
+    }
+
+    /// <summary>画面の鍵盤の左端（オクターブの1つ下の C から3オクターブ表示）</summary>
+    public int KeyboardLowestNote => _mapper.Octave * 12;
+
+    /// <summary>オクターブを上げる</summary>
+    public RelayCommand OctaveUpCommand { get; }
+
+    /// <summary>オクターブを下げる</summary>
+    public RelayCommand OctaveDownCommand { get; }
+
+    /// <summary>押されている鍵盤（画面の表示用）</summary>
+    public IReadOnlyCollection<int> PressedNotes
+    {
+        get => _pressedNotes;
+        private set => SetProperty(ref _pressedNotes, value);
+    }
+
+    /// <summary>MIDI の接続状態の表示</summary>
+    public string MidiStatus
+    {
+        get => _midiStatus;
+        private set => SetProperty(ref _midiStatus, value);
+    }
+
+    /// <summary>MIDI キーボードがつながっているか</summary>
+    public bool IsMidiConnected => _midi.CurrentDevice is not null;
+
+    /// <summary>オシロスコープの表示用サンプル</summary>
+    public float[] ScopeSamples
+    {
+        get => _scopeSamples;
+        private set => SetProperty(ref _scopeSamples, value);
+    }
+
+    // ---- 音色のパラメーター ----
+
+    /// <summary>オシレーター1の波形</summary>
+    public OscWaveform Osc1Waveform { get => _patch.Osc1Waveform; set => Update(value, static p => p.Osc1Waveform, static (p, v) => p.Osc1Waveform = v); }
+
+    /// <summary>オシレーター2の波形</summary>
+    public OscWaveform Osc2Waveform { get => _patch.Osc2Waveform; set => Update(value, static p => p.Osc2Waveform, static (p, v) => p.Osc2Waveform = v); }
+
+    /// <summary>オシレーター2の音程（半音）</summary>
+    public int Osc2Semitone { get => _patch.Osc2Semitone; set => Update(value, static p => p.Osc2Semitone, static (p, v) => p.Osc2Semitone = v); }
+
+    /// <summary>デチューン（セント）</summary>
+    public double Osc2Detune { get => _patch.Osc2Detune; set => Update(value, static p => p.Osc2Detune, static (p, v) => p.Osc2Detune = v); }
+
+    /// <summary>ミックス（0～1）</summary>
+    public double OscMix { get => _patch.OscMix; set => Update(value, static p => p.OscMix, static (p, v) => p.OscMix = v); }
+
+    /// <summary>音量のアタック（秒）</summary>
+    public double AmpAttack { get => _patch.AmpAttack; set => Update(value, static p => p.AmpAttack, static (p, v) => p.AmpAttack = v); }
+
+    /// <summary>音量のアタック（つまみの位置）</summary>
+    public double AmpAttackKnob { get => ToKnob(AmpAttack, MinSeconds, MaxSeconds); set => AmpAttack = FromKnob(value, MinSeconds, MaxSeconds); }
+
+    /// <summary>音量のディケイ（秒）</summary>
+    public double AmpDecay { get => _patch.AmpDecay; set => Update(value, static p => p.AmpDecay, static (p, v) => p.AmpDecay = v); }
+
+    /// <summary>音量のディケイ（つまみの位置）</summary>
+    public double AmpDecayKnob { get => ToKnob(AmpDecay, MinSeconds, MaxSeconds); set => AmpDecay = FromKnob(value, MinSeconds, MaxSeconds); }
+
+    /// <summary>音量のサステイン（0～1）</summary>
+    public double AmpSustain { get => _patch.AmpSustain; set => Update(value, static p => p.AmpSustain, static (p, v) => p.AmpSustain = v); }
+
+    /// <summary>音量のリリース（秒）</summary>
+    public double AmpRelease { get => _patch.AmpRelease; set => Update(value, static p => p.AmpRelease, static (p, v) => p.AmpRelease = v); }
+
+    /// <summary>音量のリリース（つまみの位置）</summary>
+    public double AmpReleaseKnob { get => ToKnob(AmpRelease, MinSeconds, MaxSeconds); set => AmpRelease = FromKnob(value, MinSeconds, MaxSeconds); }
+
+    /// <summary>フィルターの種類</summary>
+    public FilterMode FilterMode { get => _patch.FilterMode; set => Update(value, static p => p.FilterMode, static (p, v) => p.FilterMode = v); }
+
+    /// <summary>カットオフ (Hz)</summary>
+    public double FilterCutoff { get => _patch.FilterCutoff; set => Update(value, static p => p.FilterCutoff, static (p, v) => p.FilterCutoff = v); }
+
+    /// <summary>カットオフ（つまみの位置）</summary>
+    public double FilterCutoffKnob { get => ToKnob(FilterCutoff, MinCutoff, MaxCutoff); set => FilterCutoff = FromKnob(value, MinCutoff, MaxCutoff); }
+
+    /// <summary>レゾナンス（0～1）</summary>
+    public double FilterResonance { get => _patch.FilterResonance; set => Update(value, static p => p.FilterResonance, static (p, v) => p.FilterResonance = v); }
+
+    /// <summary>フィルターエンベロープのかかり具合（-1～1）</summary>
+    public double FilterEnvAmount { get => _patch.FilterEnvAmount; set => Update(value, static p => p.FilterEnvAmount, static (p, v) => p.FilterEnvAmount = v); }
+
+    /// <summary>フィルターのアタック（秒）</summary>
+    public double FilterAttack { get => _patch.FilterAttack; set => Update(value, static p => p.FilterAttack, static (p, v) => p.FilterAttack = v); }
+
+    /// <summary>フィルターのアタック（つまみの位置）</summary>
+    public double FilterAttackKnob { get => ToKnob(FilterAttack, MinSeconds, MaxSeconds); set => FilterAttack = FromKnob(value, MinSeconds, MaxSeconds); }
+
+    /// <summary>フィルターのディケイ（秒）</summary>
+    public double FilterDecay { get => _patch.FilterDecay; set => Update(value, static p => p.FilterDecay, static (p, v) => p.FilterDecay = v); }
+
+    /// <summary>フィルターのディケイ（つまみの位置）</summary>
+    public double FilterDecayKnob { get => ToKnob(FilterDecay, MinSeconds, MaxSeconds); set => FilterDecay = FromKnob(value, MinSeconds, MaxSeconds); }
+
+    /// <summary>フィルターのサステイン（0～1）</summary>
+    public double FilterSustain { get => _patch.FilterSustain; set => Update(value, static p => p.FilterSustain, static (p, v) => p.FilterSustain = v); }
+
+    /// <summary>フィルターのリリース（秒）</summary>
+    public double FilterRelease { get => _patch.FilterRelease; set => Update(value, static p => p.FilterRelease, static (p, v) => p.FilterRelease = v); }
+
+    /// <summary>フィルターのリリース（つまみの位置）</summary>
+    public double FilterReleaseKnob { get => ToKnob(FilterRelease, MinSeconds, MaxSeconds); set => FilterRelease = FromKnob(value, MinSeconds, MaxSeconds); }
+
+    /// <summary>LFO の波形</summary>
+    public LfoWaveform LfoWaveform { get => _patch.LfoWaveform; set => Update(value, static p => p.LfoWaveform, static (p, v) => p.LfoWaveform = v); }
+
+    /// <summary>LFO の速さ (Hz)</summary>
+    public double LfoRate { get => _patch.LfoRate; set => Update(value, static p => p.LfoRate, static (p, v) => p.LfoRate = v); }
+
+    /// <summary>LFO の速さ（つまみの位置）</summary>
+    public double LfoRateKnob { get => ToKnob(LfoRate, MinLfoRate, MaxLfoRate); set => LfoRate = FromKnob(value, MinLfoRate, MaxLfoRate); }
+
+    /// <summary>LFO の適用先</summary>
+    public LfoTarget LfoTarget { get => _patch.LfoTarget; set => Update(value, static p => p.LfoTarget, static (p, v) => p.LfoTarget = v); }
+
+    /// <summary>LFO の深さ（0～1）</summary>
+    public double LfoDepth { get => _patch.LfoDepth; set => Update(value, static p => p.LfoDepth, static (p, v) => p.LfoDepth = v); }
+
+    /// <summary>発音方式</summary>
+    public VoiceMode VoiceMode { get => _patch.VoiceMode; set => Update(value, static p => p.VoiceMode, static (p, v) => p.VoiceMode = v); }
+
+    /// <summary>ポルタメント（秒）</summary>
+    public double Portamento { get => _patch.Portamento; set => Update(value, static p => p.Portamento, static (p, v) => p.Portamento = v); }
+
+    /// <summary>ピッチベンドの幅（半音）</summary>
+    public int PitchBendRange { get => _patch.PitchBendRange; set => Update(value, static p => p.PitchBendRange, static (p, v) => p.PitchBendRange = v); }
+
+    /// <summary>マスター音量（0～1）</summary>
+    public double MasterVolume { get => _patch.MasterVolume; set => Update(value, static p => p.MasterVolume, static (p, v) => p.MasterVolume = v); }
+
+    /// <summary>アルペジエーターを使うか</summary>
+    public bool ArpEnabled { get => _patch.ArpEnabled; set => Update(value, static p => p.ArpEnabled, static (p, v) => p.ArpEnabled = v); }
+
+    /// <summary>アルペジエーターの並び順</summary>
+    public ArpMode ArpMode { get => _patch.ArpMode; set => Update(value, static p => p.ArpMode, static (p, v) => p.ArpMode = v); }
+
+    /// <summary>アルペジエーターのテンポ (BPM)</summary>
+    public double ArpTempo { get => _patch.ArpTempo; set => Update(value, static p => p.ArpTempo, static (p, v) => p.ArpTempo = v); }
+
+    /// <summary>アルペジエーターの音符（1拍あたりの音の数）</summary>
+    public int ArpStepsPerBeat { get => _patch.ArpStepsPerBeat; set => Update(value, static p => p.ArpStepsPerBeat, static (p, v) => p.ArpStepsPerBeat = v); }
+
+    /// <summary>アルペジエーターのオクターブ範囲</summary>
+    public int ArpOctaves { get => _patch.ArpOctaves; set => Update(value, static p => p.ArpOctaves, static (p, v) => p.ArpOctaves = v); }
+
+    /// <summary>アルペジエーターのゲート（0.1～1）</summary>
+    public double ArpGate { get => _patch.ArpGate; set => Update(value, static p => p.ArpGate, static (p, v) => p.ArpGate = v); }
+
+    /// <summary>今の音色の複製</summary>
+    public SynthPatch CurrentPatch => _patch.Clone();
+
+    // ---- 操作 ----
+
+    /// <summary>プリセットを読み込む。読めなければステータスバーで知らせて false。</summary>
+    public bool LoadPreset(string name)
+    {
+        SynthPatch? patch = _presets.Find(name);
+        if (patch is null)
+        {
+            _status.Report($"プリセット「{name}」を読めませんでした");
+            RefreshPresetNames();
+            return false;
+        }
+
+        _patch = patch;
+        _selectedPreset = name;
+        _bendRange = patch.PitchBendRange;
+        _isModified = false;
+        _engine.SetPatch(_patch, name);
+
+        // すべての表示を更新する
+        OnPropertyChanged(string.Empty);
+        DeletePresetCommand.RaiseCanExecuteChanged();
+        return true;
+    }
+
+    /// <summary>
+    /// 今の音色をプリセットとして保存する。同じ名前があれば上書きを確認する。
+    /// </summary>
+    /// <returns>保存した場合 true</returns>
+    public bool SavePreset(string name)
+    {
+        PresetSaveResult result = _presets.Save(name, _patch, overwrite: false);
+        if (result == PresetSaveResult.AlreadyExists)
+        {
+            if (!_dialogs.Confirm("プリセットの保存", $"「{name.Trim()}」はすでにあります。上書きしますか？"))
+            {
+                return false;
+            }
+
+            result = _presets.Save(name, _patch, overwrite: true);
+        }
+
+        switch (result)
+        {
+            case PresetSaveResult.Saved:
+                string saved = PresetRepository.NormalizeName(name)!;
+                RefreshPresetNames();
+                _selectedPreset = saved;
+                IsModified = false;
+                _engine.SetPatch(_patch, saved);
+                OnPropertyChanged(nameof(SelectedPreset));
+                OnPropertyChanged(nameof(CanDeletePreset));
+                DeletePresetCommand.RaiseCanExecuteChanged();
+                _status.Report($"プリセット「{saved}」を保存しました");
+                return true;
+            case PresetSaveResult.InvalidName:
+                _dialogs.ShowError("プリセットの保存", $"名前が正しくありません。1～{PresetRepository.MaxNameLength}文字で、\\ / : * ? \" < > | は使えません。");
+                return false;
+            case PresetSaveResult.BuiltInName:
+                _dialogs.ShowError("プリセットの保存", "初期プリセットと同じ名前は使えません。別の名前にしてください。");
+                return false;
+            default:
+                _dialogs.ShowError("プリセットの保存", "プリセットを保存できませんでした。");
+                return false;
+        }
+    }
+
+    /// <summary>画面の鍵盤・PC キーボードで音を鳴らす。</summary>
+    public void PressKey(int note, float velocity = DefaultVelocity)
+    {
+        _engine.NoteOn(note, velocity);
+        SetPressed(note, true);
+    }
+
+    /// <summary>画面の鍵盤・PC キーボードで音を止める。</summary>
+    public void ReleaseKey(int note)
+    {
+        _engine.NoteOff(note);
+        SetPressed(note, false);
+    }
+
+    /// <summary>PC キーボードの入力を処理する。シンセで使ったキーなら true。</summary>
+    public bool HandleKey(KeyInput key)
+    {
+        KeyAction action = _mapper.Handle(key);
+        switch (action.Type)
+        {
+            case KeyActionType.NoteOn:
+                PressKey(action.Note);
+                return true;
+            case KeyActionType.NoteOff:
+                ReleaseKey(action.Note);
+                return true;
+            case KeyActionType.OctaveChanged:
+                OnOctaveChanged();
+                return true;
+            case KeyActionType.Consumed:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>PC キーボードで押しているキーをすべて離す（タブを切り替えたとき）。</summary>
+    public void ReleasePcKeys()
+    {
+        foreach (int note in _mapper.ReleaseAll())
+        {
+            ReleaseKey(note);
+        }
+    }
+
+    /// <summary>
+    /// MIDI キーボードからのメッセージを処理する（MIDI スレッドから呼ばれる）。
+    /// 音源へはそのまま渡し、画面の更新は UI スレッドへ回す。チャンネルは問わない。
+    /// </summary>
+    public void HandleMidi(MidiMessage message)
+    {
+        switch (message.Type)
+        {
+            case MidiMessageType.NoteOn:
+                _engine.NoteOn(message.Data1, message.Data2 / 127f);
+                _dispatcher.Post(() => SetPressed(message.Data1, true));
+                break;
+            case MidiMessageType.NoteOff:
+                _engine.NoteOff(message.Data1);
+                _dispatcher.Post(() => SetPressed(message.Data1, false));
+                break;
+            case MidiMessageType.ControlChange:
+                _engine.SetControl(message.Data1, message.Data2 / 127f);
+                break;
+            case MidiMessageType.PitchBend:
+                _engine.SetPitchBend(message.Value14 / 8192f * _bendRange);
+                break;
+            default:
+                // プログラムチェンジ：番号の順のプリセットに切り替える
+                _dispatcher.Post(() => SelectPresetByIndex(message.Data1));
+                break;
+        }
+    }
+
+    /// <summary>番号（0 から）でプリセットを選ぶ。範囲外なら何もしない。</summary>
+    public void SelectPresetByIndex(int index)
+    {
+        if (index >= 0 && index < PresetNames.Count)
+        {
+            SelectedPreset = PresetNames[index];
+        }
+    }
+
+    /// <summary>MIDI の接続状態の表示を更新する。</summary>
+    public void UpdateMidiStatus()
+    {
+        string? device = _midi.CurrentDevice;
+        MidiStatus = device is null ? "MIDI: 未接続" : $"MIDI: 接続中（{device}）";
+        OnPropertyChanged(nameof(IsMidiConnected));
+    }
+
+    /// <summary>オシロスコープの表示を更新する（画面のタイマーから呼ぶ）。</summary>
+    public void UpdateScope()
+    {
+        var samples = new float[ScopeDisplayLength];
+        _engine.CopyScope(samples);
+        ScopeSamples = samples;
+    }
+
+    /// <summary>保存用の設定を作る。</summary>
+    public SynthSettings CreateSettings() => new()
+    {
+        PresetName = _selectedPreset,
+        Octave = Octave,
+        PatchJson = PatchSerializer.ToJson(_patch),
+        IsModified = IsModified,
+    };
+
+    private static double ToKnob(double value, double min, double max) => ParamScale.ToKnob(value, min, max);
+
+    private static double FromKnob(double position, double min, double max) => ParamScale.FromKnob(position, min, max);
+
+    /// <summary>音色の値を1つ変え、音源へ送る。</summary>
+    private void Update<T>(T value, Func<SynthPatch, T> get, Action<SynthPatch, T> set, [CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(get(_patch), value))
+        {
+            return;
+        }
+
+        SynthPatch next = _patch.Clone();
+        set(next, value);
+        _patch = next.Normalize();
+        _bendRange = _patch.PitchBendRange;
+        _engine.SetPatch(_patch);
+        IsModified = true;
+        OnPropertyChanged(name);
+        OnPropertyChanged(name + "Knob");
+    }
+
+    private void AskAndSavePreset()
+    {
+        string? name = PresetNamePrompt?.Invoke(_selectedPreset);
+        if (name is not null)
+        {
+            SavePreset(name);
+        }
+    }
+
+    private void DeletePreset()
+    {
+        // コマンドの実行可否（CanDeletePreset）で、利用者のプリセットを選んでいることは保証される
+        string name = _selectedPreset;
+        if (!_dialogs.Confirm("プリセットの削除", $"「{name}」を削除しますか？"))
+        {
+            return;
+        }
+
+        if (_presets.Delete(name))
+        {
+            RefreshPresetNames();
+            LoadPreset(BuiltInPresets.DefaultName);
+            _status.Report($"プリセット「{name}」を削除しました");
+        }
+        else
+        {
+            _dialogs.ShowError("プリセットの削除", "プリセットを削除できませんでした。");
+            RefreshPresetNames();
+        }
+    }
+
+    private void RefreshPresetNames()
+    {
+        _presets.Refresh();
+        PresetNames.Clear();
+        foreach (string n in _presets.Names)
+        {
+            PresetNames.Add(n);
+        }
+
+        OnPropertyChanged(nameof(SelectedPreset));
+    }
+
+    private void OnOctaveChanged()
+    {
+        OnPropertyChanged(nameof(Octave));
+        OnPropertyChanged(nameof(KeyboardLowestNote));
+        OctaveUpCommand.RaiseCanExecuteChanged();
+        OctaveDownCommand.RaiseCanExecuteChanged();
+    }
+
+    private void SetPressed(int note, bool pressed)
+    {
+        bool changed = pressed ? _pressed.Add(note) : _pressed.Remove(note);
+        if (changed)
+        {
+            PressedNotes = _pressed.ToArray();
+        }
+    }
+}

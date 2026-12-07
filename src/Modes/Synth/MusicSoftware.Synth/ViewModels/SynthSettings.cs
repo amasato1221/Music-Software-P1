@@ -1,0 +1,17 @@
+namespace MusicSoftware.Synth.ViewModels;
+
+/// <summary>シンセの設定（settings.json の "synth" 区画）。終了時に保存し、次回起動時に元に戻す。</summary>
+public sealed class SynthSettings
+{
+    /// <summary>選んでいたプリセット名</summary>
+    public string? PresetName { get; set; }
+
+    /// <summary>PC キーボードのオクターブ</summary>
+    public int Octave { get; set; } = 4;
+
+    /// <summary>今の音色（JSON。プリセットから編集した内容も残す）</summary>
+    public string? PatchJson { get; set; }
+
+    /// <summary>プリセットから編集していたか</summary>
+    public bool IsModified { get; set; }
+}

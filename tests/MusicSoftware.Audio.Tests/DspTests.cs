@@ -184,7 +184,7 @@ public class BiQuadFilterTests
         Assert.Equal(BiQuadType.HighPass, f.Type);
         f.Transform(1);
         f.Reset();
-        Assert.Equal(f.Transform(0), 0f);
+        Assert.Equal(0f, f.Transform(0));
     }
 
     /// <summary>判定「frequency &lt;= 0 || q &lt;= 0」の条件網羅と、サンプリング周波数・種類の不正。</summary>

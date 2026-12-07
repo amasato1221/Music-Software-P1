@@ -489,6 +489,7 @@ public class SettingsViewModelTests
         {
             BufferMs = 80,
             AutoUpdate = false,
+            SendCrashReports = true,
         };
         vm.SelectedOutput = vm.OutputDevices[2];
         vm.SelectedMidi = vm.MidiDevices[1];
@@ -496,6 +497,16 @@ public class SettingsViewModelTests
         Assert.Equal(("synth", "dev2", 80, "鍵盤A", false), (s.LastModeId, s.OutputDeviceId, s.BufferMs, s.MidiInputDevice, s.AutoUpdate));
         Assert.Same(window, s.Window);
         Assert.Equal("0.1.0", s.LastSeenVersion);
+        Assert.True(s.SendCrashReports);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void 不具合の送信_未回答はOFFで表示(bool? saved, bool expected)
+    {
+        Assert.Equal(expected, new SettingsViewModel(new AppSettings { SendCrashReports = saved }, Outputs, Midis).SendCrashReports);
     }
 
     [Fact]

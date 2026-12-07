@@ -19,7 +19,7 @@
         </TextBlock>
         <GroupBox Header="使用しているライブラリ" Margin="0,12,0,0" Padding="6">
             <TextBlock TextWrapping="Wrap" Foreground="DimGray"
-                       Text="NAudio（MIT License）／ Velopack（MIT License）／ .NET（MIT License）" />
+                       Text="NAudio（MIT License）／ Velopack（MIT License）／ Sentry（MIT License）／ .NET（MIT License）" />
         </GroupBox>
         <Button Content="閉じる" IsCancel="True" IsDefault="True" HorizontalAlignment="Right" Margin="0,16,0,0" />
     </StackPanel>

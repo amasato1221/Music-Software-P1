@@ -36,6 +36,13 @@
         <GroupBox Header="自動更新" Padding="8" Margin="0,8,0,0">
             <CheckBox Content="起動時に新しいバージョンを確認して自動で更新する" IsChecked="{Binding AutoUpdate}" />
         </GroupBox>
+        <GroupBox Header="不具合の情報" Padding="8" Margin="0,8,0,0">
+            <StackPanel>
+                <CheckBox Content="不具合やクラッシュの情報を作成者に送る" IsChecked="{Binding SendCrashReports}" />
+                <TextBlock Foreground="Gray" Margin="0,4,0,0" TextWrapping="Wrap" MaxWidth="420"
+                           Text="ユーザー名、PC 名、IP アドレス、ファイルの名前と場所は送りません。" />
+            </StackPanel>
+        </GroupBox>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button Content="OK" IsDefault="True" Click="OnOk" />
             <Button Content="キャンセル" IsCancel="True" />

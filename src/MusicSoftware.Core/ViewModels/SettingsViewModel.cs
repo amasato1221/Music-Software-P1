@@ -19,6 +19,7 @@ public sealed class SettingsViewModel : ObservableObject
     private DeviceChoice _selectedMidi;
     private int _bufferMs;
     private bool _autoUpdate;
+    private bool _sendCrashReports;
 
     /// <summary>作成する。</summary>
     /// <param name="current">現在の設定</param>
@@ -39,6 +40,7 @@ public sealed class SettingsViewModel : ObservableObject
         _selectedMidi = MidiDevices.FirstOrDefault(d => d.Id == current.MidiInputDevice) ?? MidiDevices[0];
         _bufferMs = AppSettings.BufferChoices.Contains(current.BufferMs) ? current.BufferMs : 50;
         _autoUpdate = current.AutoUpdate;
+        _sendCrashReports = current.SendCrashReports == true;
     }
 
     /// <summary>出力デバイスの選択肢</summary>
@@ -78,6 +80,13 @@ public sealed class SettingsViewModel : ObservableObject
         set => SetProperty(ref _autoUpdate, value);
     }
 
+    /// <summary>不具合の情報を作成者へ送るか（まだ聞いていない場合は OFF で表示）</summary>
+    public bool SendCrashReports
+    {
+        get => _sendCrashReports;
+        set => SetProperty(ref _sendCrashReports, value);
+    }
+
     /// <summary>音声出力の設定が変わったか（変わった場合は出力デバイスを開き直す）</summary>
     public bool AudioChanged => SelectedOutput.Id != _original.OutputDeviceId || BufferMs != _original.BufferMs;
 
@@ -94,5 +103,6 @@ public sealed class SettingsViewModel : ObservableObject
         MidiInputDevice = SelectedMidi.Id,
         AutoUpdate = AutoUpdate,
         LastSeenVersion = _original.LastSeenVersion,
+        SendCrashReports = SendCrashReports,
     };
 }

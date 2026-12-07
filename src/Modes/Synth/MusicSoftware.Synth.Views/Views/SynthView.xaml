@@ -59,6 +59,13 @@
             <Button Content="−" Command="{Binding OctaveDownCommand}" Width="24" ToolTip="オクターブを下げる（Z）" />
             <TextBlock Text="{Binding Octave}" VerticalAlignment="Center" Width="20" TextAlignment="Center" />
             <Button Content="+" Command="{Binding OctaveUpCommand}" Width="24" ToolTip="オクターブを上げる（X）" />
+            <CheckBox Content="コード演奏" IsChecked="{Binding ChordEnabled}" VerticalAlignment="Center" Margin="24,0,6,0"
+                      ToolTip="オンにすると、押した鍵盤をルートにして選んだコードが鳴ります" />
+            <ComboBox ItemsSource="{x:Static vm:SynthViewModel.ChordTypeChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                      SelectedValue="{Binding ChordType}" Width="170" IsEnabled="{Binding ChordEnabled}" />
+            <ComboBox ItemsSource="{x:Static vm:SynthViewModel.ChordInversions}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                      SelectedValue="{Binding ChordInversion}" Width="90" Margin="4,0,0,0" IsEnabled="{Binding ChordEnabled}" />
+            <TextBlock Text="{Binding CurrentChordName}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" Margin="8,0,0,0" MinWidth="60" />
             <TextBlock Text="{Binding MidiStatus}" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="DimGray" />
         </DockPanel>
 

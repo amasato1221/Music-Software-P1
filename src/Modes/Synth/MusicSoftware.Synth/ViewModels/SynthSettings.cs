@@ -14,4 +14,13 @@ public sealed class SynthSettings
 
     /// <summary>プリセットから編集していたか</summary>
     public bool IsModified { get; set; }
+
+    /// <summary>鍵盤1つでコードを鳴らすか</summary>
+    public bool ChordEnabled { get; set; }
+
+    /// <summary>コードの種類の記号（"m7" など。メジャーは空文字）</summary>
+    public string? ChordSymbol { get; set; }
+
+    /// <summary>転回形（0～2）</summary>
+    public int ChordInversion { get; set; }
 }

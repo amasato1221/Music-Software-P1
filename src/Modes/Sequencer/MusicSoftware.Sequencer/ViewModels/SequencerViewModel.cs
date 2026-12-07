@@ -2,11 +2,13 @@ using System.Collections.ObjectModel;
 using System.Text.Json;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
+using MusicSoftware.Audio.Music;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.Editing;
 using MusicSoftware.Sequencer.Engine;
+using MusicSoftware.Sequencer.Harmony;
 using MusicSoftware.Sequencer.IO;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.Recording;
@@ -44,6 +46,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _exportCancel;
     private TrackViewModel? _selectedTrack;
     private volatile ISynthesizer? _inputSynth;
+    private string _chordText = "C";
+    private string _progressionText = "C | Am | F | G7";
+    private string? _progressionError;
     private bool _disposed;
 
     /// <summary>作成する。</summary>
@@ -59,6 +64,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         };
         PianoRoll = new PianoRollViewModel(Document);
         PianoRoll.PreviewRequested += (_, e) => PreviewNote(e);
+        PianoRoll.PlacementRejected += (_, message) => _context.Status.Report(message);
+        PianoRoll.IsNoteAllowed = IsNoteAllowed;
+        PianoRoll.Chord = ChordSymbol.Parse(_chordText);
         _selectedGrid = Quantizer.Grids[Math.Clamp(_settings.GridIndex, 0, Quantizer.Grids.Count - 1)];
         PianoRoll.GridTicks = _selectedGrid.Ticks;
         if (_settings.ExportBits is not (16 or 24))
@@ -92,6 +100,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         RecordCommand = new RelayCommand(ToggleRecord);
         AddTrackCommand = new RelayCommand(() => AddTrack(), () => Document.Project.Tracks.Count < SequencerProject.MaxTracks);
         RemoveTrackCommand = new RelayCommand(() => RemoveTrack(), () => Document.Project.Tracks.Count > 1);
+        InputProgressionCommand = new RelayCommand(() => InputProgression());
 
         _sourceHandle = context.AudioOutput.AddSource(Player, "シーケンサー");
         OnProjectReplaced();
@@ -269,8 +278,105 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(IsSelectTool));
             OnPropertyChanged(nameof(IsPencilTool));
             OnPropertyChanged(nameof(IsEraserTool));
+            OnPropertyChanged(nameof(IsChordTool));
         }
     }
+
+    /// <summary>コードツールか</summary>
+    public bool IsChordTool
+    {
+        get => Tool == EditTool.Chord;
+        set => SetToolIf(value, EditTool.Chord);
+    }
+
+    /// <summary>コードツールで置くコード名（例 Am7、C/E）</summary>
+    public string ChordText
+    {
+        get => _chordText;
+        set
+        {
+            _chordText = value ?? string.Empty;
+            PianoRoll.Chord = ChordSymbol.TryParse(_chordText, out ChordSymbol? chord) ? chord : null;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ChordError));
+            PianoRoll.Invalidate();
+        }
+    }
+
+    /// <summary>コード名が読めないときのメッセージ（読めれば null）</summary>
+    public string? ChordError => PianoRoll.Chord is null ? "コード名を読めません" : null;
+
+    /// <summary>選べる転回形</summary>
+    public IReadOnlyList<KeyValuePair<int, string>> Inversions => ChordVoicing.Inversions;
+
+    /// <summary>コードの転回形（0～2）</summary>
+    public int Inversion
+    {
+        get => PianoRoll.Inversion;
+        set
+        {
+            PianoRoll.Inversion = Math.Clamp(value, 0, 2);
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>コード進行（例 C | Am | F G7）</summary>
+    public string ProgressionText
+    {
+        get => _progressionText;
+        set
+        {
+            _progressionText = value ?? string.Empty;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>コード進行が読めなかったときのメッセージ</summary>
+    public string? ProgressionError
+    {
+        get => _progressionError;
+        private set => SetProperty(ref _progressionError, value);
+    }
+
+    /// <summary>選べるキーの主音（0=C～11=B）</summary>
+    public IReadOnlyList<KeyValuePair<int, string>> KeyRoots { get; } = new[]
+    {
+        "C", "C#/D♭", "D", "D#/E♭", "E", "F", "F#/G♭", "G", "G#/A♭", "A", "A#/B♭", "B",
+    }.Select((name, i) => new KeyValuePair<int, string>(i, name)).ToArray();
+
+    /// <summary>キーの主音（0=C～11=B）</summary>
+    public int KeyRoot
+    {
+        get => Document.Project.KeyRoot;
+        set => UpdatePlacement(Scales.Mod12(value) != Document.Project.KeyRoot, () => Document.Project.KeyRoot = Scales.Mod12(value));
+    }
+
+    /// <summary>選べるスケール</summary>
+    public IReadOnlyList<ScaleType> ScaleTypes => Scales.All;
+
+    /// <summary>キーのスケール</summary>
+    public ScaleType SelectedScale
+    {
+        get => Scales.Find(Document.Project.ScaleName) ?? Scales.Major;
+        set => UpdatePlacement(value is not null && value.Name != Document.Project.ScaleName, () => Document.Project.ScaleName = value!.Name);
+    }
+
+    /// <summary>選べる置ける音の制限</summary>
+    public IReadOnlyList<KeyValuePair<PlacementLimit, string>> PlacementLimits => PlacementRule.Choices;
+
+    /// <summary>手で置ける音の制限</summary>
+    public PlacementLimit PlacementLimit
+    {
+        get => Document.Project.PlacementLimit;
+        set => UpdatePlacement(value != Document.Project.PlacementLimit, () => Document.Project.PlacementLimit = value);
+    }
+
+    /// <summary>キー・コード・制限から、その音を手で置けるか。</summary>
+    public bool IsNoteAllowed(int note) =>
+        PlacementRule.IsAllowed(note, Document.Project.PlacementLimit, Document.Project.KeyRoot, SelectedScale, PianoRoll.Chord);
+
+    /// <summary>コード進行を入力する</summary>
+    public RelayCommand InputProgressionCommand { get; }
 
     /// <summary>選択ツールか（ラジオボタン用）</summary>
     public bool IsSelectTool
@@ -615,6 +721,36 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         return true;
     }
 
+    /// <summary>
+    /// コード進行を、再生位置のある小節の頭から選択中のトラックに入力する（1つの操作として元に戻せる）。
+    /// コードの音は置ける音の制限を受けない。
+    /// </summary>
+    public bool InputProgression()
+    {
+        if (Document.SelectedTrack is not { } track)
+        {
+            return false;
+        }
+
+        ProgressionParseResult result = ChordProgression.Parse(ProgressionText, Document.Project.TicksPerBar);
+        if (!result.IsValid)
+        {
+            ProgressionError = result.Errors.Count > 0
+                ? "読めないコード：" + string.Join("、", result.Errors)
+                : "コードが入っていません。";
+            _context.Status.Report(ProgressionError);
+            return false;
+        }
+
+        ProgressionError = null;
+        long start = Quantizer.Floor(PositionTick, (int)Document.Project.TicksPerBar);
+        IReadOnlyList<NoteEvent> notes = ChordProgression.CreateNotes(result, start, Inversion);
+        Document.History.Execute(new AddNotesCommand(track, notes, "コード進行の入力"));
+        int count = result.Items.Count(i => i.Chord is not null);
+        _context.Status.Report($"{count} 個のコードを入力しました。");
+        return true;
+    }
+
     /// <summary>トラックの設定（D-06）を反映する。</summary>
     public void ApplyTrackSettings(TrackViewModel track, string name, string? preset, bool isDrum)
     {
@@ -926,6 +1062,18 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void UpdatePlacement(bool changed, Action apply, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    {
+        if (changed)
+        {
+            apply();
+            Document.MarkSettingsChanged();
+            PianoRoll.Invalidate();
+        }
+
+        OnPropertyChanged(name);
+    }
+
     private void SetToolIf(bool value, EditTool tool)
     {
         if (value)
@@ -1007,6 +1155,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(Numerator));
         OnPropertyChanged(nameof(Denominator));
         OnPropertyChanged(nameof(LoopEnabled));
+        OnPropertyChanged(nameof(KeyRoot));
+        OnPropertyChanged(nameof(SelectedScale));
+        OnPropertyChanged(nameof(PlacementLimit));
     }
 
     private void OnDocumentChanged()

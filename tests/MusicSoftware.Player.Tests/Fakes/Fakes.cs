@@ -3,6 +3,7 @@ using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Settings;
+using MusicSoftware.Player.Chords;
 using MusicSoftware.Player.Models;
 using MusicSoftware.Player.Playback;
 using MusicSoftware.Player.Services;
@@ -301,6 +302,21 @@ public sealed class FakeWaveformLoader : IWaveformLoader
     }
 }
 
+/// <summary>コード解析の偽物。</summary>
+public sealed class FakeChordAnalyzer : IChordAnalyzer
+{
+    public ChordTimeline Result { get; set; } = ChordTimeline.Empty;
+    public Exception? Throw { get; set; }
+    public List<string> Paths { get; } = new();
+
+    public ChordTimeline Analyze(string path, CancellationToken cancellationToken)
+    {
+        Paths.Add(path);
+        if (Throw is not null) throw Throw;
+        return Result;
+    }
+}
+
 /// <summary>ViewModel のテスト用の部品一式。</summary>
 public sealed class PlayerFixture
 {
@@ -312,6 +328,7 @@ public sealed class PlayerFixture
     public FakeEngine Engine { get; } = new();
     public FakeTagReader Tags { get; } = new();
     public FakeWaveformLoader Waveform { get; } = new();
+    public FakeChordAnalyzer Chords { get; } = new();
     public FakeTextFileStore Files { get; } = new();
     public FakeTimeProvider Time { get; } = new();
     public HashSet<string> ExistingFiles { get; } = new();
@@ -339,6 +356,7 @@ public sealed class PlayerFixture
         Engine = Engine,
         TagReader = Tags,
         WaveformLoader = Waveform,
+        ChordAnalyzer = Chords,
         FileStore = Files,
         Time = Time,
         Random = new Random(1234),

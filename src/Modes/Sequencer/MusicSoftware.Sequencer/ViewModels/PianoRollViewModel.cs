@@ -1,5 +1,7 @@
+using MusicSoftware.Audio.Music;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.Editing;
+using MusicSoftware.Sequencer.Harmony;
 using MusicSoftware.Sequencer.Model;
 
 namespace MusicSoftware.Sequencer.ViewModels;
@@ -15,6 +17,9 @@ public enum EditTool
 
     /// <summary>消しゴム（クリック・ドラッグでノートを削除）</summary>
     Eraser,
+
+    /// <summary>コード（空いた場所をクリックで和音をまとめて追加）</summary>
+    Chord,
 }
 
 /// <summary>試し弾きの要求（ノートを置いたときなどに音を確認する）。</summary>
@@ -49,10 +54,12 @@ public sealed class PianoRollViewModel : ObservableObject
     private readonly HashSet<NoteEvent> _selection = new();
     private readonly Dictionary<NoteEvent, NoteEvent> _originals = new();
     private readonly List<NoteEvent> _erased = new();
+    private readonly List<NoteEvent> _created = new();
+    private readonly List<int> _previewNotes = new();
     private List<NoteEvent> _clipboard = new();
     private DragMode _drag;
     private NoteEvent? _anchor;
-    private NoteEvent? _created;
+    private int _lastDeltaNote;
     private double _downX;
     private double _downY;
     private HashSet<NoteEvent> _selectionAtDown = new();
@@ -63,7 +70,6 @@ public sealed class PianoRollViewModel : ObservableObject
     private int _topNote = 84;
     private long _lastLength = 120;
     private int _lastVelocity = 100;
-    private int _previewNote = -1;
 
     /// <summary>作成する。</summary>
     public PianoRollViewModel(SequencerDocument document)
@@ -85,6 +91,15 @@ public sealed class PianoRollViewModel : ObservableObject
 
     /// <summary>現在のツール</summary>
     public EditTool Tool { get; set; } = EditTool.Select;
+
+    /// <summary>手で置ける音かどうかの判定（キー・スケールの制限。既定はすべて置ける）</summary>
+    public Func<int, bool> IsNoteAllowed { get; set; } = _ => true;
+
+    /// <summary>コードツールで置くコード（コード名が読めなければ null）</summary>
+    public ChordSymbol? Chord { get; set; }
+
+    /// <summary>コードツールの転回形（0～2）</summary>
+    public int Inversion { get; set; }
 
     /// <summary>グリッド（ティック）</summary>
     public int GridTicks { get; set; } = 120;
@@ -158,6 +173,9 @@ public sealed class PianoRollViewModel : ObservableObject
 
     /// <summary>試し弾きの要求</summary>
     public event EventHandler<NotePreviewEventArgs>? PreviewRequested;
+
+    /// <summary>ノートを置けなかった（理由のメッセージ）</summary>
+    public event EventHandler<string>? PlacementRejected;
 
     /// <summary>ティック → X 座標</summary>
     public double TickToX(double tick) => (tick - _scrollTick) * _pixelsPerTick;
@@ -238,19 +256,13 @@ public sealed class PianoRollViewModel : ObservableObject
                 }
 
                 BeginEdit(hit, edge ? DragMode.Resize : DragMode.Move);
-                PreviewOn(hit);
+                PreviewOn(new[] { hit });
             }
         }
-        else if (Tool == EditTool.Pencil)
+        else if (Tool is EditTool.Pencil or EditTool.Chord)
         {
-            // 空いた場所に新しいノートを置き、そのままドラッグで長さを決める
-            var note = new NoteEvent(Math.Max(0, Quantizer.Floor((long)XToTick(x), GridTicks)), _lastLength, YToNote(y), _lastVelocity);
-            track.Notes.Add(note);
-            _created = note;
-            _selection.Clear();
-            _selection.Add(note);
-            BeginEdit(note, DragMode.Resize);
-            PreviewOn(note);
+            // 空いた場所に新しいノート（コードツールなら和音）を置き、そのままドラッグで長さを決める
+            CreateNotes(track, x, y);
         }
         else
         {
@@ -303,11 +315,12 @@ public sealed class PianoRollViewModel : ObservableObject
         DragMode drag = _drag;
         _drag = DragMode.None;
         _selectionRect = null;
-        if (_previewNote >= 0)
+        foreach (int note in _previewNotes)
         {
-            PreviewRequested?.Invoke(this, new NotePreviewEventArgs(_previewNote, 0, false));
-            _previewNote = -1;
+            PreviewRequested?.Invoke(this, new NotePreviewEventArgs(note, 0, false));
         }
+
+        _previewNotes.Clear();
 
         if (track is not null)
         {
@@ -326,7 +339,7 @@ public sealed class PianoRollViewModel : ObservableObject
         _erased.Clear();
         _originals.Clear();
         _anchor = null;
-        _created = null;
+        _created.Clear();
         Invalidate();
     }
 
@@ -462,15 +475,33 @@ public sealed class PianoRollViewModel : ObservableObject
         return true;
     }
 
-    /// <summary>選択中のノートの高さを変える（範囲外に出る場合は何もしない）。</summary>
+    /// <summary>
+    /// 選択中のノートの高さを変える（範囲外に出る場合は何もしない）。
+    /// 置ける音に制限があるときは、すべてのノートが置ける段に来るまで同じ向きにさらに動かす（最大1オクターブ先まで）。
+    /// </summary>
     public bool Transpose(int semitones)
     {
-        if (_selection.Count == 0 || _selection.Any(n => n.Note + semitones is < 0 or > 127))
+        if (_selection.Count == 0 || semitones == 0)
         {
             return false;
         }
 
-        return ChangeSelected("ノートの移動", n => new NoteEvent(n.StartTick, n.LengthTicks, n.Note + semitones, n.Velocity));
+        int step = Math.Sign(semitones);
+        for (int delta = semitones; Math.Abs(delta) <= Math.Abs(semitones) + 12; delta += step)
+        {
+            if (_selection.Any(n => n.Note + delta is < 0 or > 127))
+            {
+                return false;
+            }
+
+            if (_selection.All(n => IsNoteAllowed(n.Note + delta)))
+            {
+                int d = delta;
+                return ChangeSelected("ノートの移動", n => new NoteEvent(n.StartTick, n.LengthTicks, n.Note + d, n.Velocity));
+            }
+        }
+
+        return false;
     }
 
     /// <summary>選択中のノートを前後に動かす（0 より前には出さない）。</summary>
@@ -535,10 +566,56 @@ public sealed class PianoRollViewModel : ObservableObject
         return true;
     }
 
+    private void CreateNotes(SequencerTrack track, double x, double y)
+    {
+        long start = Math.Max(0, Quantizer.Floor((long)XToTick(x), GridTicks));
+        int clicked = YToNote(y);
+        IReadOnlyList<int> pitches;
+        if (Tool == EditTool.Chord)
+        {
+            if (Chord is null)
+            {
+                PlacementRejected?.Invoke(this, "コード名を入力してください（例 Am7、C/E）。");
+                return;
+            }
+
+            // コードは置ける音の制限を受けない（スケールの外の音を含むコードがあるため）
+            pitches = ChordVoicing.GetNotes(Chord, ChordVoicing.RootInOctaveOf(Chord, clicked), Inversion);
+            if (pitches.Count == 0)
+            {
+                PlacementRejected?.Invoke(this, "この高さにはコードを置けません。");
+                return;
+            }
+        }
+        else if (IsNoteAllowed(clicked))
+        {
+            pitches = new[] { clicked };
+        }
+        else
+        {
+            PlacementRejected?.Invoke(this, "この段には置けません（置ける音の制限）。");
+            return;
+        }
+
+        _selection.Clear();
+        _created.Clear();
+        foreach (int pitch in pitches)
+        {
+            var note = new NoteEvent(start, _lastLength, pitch, _lastVelocity);
+            track.Notes.Add(note);
+            _created.Add(note);
+            _selection.Add(note);
+        }
+
+        BeginEdit(_created[0], DragMode.Resize);
+        PreviewOn(_created);
+    }
+
     private void BeginEdit(NoteEvent anchor, DragMode mode)
     {
         _drag = mode;
         _anchor = anchor;
+        _lastDeltaNote = 0;
         _originals.Clear();
         foreach (NoteEvent note in _selection)
         {
@@ -556,6 +633,14 @@ public sealed class PianoRollViewModel : ObservableObject
         // 0 より前・音域の外には出さない
         deltaTick = Math.Max(deltaTick, -_originals.Values.Min(n => n.StartTick));
         deltaNote = Math.Clamp(deltaNote, -_originals.Values.Min(n => n.Note), 127 - _originals.Values.Max(n => n.Note));
+
+        // 置けない段に来る場合は、前に置けた高さのままにする
+        if (deltaNote != 0 && !_originals.Values.All(n => IsNoteAllowed(n.Note + deltaNote)))
+        {
+            deltaNote = _lastDeltaNote;
+        }
+
+        _lastDeltaNote = deltaNote;
         foreach ((NoteEvent target, NoteEvent original) in _originals)
         {
             target.StartTick = original.StartTick + deltaTick;
@@ -606,10 +691,10 @@ public sealed class PianoRollViewModel : ObservableObject
 
     private void CommitEdit(SequencerTrack track, string name)
     {
-        if (_created is not null)
+        if (_created.Count > 0)
         {
-            _lastLength = _created.LengthTicks;
-            _doc.History.Record(new AddNotesCommand(track, new[] { _created }));
+            _lastLength = _created[0].LengthTicks;
+            _doc.History.Record(new AddNotesCommand(track, _created.ToList(), _created.Count > 1 ? "コードの入力" : "ノートの追加"));
             return;
         }
 
@@ -623,10 +708,13 @@ public sealed class PianoRollViewModel : ObservableObject
         }
     }
 
-    private void PreviewOn(NoteEvent note)
+    private void PreviewOn(IEnumerable<NoteEvent> notes)
     {
-        _previewNote = note.Note;
-        PreviewRequested?.Invoke(this, new NotePreviewEventArgs(note.Note, note.Velocity, true));
+        foreach (NoteEvent note in notes)
+        {
+            _previewNotes.Add(note.Note);
+            PreviewRequested?.Invoke(this, new NotePreviewEventArgs(note.Note, note.Velocity, true));
+        }
     }
 
     private void PruneSelection()

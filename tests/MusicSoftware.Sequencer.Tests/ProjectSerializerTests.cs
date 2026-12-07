@@ -1,3 +1,4 @@
+using MusicSoftware.Sequencer.Harmony;
 using MusicSoftware.Sequencer.IO;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.Tests.Fakes;
@@ -91,5 +92,33 @@ public class ProjectSerializerTests
     public void 保存_nullは例外()
     {
         Assert.Throws<ArgumentNullException>(() => ProjectSerializer.Serialize(null!));
+    }
+
+    [Fact]
+    public void キーと置ける音の制限_保存して読み込む_前の版のファイルは既定値()
+    {
+        SequencerProject p = SequencerProject.CreateDefault();
+        p.KeyRoot = 5;
+        p.ScaleName = Scales.NaturalMinor.Name;
+        p.PlacementLimit = PlacementLimit.Scale;
+        SequencerProject q = ProjectSerializer.Deserialize(ProjectSerializer.Serialize(p));
+        Assert.Equal(5, q.KeyRoot);
+        Assert.Equal("マイナー", q.ScaleName);
+        Assert.Equal(PlacementLimit.Scale, q.PlacementLimit);
+
+        SequencerProject old = ProjectSerializer.Deserialize("{\"tracks\": [{}]}");
+        Assert.Equal(0, old.KeyRoot);
+        Assert.Equal("メジャー", old.ScaleName);
+        Assert.Equal(PlacementLimit.None, old.PlacementLimit);
+    }
+
+    [Fact]
+    public void キーと置ける音の制限_範囲外は直す()
+    {
+        SequencerProject p = ProjectSerializer.Deserialize("{\"keyRoot\": -1, \"scaleName\": \"なし\", \"placementLimit\": 9}");
+        Assert.Equal(11, p.KeyRoot);
+        Assert.Equal("メジャー", p.ScaleName);
+        Assert.Equal(PlacementLimit.None, p.PlacementLimit);
+        Assert.Equal("メジャー", ProjectSerializer.Deserialize("{\"scaleName\": null}").ScaleName);
     }
 }

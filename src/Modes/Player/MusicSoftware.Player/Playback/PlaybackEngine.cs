@@ -6,7 +6,7 @@ namespace MusicSoftware.Player.Playback;
 
 /// <summary>
 /// 再生エンジン。音の流れ：
-/// デコーダー → （3ch 以上ならステレオへ）→ イコライザー → SampleTap（スペクトラム用）→ 再生制御（一時停止＝無音・終端検出・音量）→ 共通ミキサー。
+/// デコーダー → （3ch 以上ならステレオへ）→ キー・速度 → イコライザー → SampleTap（スペクトラム用）→ 再生制御（一時停止＝無音・終端検出・音量）→ 共通ミキサー。
 /// 一時停止中も共通ミキサーからは外さない（無音を返す）。
 /// </summary>
 public sealed class PlaybackEngine : IPlaybackEngine
@@ -23,6 +23,9 @@ public sealed class PlaybackEngine : IPlaybackEngine
     private readonly float[] _gains = new float[EqualizerSampleProvider.BandCount];
     private IAudioDecoder? _decoder;
     private EqualizerSampleProvider? _equalizer;
+    private SpeedPitchSampleProvider? _speedPitch;
+    private int _semitones;
+    private double _speed = 1.0;
     private SampleTap? _tap;
     private IDisposable? _registration;
     private volatile bool _playing;
@@ -69,6 +72,7 @@ public sealed class PlaybackEngine : IPlaybackEngine
             lock (_sync)
             {
                 _decoder.CurrentTime = clamped;
+                _speedPitch!.Reset();   // 読み込み中は必ずある
                 _ended = false;
             }
         }
@@ -102,6 +106,34 @@ public sealed class PlaybackEngine : IPlaybackEngine
     }
 
     /// <inheritdoc />
+    public int PitchSemitones
+    {
+        get => _semitones;
+        set
+        {
+            _semitones = Math.Clamp(value, SpeedPitchSampleProvider.MinSemitones, SpeedPitchSampleProvider.MaxSemitones);
+            if (_speedPitch is not null)
+            {
+                _speedPitch.Semitones = _semitones;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public double Speed
+    {
+        get => _speed;
+        set
+        {
+            _speed = Math.Clamp(value, SpeedPitchSampleProvider.MinSpeed, SpeedPitchSampleProvider.MaxSpeed);
+            if (_speedPitch is not null)
+            {
+                _speedPitch.Speed = _speed;
+            }
+        }
+    }
+
+    /// <inheritdoc />
     public void Load(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -111,7 +143,8 @@ public sealed class PlaybackEngine : IPlaybackEngine
         try
         {
             ISampleProvider source = decoder.WaveFormat.Channels > 2 ? new FirstTwoChannels(decoder) : decoder;
-            var equalizer = new EqualizerSampleProvider(source) { Enabled = _equalizerEnabled };
+            var speedPitch = new SpeedPitchSampleProvider(source) { Semitones = _semitones, Speed = _speed };
+            var equalizer = new EqualizerSampleProvider(speedPitch) { Enabled = _equalizerEnabled };
             for (int band = 0; band < _gains.Length; band++)
             {
                 equalizer.SetGain(band, _gains[band]);
@@ -123,6 +156,7 @@ public sealed class PlaybackEngine : IPlaybackEngine
             _registration = _output.AddSource(control, SourceName);
             _decoder = decoder;
             _equalizer = equalizer;
+            _speedPitch = speedPitch;
             _tap = tap;
             _ended = false;
         }
@@ -150,6 +184,7 @@ public sealed class PlaybackEngine : IPlaybackEngine
             _decoder?.Dispose();
             _decoder = null;
             _equalizer = null;
+            _speedPitch = null;
         }
 
         _ended = false;
@@ -194,6 +229,9 @@ public sealed class PlaybackEngine : IPlaybackEngine
 
     /// <summary>今のイコライザー（確認用）</summary>
     internal EqualizerSampleProvider? Equalizer => _equalizer;
+
+    /// <summary>今のキー・速度の処理（確認用）</summary>
+    internal SpeedPitchSampleProvider? SpeedPitch => _speedPitch;
 
     private void OnBlockReady(object? sender, float[] samples) => SpectrumSamples?.Invoke(this, samples);
 

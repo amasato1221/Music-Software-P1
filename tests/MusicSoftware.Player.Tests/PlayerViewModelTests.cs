@@ -1073,6 +1073,83 @@ public class PlayerViewModelTests
         Assert.True(_f.Engine.Disposed);
     }
 
+    [Theory]
+    [InlineData(5, 5, "+5")]
+    [InlineData(0, 0, "0")]
+    [InlineData(-3, -3, "-3")]
+    [InlineData(30, 12, "+12")]
+    [InlineData(-30, -12, "-12")]
+    public void キー_丸めと表示とエンジンへの反映(int input, int expected, string text)
+    {
+        PlayerViewModel vm = _f.CreateViewModel();
+        vm.PitchSemitones = input;
+        Assert.Equal(expected, vm.PitchSemitones);
+        Assert.Equal(expected, _f.Engine.PitchSemitones);
+        Assert.Equal(text, vm.PitchText);
+    }
+
+    [Theory]
+    [InlineData(1.234, 1.25, "1.25倍")]
+    [InlineData(0.1, 0.5, "0.50倍")]
+    [InlineData(3, 2.0, "2.00倍")]
+    [InlineData(0.76, 0.75, "0.75倍")]
+    public void 速度_丸めと表示とエンジンへの反映(double input, double expected, string text)
+    {
+        PlayerViewModel vm = _f.CreateViewModel();
+        vm.Speed = input;
+        Assert.Equal(expected, vm.Speed);
+        Assert.Equal(expected, _f.Engine.Speed);
+        Assert.Equal(text, vm.SpeedText);
+    }
+
+    [Fact]
+    public void キーと速度_同じ値なら通知しない_元に戻す()
+    {
+        PlayerViewModel vm = _f.CreateViewModel();
+        var names = new List<string?>();
+        vm.PropertyChanged += (_, e) => names.Add(e.PropertyName);
+        vm.PitchSemitones = 0;
+        vm.Speed = 1.01;   // 丸めると 1.00 で変化なし
+        Assert.Empty(names);
+
+        vm.PitchSemitones = 4;
+        vm.Speed = 1.5;
+        vm.ResetPitchCommand.Execute(null);
+        vm.ResetSpeedCommand.Execute(null);
+        Assert.Equal(0, vm.PitchSemitones);
+        Assert.Equal(1.0, vm.Speed);
+        Assert.Equal(0, _f.Engine.PitchSemitones);
+        Assert.Equal(1.0, _f.Engine.Speed);
+    }
+
+    [Fact]
+    public void キーと速度_保存と復元()
+    {
+        _f.Settings.Sections[ModeIds.Player] = new PlayerSettings { PitchSemitones = -2, Speed = 0.8 };
+        PlayerViewModel vm = _f.CreateViewModel();
+        Assert.Equal(-2, vm.PitchSemitones);
+        Assert.Equal(0.8, vm.Speed);
+        Assert.Equal(-2, _f.Engine.PitchSemitones);
+        Assert.Equal(0.8, _f.Engine.Speed);
+
+        vm.PitchSemitones = 7;
+        vm.Speed = 1.75;
+        vm.SaveState();
+        var saved = (PlayerSettings)_f.Settings.Sections[ModeIds.Player];
+        Assert.Equal(7, saved.PitchSemitones);
+        Assert.Equal(1.75, saved.Speed);
+    }
+
+    [Fact]
+    public void キーと速度_設定が範囲外_丸めて復元()
+    {
+        _f.Settings.Sections[ModeIds.Player] = new PlayerSettings { PitchSemitones = 99, Speed = 0 };
+        PlayerViewModel vm = _f.CreateViewModel();
+        Assert.Equal(12, vm.PitchSemitones);
+        Assert.Equal(0.5, vm.Speed);
+        Assert.Equal(0.5, _f.Engine.Speed);
+    }
+
     [Fact]
     public void 現在の曲の変更を通知()
     {

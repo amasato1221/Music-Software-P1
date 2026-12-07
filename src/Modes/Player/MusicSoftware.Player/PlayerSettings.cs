@@ -27,6 +27,12 @@ public sealed class PlayerSettings
     /// <summary>イコライザーの各バンドのゲイン（dB）</summary>
     public float[] EqualizerGains { get; set; } = new float[EqualizerSampleProvider.BandCount];
 
+    /// <summary>キー（半音、±12）</summary>
+    public int PitchSemitones { get; set; }
+
+    /// <summary>再生速度（0.5～2.0倍）</summary>
+    public double Speed { get; set; } = 1.0;
+
     /// <summary>プレイリストの曲（ファイルのパス）</summary>
     public List<string> Playlist { get; set; } = new();
 }

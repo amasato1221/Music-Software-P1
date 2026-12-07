@@ -1,33 +1,19 @@
-using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Midi;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Sequencer.Model;
+using MusicSoftware.Sequencer.Tests.Fakes;
+using MusicSoftware.Sequencer.ViewModels;
 
 namespace MusicSoftware.Sequencer.Tests;
 
-/// <summary>
-/// SequencerMode（モードの入口）のテスト。共通基盤が用意した初期状態（準備中）を確認する。
-/// 担当者が本物を実装したら、このテストも実装に合わせて書き換える。
-/// </summary>
+/// <summary>SequencerMode（モードの入口）と SequencerModule のテスト。</summary>
 public class SequencerModeTests
 {
-    private static ModeContext EmptyContext() => new()
-    {
-        Dispatcher = null!,
-        Dialogs = null!,
-        Settings = null!,
-        Logger = null!,
-        Status = null!,
-        Navigator = null!,
-        AudioOutput = null!,
-        AudioInput = null!,
-        MidiInput = null!,
-        SynthesizerFactory = null!,
-        PlaylistSink = null!,
-    };
-
     [Fact]
     public void 作成_IDと並び順と名前()
     {
-        IModeModule module = SequencerMode.Create(EmptyContext());
+        var env = new TestEnvironment();
+        using IModeModule module = SequencerMode.Create(env.CreateContext());
         Assert.Equal(ModeIds.Sequencer, module.Id);
         Assert.Equal(SequencerMode.Order, module.Order);
         Assert.Equal(SequencerMode.DisplayName, module.DisplayName);
@@ -35,16 +21,77 @@ public class SequencerModeTests
     }
 
     [Fact]
-    public void 作成_初期状態は準備中()
+    public void 作成_本物のシーケンサー()
     {
-        IModeModule module = SequencerMode.Create(EmptyContext());
-        Assert.False(module.IsAvailable);
-        Assert.IsType<PlaceholderViewModel>(module.ViewModel);
+        var env = new TestEnvironment();
+        using IModeModule module = SequencerMode.Create(env.CreateContext());
+        Assert.True(module.IsAvailable);
+        Assert.IsType<SequencerViewModel>(module.ViewModel);
+        Assert.Single(env.Output.Sources);
     }
 
     [Fact]
     public void 作成_共通サービスがnull_例外()
     {
         Assert.Throws<ArgumentNullException>(() => SequencerMode.Create(null!));
+        Assert.Throws<ArgumentNullException>(() => new SequencerModule(null!));
+    }
+
+    [Fact]
+    public void 表示中だけMIDIを受け取る_最初の表示で楽器を作り直す()
+    {
+        var env = new TestEnvironment();
+        using var module = new SequencerModule(env.CreateContext());
+        int before = env.Factory.Created.Count;
+        module.OnActivated();
+        module.OnActivated();
+        Assert.True(module.IsActive);
+        Assert.Equal(1, env.Midi.SubscriberCount);
+        Assert.Equal(before + 1, env.Factory.Created.Count);
+        Assert.True(env.Factory.Created[0].Disposed);
+
+        env.Midi.Raise(new MidiMessage(MidiMessageType.NoteOn, 0, 60, 100, 0, 0));
+        Assert.Contains(60, env.Factory.Created[^1].On);
+
+        module.OnDeactivated();
+        module.OnDeactivated();
+        Assert.False(module.IsActive);
+        Assert.Equal(0, env.Midi.SubscriberCount);
+
+        // 2回目の表示では作り直さない
+        module.OnActivated();
+        Assert.Equal(before + 1, env.Factory.Created.Count);
+    }
+
+    [Fact]
+    public void 再生中に最初の表示をしたら楽器は作り直さない()
+    {
+        var env = new TestEnvironment();
+        using var module = new SequencerModule(env.CreateContext());
+        module.Sequencer.Document.SelectedTrack!.Notes.Add(new NoteEvent(0, 4800, 60, 100));
+        module.Sequencer.Document.MarkSettingsChanged();
+        module.Sequencer.TogglePlay();
+        int before = env.Factory.Created.Count;
+        module.OnActivated();
+        Assert.Equal(before, env.Factory.Created.Count);
+    }
+
+    [Fact]
+    public async Task キー入力_終了確認_設定の保存_破棄()
+    {
+        var env = new TestEnvironment();
+        var module = new SequencerModule(env.CreateContext());
+        Assert.True(module.HandleKey(new KeyInput("Space", true, false, false, false, false)));
+        Assert.True(await module.CanCloseAsync());
+        module.Sequencer.Document.MarkSettingsChanged();
+        env.Dialogs.ConfirmResults.Enqueue(false);
+        Assert.False(await module.CanCloseAsync());
+        module.SaveState();
+        Assert.IsType<SequencerSettings>(env.Settings.Values[ModeIds.Sequencer]);
+        module.OnActivated();
+        module.Dispose();
+        Assert.Empty(env.Output.Sources);
+        Assert.Equal(0, env.Midi.SubscriberCount);
+        module.Dispose();
     }
 }

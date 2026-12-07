@@ -5,6 +5,7 @@
     <RootNamespace>MusicSoftware.Sequencer</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="NAudio.Midi" />
     <ProjectReference Include="..\..\..\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
   </ItemGroup>
   <ItemGroup>

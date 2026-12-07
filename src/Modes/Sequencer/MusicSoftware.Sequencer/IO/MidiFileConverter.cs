@@ -1,0 +1,182 @@
+using System.Text;
+using MusicSoftware.Sequencer.Model;
+using NAudio.Midi;
+using NoteEvent = MusicSoftware.Sequencer.Model.NoteEvent;
+
+namespace MusicSoftware.Sequencer.IO;
+
+/// <summary>MIDI ファイル読み込みの結果。</summary>
+/// <param name="Project">読み込んだプロジェクト</param>
+/// <param name="SkippedTracks">トラック数の上限（16）を超えたため読み込まなかったトラックの数</param>
+public sealed record MidiImportResult(SequencerProject Project, int SkippedTracks);
+
+/// <summary>
+/// SequencerProject ⇔ 標準 MIDI ファイル（SMF）。
+/// 読み込みは Type 0 / Type 1（トラックとチャンネルの組ごとに1トラック、チャンネル10はドラム）。保存は Type 1。
+/// </summary>
+public static class MidiFileConverter
+{
+    /// <summary>ドラムのチャンネル（1～16 の表記）</summary>
+    public const int DrumChannel = 10;
+
+    /// <summary>ドラム以外のトラックに順に割り当てるチャンネル</summary>
+    internal static readonly int[] MelodicChannels = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 };
+
+    /// <summary>MIDI ファイルを読み込む。</summary>
+    /// <exception cref="InvalidDataException">形式が対応外、または壊れている</exception>
+    public static MidiImportResult Import(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        MidiFile file;
+        try
+        {
+            file = new MidiFile(stream, false);
+        }
+        catch (Exception ex) when (ex is FormatException or EndOfStreamException or ArgumentException or InvalidOperationException)
+        {
+            throw new InvalidDataException("MIDI ファイルとして読み込めません。", ex);
+        }
+
+        if (file.FileFormat is not (0 or 1))
+        {
+            throw new InvalidDataException($"Type {file.FileFormat} の MIDI ファイルには対応していません（Type 0 / 1 のみ）。");
+        }
+
+        double scale = (double)SequencerProject.Ppq / file.DeltaTicksPerQuarterNote;
+        long Scale(long t) => (long)Math.Round(t * scale);
+
+        var project = new SequencerProject();
+        IEnumerable<MidiEvent> all = Enumerable.Range(0, file.Tracks).SelectMany(i => file.Events[i]);
+        TempoEvent? tempo = all.OfType<TempoEvent>().OrderBy(e => e.AbsoluteTime).FirstOrDefault();
+        if (tempo is not null)
+        {
+            project.Tempo = SequencerProject.ClampTempo(Math.Round(60_000_000.0 / tempo.MicrosecondsPerQuarterNote, 2));
+        }
+
+        TimeSignatureEvent? sig = all.OfType<TimeSignatureEvent>().OrderBy(e => e.AbsoluteTime).FirstOrDefault();
+        if (sig is not null)
+        {
+            int denominator = 1 << Math.Clamp(sig.Denominator, 0, 6);
+            project.Numerator = Math.Clamp(sig.Numerator, 1, 32);
+            project.Denominator = SequencerProject.IsValidDenominator(denominator) ? denominator : 4;
+        }
+
+        // トラックとチャンネルの組ごとにまとめる（出てきた順）
+        var groups = new List<SequencerTrack>();
+        for (int t = 0; t < file.Tracks; t++)
+        {
+            IList<MidiEvent> events = file.Events[t];
+            TextEvent? nameEvent = events.OfType<TextEvent>().FirstOrDefault(e => e.MetaEventType == MetaEventType.SequenceTrackName);
+            string? name = nameEvent is null ? null : DecodeText(nameEvent.Data);
+            var byChannel = new Dictionary<int, SequencerTrack>();
+            foreach (MidiEvent ev in events)
+            {
+                if (ev is NoteOnEvent on && on.CommandCode == MidiCommandCode.NoteOn && on.Velocity > 0)
+                {
+                    SequencerTrack track = GetTrack(byChannel, groups, on.Channel, name, events);
+                    long start = Scale(on.AbsoluteTime);
+                    long length = on.OffEvent is null ? SequencerProject.Ppq : Scale(on.OffEvent.AbsoluteTime) - start;
+                    track.Notes.Add(new NoteEvent(start, Math.Max(1, length), on.NoteNumber, Math.Clamp(on.Velocity, 1, 127)));
+                }
+            }
+        }
+
+        int skipped = Math.Max(0, groups.Count - SequencerProject.MaxTracks);
+        project.Tracks.AddRange(groups.Take(SequencerProject.MaxTracks));
+        if (project.Tracks.Count == 0)
+        {
+            project.Tracks.Add(new SequencerTrack { Name = "トラック 1" });
+        }
+
+        return new MidiImportResult(project, skipped);
+    }
+
+    /// <summary>MIDI ファイル（Type 1）として書き出す。</summary>
+    public static void Export(SequencerProject project, Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(stream);
+        var collection = new MidiEventCollection(1, project.TicksPerQuarter);
+        long end = project.EndTick;
+
+        // トラック0：テンポと拍子
+        collection.AddTrack();
+        collection.AddEvent(new TempoEvent((int)Math.Round(60_000_000.0 / project.Tempo), 0), 0);
+        collection.AddEvent(new TimeSignatureEvent(0, project.Numerator, (int)Math.Log2(project.Denominator), 24, 8), 0);
+        collection.AddEvent(new MetaEvent(MetaEventType.EndTrack, 0, end), 0);
+
+        int melodic = 0;
+        for (int i = 0; i < project.Tracks.Count; i++)
+        {
+            SequencerTrack track = project.Tracks[i];
+            int channel = track.IsDrum ? DrumChannel : MelodicChannels[melodic++ % MelodicChannels.Length];
+            int index = i + 1;
+            collection.AddTrack();
+            collection.AddEvent(new TextEvent(string.Empty, MetaEventType.SequenceTrackName, 0) { Data = Encoding.UTF8.GetBytes(track.Name) }, index);
+            collection.AddEvent(new ControlChangeEvent(0, channel, MidiController.MainVolume, ToMidi(track.Volume)), index);
+            collection.AddEvent(new ControlChangeEvent(0, channel, MidiController.Pan, ToMidi(track.Pan)), index);
+            foreach (NoteEvent note in track.Notes.OrderBy(n => n.StartTick))
+            {
+                var on = new NoteOnEvent(note.StartTick, channel, note.Note, Math.Clamp(note.Velocity, 1, 127), (int)note.LengthTicks);
+                collection.AddEvent(on, index);
+                collection.AddEvent(on.OffEvent!, index);
+            }
+
+            collection.AddEvent(new MetaEvent(MetaEventType.EndTrack, 0, end), index);
+        }
+
+        collection.PrepareForExport();
+        MidiFile.Export(stream, collection);
+    }
+
+    /// <summary>
+    /// トラック名の文字コードを判定して読む。UTF-8 として正しければ UTF-8、
+    /// そうでなければ日本の MIDI ファイルで多い Shift_JIS として読む。
+    /// </summary>
+    internal static string DecodeText(byte[] data)
+    {
+        try
+        {
+            return new UTF8Encoding(false, true).GetString(data);
+        }
+        catch (DecoderFallbackException)
+        {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            return Encoding.GetEncoding(932).GetString(data);
+        }
+    }
+
+    private static int ToMidi(float value) => (int)Math.Round(Math.Clamp(value, 0f, 1f) * 127);
+
+    private static SequencerTrack GetTrack(Dictionary<int, SequencerTrack> byChannel, List<SequencerTrack> groups, int channel, string? name, IList<MidiEvent> events)
+    {
+        if (byChannel.TryGetValue(channel, out SequencerTrack? track))
+        {
+            return track;
+        }
+
+        bool drum = channel == DrumChannel;
+        track = new SequencerTrack
+        {
+            Name = name ?? (drum ? "ドラム" : $"トラック {groups.Count + 1}"),
+            IsDrum = drum,
+        };
+
+        // 同じチャンネルの最初の音量・パンを取り込む
+        ControlChangeEvent? volume = events.OfType<ControlChangeEvent>().FirstOrDefault(e => e.Channel == channel && e.Controller == MidiController.MainVolume);
+        if (volume is not null)
+        {
+            track.Volume = volume.ControllerValue / 127f;
+        }
+
+        ControlChangeEvent? pan = events.OfType<ControlChangeEvent>().FirstOrDefault(e => e.Channel == channel && e.Controller == MidiController.Pan);
+        if (pan is not null)
+        {
+            track.Pan = pan.ControllerValue / 127f;
+        }
+
+        byChannel[channel] = track;
+        groups.Add(track);
+        return track;
+    }
+}

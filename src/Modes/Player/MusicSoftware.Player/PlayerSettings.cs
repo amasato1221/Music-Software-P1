@@ -33,6 +33,9 @@ public sealed class PlayerSettings
     /// <summary>再生速度（0.5～2.0倍）</summary>
     public double Speed { get; set; } = 1.0;
 
+    /// <summary>コードを表示するか</summary>
+    public bool ShowChords { get; set; } = true;
+
     /// <summary>プレイリストの曲（ファイルのパス）</summary>
     public List<string> Playlist { get; set; } = new();
 }

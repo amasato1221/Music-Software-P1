@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf"
              xmlns:conv="clr-namespace:MusicSoftware.Player.Views.Converters"
+             xmlns:local="clr-namespace:MusicSoftware.Player.Views.Controls"
              AllowDrop="True" Drop="OnDrop" DragOver="OnDragOver">
     <UserControl.Resources>
         <conv:ImageBytesConverter x:Key="ImageBytes" />
@@ -106,6 +107,17 @@
                 <Button Content="取消" Command="{Binding CancelSleepTimerCommand}" />
             </StackPanel>
 
+            <!-- コード -->
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <CheckBox DockPanel.Dock="Left" Content="コード表示" IsChecked="{Binding ShowChords}" VerticalAlignment="Center" Focusable="False"
+                          ToolTip="曲のコードを自動で判定して表示します（目安です。外れることがあります）" />
+                <TextBlock DockPanel.Dock="Left" Text="{Binding CurrentChordText}" FontSize="26" FontWeight="Bold" MinWidth="90" Margin="12,0,0,0" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Left" Foreground="Gray" Margin="8,0" VerticalAlignment="Center">
+                    <Run Text="次：" /><Run Text="{Binding NextChordText, Mode=OneWay}" />
+                </TextBlock>
+                <TextBlock Text="{Binding ChordStatusText}" Foreground="Gray" VerticalAlignment="Center" />
+            </DockPanel>
+
             <!-- キーと速度 -->
             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
                 <TextBlock Text="キー：" VerticalAlignment="Center" />
@@ -156,12 +168,15 @@
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" MinHeight="60" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="6" />
                     <RowDefinition Height="*" MinHeight="60" />
                 </Grid.RowDefinitions>
                 <controls:WaveformView Grid.Row="0" Peaks="{Binding WaveformPeaks}" Progress="{Binding Progress}"
                                        SeekCommand="{Binding SeekCommand}" ToolTip="クリックでその位置へ移動" />
-                <controls:SpectrumView Grid.Row="2" Values="{Binding SpectrumBars}" />
+                <local:ChordLaneView Grid.Row="1" Height="24" Items="{Binding ChordLane}" Progress="{Binding Progress}"
+                                     Visibility="{Binding ShowChords, Converter={StaticResource BoolToVisibility}}" />
+                <controls:SpectrumView Grid.Row="3" Values="{Binding SpectrumBars}" />
             </Grid>
         </DockPanel>
 

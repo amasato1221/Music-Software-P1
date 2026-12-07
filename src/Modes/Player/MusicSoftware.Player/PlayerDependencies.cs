@@ -18,6 +18,9 @@ public sealed class PlayerDependencies
     /// <summary>波形の作成</summary>
     public required IWaveformLoader WaveformLoader { get; init; }
 
+    /// <summary>コードの解析</summary>
+    public required IChordAnalyzer ChordAnalyzer { get; init; }
+
     /// <summary>プレイリストファイルの読み書き</summary>
     public ITextFileStore FileStore { get; init; } = new TextFileStore();
 

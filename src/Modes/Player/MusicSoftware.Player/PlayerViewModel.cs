@@ -40,6 +40,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     /// <summary>←→キーで移動する秒数</summary>
     public static readonly TimeSpan SeekStep = TimeSpan.FromSeconds(5);
 
+    /// <summary>速度の刻み</summary>
+    public const double SpeedStep = 0.05;
+
     /// <summary>↑↓キーで変える音量</summary>
     public const double VolumeStep = 0.05;
 
@@ -66,6 +69,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     private TrackInfo? _nowPlaying;
     private string _equalizerPreset = EqualizerPresets.Flat;
     private bool _equalizerEnabled;
+    private int _pitchSemitones;
+    private double _speed = 1.0;
     private bool _applyingPreset;
     private bool _disposed;
 
@@ -101,6 +106,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         ABRepeatCommand = new RelayCommand(PressABRepeat);
         StartSleepTimerCommand = new RelayCommand(p => StartSleepTimer(Convert.ToInt32(p, System.Globalization.CultureInfo.InvariantCulture)), null);
         CancelSleepTimerCommand = new RelayCommand(CancelSleepTimer);
+        ResetPitchCommand = new RelayCommand(() => PitchSemitones = 0);
+        ResetSpeedCommand = new RelayCommand(() => Speed = 1.0);
 
         _engine.PlaybackEnded += OnEngineEnded;
         _engine.SpectrumSamples += OnEngineSamples;
@@ -255,6 +262,43 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         _ => "リピートなし",
     };
 
+    /// <summary>キー（半音、-12～+12）。テンポは変わらない。</summary>
+    public int PitchSemitones
+    {
+        get => _pitchSemitones;
+        set
+        {
+            int clamped = Math.Clamp(value, Playback.SpeedPitchSampleProvider.MinSemitones, Playback.SpeedPitchSampleProvider.MaxSemitones);
+            if (SetProperty(ref _pitchSemitones, clamped))
+            {
+                _engine.PitchSemitones = clamped;
+                OnPropertyChanged(nameof(PitchText));
+            }
+        }
+    }
+
+    /// <summary>キーの表示（"+3"、"0"、"-2" など）</summary>
+    public string PitchText => _pitchSemitones > 0 ? $"+{_pitchSemitones}" : $"{_pitchSemitones}";
+
+    /// <summary>再生速度（0.50～2.00倍、0.05刻みに丸める）。キーは変わらない。</summary>
+    public double Speed
+    {
+        get => _speed;
+        set
+        {
+            double rounded = Math.Round(Math.Clamp(value, Playback.SpeedPitchSampleProvider.MinSpeed, Playback.SpeedPitchSampleProvider.MaxSpeed) / SpeedStep) * SpeedStep;
+            rounded = Math.Round(rounded, 2);
+            if (SetProperty(ref _speed, rounded))
+            {
+                _engine.Speed = rounded;
+                OnPropertyChanged(nameof(SpeedText));
+            }
+        }
+    }
+
+    /// <summary>速度の表示（"1.25倍" など）</summary>
+    public string SpeedText => $"{_speed:0.00}倍";
+
     /// <summary>イコライザーの各バンド</summary>
     public ObservableCollection<EqualizerBandViewModel> EqualizerBands { get; }
 
@@ -388,6 +432,12 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     /// <summary>スリープタイマー取り消し</summary>
     public RelayCommand CancelSleepTimerCommand { get; }
+
+    /// <summary>キーを元に戻す</summary>
+    public RelayCommand ResetPitchCommand { get; }
+
+    /// <summary>速度を元に戻す</summary>
+    public RelayCommand ResetSpeedCommand { get; }
 
     // ───────────── 曲の追加・削除 ─────────────
 
@@ -732,6 +782,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             EqualizerEnabled = _equalizerEnabled,
             EqualizerPreset = _equalizerPreset,
             EqualizerGains = EqualizerBands.Select(b => b.Gain).ToArray(),
+            PitchSemitones = _pitchSemitones,
+            Speed = _speed,
             Playlist = Tracks.Select(t => t.Path).ToList(),
         };
         _context.Settings.Save(SettingsSection, settings);
@@ -1153,6 +1205,11 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         Repeat = settings.Repeat;
         _equalizerEnabled = settings.EqualizerEnabled;
         _engine.EqualizerEnabled = settings.EqualizerEnabled;
+
+        PitchSemitones = settings.PitchSemitones;
+        Speed = settings.Speed;
+        _engine.PitchSemitones = _pitchSemitones;
+        _engine.Speed = _speed;
 
         float[] gains = settings.EqualizerGains ?? Array.Empty<float>();
         _applyingPreset = true;

@@ -280,4 +280,33 @@ public class PlaybackEngineTests
         LastSource.Read(new float[16]);         // 終了通知（購読者なし）
         Assert.True(engine.HasEnded);
     }
+
+    [Fact]
+    public void キーと速度_丸め_読み込み前の設定も反映_シークでリセット()
+    {
+        using PlaybackEngine engine = Create();
+        engine.PitchSemitones = 20;
+        engine.Speed = 0.1;
+        Assert.Equal(12, engine.PitchSemitones);
+        Assert.Equal(0.5, engine.Speed);
+        engine.Load("a.mp3");
+        Assert.Equal(12, engine.SpeedPitch!.Semitones);
+        Assert.Equal(0.5, engine.SpeedPitch.Speed);
+
+        engine.PitchSemitones = -3;
+        engine.Speed = 1.25;
+        Assert.Equal(-3, engine.SpeedPitch.Semitones);
+        Assert.Equal(1.25, engine.SpeedPitch.Speed);
+
+        engine.EqualizerEnabled = false;
+        engine.PitchSemitones = 0;
+        engine.Speed = 1;
+        engine.Play();
+        engine.Position = TimeSpan.FromSeconds(0.5);   // シークしても続けて読める
+        var buffer = new float[4];
+        LastSource.Read(buffer);
+        Assert.Equal(0.5f, buffer[0]);
+        engine.Unload();
+        Assert.Null(engine.SpeedPitch);
+    }
 }

@@ -33,6 +33,12 @@ public interface IPlaybackEngine : IDisposable
     /// <summary>イコライザーを使うか</summary>
     bool EqualizerEnabled { get; set; }
 
+    /// <summary>キー（半音、±12）。テンポは変わらない。</summary>
+    int PitchSemitones { get; set; }
+
+    /// <summary>再生速度（0.5～2.0倍）。キーは変わらない。</summary>
+    double Speed { get; set; }
+
     /// <summary>曲を読み込む（再生はしない）。読み込めない場合は例外。</summary>
     void Load(string path);
 

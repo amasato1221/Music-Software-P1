@@ -214,6 +214,8 @@ public sealed class FakeEngine : IPlaybackEngine
     public float Volume { get; set; } = 1f;
     public bool EqualizerEnabled { get; set; } = true;
     public float[] Gains { get; } = new float[10];
+    public int PitchSemitones { get; set; }
+    public double Speed { get; set; } = 1.0;
     public bool Disposed { get; private set; }
     public bool HasEndedSubscribers => PlaybackEnded is not null;
 
@@ -403,5 +405,38 @@ public sealed class SineSource : ISampleProvider
         double sum = 0;
         foreach (float s in samples) sum += s * s;
         return Math.Sqrt(sum / samples.Length);
+    }
+}
+
+/// <summary>フレーム番号を値にした有限の音（ch ごとに +1000 ずつずらす）。</summary>
+public sealed class RampSource : ISampleProvider
+{
+    private long _frame;
+
+    public RampSource(long totalFrames, int channels = 2)
+    {
+        TotalFrames = totalFrames;
+        WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(48000, channels);
+    }
+
+    public long TotalFrames { get; }
+    public long FramesRead => _frame;
+    public WaveFormat WaveFormat { get; }
+
+    public int Read(Span<float> buffer)
+    {
+        int channels = WaveFormat.Channels;
+        int frames = (int)Math.Min(buffer.Length / channels, TotalFrames - _frame);
+        for (int f = 0; f < frames; f++)
+        {
+            for (int ch = 0; ch < channels; ch++)
+            {
+                buffer[f * channels + ch] = _frame + ch * 1000;
+            }
+
+            _frame++;
+        }
+
+        return frames * channels;
     }
 }

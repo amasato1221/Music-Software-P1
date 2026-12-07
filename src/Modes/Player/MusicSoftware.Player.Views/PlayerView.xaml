@@ -106,6 +106,22 @@
                 <Button Content="取消" Command="{Binding CancelSleepTimerCommand}" />
             </StackPanel>
 
+            <!-- キーと速度 -->
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                <TextBlock Text="キー：" VerticalAlignment="Center" />
+                <Slider Width="140" Minimum="-12" Maximum="12" Value="{Binding PitchSemitones}"
+                        TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
+                        VerticalAlignment="Center" Focusable="False" ToolTip="半音単位（テンポは変わりません）" />
+                <TextBlock Text="{Binding PitchText}" Width="32" Margin="4,0" VerticalAlignment="Center" />
+                <Button Content="元に戻す" Command="{Binding ResetPitchCommand}" />
+                <TextBlock Text="速度：" Margin="16,0,0,0" VerticalAlignment="Center" />
+                <Slider Width="140" Minimum="0.5" Maximum="2" Value="{Binding Speed}"
+                        TickFrequency="0.05" IsSnapToTickEnabled="True"
+                        VerticalAlignment="Center" Focusable="False" ToolTip="0.5～2.0倍（キーは変わりません）" />
+                <TextBlock Text="{Binding SpeedText}" Width="52" Margin="4,0" VerticalAlignment="Center" />
+                <Button Content="元に戻す" Command="{Binding ResetSpeedCommand}" />
+            </StackPanel>
+
             <!-- イコライザー -->
             <GroupBox DockPanel.Dock="Bottom" Header="イコライザー" Padding="6" Margin="0,6,0,0">
                 <DockPanel>

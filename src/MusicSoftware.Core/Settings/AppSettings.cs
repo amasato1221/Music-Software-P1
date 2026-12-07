@@ -21,6 +21,9 @@ public sealed class AppSettings
     /// <summary>起動時に自動で更新を確認するか</summary>
     public bool AutoUpdate { get; set; } = true;
 
+    /// <summary>最後に「この版の変更点」を確認した版（記録がなければ null）</summary>
+    public string? LastSeenVersion { get; set; }
+
     /// <summary>バッファの選択肢（ミリ秒）</summary>
     public static IReadOnlyList<int> BufferChoices { get; } = new[] { 20, 30, 50, 80, 100, 150, 200 };
 }

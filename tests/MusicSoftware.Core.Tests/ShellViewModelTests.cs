@@ -485,7 +485,7 @@ public class SettingsViewModelTests
     public void 設定へ反映_画面の値と元の値を引き継ぐ()
     {
         var window = new WindowPlacement();
-        var vm = new SettingsViewModel(new AppSettings { LastModeId = "synth", Window = window }, Outputs, Midis)
+        var vm = new SettingsViewModel(new AppSettings { LastModeId = "synth", Window = window, LastSeenVersion = "0.1.0" }, Outputs, Midis)
         {
             BufferMs = 80,
             AutoUpdate = false,
@@ -495,6 +495,7 @@ public class SettingsViewModelTests
         AppSettings s = vm.ToSettings();
         Assert.Equal(("synth", "dev2", 80, "鍵盤A", false), (s.LastModeId, s.OutputDeviceId, s.BufferMs, s.MidiInputDevice, s.AutoUpdate));
         Assert.Same(window, s.Window);
+        Assert.Equal("0.1.0", s.LastSeenVersion);
     }
 
     [Fact]

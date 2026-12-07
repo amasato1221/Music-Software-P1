@@ -7,6 +7,7 @@ using MusicSoftware.App.Update;
 using MusicSoftware.App.Views;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Audio.Synthesis;
+using MusicSoftware.Core.Changelog;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
@@ -133,13 +134,55 @@ public partial class App : Application
         _audioOutput.DeviceChanged += (_, _) => dispatcher.Post(() => shell.OutputDeviceName = _audioOutput.DeviceName);
 
         shell.Initialize();
+        shell.LoadChangelog(ReadEmbeddedChangelog());
         var services = new AppServices(_audioOutput, _audioInput, _midiInput, _logger);
         mainWindow = new MainWindow(shell, factories, services);
         MainWindow = mainWindow;
         mainWindow.Show();
+        ShowWhatsNew(shell, mainWindow);
 
         // 起動の邪魔をしないよう、更新の確認は裏で行う
         _ = shell.CheckForUpdateAsync(manual: false);
+    }
+
+    /// <summary>アプリに埋め込んだ CHANGELOG.md を読む。読めなければ null。</summary>
+    private string? ReadEmbeddedChangelog()
+    {
+        try
+        {
+            using Stream? stream = typeof(App).Assembly.GetManifestResourceStream("CHANGELOG.md");
+            if (stream is null)
+            {
+                return null;
+            }
+
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("更新履歴を読めませんでした", ex);
+            return null;
+        }
+    }
+
+    /// <summary>更新して最初の起動なら、メイン画面が出たあとにこの版の変更点を見せる。</summary>
+    private void ShowWhatsNew(ShellViewModel shell, Window owner)
+    {
+        try
+        {
+            ChangelogEntry? entry = shell.TakeWhatsNew();
+            if (entry is not null)
+            {
+                owner.Dispatcher.BeginInvoke(
+                    () => new ChangelogWindow("新しいバージョンの変更点", new[] { entry }) { Owner = owner }.ShowDialog(),
+                    DispatcherPriority.ApplicationIdle);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("変更点の表示に失敗しました", ex);
+        }
     }
 
     /// <inheritdoc />

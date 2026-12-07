@@ -93,5 +93,6 @@ public sealed class SettingsViewModel : ObservableObject
         BufferMs = BufferMs,
         MidiInputDevice = SelectedMidi.Id,
         AutoUpdate = AutoUpdate,
+        LastSeenVersion = _original.LastSeenVersion,
     };
 }

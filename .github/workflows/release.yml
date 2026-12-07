@@ -54,8 +54,25 @@ jobs:
         continue-on-error: true
         run: vpk download github --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
 
+      - name: CHANGELOG.md からこの版の更新内容を取り出す
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.value }}"
+          $lines = Get-Content CHANGELOG.md -Encoding utf8
+          $notes = @(); $inSection = $false
+          foreach ($line in $lines) {
+            if ($line -match '^##\s') {
+              if ($inSection) { break }
+              $inSection = $line -match "^##\s+v?$([regex]::Escape($v))(\s|$)"
+              continue
+            }
+            if ($inSection) { $notes += $line }
+          }
+          if ($notes.Count -eq 0 -or -not ($notes -join '').Trim()) { throw "CHANGELOG.md に $v の項目がありません。先に書いてください。" }
+          ($notes -join "`n").Trim() | Set-Content release-notes.md -Encoding utf8
+
       - name: インストーラーと更新パッケージを作成
-        run: vpk pack --packId ${{ env.PACK_ID }} --packVersion ${{ steps.version.outputs.value }} --packDir publish --mainExe ${{ env.MAIN_EXE }} --packTitle "${{ env.PACK_TITLE }}"
+        run: vpk pack --packId ${{ env.PACK_ID }} --packVersion ${{ steps.version.outputs.value }} --packDir publish --mainExe ${{ env.MAIN_EXE }} --packTitle "${{ env.PACK_TITLE }}" --icon src/MusicSoftware.App/Assets/app.ico --releaseNotes release-notes.md
 
       - name: GitHub Releases に公開
         run: vpk upload github --repoUrl ${{ github.server_url }}/${{ github.repository }} --publish --releaseName "${{ env.PACK_TITLE }} ${{ steps.version.outputs.value }}" --tag v${{ steps.version.outputs.value }} --token ${{ secrets.GITHUB_TOKEN }}

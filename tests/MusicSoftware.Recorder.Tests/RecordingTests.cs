@@ -98,6 +98,17 @@ public class RecordingTests : IDisposable
     }
 
     [Fact]
+    public async Task 録音_停止するとファイルを閉じる()
+    {
+        Stream? created = null;
+        _files.WrapStream = s => created = s;
+        using var session = new RecordingSession(_files);
+        session.Start(_temp.File("closed.wav"), RecordingFormat.Default, 2);
+        await session.StopAsync();
+        Assert.Throws<ObjectDisposedException>(() => created!.Position);   // Windows ではファイルが使用中のまま残らない
+    }
+
+    [Fact]
     public async Task 録音_24bitモノラル_入力ステレオを変換して書く()
     {
         using var session = new RecordingSession(_files);

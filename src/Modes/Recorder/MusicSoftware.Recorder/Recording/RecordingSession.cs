@@ -16,6 +16,7 @@ public sealed class RecordingSession : IDisposable
     private Channel<(float[] Buffer, int Count)>? _queue;
     private Task? _writerTask;
     private WaveFileWriter? _writer;
+    private Stream? _stream;
     private long _frames;
     private volatile RecordingState _state = RecordingState.Stopped;
     private volatile bool _failed;
@@ -74,6 +75,7 @@ public sealed class RecordingSession : IDisposable
                 throw;
             }
 
+            _stream = stream;
             FilePath = path;
             Format = format;
             InputChannels = inputChannels;
@@ -158,8 +160,11 @@ public sealed class RecordingSession : IDisposable
         await writerTask!.ConfigureAwait(false);   // 書き込みの例外は中で受け止めるので、ここでは例外にならない
         lock (_lock)
         {
+            // WaveFileWriter は渡したストリームを閉じないことがあるため、ストリームも閉じる（Windows でファイルが使用中のまま残らないように）
             _writer!.Dispose();
+            _stream!.Dispose();
             _writer = null;
+            _stream = null;
             _queue = null;
             _writerTask = null;
         }

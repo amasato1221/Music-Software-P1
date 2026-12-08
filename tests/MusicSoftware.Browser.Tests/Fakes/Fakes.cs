@@ -113,6 +113,9 @@ internal sealed class FakePlaylistSink : IPlaylistSink
 
 internal sealed class FakeAudioOutput : IAudioOutput
 {
+    /// <summary>出力先を開いているか（false で「スピーカー未選択」を再現する）</summary>
+    public bool IsDeviceOpen { get; set; } = true;
+
     public bool Fail { get; set; }
     public List<ISampleProvider> Sources { get; } = new();
     public int Removed { get; private set; }

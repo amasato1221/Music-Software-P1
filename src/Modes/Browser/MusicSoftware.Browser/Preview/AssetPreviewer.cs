@@ -29,6 +29,9 @@ public sealed class AssetPreviewer : IDisposable
         _opener = opener ?? throw new ArgumentNullException(nameof(opener));
     }
 
+    /// <summary>鳴らす先（共通ミキサー）</summary>
+    public IAudioOutput Output => _output;
+
     /// <summary>試聴できる素材か。</summary>
     public static bool CanPreview(AssetKind kind, string? filePath, string? previewPreset) =>
         AssetKinds.IsAudio(kind) ? filePath is not null : previewPreset is not null;

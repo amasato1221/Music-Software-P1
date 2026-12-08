@@ -402,6 +402,21 @@ public class StemSeparationViewModelTests
     }
 
     [Fact]
+    public async Task 出力先のスピーカーがなければメッセージを出して再生しない()
+    {
+        int paused = 0;
+        var (f, vm) = await Separated(() => paused++);
+        using var _ = vm;
+        f.Output.IsDeviceOpen = false;
+
+        vm.PlayPauseCommand.Execute(null);
+
+        Assert.False(vm.IsPlaying);
+        Assert.Equal(0, paused);   // プレイヤーも止めない
+        Assert.Single(f.Dialogs.Errors);
+    }
+
+    [Fact]
     public async Task 位置を動かし停止で先頭へ戻る()
     {
         var (f, vm) = await Separated();

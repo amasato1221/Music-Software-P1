@@ -683,6 +683,22 @@ public sealed class SequencerViewModelTests : IDisposable
     }
 
     [Fact]
+    public void 再生_出力先のスピーカーがなければメッセージを出して再生しない()
+    {
+        AddNote(0, 4800);
+        _env.Output.IsDeviceOpen = false;
+        Vm.TogglePlay();
+        Assert.False(Vm.IsPlaying);
+        Assert.Equal(Audio.Modes.OutputDeviceCheck.Message, Assert.Single(_env.Dialogs.Errors));
+
+        // 選び直せば再生できる
+        _env.Output.IsDeviceOpen = true;
+        Vm.TogglePlay();
+        Assert.True(Vm.IsPlaying);
+        Assert.Single(_env.Dialogs.Errors);
+    }
+
+    [Fact]
     public void 録音_カウントインつき_止めるとノートを加える_元に戻せる()
     {
         Vm.ToggleRecord();

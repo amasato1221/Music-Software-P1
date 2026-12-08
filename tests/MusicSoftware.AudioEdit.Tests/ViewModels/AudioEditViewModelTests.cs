@@ -173,6 +173,40 @@ public sealed class AudioEditViewModelTests : IDisposable
         Assert.Equal(2, _page1.Loaded.Count);
     }
 
+    /// <summary>試聴の前に出力先を確かめる。鳴らせなければ計算もせず、再生もしない。</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task 試聴_出力先を確かめる(bool ready)
+    {
+        int checks = 0;
+        var vm = new AudioEditViewModel(
+            new IAudioEditPage[] { _page1, _page2 }, _player, _decoder, _s.Dialogs, _s.Status, _s.Logger,
+            work => Task.FromResult(work()),
+            () =>
+            {
+                checks++;
+                return ready;
+            });
+        await vm.OpenFileAsync("a.wav");
+        int rendered = 0;
+        _page1.HasPendingEdits = true;
+        _page1.Render = c =>
+        {
+            rendered++;
+            return c;
+        };
+
+        await vm.PlayEditedAsync();
+        Assert.Equal(ready, vm.IsPlaying);
+        Assert.Equal(ready ? 1 : 0, rendered);
+        vm.Stop();
+
+        vm.PlayOriginal();
+        Assert.Equal(ready, vm.IsPlaying);
+        Assert.Equal(2, checks);
+    }
+
     [Fact]
     public async Task 試聴_編集前と編集後_編集がなければ計算しない()
     {

@@ -54,6 +54,21 @@ public sealed class AudioEditModeTests
     }
 
     [Fact]
+    public async Task 試聴_出力先のスピーカーがなければメッセージを出して鳴らさない()
+    {
+        _s.AudioOutput.IsDeviceOpen = false;
+        var decoder = new FakeDecoder();
+        decoder.Clips["a.wav"] = TestClips.Constant(4800, 0.5f);
+        using var m = (AudioEditModeModule)AudioEditMode.Create(_s.CreateContext(), decoder, AudioEditMode.CreateDefaultPages(_s.Status));
+        await m.AudioEditViewModel.OpenFileAsync("a.wav");
+
+        m.AudioEditViewModel.PlayOriginal();
+
+        Assert.False(m.AudioEditViewModel.IsPlaying);
+        Assert.Equal(MusicSoftware.Audio.Modes.OutputDeviceCheck.Message, Assert.Single(_s.Dialogs.Errors));
+    }
+
+    [Fact]
     public void 出力につなげなくても使える()
     {
         _s.AudioOutput.Fail = true;

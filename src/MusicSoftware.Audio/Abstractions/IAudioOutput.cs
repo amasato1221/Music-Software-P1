@@ -24,6 +24,12 @@ public interface IAudioOutput
     TimeSpan Latency { get; }
 
     /// <summary>
+    /// 出力デバイスを開いていて、音を鳴らせる状態か。
+    /// デバイスを開けなかった・開き直せなかった場合は false（再生しても音が出ない）。
+    /// </summary>
+    bool IsDeviceOpen => true;
+
+    /// <summary>
     /// 音を追加する。形式が違う場合は自動で変換する（リサンプリング・モノラル→ステレオ）。
     /// 戻り値を Dispose するとミキサーから外れる。
     /// </summary>

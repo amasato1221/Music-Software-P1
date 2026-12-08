@@ -1127,7 +1127,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         {
             StopTransport();
         }
-        else
+        else if (OutputDeviceCheck.EnsureReady(_context))
         {
             Player.StopAtEnd = true;
             Player.Start(PositionTick);

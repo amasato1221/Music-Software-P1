@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Sequencer.Editing;
 using MusicSoftware.Sequencer.Export;
@@ -247,7 +248,7 @@ public sealed class SequencerViewModelTests : IDisposable
     [Fact]
     public void トラック設定_楽器のないトラックでも落ちない()
     {
-        var other = new TrackViewModel(new SequencerTrack(), 9, _ => { });
+        var other = new TrackViewModel(new SequencerTrack(), 9, new UndoHistory());
         Vm.ApplyTrackSettings(other, "x", "ピアノ", false);
         Assert.Equal("ピアノ", other.Model.InstrumentPreset);
         Assert.Empty(Vm.GetPresetNames(other));

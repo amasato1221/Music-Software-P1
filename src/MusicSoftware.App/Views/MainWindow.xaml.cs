@@ -9,6 +9,7 @@ using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Shared.Wpf.Audio;
 using MusicSoftware.Shared.Wpf.Modes;
+using MusicSoftware.Shared.Wpf.Services;
 
 namespace MusicSoftware.App.Views;
 
@@ -17,6 +18,9 @@ namespace MusicSoftware.App.Views;
 /// </summary>
 public partial class MainWindow : Window
 {
+    /// <summary>「操作の履歴」に並べる最大件数</summary>
+    private const int HistoryMenuMax = 30;
+
     private readonly ShellViewModel _shell;
     private readonly AppServices _services;
     private readonly DispatcherTimer _statusTimer;
@@ -35,6 +39,9 @@ public partial class MainWindow : Window
         RestorePlacement(shell.AppSettings.Window);
 
         shell.SettingsRequested += (_, _) => OpenSettings();
+        shell.KeyAssignRequested += (_, _) => OpenKeyAssign();
+        shell.ShortcutsChanged += (_, _) => UpdateMenuGestures();
+        UpdateMenuGestures();
         shell.AboutRequested += (_, _) => new AboutWindow(shell) { Owner = this }.ShowDialog();
         shell.ReleaseNotesRequested += (_, _) => new ReleaseNotesWindow(shell) { Owner = this }.ShowDialog();
         shell.ChangelogRequested += (_, _) => new ChangelogWindow("更新履歴", shell.Changelog) { Owner = this }.ShowDialog();
@@ -138,9 +145,57 @@ public partial class MainWindow : Window
                 Header = module.DisplayName,
                 Command = _shell.SwitchModeCommand,
                 CommandParameter = module.Id,
-                InputGestureText = i < 9 ? $"Ctrl+{i + 1}" : string.Empty,
+                Tag = $"App.Mode.{module.Id}",
             });
         }
+    }
+
+    /// <summary>メニューに出すキーを、今のキー割り当てに合わせる。</summary>
+    private void UpdateMenuGestures()
+    {
+        foreach (MenuItem item in ViewMenu.Items.OfType<MenuItem>())
+        {
+            item.InputGestureText = _shell.KeyTextOf((string)item.Tag);
+        }
+
+        SettingsMenuItem.InputGestureText = _shell.KeyTextOf("App.Settings");
+        KeyAssignMenuItem.InputGestureText = _shell.KeyTextOf("App.KeyAssign");
+        UndoMenuItem.InputGestureText = _shell.KeyTextOf("Edit.Undo");
+        RedoMenuItem.InputGestureText = _shell.KeyTextOf("Edit.Redo");
+    }
+
+    private void OpenKeyAssign()
+    {
+        var vm = new ShortcutSettingsViewModel(_shell.Shortcuts, _shell.MidiShortcuts, new WpfUiDispatcher(Dispatcher));
+        if (new KeyAssignWindow(vm) { Owner = this }.ShowDialog() == true)
+        {
+            _shell.ApplyShortcuts(vm.Bindings);
+        }
+    }
+
+    /// <summary>
+    /// 「編集」メニューを開いたときに「操作の履歴」を作り直す。新しい順に最大 <see cref="HistoryMenuMax"/> 件並べ、
+    /// 選ぶとその操作まで（その操作を含めて）元に戻す。
+    /// </summary>
+    private void OnEditMenuOpened(object sender, RoutedEventArgs e)
+    {
+        // 「操作の履歴」を開いたときもここへ届く（イベントが親へ伝わる）ので、編集メニュー自身のときだけ作り直す
+        if (!ReferenceEquals(e.OriginalSource, sender))
+        {
+            return;
+        }
+
+        HistoryMenu.Items.Clear();
+        IReadOnlyList<string> names = _shell.CurrentHistory?.UndoNames ?? Array.Empty<string>();
+        for (int i = 0; i < names.Count && i < HistoryMenuMax; i++)
+        {
+            int steps = i + 1;
+            var item = new MenuItem { Header = new TextBlock { Text = $"{steps}. {names[i]}" } };
+            item.Click += (_, _) => _shell.UndoSteps(steps);
+            HistoryMenu.Items.Add(item);
+        }
+
+        HistoryMenu.IsEnabled = HistoryMenu.Items.Count > 0;
     }
 
     /// <summary>キー入力をシェルへ渡す。文字入力欄にフォーカスがあるときは渡さない。</summary>

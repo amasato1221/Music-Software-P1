@@ -1,3 +1,4 @@
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Sequencer.Model;
 
 namespace MusicSoftware.Sequencer.Editing;

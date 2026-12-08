@@ -1,6 +1,8 @@
 using System.Text.Json;
 using MusicSoftware.Sequencer.Accompaniment;
+using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Harmony;
+using MusicSoftware.Sequencer.Mixing;
 using MusicSoftware.Sequencer.Model;
 
 namespace MusicSoftware.Sequencer.IO;
@@ -119,6 +121,26 @@ public static class ProjectSerializer
             {
                 note.Velocity = Math.Clamp(note.Velocity, 1, 127);
             }
+
+            NormalizeAutomation(track);
+        }
+
+        MixerEditing.Normalize(project);
+    }
+
+    /// <summary>
+    /// オートメーションを直す。ID が空のレーンと、同じパラメーターの2本目以降のレーンは捨てる。
+    /// 点は値を 0～1、位置を 0 以上に直して位置の順に並べる。
+    /// </summary>
+    internal static void NormalizeAutomation(SequencerTrack track)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        track.Automation = (track.Automation ?? new List<AutomationLane>())
+            .Where(l => l is not null && !string.IsNullOrWhiteSpace(l.ParameterId) && seen.Add(l.ParameterId))
+            .ToList();
+        foreach (AutomationLane lane in track.Automation)
+        {
+            lane.Points = AutomationCurve.Normalize(lane.Points);
         }
     }
 }

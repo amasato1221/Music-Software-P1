@@ -1,10 +1,11 @@
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Sequencer.Editing;
 using MusicSoftware.Sequencer.Model;
 
 namespace MusicSoftware.Sequencer.Tests;
 
-/// <summary>UndoRedoStack と各操作のテスト。</summary>
-public class UndoRedoStackTests
+/// <summary>UndoHistory と各操作のテスト。</summary>
+public class UndoHistoryTests
 {
     private sealed class Counter : IEditCommand
     {
@@ -20,14 +21,14 @@ public class UndoRedoStackTests
     [Fact]
     public void 作成_上限が0_例外()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new UndoRedoStack(0));
-        Assert.Equal(UndoRedoStack.DefaultLimit, new UndoRedoStack().Limit);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new UndoHistory(0));
+        Assert.Equal(UndoHistory.DefaultLimit, new UndoHistory().Limit);
     }
 
     [Fact]
     public void 実行_元に戻す_やり直し()
     {
-        var s = new UndoRedoStack();
+        var s = new UndoHistory();
         var c = new Counter();
         int changed = 0;
         s.Changed += (_, _) => changed++;
@@ -53,7 +54,7 @@ public class UndoRedoStackTests
     [Fact]
     public void 新しい操作でやり直しは消える()
     {
-        var s = new UndoRedoStack();
+        var s = new UndoHistory();
         s.Execute(new Counter());
         s.Undo();
         s.Record(new Counter());
@@ -63,7 +64,7 @@ public class UndoRedoStackTests
     [Fact]
     public void Nullは例外()
     {
-        var s = new UndoRedoStack();
+        var s = new UndoHistory();
         Assert.Throws<ArgumentNullException>(() => s.Execute(null!));
         Assert.Throws<ArgumentNullException>(() => s.Record(null!));
     }
@@ -71,7 +72,7 @@ public class UndoRedoStackTests
     [Fact]
     public void 変更の有無_保存時点との比較()
     {
-        var s = new UndoRedoStack();
+        var s = new UndoHistory();
         Assert.False(s.IsDirty);
         s.Execute(new Counter());
         Assert.True(s.IsDirty);
@@ -89,7 +90,7 @@ public class UndoRedoStackTests
     [Fact]
     public void 上限を超えると古い操作を捨てる_何もない状態で保存していたら戻れない()
     {
-        var s = new UndoRedoStack(2);
+        var s = new UndoHistory(2);
         var c = new Counter();
         s.Execute(c);
         s.Execute(c);
@@ -106,7 +107,7 @@ public class UndoRedoStackTests
     [Fact]
     public void 上限を超えると古い操作を捨てる_捨てた操作の直後で保存していたら一番下が保存時点()
     {
-        var s = new UndoRedoStack(2);
+        var s = new UndoHistory(2);
         var c = new Counter();
         s.Execute(c);
         s.MarkSaved();
@@ -121,7 +122,7 @@ public class UndoRedoStackTests
     [Fact]
     public void 上限を超えると古い操作を捨てる_保存時点が別の操作なら影響なし()
     {
-        var s = new UndoRedoStack(2);
+        var s = new UndoHistory(2);
         var c = new Counter();
         s.Execute(c);
         s.Execute(c);

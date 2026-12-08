@@ -39,13 +39,16 @@ public partial class SequencerView : UserControl
         bool wasPlaying = ViewModel.IsPlaying;
         ViewModel.RefreshPosition();
         StepsView.UpdatePlayhead();
+        ViewModel.UpdateMixerMeters();
         if (ViewModel.IsPlaying)
         {
             Roll.FollowPlayhead(ViewModel.PositionTick);
+            Lanes.InvalidateVisual();
         }
         else if (wasPlaying)
         {
             Roll.InvalidateVisual();
+            Lanes.InvalidateVisual();
         }
     }
 

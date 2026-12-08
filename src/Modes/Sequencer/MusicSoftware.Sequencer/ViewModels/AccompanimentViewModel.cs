@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Music;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.Accompaniment;
 using MusicSoftware.Sequencer.Editing;

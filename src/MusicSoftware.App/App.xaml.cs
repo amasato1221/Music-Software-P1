@@ -37,6 +37,7 @@ public partial class App : Application
     private WasapiAudioOutput? _audioOutput;
     private WasapiAudioInput? _audioInput;
     private NAudioMidiInput? _midiInput;
+    private MusicSoftware.Audio.Midi.FilteringMidiInput? _modeMidiInput;
 
     /// <summary>%APPDATA%\MusicSoftwareP1</summary>
     public static string RoamingDataFolder =>
@@ -101,6 +102,9 @@ public partial class App : Application
         _midiInput = new NAudioMidiInput(_logger);
         _midiInput.Open(appSettings.MidiInputDevice);
 
+        // モードへは MIDI コマンドに使ったメッセージを除いて渡す（判定はシェルを作った後でつなぐ）
+        _modeMidiInput = new MusicSoftware.Audio.Midi.FilteringMidiInput(_midiInput);
+
         var playlistSink = new PlaylistSinkProxy(bridge);
         var synthFactory = new SynthesizerFactoryProxy();
         MainWindow? mainWindow = null;
@@ -114,7 +118,7 @@ public partial class App : Application
             Navigator = bridge,
             AudioOutput = _audioOutput,
             AudioInput = _audioInput,
-            MidiInput = _midiInput,
+            MidiInput = _modeMidiInput,
             SynthesizerFactory = synthFactory,
             PlaylistSink = playlistSink,
         };
@@ -150,6 +154,7 @@ public partial class App : Application
             OutputDeviceName = _audioOutput.DeviceName,
         };
         bridge.Shell = shell;
+        _modeMidiInput.Filter = shell.MidiShortcuts;
         _audioOutput.DeviceChanged += (_, _) => dispatcher.Post(() => shell.OutputDeviceName = _audioOutput.DeviceName);
 
         shell.Initialize();
@@ -255,6 +260,7 @@ public partial class App : Application
     /// <inheritdoc />
     protected override void OnExit(ExitEventArgs e)
     {
+        _modeMidiInput?.Dispose();
         _midiInput?.Dispose();
         _audioInput?.Dispose();
         _audioOutput?.Dispose();

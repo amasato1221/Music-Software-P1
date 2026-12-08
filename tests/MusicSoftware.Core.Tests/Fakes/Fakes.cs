@@ -147,3 +147,26 @@ public sealed class FakeUpdateClient : IUpdateClient
 
     public void ApplyOnExit() => ApplyOnExitCount++;
 }
+
+/// <summary>元に戻す・やり直しに対応したモード。</summary>
+public sealed class FakeUndoableMode(string id, int order) : IModeModule, MusicSoftware.Core.Modes.IUndoableMode
+{
+    private readonly FakeMode _inner = new(id, order);
+
+    public MusicSoftware.Core.Editing.UndoHistory History { get; } = new();
+
+    public string Id => _inner.Id;
+    public string DisplayName => _inner.DisplayName;
+    public string Description => _inner.Description;
+    public int Order => _inner.Order;
+    public bool IsAvailable => true;
+    public object ViewModel => _inner.ViewModel;
+    public List<string> Calls => _inner.Calls;
+    public Func<KeyInput, bool> KeyHandler { get => _inner.KeyHandler; set => _inner.KeyHandler = value; }
+    public void OnActivated() => _inner.OnActivated();
+    public void OnDeactivated() => _inner.OnDeactivated();
+    public bool HandleKey(KeyInput key) => _inner.HandleKey(key);
+    public Task<bool> CanCloseAsync() => _inner.CanCloseAsync();
+    public void SaveState() => _inner.SaveState();
+    public void Dispose() => _inner.Dispose();
+}

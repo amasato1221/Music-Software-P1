@@ -19,6 +19,7 @@ public partial class PlayerView : UserControl
     private Point _dragStart;
     private Track? _dragTrack;
     private YouTubeImportWindow? _youTubeWindow;
+    private StemSeparationWindow? _stemWindow;
 
     /// <summary>作成する。</summary>
     public PlayerView(PlayerViewModel viewModel)
@@ -27,6 +28,7 @@ public partial class PlayerView : UserControl
         InitializeComponent();
         DataContext = viewModel;
         YouTubeButton.Visibility = viewModel.YouTubeImport is null ? Visibility.Collapsed : Visibility.Visible;
+        StemSeparationButton.Visibility = viewModel.StemSeparation is null ? Visibility.Collapsed : Visibility.Visible;
 
         // 検索文字で一覧を絞り込む
         ICollectionView view = CollectionViewSource.GetDefaultView(viewModel.Tracks);
@@ -63,6 +65,28 @@ public partial class PlayerView : UserControl
         _youTubeWindow.Closed += (_, _) => _youTubeWindow = null;
         _youTubeWindow.Show();
     }
+
+    /// <summary>「パート分離」の窓を開き、選んでいる曲（無ければ再生中の曲）を分離する曲にする。開いていれば前に出す。</summary>
+    private void OnOpenStemSeparation(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.StemSeparation is not { } separation)
+        {
+            return;
+        }
+
+        separation.SetSource(SelectedOrCurrentPath());
+        if (_stemWindow is not null)
+        {
+            _stemWindow.Activate();
+            return;
+        }
+
+        _stemWindow = new StemSeparationWindow(separation, SelectedOrCurrentPath) { Owner = Window.GetWindow(this) };
+        _stemWindow.Closed += (_, _) => _stemWindow = null;
+        _stemWindow.Show();
+    }
+
+    private string? SelectedOrCurrentPath() => (_viewModel.SelectedTrack ?? _viewModel.CurrentTrack)?.Path;
 
     private void OnDragOver(object sender, DragEventArgs e)
     {

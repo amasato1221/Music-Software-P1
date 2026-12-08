@@ -1,0 +1,111 @@
+<Window x:Class="MusicSoftware.Player.Views.StemSeparationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sep="clr-namespace:MusicSoftware.Player.Separation;assembly=MusicSoftware.Player"
+        Title="パート分離" Width="600" MinWidth="400" SizeToContent="Height"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <Style TargetType="Button">
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Padding" Value="10,3" />
+        </Style>
+        <Style TargetType="ToggleButton">
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+    </Window.Resources>
+
+    <!-- 横スクロールは使わない（文は折り返し、ボタンの行は WrapPanel、パートの行は幅に合わせて伸び縮みする） -->
+    <StackPanel Margin="12">
+        <Border Background="#FFFFF4E0" BorderBrush="#FFE0A040" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,0,10">
+            <TextBlock Text="{x:Static sep:StemSeparationViewModel.NoticeText}" TextWrapping="Wrap" Foreground="#FF6A4A00" />
+        </Border>
+
+        <!-- 1. 分離する -->
+        <TextBlock Text="分離する曲" FontWeight="Bold" />
+        <TextBlock Text="{Binding SourceName}" TextWrapping="Wrap" Margin="0,2,0,0" ToolTip="{Binding SourcePath}" />
+        <WrapPanel>
+            <Button Content="曲を選ぶ…" Command="{Binding ChooseFileCommand}" />
+            <Button x:Name="UseSelectedButton" Content="プレイヤーで選んだ曲にする" Click="OnUseSelectedTrack" IsEnabled="{Binding IsIdle, RelativeSource={RelativeSource AncestorType=Window}}" />
+        </WrapPanel>
+
+        <TextBlock Text="保存先" Margin="0,8,0,2" />
+        <TextBlock Text="{Binding SaveFolder}" TextWrapping="Wrap" />
+        <WrapPanel>
+            <Button Content="保存先を変更…" Command="{Binding ChangeFolderCommand}" />
+            <Button Content="フォルダを開く" Command="{Binding OpenFolderCommand}" />
+        </WrapPanel>
+
+        <WrapPanel Margin="0,10,0,0">
+            <Button Content="分離する" Command="{Binding SeparateCommand}" IsDefault="True" FontWeight="Bold" ToolTip="ボーカル・ドラム・ベース・その他の4つに分けて WAV で保存します" />
+            <Button Content="中止" Command="{Binding CancelCommand}" />
+            <Button Content="AI モデルを取得" Command="{Binding DownloadModelCommand}" ToolTip="初回だけ必要です（分離するときにも自動で確認します）" />
+        </WrapPanel>
+        <ProgressBar Height="14" Margin="0,8,0,0" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay}" IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}" />
+        <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+        <TextBlock Text="{Binding ModelStatusText}" Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
+
+        <!-- 2. パートごとに聞く -->
+        <Separator Margin="0,10" />
+        <DockPanel>
+            <TextBlock Text="パートごとに聞く" FontWeight="Bold" VerticalAlignment="Center" />
+            <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="分離したフォルダを開く…" Command="{Binding OpenResultCommand}" ToolTip="前に分離した結果（drums.wav などがあるフォルダ）を読み込みます" />
+        </DockPanel>
+        <TextBlock Text="分離するか、分離したフォルダを開くと、ここでパートごとに鳴らし分けられます。" Foreground="Gray" TextWrapping="Wrap">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasStems}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <StackPanel Visibility="{Binding HasStems, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="{Binding ResultFolder}" Foreground="Gray" FontSize="11" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding Stems}" Margin="0,4,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" MinWidth="60" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                            <ToggleButton Grid.Column="1" Content="ミュート" IsChecked="{Binding IsMuted}" ToolTip="このパートを消す" />
+                            <ToggleButton Grid.Column="2" Content="ソロ" IsChecked="{Binding IsSolo}" ToolTip="ソロのパートだけ鳴らす" />
+                            <Slider Grid.Column="3" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" Margin="6,0,0,0" ToolTip="音量" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <DockPanel Margin="0,6,0,0">
+                <TextBlock DockPanel.Dock="Left" Text="{Binding PositionText}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <Slider Minimum="0" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds, Mode=TwoWay}"
+                        IsMoveToPointEnabled="True" VerticalAlignment="Center" ToolTip="シーク" />
+            </DockPanel>
+            <WrapPanel Margin="0,4,0,0">
+                <Button Command="{Binding PlayPauseCommand}" MinWidth="90">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Setter Property="Content" Value="▶ 再生" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                    <Setter Property="Content" Value="⏸ 一時停止" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Content="⏹ 停止" Command="{Binding StopCommand}" />
+                <Button Content="今の聞こえ方で書き出す…" Command="{Binding ExportMixCommand}" ToolTip="ミュート・ソロ・音量を反映して1つの WAV にし、プレイリストに追加します（カラオケ用の伴奏など）" />
+            </WrapPanel>
+        </StackPanel>
+    </StackPanel>
+</Window>

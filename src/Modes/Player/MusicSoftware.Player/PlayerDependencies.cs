@@ -1,6 +1,7 @@
 using MusicSoftware.Core.Services;
 using MusicSoftware.Player.Download;
 using MusicSoftware.Player.Playback;
+using MusicSoftware.Player.Separation;
 using MusicSoftware.Player.Services;
 
 namespace MusicSoftware.Player;
@@ -43,4 +44,7 @@ public sealed class PlayerDependencies
 
     /// <summary>YouTube 取り込みの部品（null なら取り込みは使えない）</summary>
     public YouTubeImportDependencies? YouTube { get; init; }
+
+    /// <summary>パート分離の部品（null ならパート分離は使えない）</summary>
+    public StemSeparationDependencies? StemSeparation { get; init; }
 }

@@ -20,6 +20,7 @@ using MusicSoftware.Shared.Wpf.Audio;
 using MusicSoftware.Shared.Wpf.Midi;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Shared.Wpf.Services;
+using MusicSoftware.Shared.Wpf.Theme;
 
 namespace MusicSoftware.App;
 
@@ -63,6 +64,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        WindowTheme.Install(); // すべてのウィンドウを暗い配色にする
 
         _logger = CreateLogger();
         _logger.Info($"起動しました（バージョン {AppVersion}）");

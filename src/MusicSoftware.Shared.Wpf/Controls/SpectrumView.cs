@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using MusicSoftware.Shared.Wpf.Theme;
 
 namespace MusicSoftware.Shared.Wpf.Controls;
 
@@ -14,12 +15,12 @@ public sealed class SpectrumView : FrameworkElement
     /// <summary>棒の色</summary>
     public static readonly DependencyProperty BarBrushProperty = DependencyProperty.Register(
         nameof(BarBrush), typeof(Brush), typeof(SpectrumView),
-        new FrameworkPropertyMetadata(Brushes.DeepSkyBlue, FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(ThemeBrushes.Accent, FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>背景色</summary>
     public static readonly DependencyProperty BackgroundProperty = DependencyProperty.Register(
         nameof(Background), typeof(Brush), typeof(SpectrumView),
-        new FrameworkPropertyMetadata(Brushes.Black, FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(ThemeBrushes.LcdBackground, FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>棒の値（0～1）</summary>
     public float[] Values

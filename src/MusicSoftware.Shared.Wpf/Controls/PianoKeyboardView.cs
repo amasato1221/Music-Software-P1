@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using MusicSoftware.Audio.Music;
+using MusicSoftware.Shared.Wpf.Theme;
 
 namespace MusicSoftware.Shared.Wpf.Controls;
 
@@ -52,7 +53,7 @@ public sealed class PianoKeyboardView : FrameworkElement
     public static readonly RoutedEvent NoteReleasedEvent = EventManager.RegisterRoutedEvent(
         nameof(NoteReleased), RoutingStrategy.Bubble, typeof(EventHandler<PianoKeyEventArgs>), typeof(PianoKeyboardView));
 
-    private static readonly Brush PressedBrush = new SolidColorBrush(Color.FromRgb(0x3D, 0xA5, 0xF4));
+    private static readonly Brush PressedBrush = ThemeBrushes.Accent;
     private static readonly Pen KeyPen = new(Brushes.Black, 1);
     private int _mouseNote = -1;
 

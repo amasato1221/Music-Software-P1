@@ -1,0 +1,253 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using MusicSoftware.App.Services;
+using MusicSoftware.App.Views;
+using MusicSoftware.Audio.Midi;
+using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Synthesis;
+using MusicSoftware.Core.Logging;
+using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
+using MusicSoftware.Core.Settings;
+using MusicSoftware.Core.Update;
+using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Sequencer.Model;
+using MusicSoftware.Sequencer.ViewModels;
+using MusicSoftware.Shared.Wpf.Audio;
+using MusicSoftware.Shared.Wpf.Midi;
+using MusicSoftware.Shared.Wpf.Modes;
+using MusicSoftware.Shared.Wpf.Services;
+using MusicSoftware.Shared.Wpf.Theme;
+
+namespace MusicSoftware.App.PreviewTests;
+
+/// <summary>
+/// 本物のメイン画面を作り、7つのモードとシーケンサーのミキサーを描いて PNG に保存する（見た目の確認用）。
+/// 部品の作り方は App.OnStartup と同じ。音声・MIDI の機器は開かない。
+/// </summary>
+public class ScreenPreviewTests
+{
+    private static readonly string OutputDir = FindOutputDir();
+
+    [Fact]
+    public void 全モードの画面を画像にする()
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                Capture();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (error is not null)
+        {
+            throw new InvalidOperationException("画面の描画で例外が出ました。", error);
+        }
+    }
+
+    private static void Capture()
+    {
+        var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.InitializeComponent(); // App.xaml のリソース（ダークテーマ）を読み込む
+        WindowTheme.Install();
+
+        string dataDir = Path.Combine(Path.GetTempPath(), "music-software-preview", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dataDir);
+        IAppLogger logger = new NullLogger();
+        var settings = new JsonSettingsStore(Path.Combine(dataDir, "settings.json"), logger);
+        var dispatcher = new WpfUiDispatcher(Dispatcher.CurrentDispatcher);
+        var bridge = new ShellBridge();
+        var output = new WasapiAudioOutput(logger);
+        var input = new WasapiAudioInput(logger);
+        var midi = new NAudioMidiInput(logger);
+        var playlistSink = new PlaylistSinkProxy(bridge);
+        var synthFactory = new SynthesizerFactoryProxy();
+        MainWindow? window = null;
+        var context = new ModeContext
+        {
+            Dispatcher = dispatcher,
+            Dialogs = new WpfDialogService(() => window),
+            Settings = settings,
+            Logger = logger,
+            Status = bridge,
+            Navigator = bridge,
+            AudioOutput = output,
+            AudioInput = input,
+            MidiInput = new FilteringMidiInput(midi),
+            SynthesizerFactory = synthFactory,
+            PlaylistSink = playlistSink,
+        };
+
+        IReadOnlyList<IModeViewFactory> factories = ModeCatalog.CreateAll(context, logger);
+        foreach (IModeModule module in factories.Select(f => f.Module))
+        {
+            if (module is IPlaylistSink sink)
+            {
+                playlistSink.Target = sink;
+            }
+
+            if (module is MusicSoftware.Audio.Abstractions.ISynthesizerFactory factory && synthFactory.Target is null)
+            {
+                synthFactory.Target = factory;
+            }
+        }
+
+        var shell = new ShellViewModel(factories.Select(f => f.Module), settings, new UpdateCoordinator(new NoUpdateClient()), dispatcher, logger, "0.7.0")
+        {
+            OutputDeviceName = "スピーカー（プレビュー）",
+        };
+        bridge.Shell = shell;
+        shell.Initialize();
+        // スマホから取り込み（受け付けは始めない）
+        var phoneImport = MusicSoftware.App.PhoneImport.PhoneImportComponents.Create(
+            () => shell.AppSettings, () => { }, factories.Select(f => f.Module), playlistSink, dispatcher, bridge, logger);
+        window = new MainWindow(shell, factories, new AppServices(output, input, midi, logger, phoneImport))
+        {
+            Width = 1400,
+            Height = 880,
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = 0,
+            Top = 0,
+        };
+        window.Show();
+        Pump();
+
+        PrepareSequencer(factories);
+        for (int i = 0; i < shell.Modes.Count; i++)
+        {
+            shell.SelectedIndex = i;
+            Pump();
+            Save(window, $"{i + 1:00}_{Safe(shell.Modes[i].DisplayName)}.png");
+        }
+
+        // シーケンサーのミキサー
+        int seq = shell.Modes.ToList().FindIndex(m => m.Id == ModeIds.Sequencer);
+        if (seq >= 0 && shell.Modes[seq].ViewModel is SequencerViewModel vm)
+        {
+            shell.SelectedIndex = seq;
+            vm.IsMixerView = true;
+            Pump();
+            Save(window, "08_シーケンサー_ミキサー.png");
+            vm.IsStepView = true;
+            Pump();
+            Save(window, "09_シーケンサー_ステップ入力.png");
+        }
+
+        window.Close();
+        phoneImport.Dispose();
+        app.Shutdown();
+    }
+
+    // シーケンサーにトラックとノートを入れて、トラックの色が分かるようにする
+    private static void PrepareSequencer(IReadOnlyList<IModeViewFactory> factories)
+    {
+        if (factories.Select(f => f.Module.ViewModel).OfType<SequencerViewModel>().FirstOrDefault() is not { } vm)
+        {
+            return;
+        }
+
+        string[] names = { "ドラム", "ベース", "ピアノ", "ストリングス", "リード", "パッド" };
+        while (vm.Tracks.Count < names.Length && vm.AddTrackCommand.CanExecute(null))
+        {
+            vm.AddTrackCommand.Execute(null);
+        }
+
+        var random = new Random(1);
+        for (int t = 0; t < vm.Tracks.Count; t++)
+        {
+            SequencerTrack track = vm.Tracks[t].Model;
+            if (t < names.Length)
+            {
+                track.Name = names[t];
+            }
+
+            int baseNote = 48 + (t * 5);
+            for (int k = 0; k < 24; k++)
+            {
+                int note = baseNote + random.Next(0, 12);
+                track.Notes.Add(new NoteEvent(k * 240L, 220, note, 50 + random.Next(0, 78)));
+            }
+        }
+
+        vm.SelectedTrack = vm.Tracks[Math.Min(2, vm.Tracks.Count - 1)];
+    }
+
+    private static void Pump()
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            var frame = new DispatcherFrame();
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => frame.Continue = false));
+            Dispatcher.PushFrame(frame);
+            Thread.Sleep(30);
+        }
+    }
+
+    private static void Save(Window window, string fileName)
+    {
+        window.UpdateLayout();
+        var visual = (FrameworkElement)window.Content;
+        double w = visual.ActualWidth;
+        double h = visual.ActualHeight;
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(w), (int)Math.Ceiling(h), 96, 96, PixelFormats.Pbgra32);
+        var drawing = new DrawingVisual();
+        using (DrawingContext dc = drawing.RenderOpen())
+        {
+            dc.DrawRectangle(window.Background ?? ThemeBrushes.Background, null, new Rect(0, 0, w, h));
+            dc.DrawRectangle(new VisualBrush(visual), null, new Rect(0, 0, w, h));
+        }
+
+        bitmap.Render(drawing);
+        Directory.CreateDirectory(OutputDir);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using FileStream stream = File.Create(Path.Combine(OutputDir, fileName));
+        encoder.Save(stream);
+    }
+
+    private static string Safe(string name)
+        => string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+
+    private static string FindOutputDir()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "MusicSoftware.slnx")))
+        {
+            dir = dir.Parent;
+        }
+
+        return Path.Combine(dir?.FullName ?? Path.GetTempPath(), "TestResults", "theme-previews");
+    }
+
+    /// <summary>更新を確認しない（プレビュー用）。</summary>
+    private sealed class NoUpdateClient : IUpdateClient
+    {
+        public bool IsInstalled => false;
+
+        public string? CurrentVersion => null;
+
+        public Task<UpdateCheckResult?> CheckForUpdateAsync(CancellationToken cancellationToken) => Task.FromResult<UpdateCheckResult?>(null);
+
+        public Task DownloadAsync(Action<int> progress, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public void ApplyAndRestart()
+        {
+        }
+
+        public void ApplyOnExit()
+        {
+        }
+    }
+}

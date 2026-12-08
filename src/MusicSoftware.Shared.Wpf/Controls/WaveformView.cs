@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using MusicSoftware.Core.Theme;
+using MusicSoftware.Shared.Wpf.Theme;
 
 namespace MusicSoftware.Shared.Wpf.Controls;
 
@@ -23,9 +25,9 @@ public sealed class WaveformView : FrameworkElement
     public static readonly DependencyProperty SeekCommandProperty = DependencyProperty.Register(
         nameof(SeekCommand), typeof(ICommand), typeof(WaveformView));
 
-    private static readonly Brush PlayedBrush = new SolidColorBrush(Color.FromRgb(0x3D, 0xA5, 0xF4));
-    private static readonly Brush RestBrush = new SolidColorBrush(Color.FromRgb(0x60, 0x6A, 0x78));
-    private static readonly Pen CursorPen = new(Brushes.White, 1.5);
+    private static readonly Brush PlayedBrush = ThemeBrushes.Accent;
+    private static readonly Brush RestBrush = ThemeBrushes.Create(DawPalette.TextDim.Mix(DawPalette.Surface, 0.45));
+    private static readonly Pen CursorPen = ThemeBrushes.CreatePen(DawPalette.Playhead, 1.5);
 
     /// <summary>波形</summary>
     public float[] Peaks
@@ -52,7 +54,7 @@ public sealed class WaveformView : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         var area = new Rect(RenderSize);
-        dc.DrawRectangle(Brushes.Black, null, area);
+        dc.DrawRectangle(ThemeBrushes.LcdBackground, null, area);
         float[] peaks = Peaks ?? Array.Empty<float>();
         double mid = area.Height / 2;
         double cursorX = Math.Clamp(Progress, 0, 1) * area.Width;

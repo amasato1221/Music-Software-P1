@@ -1,6 +1,7 @@
 <UserControl x:Class="MusicSoftware.Synth.Views.Views.SynthView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
              xmlns:c="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf"
              xmlns:sc="clr-namespace:MusicSoftware.Synth.Views.Controls"
              xmlns:vm="clr-namespace:MusicSoftware.Synth.ViewModels;assembly=MusicSoftware.Synth"
@@ -37,11 +38,12 @@
             <RowDefinition Height="130" />
         </Grid.RowDefinitions>
 
-        <!-- 上段：プリセット・オクターブ・コード演奏・MIDI（横幅に収まらないときは次の行へ折り返す） -->
-        <WrapPanel Grid.Row="0" Margin="8,6">
+        <!-- 上段：プリセット・オクターブ・コード演奏・MIDI（横幅に収まらないときは次の行へ折り返す。DAW 風のツールバーの帯） -->
+        <Border Grid.Row="0" Style="{StaticResource Theme.ToolbarBand}" Padding="8,6">
+        <WrapPanel>
             <TextBlock Text="プリセット" VerticalAlignment="Center" Margin="0,0,6,0" />
             <ComboBox ItemsSource="{Binding PresetNames}" SelectedItem="{Binding SelectedPreset}" Width="180" />
-            <TextBlock Text="＊編集中" Foreground="DarkOrange" VerticalAlignment="Center" Margin="6,0,0,0">
+            <TextBlock Text="＊編集中" Foreground="{x:Static t:ThemeBrushes.Warning}" VerticalAlignment="Center" Margin="6,0,0,0">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Setter Property="Visibility" Value="Collapsed" />
@@ -66,8 +68,9 @@
             <ComboBox ItemsSource="{x:Static vm:SynthViewModel.ChordInversions}" DisplayMemberPath="Label" SelectedValuePath="Value"
                       SelectedValue="{Binding ChordInversion}" Width="90" Margin="4,0,0,0" IsEnabled="{Binding ChordEnabled}" />
             <TextBlock Text="{Binding CurrentChordName}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" Margin="8,0,0,0" MinWidth="60" />
-            <TextBlock Text="{Binding MidiStatus}" VerticalAlignment="Center" Foreground="DimGray" Margin="24,0,0,0" />
+            <TextBlock Text="{Binding MidiStatus}" VerticalAlignment="Center" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="24,0,0,0" />
         </WrapPanel>
+        </Border>
 
         <!-- 中段：音作りのパラメーター（横幅に収まらないときは切替ボタンでページを切り替える。横スクロールはしない） -->
         <c:SectionPager Grid.Row="1">

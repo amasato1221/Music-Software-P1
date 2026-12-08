@@ -2,6 +2,8 @@ using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using MusicSoftware.Core.Theme;
+using MusicSoftware.Shared.Wpf.Theme;
 
 namespace MusicSoftware.Shared.Wpf.Controls;
 
@@ -60,11 +62,63 @@ public sealed class KnobControl : RangeBase
             return;
         }
 
-        dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(0x33, 0x36, 0x3C)), new Pen(Brushes.Gray, 1), center, radius, radius);
-        double ratio = Maximum > Minimum ? (Value - Minimum) / (Maximum - Minimum) : 0;
-        double angle = (StartAngle + SweepAngle * ratio) * Math.PI / 180;
-        var tip = new Point(center.X + Math.Sin(angle) * radius * 0.85, center.Y - Math.Cos(angle) * radius * 0.85);
-        dc.DrawLine(new Pen(Brushes.DeepSkyBlue, 3) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, center, tip);
+        // DAW 風：外側に溝の輪（全範囲）と値までの輪（アクセント色）、内側に暗いつまみと指示線
+        double ring = Math.Max(1.5, radius * 0.16);
+        double ratio = KnobMath.Ratio(Value, Minimum, Maximum);
+        DrawArc(dc, center, radius - ring / 2, StartAngle, SweepAngle, TrackPen(ring));
+        if (ratio > 0)
+        {
+            DrawArc(dc, center, radius - ring / 2, StartAngle, SweepAngle * ratio, ValuePen(ring));
+        }
+
+        double body = radius - ring - 1.5;
+        if (body <= 0)
+        {
+            return;
+        }
+
+        dc.DrawEllipse(ThemeBrushes.Control, BodyPen, center, body, body);
+        (double x, double y) = KnobMath.PointOnCircle(center.X, center.Y, body * 0.85, StartAngle + SweepAngle * ratio);
+        dc.DrawLine(PointerPen, center, new Point(x, y));
+    }
+
+    private static readonly Pen BodyPen = ThemeBrushes.CreatePen(DawPalette.Border, 1);
+    private static readonly Pen PointerPen = CreatePointerPen();
+
+    private static Pen CreatePointerPen()
+    {
+        var pen = new Pen(ThemeBrushes.Text, 2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        pen.Freeze();
+        return pen;
+    }
+
+    private static Pen TrackPen(double thickness)
+    {
+        var pen = new Pen(ThemeBrushes.Input, thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        pen.Freeze();
+        return pen;
+    }
+
+    private static Pen ValuePen(double thickness)
+    {
+        var pen = new Pen(ThemeBrushes.Accent, thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        pen.Freeze();
+        return pen;
+    }
+
+    private static void DrawArc(DrawingContext dc, Point center, double radius, double startDegrees, double sweepDegrees, Pen pen)
+    {
+        (double sx, double sy) = KnobMath.PointOnCircle(center.X, center.Y, radius, startDegrees);
+        (double ex, double ey) = KnobMath.PointOnCircle(center.X, center.Y, radius, startDegrees + sweepDegrees);
+        var geometry = new StreamGeometry();
+        using (StreamGeometryContext g = geometry.Open())
+        {
+            g.BeginFigure(new Point(sx, sy), false, false);
+            g.ArcTo(new Point(ex, ey), new Size(radius, radius), 0, KnobMath.IsLargeArc(sweepDegrees), SweepDirection.Clockwise, true, false);
+        }
+
+        geometry.Freeze();
+        dc.DrawGeometry(null, pen, geometry);
     }
 
     /// <inheritdoc />

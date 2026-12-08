@@ -10,7 +10,7 @@
     </UserControl.InputBindings>
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
-        <Style TargetType="Button">
+        <Style TargetType="Button" BasedOn="{StaticResource Theme.Button}">
             <Setter Property="Padding" Value="10,2" />
             <Setter Property="Margin" Value="0,0,4,0" />
         </Style>

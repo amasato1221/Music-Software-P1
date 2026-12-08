@@ -44,6 +44,8 @@
     <Project Path="tests/MusicSoftware.Sampler.Tests/MusicSoftware.Sampler.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Sequencer.Tests/MusicSoftware.Sequencer.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Sequencer.Views.Tests/MusicSoftware.Sequencer.Views.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Shared.Wpf.Tests/MusicSoftware.Shared.Wpf.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.App.PreviewTests/MusicSoftware.App.PreviewTests.csproj" />
     <Project Path="tests/MusicSoftware.Synth.Tests/MusicSoftware.Synth.Tests.csproj" />
   </Folder>
 </Solution>

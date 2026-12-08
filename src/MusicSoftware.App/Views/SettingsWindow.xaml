@@ -1,6 +1,7 @@
 <Window x:Class="MusicSoftware.App.Views.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
         Title="設定" Width="520" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <StackPanel Margin="16">
@@ -19,7 +20,7 @@
                 <ComboBox Grid.Column="1" ItemsSource="{Binding OutputDevices}" SelectedItem="{Binding SelectedOutput}" Margin="0,2" />
                 <TextBlock Grid.Row="1" Text="バッファ（ミリ秒）" VerticalAlignment="Center" />
                 <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding BufferChoices}" SelectedItem="{Binding BufferMs}" Margin="0,2" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Foreground="Gray" TextWrapping="Wrap" Margin="0,4,0,0"
+                <TextBlock Grid.Row="2" Grid.Column="1" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0,4,0,0"
                            Text="小さいほど遅れが少なくなりますが、音が途切れやすくなります。途切れる場合は大きくしてください。" />
             </Grid>
         </GroupBox>
@@ -48,7 +49,7 @@
                 <ComboBox Grid.Column="1" ItemsSource="{Binding PhoneImportDestinations}" SelectedItem="{Binding PhoneImportDestination}" Margin="0,2" />
                 <CheckBox Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" IsChecked="{Binding PhoneImportAlwaysOn}"
                           Content="アプリの起動中は、受け取り画面を開いていなくても受け付ける" />
-                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Foreground="Gray" TextWrapping="Wrap" Margin="0,4,0,0"
+                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0,4,0,0"
                            Text="オンにすると、ボイスメモのショートカットからいつでも送れます。同じ Wi-Fi の中で、合言葉を知っている機器からだけ受け付けます。" />
             </Grid>
         </GroupBox>
@@ -58,7 +59,7 @@
         <GroupBox Header="不具合の情報" Padding="8" Margin="0,8,0,0">
             <StackPanel>
                 <CheckBox Content="不具合やクラッシュの情報を作成者に送る" IsChecked="{Binding SendCrashReports}" />
-                <TextBlock Foreground="Gray" Margin="0,4,0,0" TextWrapping="Wrap" MaxWidth="420"
+                <TextBlock Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="0,4,0,0" TextWrapping="Wrap" MaxWidth="420"
                            Text="ユーザー名、PC 名、IP アドレス、ファイルの名前と場所は送りません。YouTube の取り込みに失敗したときは、そのリンクと取り込みの記録も送ります。" />
             </StackPanel>
         </GroupBox>

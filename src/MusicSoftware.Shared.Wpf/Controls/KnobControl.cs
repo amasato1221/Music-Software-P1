@@ -23,18 +23,26 @@ public sealed class KnobControl : RangeBase
     private Point _dragStart;
     private double _valueAtDragStart;
 
+    /// <summary>指定がないときの大きさ（幅・高さ）</summary>
+    public const double DefaultSize = 48;
+
+    /// <summary>指定がないときの最大値</summary>
+    public const double DefaultMaximum = 1;
+
+    /// <summary>指定がないときのホイール1回の量（範囲に対する割合）</summary>
+    public const double DefaultSmallChange = 0.01;
+
     static KnobControl()
     {
         FocusableProperty.OverrideMetadata(typeof(KnobControl), new FrameworkPropertyMetadata(true));
-    }
 
-    /// <summary>作成する。</summary>
-    public KnobControl()
-    {
-        Width = 48;
-        Height = 48;
-        Maximum = 1;
-        SmallChange = 0.01;
+        // 初期値は「既定値」として持つ。コンストラクターで直接代入（ローカル値）すると、
+        // DataTemplate の中で指定した Maximum="{Binding Max}" や Width、スタイルの Setter より優先されてしまい、
+        // 最大が常に 1 になる不具合があった（ローカル値はテンプレート・スタイルより強いため）。
+        MaximumProperty.OverrideMetadata(typeof(KnobControl), new FrameworkPropertyMetadata(DefaultMaximum));
+        SmallChangeProperty.OverrideMetadata(typeof(KnobControl), new FrameworkPropertyMetadata(DefaultSmallChange));
+        WidthProperty.OverrideMetadata(typeof(KnobControl), new FrameworkPropertyMetadata(DefaultSize, FrameworkPropertyMetadataOptions.AffectsMeasure));
+        HeightProperty.OverrideMetadata(typeof(KnobControl), new FrameworkPropertyMetadata(DefaultSize, FrameworkPropertyMetadataOptions.AffectsMeasure));
     }
 
     /// <summary>既定値</summary>

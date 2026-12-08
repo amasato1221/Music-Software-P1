@@ -36,7 +36,7 @@ public sealed class AudioEditModeTests
     [Fact]
     public void 本体_引数がnullなら例外()
     {
-        var pages = AudioEditMode.CreateDefaultPages();
+        var pages = AudioEditMode.CreateDefaultPages(_s.Status);
         Assert.Throws<ArgumentNullException>(() => new AudioEditModeModule(null!, new FakeDecoder(), pages));
         Assert.Throws<ArgumentNullException>(() => new AudioEditModeModule(_s.CreateContext(), null!, pages));
         Assert.Throws<ArgumentNullException>(() => new AudioEditModeModule(_s.CreateContext(), new FakeDecoder(), null!));

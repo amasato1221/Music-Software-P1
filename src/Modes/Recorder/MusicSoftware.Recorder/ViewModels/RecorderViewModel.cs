@@ -7,6 +7,7 @@ using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Recorder.Effects;
+using MusicSoftware.Recorder.Effects.Plugins;
 using MusicSoftware.Recorder.Library;
 using MusicSoftware.Recorder.Platform;
 using MusicSoftware.Recorder.Processing;
@@ -53,6 +54,8 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private string _tunerText = "—";
     private EffectViewModel? _selectedEffect;
     private EffectTypeInfo? _selectedEffectType;
+    private Vst3PluginInfo? _selectedVst3Plugin;
+    private bool _vst3Scanned;
     private string? _selectedPreset;
     private string _presetName = "";
     private RecordingItemViewModel? _selectedRecording;
@@ -85,13 +88,13 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         string folder = string.IsNullOrWhiteSpace(_settings.RecordingFolder) ? platform.DefaultRecordingFolder : _settings.RecordingFolder;
         _library = new RecordingLibrary(platform.FileSystem, platform.RecycleBin, platform.FileOpener.TryGetDuration, folder);
         _presets = new EffectPresetStore(platform.FileSystem, platform.PresetFolder);
-        _processor = new FileEffectProcessor(platform.FileOpener, platform.FileSystem);
+        _processor = new FileEffectProcessor(platform.FileOpener, platform.FileSystem, platform.Vst3Host);
         _tuner = new Tuner(platform.TunerScheduler);
         _tuner.ReadingAvailable += OnTunerReading;
 
         _chain.Changed += (_, _) => RebuildEffects();
         History.Applied += (_, _) => RefreshEffectValues();
-        _chain.ReplaceAll(EffectChainSerializer.CreateEffects(_settings.Effects ?? EffectChainSerializer.DefaultStates()));
+        _chain.ReplaceAll(EffectChainSerializer.CreateEffects(_settings.Effects ?? EffectChainSerializer.DefaultStates(), platform.Vst3Host));
 
         _context.AudioInput.DataAvailable += OnInputData;
         _context.AudioInput.Stopped += OnInputStopped;
@@ -105,6 +108,9 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         RemoveEffectCommand = new RelayCommand(p => RemoveEffect((EffectViewModel)p!), p => p is EffectViewModel);
         MoveEffectUpCommand = new RelayCommand(p => MoveEffect((EffectViewModel)p!, -1), p => p is EffectViewModel);
         MoveEffectDownCommand = new RelayCommand(p => MoveEffect((EffectViewModel)p!, +1), p => p is EffectViewModel);
+        AddVst3Command = new RelayCommand(AddVst3, () => _selectedVst3Plugin is not null);
+        RescanVst3Command = new RelayCommand(() => RescanVst3(true), () => IsVst3Available);
+        OpenPluginEditorCommand = new RelayCommand(p => OpenPluginEditor((EffectViewModel)p!), p => p is EffectViewModel { IsPlugin: true });
         SavePresetCommand = new RelayCommand(SavePreset);
         LoadPresetCommand = new RelayCommand(LoadPreset, () => _selectedPreset is not null);
         DeletePresetCommand = new RelayCommand(DeletePreset, () => _selectedPreset is not null);
@@ -380,6 +386,36 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     /// <summary>エフェクトを下へ（引数は EffectViewModel）</summary>
     public RelayCommand MoveEffectDownCommand { get; }
 
+    // ───────────── VST3 プラグイン ─────────────
+
+    /// <summary>この環境で VST3 プラグインを使えるか（Windows のみ）</summary>
+    public bool IsVst3Available => _platform.Vst3Host.IsAvailable;
+
+    /// <summary>インストールされている VST3 プラグイン</summary>
+    public ObservableCollection<Vst3PluginInfo> Vst3Plugins { get; } = new();
+
+    /// <summary>追加する VST3 プラグイン</summary>
+    public Vst3PluginInfo? SelectedVst3Plugin
+    {
+        get => _selectedVst3Plugin;
+        set
+        {
+            if (SetProperty(ref _selectedVst3Plugin, value))
+            {
+                AddVst3Command.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>選んだ VST3 プラグインをチェーンの末尾に追加</summary>
+    public RelayCommand AddVst3Command { get; }
+
+    /// <summary>VST3 プラグインを探し直す</summary>
+    public RelayCommand RescanVst3Command { get; }
+
+    /// <summary>プラグインの画面を開く（引数は VST3 の EffectViewModel）</summary>
+    public RelayCommand OpenPluginEditorCommand { get; }
+
     // ───────────── プリセット ─────────────
 
     /// <summary>保存されているプリセット</summary>
@@ -537,6 +573,10 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         RefreshDevices();
         RefreshRecordings();
         EnsureInput();
+        if (!_vst3Scanned)
+        {
+            RescanVst3(false);
+        }
     }
 
     /// <summary>別のタブへ：録音中・モニター中でなければ入力を止める。</summary>
@@ -600,6 +640,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         _processingCts?.Cancel();
         StopPreview();
         SetMonitor(false);
+        _chain.DisposeEffects();
         _session.Dispose();
         if (_context.AudioInput.IsRunning)
         {
@@ -874,6 +915,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
 
         WaveFormat format = _context.AudioInput.CurrentFormat ?? CurrentFormat.ToInputFormat();
         var buffer = new MonitorBuffer(format.SampleRate, format.Channels);
+        LoadPlugins(format.SampleRate);
         _chain.Reset();
         _monitorHandle = _context.AudioOutput.AddSource(_chain.Attach(buffer), "録音モニター");
         _monitorBuffer = buffer;
@@ -957,6 +999,108 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         }
     }
 
+    // ───────────── VST3 プラグイン ─────────────
+
+    /// <summary>プラグインを読み込むサンプリング周波数（入力を開いていればその周波数、なければ選んでいる周波数）</summary>
+    private int PluginSampleRate => _context.AudioInput.CurrentFormat?.SampleRate ?? _selectedSampleRate;
+
+    /// <summary>インストールされている VST3 プラグインを探し直す。report が true なら結果をステータスバーで知らせる。</summary>
+    private void RescanVst3(bool report)
+    {
+        _vst3Scanned = true;
+        if (!IsVst3Available)
+        {
+            return;
+        }
+
+        IReadOnlyList<Vst3PluginInfo> found;
+        try
+        {
+            found = _platform.Vst3Host.Scan();
+        }
+        catch (Exception ex)
+        {
+            // 探す場所が読めないなど。一覧が空になるだけで、ほかの機能は使える
+            _context.Logger.Warn("VST3 プラグインを探せませんでした", ex);
+            found = Array.Empty<Vst3PluginInfo>();
+        }
+
+        string? selectedPath = _selectedVst3Plugin?.Path;
+        Vst3Plugins.Clear();
+        foreach (Vst3PluginInfo info in found)
+        {
+            Vst3Plugins.Add(info);
+        }
+
+        SelectedVst3Plugin = Vst3Plugins.FirstOrDefault(p => p.Path == selectedPath) ?? Vst3Plugins.FirstOrDefault();
+        if (report)
+        {
+            _context.Status.Report(Vst3Plugins.Count == 0
+                ? "VST3 プラグインが見つかりませんでした。インストールしてから「探し直す」を押してください。"
+                : $"VST3 プラグインが {Vst3Plugins.Count} 個見つかりました。");
+        }
+    }
+
+    private void AddVst3()
+    {
+        Vst3PluginInfo info = _selectedVst3Plugin!;
+        var effect = new Vst3Effect(_platform.Vst3Host, info.Path, null, info.Name, null);
+        if (!effect.EnsureLoaded(PluginSampleRate))
+        {
+            _context.Logger.Warn($"VST3 プラグインを読み込めませんでした: {info.Name} {effect.LastError}");
+            _context.Dialogs.ShowError("VST3 プラグイン", $"「{info.Name}」を読み込めませんでした。\n{effect.LastError}");
+            effect.Dispose();
+            return;
+        }
+
+        ChangeChain($"エフェクトの追加：{effect.Name}", () => _chain.Add(effect));
+        SelectedEffect = Effects.Last();
+    }
+
+    private void OpenPluginEditor(EffectViewModel item)
+    {
+        var plugin = (Vst3Effect)item.Effect;
+        try
+        {
+            if (!plugin.EnsureLoaded(PluginSampleRate))
+            {
+                _context.Dialogs.ShowError("VST3 プラグイン", $"「{plugin.Name}」を読み込めませんでした。\n{plugin.LastError}");
+                return;
+            }
+
+            if (!_platform.Vst3Host.ShowEditor(plugin.Instance!, plugin.Name))
+            {
+                _context.Status.Report($"「{plugin.Name}」には設定画面がありません。");
+            }
+        }
+        catch (Exception ex)
+        {
+            // プラグインの画面はプラグイン側のコードなので、何が起きてもアプリは落とさない
+            _context.Logger.Error("プラグインの画面を開けませんでした", ex);
+            _context.Dialogs.ShowError("VST3 プラグイン", $"「{plugin.Name}」の画面を開けませんでした。\n{ex.Message}");
+        }
+        finally
+        {
+            item.RefreshStatus();
+        }
+    }
+
+    /// <summary>チェーンの VST3 プラグインを読み込み、読み込めないものがあればステータスバーで知らせる。</summary>
+    private void LoadPlugins(int sampleRate)
+    {
+        IReadOnlyList<string> failures = _chain.LoadPlugins(sampleRate);
+        if (failures.Count > 0)
+        {
+            _context.Logger.Warn("VST3 プラグインを読み込めませんでした: " + string.Join(" / ", failures));
+            _context.Status.Report($"VST3 プラグインを読み込めなかったため素通しにしています: {string.Join(" / ", failures)}");
+        }
+
+        foreach (EffectViewModel item in Effects)
+        {
+            item.RefreshStatus();
+        }
+    }
+
     // ───────────── プリセット ─────────────
 
     private void RefreshPresets()
@@ -1030,8 +1174,13 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             return;
         }
 
-        ChangeChain($"プリセットの読み込み：{preset.Name}", () => _chain.ReplaceAll(EffectChainSerializer.CreateEffects(preset.Effects)));
+        ChangeChain($"プリセットの読み込み：{preset.Name}", () => _chain.ReplaceAll(EffectChainSerializer.CreateEffects(preset.Effects, _platform.Vst3Host)));
         _context.Status.Report($"プリセット「{preset.Name}」を読み込みました。");
+        if (_isMonitorOn)
+        {
+            // モニター中は今の周波数で読み込む（読み込めないものは素通しになり、ステータスバーで知らせる）
+            LoadPlugins(PluginSampleRate);
+        }
     }
 
     private void DeletePreset()

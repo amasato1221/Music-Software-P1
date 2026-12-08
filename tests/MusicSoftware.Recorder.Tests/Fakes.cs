@@ -5,6 +5,7 @@ using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Settings;
+using MusicSoftware.Recorder.Effects.Plugins;
 using MusicSoftware.Recorder.Platform;
 using NAudio.Wave;
 
@@ -462,6 +463,7 @@ public sealed class TestEnvironment : IDisposable
     public FakeRecycleBin RecycleBin { get; } = new();
     public FakeMp3Encoder Mp3 { get; } = new();
     public DateTime Now { get; set; } = new(2026, 12, 7, 10, 15, 0);
+    public IVst3Host Vst3Host { get; set; } = UnsupportedVst3Host.Instance;
     public ModeContext Context { get; }
 
     public string RecordingFolder => Temp.File("録音");
@@ -478,6 +480,7 @@ public sealed class TestEnvironment : IDisposable
         DefaultRecordingFolder = RecordingFolder,
         PresetFolder = PresetFolder,
         TunerScheduler = a => a(),
+        Vst3Host = Vst3Host,
     };
 
     public void Dispose() => Temp.Dispose();

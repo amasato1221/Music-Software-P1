@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -68,7 +69,20 @@ public sealed class PlayerModeViewFactory : IModeViewFactory
         ModelFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataFolderName, "models"),
         DefaultSaveFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), DataFolderName, "パート分離"),
         OpenInExplorer = ExplorerLauncher.Open,
+        CheckRuntime = () => VcRuntimeCheck.FindProblem(NativeFileVersion, AppContext.BaseDirectory, Environment.SystemDirectory),
     };
+
+    /// <summary>DLL などのファイルの版（無ければ null）</summary>
+    private static Version? NativeFileVersion(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        FileVersionInfo info = FileVersionInfo.GetVersionInfo(path);
+        return new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart, info.FilePrivatePart);
+    }
 
     /// <summary>分離元の曲と分離した WAV を開く（WAV は位置合わせが正確な WaveFileReader、それ以外はプレイヤーと同じ）。</summary>
     private static IAudioDecoder OpenForSeparation(string path) =>

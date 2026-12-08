@@ -1,4 +1,5 @@
 using System.Text;
+using MusicSoftware.Sequencer.Drums;
 using MusicSoftware.Sequencer.Model;
 using NAudio.Midi;
 using NoteEvent = MusicSoftware.Sequencer.Model.NoteEvent;
@@ -160,6 +161,9 @@ public static class MidiFileConverter
         {
             Name = name ?? (drum ? "ドラム" : $"トラック {groups.Count + 1}"),
             IsDrum = drum,
+
+            // ドラム（チャンネル10）は内蔵のドラムキットで鳴らす
+            InstrumentPreset = drum ? DrumLibrary.DefaultKitPreset : null,
         };
 
         // 同じチャンネルの最初の音量・パンを取り込む

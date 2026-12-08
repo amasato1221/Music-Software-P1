@@ -59,8 +59,9 @@ public sealed class MixerPluginSupport
     {
         if (Find(slot) is { } effect)
         {
-            slot.Plugin!.SetStateBytes(effect.SaveState() ?? slot.Plugin.GetStateBytes());
-            slot.Plugin.ClassId = effect.ClassId ?? slot.Plugin.ClassId;
+            // エフェクトは slot.Plugin から作るので、読み込めていなくても元の設定・種類のIDを持っている
+            slot.Plugin!.SetStateBytes(effect.SaveState());
+            slot.Plugin.ClassId = effect.ClassId;
         }
     }
 

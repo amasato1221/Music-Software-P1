@@ -20,6 +20,7 @@ internal sealed class FakeServices
     public FakeStatus Status { get; } = new();
     public FakeAudioOutput AudioOutput { get; } = new();
     public FakeMidiInput MidiInput { get; } = new();
+    public MusicSoftware.Audio.Plugins.IVst3Host Vst3Host { get; set; } = MusicSoftware.Audio.Plugins.UnsupportedVst3Host.Instance;
 
     public ModeContext CreateContext() => new()
     {
@@ -34,6 +35,7 @@ internal sealed class FakeServices
         MidiInput = MidiInput,
         SynthesizerFactory = new SineSynthesizerFactory(),
         PlaylistSink = new FakePlaylistSink(),
+        Vst3Host = Vst3Host,
     };
 }
 

@@ -34,6 +34,12 @@ public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFa
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _presets = presets ?? throw new ArgumentNullException(nameof(presets));
         _engine = new SynthEngine(presets);
+        SynthSettings settings = context.Settings.Load<SynthSettings>(ModeIds.Synth);
+        var plugin = new SynthPluginViewModel(
+            context.Vst3Host,
+            source => context.AudioOutput.AddSource(source, SynthMode.DisplayName + "（VST3）"),
+            context.Status,
+            settings.Vst3Instrument);
         SynthViewModel = new SynthViewModel(
             _engine,
             presets,
@@ -41,7 +47,8 @@ public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFa
             context.Status,
             context.Dispatcher,
             context.MidiInput,
-            context.Settings.Load<SynthSettings>(ModeIds.Synth));
+            settings,
+            plugin);
 
         try
         {
@@ -156,6 +163,7 @@ public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFa
 
         _disposed = true;
         UnsubscribeMidi();
+        SynthViewModel.Plugin?.Dispose();
         _output?.Dispose();
         _engine.Dispose();
     }

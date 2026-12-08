@@ -135,6 +135,18 @@ public sealed class Vst3SequencerTests : IDisposable
     }
 
     [Fact]
+    public void エンジン_VST3インサートの場所の情報を消したら閉じて外す()
+    {
+        SequencerProject p = OneTrack(PluginSlot("a"));
+        ISynthesizer synth = Sounding();
+        SequencePlayer player = Player(p, _host, synth);
+        p.Tracks[0].Inserts[0].Plugin = null;
+        player.SetSnapshot(PlaybackSnapshot.Build(p, new[] { synth }));
+        Assert.Null(player.FindInsertEffect("a"));
+        Assert.True(_host.Created[0].Disposed);
+    }
+
+    [Fact]
     public void エンジン_読み込めないVST3は素通しで理由を残す()
     {
         _host.LoadError = new IOException("ない");
@@ -358,6 +370,29 @@ public sealed class Vst3SequencerTests : IDisposable
     }
 
     [Fact]
+    public void 音色_同じ名前でも場所の情報がなければ探した一覧から決める()
+    {
+        TrackViewModel track = Vm.Tracks[0];
+        track.Model.InstrumentPreset = "VST3: Synth";
+        Vm.GetPresetNames(track);
+        Vm.ApplyTrackSettings(track, track.Name, "VST3: Synth", false);
+        Assert.Equal(SynthPath, track.Model.InstrumentPlugin!.Path);
+        Assert.IsType<Vst3Instrument>(SynthOf(0));
+    }
+
+    [Fact]
+    public void 音色_VST3楽器の情報が消えていても内蔵へ切り替えられる()
+    {
+        TrackViewModel track = Vm.Tracks[0];
+        Vm.GetPresetNames(track);
+        Vm.ApplyTrackSettings(track, track.Name, "VST3: Synth", false);
+        track.Model.InstrumentPlugin = null;
+        Vm.ApplyTrackSettings(track, track.Name, "ピアノ", false);
+        Assert.IsType<FakeSynth>(SynthOf(0));
+        Assert.True(_host.Created[0].Disposed);
+    }
+
+    [Fact]
     public void 音色_見つからないVST3は既定の音色にして知らせる()
     {
         TrackViewModel track = Vm.Tracks[0];
@@ -511,9 +546,16 @@ public sealed class Vst3SequencerTests : IDisposable
     [Fact]
     public void ミキサー_窓口がなければ使えない()
     {
-        var mixer = new MixerViewModel(new SequencerDocument(), _ => null, Array.Empty<Audio.Effects.EffectTypeInfo>());
+        var doc = new SequencerDocument();
+        doc.Project.Tracks[0].Inserts.Add(PluginSlot("a"));
+        var mixer = new MixerViewModel(doc, _ => null, Array.Empty<Audio.Effects.EffectTypeInfo>());
         Assert.False(mixer.IsVst3Available);
         Assert.Empty(mixer.ScanVst3Effects());
+        InsertSlotViewModel insert = mixer.Strips[0].Inserts.Single();
+        Assert.True(insert.IsPlugin);
+        Assert.False(insert.IsAvailable);
+        Assert.Equal("", insert.PluginStatus);
+        mixer.CapturePluginState(insert.Slot);
     }
 
     [Theory]

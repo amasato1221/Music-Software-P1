@@ -1271,23 +1271,18 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     {
         foreach ((SequencerTrack track, ISynthesizer synth) in _synths)
         {
+            // 楽器はトラックの InstrumentPlugin から作るので、場所が同じものだけ写す
             if (synth is Vst3Instrument instrument && track.InstrumentPlugin is { } reference && reference.Path == instrument.PluginPath)
             {
-                reference.SetStateBytes(instrument.SaveState() ?? reference.GetStateBytes());
-                reference.ClassId = instrument.ClassId ?? reference.ClassId;
+                reference.SetStateBytes(instrument.SaveState());
+                reference.ClassId = instrument.ClassId;
             }
         }
 
         SequencerProject project = Document.Project;
-        IEnumerable<InsertSlot> slots = project.Tracks.SelectMany(t => t.Inserts ?? new List<InsertSlot>())
-            .Concat((project.Mixer?.Buses ?? new List<MixerBus>()).SelectMany(b => b.Inserts ?? new List<InsertSlot>()));
-        foreach (InsertSlot slot in slots)
+        foreach (InsertSlot slot in project.Tracks.SelectMany(t => t.Inserts).Concat(project.Mixer.Buses.SelectMany(b => b.Inserts)))
         {
-            if (slot?.Plugin is { } reference && Player.FindInsertEffect(slot.Id) is Vst3Effect effect && effect.PluginPath == reference.Path)
-            {
-                reference.SetStateBytes(effect.SaveState() ?? reference.GetStateBytes());
-                reference.ClassId = effect.ClassId ?? reference.ClassId;
-            }
+            Mixer.CapturePluginState(slot);
         }
     }
 
@@ -1717,7 +1712,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         if (synth is Vst3Instrument old && model.InstrumentPlugin is { } oldReference)
         {
             // 元に戻すときに同じ音で鳴るよう、切り替える前のプラグインの設定を残す
-            oldReference.SetStateBytes(old.SaveState() ?? oldReference.GetStateBytes());
+            oldReference.SetStateBytes(old.SaveState());
         }
 
         model.InstrumentPreset = value.Preset;

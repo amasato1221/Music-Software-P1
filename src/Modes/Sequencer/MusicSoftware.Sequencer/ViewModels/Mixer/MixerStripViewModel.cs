@@ -387,12 +387,10 @@ public sealed class MixerStripViewModel : ObservableObject
     {
         // 追加できるか・VST3 を使えるかはコマンドの実行可否で確かめてある
         InsertSlot[] before = InsertList!.ToArray();
-        if (MixerEditing.AddInsert(InsertList!, Vst3Effect.Id) is { } slot)
-        {
-            slot.Plugin = Vst3PluginReference.From(info!);
-            RecordInserts($"エフェクトの追加（{info!.Name}）", before);
-            _owner.SelectedInsert = Inserts.FirstOrDefault(i => i.Slot == slot);
-        }
+        InsertSlot slot = MixerEditing.AddInsert(InsertList!, Vst3Effect.Id)!;
+        slot.Plugin = Vst3PluginReference.From(info!);
+        RecordInserts($"エフェクトの追加（{info!.Name}）", before);
+        _owner.SelectedInsert = Inserts.FirstOrDefault(i => i.Slot == slot);
     }
 
     private void RemoveBus()

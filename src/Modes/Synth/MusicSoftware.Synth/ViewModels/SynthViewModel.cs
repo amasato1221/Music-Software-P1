@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
+using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
+using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Audio.Music;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
@@ -53,7 +55,8 @@ public sealed class SynthViewModel : ObservableObject
         IStatusReporter status,
         IUiDispatcher dispatcher,
         IMidiInput midi,
-        SynthSettings? settings)
+        SynthSettings? settings,
+        SynthPluginViewModel? plugin = null)
     {
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _presets = presets ?? throw new ArgumentNullException(nameof(presets));
@@ -61,6 +64,12 @@ public sealed class SynthViewModel : ObservableObject
         _status = status ?? throw new ArgumentNullException(nameof(status));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _midi = midi ?? throw new ArgumentNullException(nameof(midi));
+        Plugin = plugin;
+        if (plugin is not null)
+        {
+            plugin.ActiveChanged += (_, _) => OnInstrumentChanged();
+        }
+
         settings ??= new SynthSettings();
 
         PresetNames = new ObservableCollection<string>(_presets.Names);
@@ -231,6 +240,15 @@ public sealed class SynthViewModel : ObservableObject
 
     /// <summary>プリセット名の一覧</summary>
     public ObservableCollection<string> PresetNames { get; }
+
+    /// <summary>VST3 楽器の欄（null なら出さない）</summary>
+    public SynthPluginViewModel? Plugin { get; }
+
+    /// <summary>VST3 楽器の欄を出すか（VST3 を使える環境のとき）</summary>
+    public bool ShowPlugin => Plugin?.IsAvailable == true;
+
+    /// <summary>演奏を送る先（VST3 楽器を使っていればそれ、なければ内蔵シンセ）。MIDI スレッドからも読む</summary>
+    private ISynthesizer Target => (ISynthesizer?)Plugin?.Active ?? _engine;
 
     /// <summary>選んでいるプリセット。選ぶとその音色を読み込む</summary>
     public string? SelectedPreset
@@ -593,10 +611,12 @@ public sealed class SynthViewModel : ObservableObject
             }
 
             case MidiMessageType.ControlChange:
-                _engine.SetControl(message.Data1, message.Data2 / 127f);
+                Target.SetControl(message.Data1, message.Data2 / 127f);
                 break;
             case MidiMessageType.PitchBend:
-                _engine.SetPitchBend(message.Value14 / 8192f * _bendRange);
+                // VST3 楽器はベンド幅をプラグイン側で決めるので、MIDI の標準の幅で送る
+                ISynthesizer target = Target;
+                target.SetPitchBend(message.Value14 / 8192f * (target is Vst3Instrument ? Vst3Instrument.PitchBendRange : _bendRange));
                 break;
             default:
                 // プログラムチェンジ：番号の順のプリセットに切り替える
@@ -636,6 +656,7 @@ public sealed class SynthViewModel : ObservableObject
         PresetName = _selectedPreset,
         Octave = Octave,
         PatchJson = PatchSerializer.ToJson(_patch),
+        Vst3Instrument = Plugin?.CreateSettings(),
         IsModified = IsModified,
         ChordEnabled = ChordEnabled,
         ChordSymbol = ChordType.Symbol,
@@ -741,9 +762,10 @@ public sealed class SynthViewModel : ObservableObject
     private IReadOnlyList<int> StartKey(int key, float velocity)
     {
         IReadOnlyList<int> notes = _chords.Press(key);
+        ISynthesizer target = Target;
         foreach (int n in notes)
         {
-            _engine.NoteOn(n, velocity);
+            target.NoteOn(n, velocity);
         }
 
         return notes;
@@ -753,13 +775,20 @@ public sealed class SynthViewModel : ObservableObject
     private IReadOnlyList<int> StopKey(int key)
     {
         IReadOnlyList<int> notes = _chords.Release(key);
+        ISynthesizer target = Target;
         foreach (int n in notes)
         {
-            _engine.NoteOff(n);
+            target.NoteOff(n);
         }
 
         return notes;
     }
+
+    /// <summary>
+    /// 楽器を切り替えた：内蔵シンセで鳴っている音を止める（前の VST3 楽器は閉じてある）。
+    /// 押したままのキーは、離したときに新しい楽器へノートオフが届くだけなので害はない。
+    /// </summary>
+    private void OnInstrumentChanged() => _engine.AllNotesOff();
 
     private void UpdateChordName(int key)
     {

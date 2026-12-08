@@ -8,7 +8,7 @@ using MusicSoftware.Recorder.ViewModels;
 
 namespace MusicSoftware.Recorder.Tests;
 
-/// <summary>Vst3Effect / チェーン・保存内容・ファイル処理での VST3 の扱いのテスト（テスト仕様書 3.10）。</summary>
+/// <summary>Vst3Effect / チェーン・保存内容・ファイル処理での VST3 の扱いのテスト（テスト仕様書 3.11）。</summary>
 public class Vst3EffectTests
 {
     private const string PluginPath = @"C:\VST3\TONE3000.vst3";

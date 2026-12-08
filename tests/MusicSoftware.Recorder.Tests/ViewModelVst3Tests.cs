@@ -5,7 +5,7 @@ using NAudio.Wave;
 
 namespace MusicSoftware.Recorder.Tests;
 
-/// <summary>RecorderViewModel の VST3 プラグイン（探す・追加・画面・モニター・プリセット）のテスト（テスト仕様書 3.10）。</summary>
+/// <summary>RecorderViewModel の VST3 プラグイン（探す・追加・画面・モニター・プリセット）のテスト（テスト仕様書 3.11）。</summary>
 public class ViewModelVst3Tests : ViewModelTestBase
 {
     private readonly FakeVst3Host _host = new();

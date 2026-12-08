@@ -1,0 +1,49 @@
+using System.ComponentModel;
+using System.Windows;
+using MusicSoftware.Player.Separation;
+
+namespace MusicSoftware.Player.Views;
+
+/// <summary>
+/// 「パート分離」の窓。閉じても分離は続く（ViewModel はプレイヤーが持っている）。
+/// </summary>
+public partial class StemSeparationWindow : Window
+{
+    /// <summary>入力できる状態か（処理中は曲の切り替えを止める）</summary>
+    public static readonly DependencyProperty IsIdleProperty =
+        DependencyProperty.Register(nameof(IsIdle), typeof(bool), typeof(StemSeparationWindow), new PropertyMetadata(true));
+
+    private readonly StemSeparationViewModel _viewModel;
+    private readonly Func<string?> _selectedTrackPath;
+
+    /// <summary>作成する。</summary>
+    /// <param name="viewModel">パート分離の ViewModel</param>
+    /// <param name="selectedTrackPath">プレイヤーで選んでいる曲（無ければ再生中の曲）のパスを返す処理</param>
+    public StemSeparationWindow(StemSeparationViewModel viewModel, Func<string?> selectedTrackPath)
+    {
+        _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+        _selectedTrackPath = selectedTrackPath ?? throw new ArgumentNullException(nameof(selectedTrackPath));
+        InitializeComponent();
+        DataContext = viewModel;
+        IsIdle = !viewModel.IsBusy;
+        viewModel.PropertyChanged += OnViewModelChanged;
+        Closed += (_, _) => viewModel.PropertyChanged -= OnViewModelChanged;
+    }
+
+    /// <summary>入力できる状態か</summary>
+    public bool IsIdle
+    {
+        get => (bool)GetValue(IsIdleProperty);
+        set => SetValue(IsIdleProperty, value);
+    }
+
+    private void OnUseSelectedTrack(object sender, RoutedEventArgs e) => _viewModel.SetSource(_selectedTrackPath());
+
+    private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(StemSeparationViewModel.IsBusy))
+        {
+            IsIdle = !_viewModel.IsBusy;
+        }
+    }
+}

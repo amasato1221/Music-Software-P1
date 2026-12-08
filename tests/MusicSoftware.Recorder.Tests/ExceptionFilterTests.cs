@@ -62,7 +62,7 @@ public class ExceptionFilterTests : ViewModelTestBase
         if (handled)
         {
             using RecorderViewModel vm = Create();
-            Assert.Empty(vm.Presets);
+            Assert.Equal(BuiltInPresets.Names, vm.Presets);
         }
         else
         {

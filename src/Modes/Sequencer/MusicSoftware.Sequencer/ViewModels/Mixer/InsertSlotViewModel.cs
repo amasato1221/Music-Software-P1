@@ -50,9 +50,10 @@ public sealed class InsertSlotViewModel : ObservableObject
         {
             if (Slot.Enabled != value)
             {
-                Slot.Enabled = value;
+                InsertSlot slot = Slot;
+                slot.Enabled = value;
                 OnPropertyChanged();
-                Strip.Changed();
+                _owner.RecordChange(value ? "エフェクトをオン" : "エフェクトをオフ", !value, value, x => slot.Enabled = x);
             }
         }
     }
@@ -90,31 +91,37 @@ public sealed class InsertSlotViewModel : ObservableObject
         OnPropertyChanged(string.Empty);
     }
 
-    /// <summary>つまみの値が変わった。トラックのインサートならオートメーションの記録にも知らせる。</summary>
-    internal void ParameterChanged(InsertParameterViewModel parameter)
+    /// <summary>
+    /// つまみの値が変わった。履歴に積み（同じつまみを続けて動かせば1つにまとまる）、
+    /// トラックのインサートならオートメーションの記録にも知らせる。
+    /// </summary>
+    internal void ParameterChanged(InsertParameterViewModel parameter, float before)
     {
+        InsertSlot slot = Slot;
+        string key = parameter.Key;
+        _owner.RecordChange($"{Name}：{parameter.Name}の変更", before, (float)parameter.Value, x => slot.Parameters[key] = x, (slot, key));
         if (Strip.Track is { } track)
         {
             double normalized = parameter.Max > parameter.Min ? (parameter.Value - parameter.Min) / (parameter.Max - parameter.Min) : 0;
             _owner.NotifyKnob(track, MixerParameterIds.Insert(Position, parameter.Key), normalized);
         }
-
-        Strip.Changed();
     }
 
     private void Move(int delta)
     {
         // 動かせるかはコマンドの実行可否で確かめてある
         int from = Position;
+        InsertSlot[] before = List.ToArray();
         MixerEditing.MoveInsert(List, from, from + delta);
-        Strip.Changed();
+        Strip.RecordInserts("エフェクトの並べ替え", before);
     }
 
     private void Remove()
     {
+        InsertSlot[] before = List.ToArray();
         if (List.Remove(Slot))
         {
-            Strip.Changed();
+            Strip.RecordInserts("エフェクトの削除", before);
         }
     }
 }
@@ -175,10 +182,11 @@ public sealed class InsertParameterViewModel : ObservableObject
                 return;
             }
 
+            float before = (float)Value;
             _insert.Slot.Parameters[Key] = v;
             OnPropertyChanged();
             OnPropertyChanged(nameof(ValueText));
-            _insert.ParameterChanged(this);
+            _insert.ParameterChanged(this, before);
         }
     }
 

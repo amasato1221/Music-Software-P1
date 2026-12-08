@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Effects;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.Mixing;
 using MusicSoftware.Sequencer.Model;
@@ -10,7 +11,8 @@ namespace MusicSoftware.Sequencer.ViewModels.Mixer;
 /// <summary>
 /// ミキサー画面の状態。トラックとバスの帯（チャンネルストリップ）を並べ、
 /// 画面の幅に入りきらない分はページで切り替える（横スクロールは使わない）。マスターは常に右端に出す。
-/// 値はすべてプロジェクト（<see cref="SequencerDocument"/>）に直接書き、変更を知らせて再生に反映させる。
+/// 値はすべてプロジェクト（<see cref="SequencerDocument"/>）に直接書き、元に戻す履歴（<see cref="SequencerDocument.History"/>）に積む。
+/// 履歴に積むとデータの変更が知らされ、再生に反映される。元に戻す・やり直しの後は表示を合わせ直す。
 /// </summary>
 public sealed class MixerViewModel : ObservableObject
 {
@@ -34,6 +36,7 @@ public sealed class MixerViewModel : ObservableObject
         PreviousPageCommand = new RelayCommand(() => PageIndex--, () => PageIndex > 0);
         NextPageCommand = new RelayCommand(() => PageIndex++, () => PageIndex < PageCount - 1);
         CloseInsertCommand = new RelayCommand(() => SelectedInsert = null);
+        _document.History.Applied += (_, _) => Refresh();
         Refresh();
     }
 
@@ -192,8 +195,24 @@ public sealed class MixerViewModel : ObservableObject
     internal void NotifyKnob(SequencerTrack track, string parameterId, double normalized) =>
         KnobChanged?.Invoke(this, new MixerKnobChangedEventArgs(track, parameterId, normalized));
 
-    /// <summary>帯の値が変わった（保存が必要になり、再生に反映される）。</summary>
-    internal void NotifyChanged() => _document.MarkSettingsChanged();
+    /// <summary>
+    /// 反映済みの値の変更を履歴に積む（フェーダー・つまみ・スイッチ用）。
+    /// <paramref name="mergeKey"/> が同じ変更が続けば（ドラッグ中など）1つの操作にまとまる。
+    /// </summary>
+    /// <param name="name">操作の名前（メニューと履歴一覧に出る）</param>
+    /// <param name="before">変更前の値</param>
+    /// <param name="after">変更後の値</param>
+    /// <param name="apply">値をデータへ直接書く処理（元に戻す・やり直しで呼ばれる）</param>
+    /// <param name="mergeKey">まとめる単位（null ならまとめない）</param>
+    internal void RecordChange<T>(string name, T before, T after, Action<T> apply, object? mergeKey = null) =>
+        _document.History.RecordChange(name, before, after, apply, mergeKey);
+
+    /// <summary>
+    /// 反映済みの構成の変更（追加・削除・並べ替え）を履歴に積む。
+    /// 変更前・変更後の状態を覚えておき、元に戻す・やり直しではその状態へ書き戻す。
+    /// </summary>
+    internal void RecordEdit<T>(string name, T before, T after, Action<T> restore) =>
+        _document.History.Record(new DelegateEditCommand(name, () => restore(after), () => restore(before)));
 
     /// <summary>エフェクトの種類の表示名（知らない種類は ID のまま）。</summary>
     internal string EffectName(string typeId) => EffectTypes.FirstOrDefault(t => t.TypeId == typeId)?.Name ?? typeId;
@@ -204,8 +223,9 @@ public sealed class MixerViewModel : ObservableObject
     private void AddBus()
     {
         // 上限はコマンドの実行可否で確かめてある
+        MixerRouting before = MixerRouting.Capture(Project);
         MixerEditing.AddBus(Project);
-        NotifyChanged();
+        RecordEdit("バスの追加", before, MixerRouting.Capture(Project), r => r.Restore());
     }
 
     private void UpdatePage()

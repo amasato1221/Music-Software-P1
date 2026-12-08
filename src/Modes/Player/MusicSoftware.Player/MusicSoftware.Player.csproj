@@ -8,6 +8,10 @@
     <ProjectReference Include="..\..\..\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- パート分離の AI モデルを動かす（版数は Directory.Packages.props） -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="MusicSoftware.Player.Tests" />
   </ItemGroup>
 </Project>

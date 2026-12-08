@@ -1,0 +1,187 @@
+<UserControl x:Class="MusicSoftware.Sequencer.Views.Controls.MixerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:MusicSoftware.Sequencer.Views.Controls"
+             xmlns:w="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf">
+    <!--
+      ミキサー（シーケンサーの表示の切り替えで出す）。DataContext は MixerViewModel。
+      帯は画面の幅に入る数だけ並べ、入りきらない分はページで切り替える（横スクロールは使わない）。マスターは常に右端。
+    -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <Style TargetType="Button">
+            <Setter Property="Margin" Value="1" />
+            <Setter Property="Padding" Value="4,1" />
+        </Style>
+        <Style TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- 帯1本（トラック・バス・マスター共通） -->
+        <DataTemplate x:Key="StripTemplate">
+            <Border Width="{x:Static c:MixerView.StripWidth}" Margin="2" Padding="4" BorderThickness="1" CornerRadius="3"
+                    BorderBrush="{x:Static SystemColors.ActiveBorderBrush}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsBus}" Value="True">
+                                <Setter Property="Background" Value="#FFEFF4FA" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <DockPanel>
+                    <!-- 見出し -->
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding Title}"
+                               Visibility="{Binding IsTrack, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBox DockPanel.Dock="Top" Text="{Binding BusName, UpdateSourceTrigger=LostFocus}" FontWeight="Bold"
+                             ToolTip="バスの名前"
+                             Visibility="{Binding IsBus, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBlock DockPanel.Dock="Top" Text="マスター" FontWeight="Bold"
+                               Visibility="{Binding IsMaster, Converter={StaticResource BoolToVisibility}}" />
+
+                    <!-- グループ（トラックだけ） -->
+                    <DockPanel DockPanel.Dock="Top" Margin="0,2" Visibility="{Binding IsTrack, Converter={StaticResource BoolToVisibility}}"
+                               ToolTip="同じグループのトラックは音量・ミュート・ソロが一緒に動く">
+                        <TextBlock Text="グループ" FontSize="10" Margin="0,0,4,0" />
+                        <ComboBox ItemsSource="{Binding DataContext.GroupChoices, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  DisplayMemberPath="Value" SelectedValuePath="Key" SelectedValue="{Binding Group}" />
+                    </DockPanel>
+
+                    <!-- インサート（マスター以外） -->
+                    <StackPanel DockPanel.Dock="Top" Visibility="{Binding HasChannelControls, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="エフェクト" FontSize="10" Foreground="Gray" Margin="0,2,0,0" />
+                        <ItemsControl ItemsSource="{Binding Inserts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,1">
+                                        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Enabled}" VerticalAlignment="Center" ToolTip="オン／オフ" />
+                                        <Button Content="{Binding Name}" Command="{Binding SelectCommand}" HorizontalContentAlignment="Left"
+                                                ToolTip="クリックでつまみを表示" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Content="＋エフェクト" Click="OnAddInsertClick" IsEnabled="{Binding CanAddInsert}"
+                                ToolTip="エフェクトを追加（最大4つ、上から順にかかる）" />
+                    </StackPanel>
+
+                    <!-- 送り（トラックだけ） -->
+                    <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Sends}" Margin="0,2,0,0"
+                                  Visibility="{Binding IsTrack, Converter={StaticResource BoolToVisibility}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,1">
+                                    <DockPanel>
+                                        <CheckBox DockPanel.Dock="Right" Content="前" IsChecked="{Binding PreFader}" FontSize="10"
+                                                  ToolTip="フェーダーの前から送る（トラックの音量・パンに関係なく送る）" />
+                                        <TextBlock Text="{Binding BusName}" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                    <Slider Minimum="0" Maximum="1" Value="{Binding Level}" ToolTip="{Binding LevelText}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- パン（マスター以外） -->
+                    <StackPanel DockPanel.Dock="Top" Margin="0,4,0,0" Visibility="{Binding HasChannelControls, Converter={StaticResource BoolToVisibility}}">
+                        <DockPanel>
+                            <TextBlock Text="パン" FontSize="10" />
+                            <TextBlock Text="{Binding PanText}" FontSize="10" HorizontalAlignment="Right" />
+                        </DockPanel>
+                        <w:KnobControl Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding Pan}" Width="34" Height="34"
+                                       ToolTip="ダブルクリックで中央" />
+                    </StackPanel>
+
+                    <!-- ミュート・ソロ -->
+                    <UniformGrid DockPanel.Dock="Top" Rows="1" Margin="0,4,0,0">
+                        <ToggleButton Content="M" IsChecked="{Binding Mute}" ToolTip="ミュート" Margin="1"
+                                      Visibility="{Binding HasChannelControls, Converter={StaticResource BoolToVisibility}}" />
+                        <ToggleButton Content="S" IsChecked="{Binding Solo}" ToolTip="ソロ" Margin="1"
+                                      Visibility="{Binding IsTrack, Converter={StaticResource BoolToVisibility}}" />
+                    </UniformGrid>
+
+                    <!-- バスの削除 -->
+                    <Button DockPanel.Dock="Bottom" Content="バスを削除" Command="{Binding RemoveBusCommand}"
+                            Visibility="{Binding IsBus, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding VolumeText}" HorizontalAlignment="Center" FontFamily="Consolas" />
+
+                    <!-- フェーダーとメーター（残りの高さいっぱい） -->
+                    <Grid MinHeight="80" Margin="0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                        </Grid.ColumnDefinitions>
+                        <Slider Orientation="Vertical" Minimum="0" Maximum="1" Value="{Binding Fader}" HorizontalAlignment="Center"
+                                SmallChange="0.01" LargeChange="0.1" ToolTip="音量（いちばん上が 0dB）" />
+                        <w:LevelMeterView Grid.Column="1" Level="{Binding Meter}" Orientation="Vertical" />
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <!-- 上の操作の行 -->
+        <WrapPanel DockPanel.Dock="Top" Margin="4,2">
+            <Button Content="＋バス" Command="{Binding AddBusCommand}" Padding="8,2"
+                    ToolTip="バスを追加（最大4本）。トラックの「送り」で音を集め、リバーブなどを共有する" />
+            <StackPanel Orientation="Horizontal" Margin="12,0,0,0" Visibility="{Binding HasPages, Converter={StaticResource BoolToVisibility}}">
+                <Button Content="◀" Command="{Binding PreviousPageCommand}" ToolTip="前の帯" />
+                <TextBlock Text="{Binding PageText}" Margin="6,0" />
+                <Button Content="▶" Command="{Binding NextPageCommand}" ToolTip="次の帯" />
+            </StackPanel>
+        </WrapPanel>
+
+        <!-- エフェクトのつまみ（帯のエフェクト名をクリックすると出る） -->
+        <Border DockPanel.Dock="Bottom" Margin="4" Padding="6" BorderThickness="1" CornerRadius="3"
+                BorderBrush="{x:Static SystemColors.ActiveBorderBrush}"
+                Visibility="{Binding HasSelectedInsert, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel DataContext="{Binding SelectedInsert}">
+                <WrapPanel DockPanel.Dock="Top">
+                    <TextBlock Text="{Binding Header}" FontWeight="Bold" Margin="0,0,8,0" />
+                    <CheckBox Content="オン" IsChecked="{Binding Enabled}" VerticalAlignment="Center" Margin="4,0" />
+                    <Button Content="↑ 先にかける" Command="{Binding MoveUpCommand}" />
+                    <Button Content="↓ 後にかける" Command="{Binding MoveDownCommand}" />
+                    <Button Content="外す" Command="{Binding RemoveCommand}" />
+                    <Button Content="閉じる" Command="{Binding DataContext.CloseInsertCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                </WrapPanel>
+                <ItemsControl ItemsSource="{Binding Parameters}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Width="84" Margin="4">
+                                <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                <w:KnobControl Minimum="{Binding Min}" Maximum="{Binding Max}" DefaultValue="{Binding Default}"
+                                               Value="{Binding Value}" Width="40" Height="40" ToolTip="ダブルクリックで初期値" />
+                                <TextBlock Text="{Binding ValueText}" HorizontalAlignment="Center" FontSize="10" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </DockPanel>
+        </Border>
+
+        <!-- 帯（右端にマスター） -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ItemsControl x:Name="StripsHost" ItemsSource="{Binding VisibleStrips}" ItemTemplate="{StaticResource StripTemplate}"
+                          SizeChanged="OnStripsSizeChanged">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <ContentControl Grid.Column="1" Content="{Binding Master}" ContentTemplate="{StaticResource StripTemplate}" />
+        </Grid>
+    </DockPanel>
+</UserControl>

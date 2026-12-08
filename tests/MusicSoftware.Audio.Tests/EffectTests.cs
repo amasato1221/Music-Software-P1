@@ -1,7 +1,7 @@
-using MusicSoftware.Recorder.Effects;
+using MusicSoftware.Audio.Effects;
 using NAudio.Wave;
 
-namespace MusicSoftware.Recorder.Tests;
+namespace MusicSoftware.Audio.Tests;
 
 /// <summary>エフェクト（EffectParameter / EffectBase / 6種類）のテスト。</summary>
 public class EffectTests

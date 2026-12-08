@@ -39,7 +39,7 @@ public class ShortcutSettingsViewModelTests
         ShortcutSettingsViewModel vm = Create();
         Assert.NotSame(_current, vm.Bindings);
         Assert.Equal(_current.Catalog.Commands.Count, vm.Rows.Count);
-        Assert.Equal(new[] { "すべて", "アプリ全体", "プレイヤー", "シーケンサー" }, vm.ScopeChoices.Select(c => c.Name));
+        Assert.Equal(new[] { "すべて", "アプリ全体", "プレイヤー", "シーケンサー", "audioedit" }, vm.ScopeChoices.Select(c => c.Name));   // 渡していないモードは ID のまま
         Assert.False(vm.HasSelection);
         Assert.Equal("一覧から操作を選んでください", vm.SelectionHint);
         Assert.False(vm.CaptureKeyCommand.CanExecute(null));

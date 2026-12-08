@@ -168,6 +168,7 @@ public class ShortcutModelTests
         Assert.Empty(catalog.Find("App.KeyAssign")!.DefaultKeys);
         Assert.Equal(ModeIds.Player, catalog.Find("Player.PlayPause")!.Scope);
         Assert.Equal(2, catalog.Find("Sequencer.Redo")!.DefaultKeys.Count);
+        Assert.Equal(ShortcutCatalog.AudioEditScope, catalog.Find("AudioEdit.PlayStop")!.Scope);
         Assert.Null(catalog.Find("Nothing"));
 
         // ID の重なりがない

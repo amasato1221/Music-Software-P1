@@ -135,7 +135,7 @@ public sealed class PianoRollControl : FrameworkElement
         // ── 鍵盤 ──
         dc.PushClip(new RectangleGeometry(new Rect(0, RulerHeight, KeyWidth, h)));
         dc.PushTransform(new TranslateTransform(0, RulerHeight));
-        DrawKeys(dc, roll, h);
+        DrawKeys(dc, roll, h, vm.ShowNoteNumbers);
         dc.Pop();
         dc.Pop();
 
@@ -516,7 +516,32 @@ public sealed class PianoRollControl : FrameworkElement
         {
             bool isSelected = roll.IsSelected(n);
             DrawNote(dc, roll, n, isSelected ? SelectedNote : NoteBrush(index, n.Velocity), isSelected ? SelectedPen : NotePen, w, h);
+            if (vm.ShowNoteNumbers)
+            {
+                DrawNoteNumber(dc, roll, n, w, h);
+            }
         }
+    }
+
+    // 編集中のトラックの音に、入りきるときだけノート番号を書く
+    private void DrawNoteNumber(DrawingContext dc, PianoRollViewModel roll, NoteEvent n, double w, double h)
+    {
+        double x = roll.TickToX(n.StartTick);
+        double width = roll.TickToX(n.EndTick) - x;
+        double y = roll.NoteToY(n.Note);
+        if (roll.NoteHeight < 9 || x + width < 0 || x > w || y + roll.NoteHeight < 0 || y > h)
+        {
+            return;
+        }
+
+        FormattedText label = Text(n.Note.ToString(CultureInfo.InvariantCulture), Math.Min(11, roll.NoteHeight - 1));
+        if (label.Width + 4 > width)
+        {
+            return;
+        }
+
+        label.SetForegroundBrush(Brushes.Black);
+        dc.DrawText(label, new Point(x + 2, y + ((roll.NoteHeight - label.Height) / 2)));
     }
 
     private static int IndexOf(SequencerProject project, SequencerTrack track)
@@ -551,7 +576,7 @@ public sealed class PianoRollControl : FrameworkElement
         dc.DrawLine(PlayheadPen, new Point(x, 0), new Point(x, h));
     }
 
-    private void DrawKeys(DrawingContext dc, PianoRollViewModel roll, double h)
+    private void DrawKeys(DrawingContext dc, PianoRollViewModel roll, double h, bool showNumbers)
     {
         int bottom = roll.YToNote(h);
         for (int n = roll.TopNote; n >= bottom; n--)
@@ -565,10 +590,14 @@ public sealed class PianoRollControl : FrameworkElement
                 dc.DrawRectangle(DisabledKey, null, keyRect);
             }
 
-            if (n % 12 == 0 && roll.NoteHeight >= 9)
+            // ノート番号の表示中はすべての段に「音名 番号」を、それ以外は C の段だけ音名を書く
+            if ((showNumbers || n % 12 == 0) && roll.NoteHeight >= 9)
             {
-                FormattedText label = Text(NoteUtil.ToName(n), Math.Min(11, roll.NoteHeight - 1));
-                label.SetForegroundBrush(Brushes.Black);
+                string text = showNumbers ? $"{NoteUtil.ToName(n)} {n}" : NoteUtil.ToName(n);
+                FormattedText label = Text(text, Math.Min(showNumbers ? 10 : 11, roll.NoteHeight - 1));
+
+                // 黒鍵の段は黒地と暗い地に重なるため明るい文字にする
+                label.SetForegroundBrush(black ? TextBrush : Brushes.Black);
                 dc.DrawText(label, new Point(KeyWidth - label.Width - 3, y + ((roll.NoteHeight - label.Height) / 2)));
             }
         }

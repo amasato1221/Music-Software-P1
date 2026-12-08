@@ -12,6 +12,9 @@ public sealed class SequencerSettings
     /// <summary>メトロノームの音量（0～1）</summary>
     public float MetronomeVolume { get; set; } = 0.5f;
 
+    /// <summary>ピアノロールの鍵盤と選んだ音にノート番号（C4＝60）を表示するか</summary>
+    public bool ShowNoteNumbers { get; set; }
+
     /// <summary>グリッドの番号（Quantizer.Grids の位置）</summary>
     public int GridIndex { get; set; } = 2;
 

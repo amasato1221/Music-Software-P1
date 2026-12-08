@@ -251,7 +251,7 @@ public sealed class AccompanimentViewModelTests
         AddChords();
         Assert.True(Vm.Generate());
         Assert.True(Project.Tracks[1].IsDrum);
-        Assert.Null(Project.Tracks[1].InstrumentPreset);
+        Assert.Equal(MusicSoftware.Sequencer.Drums.DrumLibrary.DefaultKitPreset, Project.Tracks[1].InstrumentPreset);
     }
 
     [Fact]

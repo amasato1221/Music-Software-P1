@@ -89,6 +89,11 @@ public sealed class SequencerTrack
     /// <summary>ドラムトラックか（MIDI のチャンネル10）</summary>
     public bool IsDrum { get; set; }
 
+    /// <summary>
+    /// ステップ入力で打ち込むノート番号（0～127）。null ならステップ入力の行にせず、ノートを小さく表示する。
+    /// </summary>
+    public int? StepNote { get; set; }
+
     /// <summary>ミュート</summary>
     public bool Mute { get; set; }
 

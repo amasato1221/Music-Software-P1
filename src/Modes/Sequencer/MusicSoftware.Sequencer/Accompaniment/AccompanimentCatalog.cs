@@ -1,3 +1,4 @@
+using MusicSoftware.Sequencer.Drums;
 using MusicSoftware.Sequencer.Model;
 
 namespace MusicSoftware.Sequencer.Accompaniment;
@@ -77,10 +78,10 @@ public static class AccompanimentCatalog
     /// <summary>ジャンルの名前。</summary>
     public static string GenreName(AccompanimentGenre genre) => Genres.First(g => g.Key == genre).Value;
 
-    /// <summary>新しいトラックの音色（シンセの組み込みプリセット名。ドラムは null）。</summary>
+    /// <summary>新しいトラックの音色（シンセの組み込みプリセット名。ドラムは内蔵キットのスタンダード）。</summary>
     public static string? DefaultPreset(SessionPart part, int style) => part switch
     {
-        SessionPart.Drums => null,
+        SessionPart.Drums => DrumLibrary.DefaultKitPreset,
         SessionPart.Bass => "シンセベース",
         SessionPart.Keys => style == 2 ? "プラック" : "オルガン",
         _ => style == 2 ? "シンセベース" : style == 1 ? "シンセブラス" : "パッド",

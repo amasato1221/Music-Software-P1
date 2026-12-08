@@ -52,7 +52,6 @@ public class AccompanimentGeneratorTests
     }
 
     [Theory]
-    [InlineData(SessionPart.Drums, 0, null)]
     [InlineData(SessionPart.Bass, 0, "シンセベース")]
     [InlineData(SessionPart.Keys, 0, "オルガン")]
     [InlineData(SessionPart.Keys, 2, "プラック")]
@@ -61,6 +60,10 @@ public class AccompanimentGeneratorTests
     [InlineData(SessionPart.Synth, 2, "シンセベース")]
     public void 選択肢_トラックの音色(SessionPart part, int style, string? expected) =>
         Assert.Equal(expected, AccompanimentCatalog.DefaultPreset(part, style));
+
+    [Fact]
+    public void 選択肢_ドラムの音色は内蔵キット() =>
+        Assert.Equal(MusicSoftware.Sequencer.Drums.DrumLibrary.DefaultKitPreset, AccompanimentCatalog.DefaultPreset(SessionPart.Drums, 0));
 
     [Fact]
     public void 選択肢_トラック名と設定の正規化()

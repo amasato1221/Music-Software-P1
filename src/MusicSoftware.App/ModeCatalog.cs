@@ -1,4 +1,7 @@
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Browser;
+using MusicSoftware.Browser.Views;
+using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Player.Views;
@@ -21,6 +24,8 @@ public static class ModeCatalog
     /// </summary>
     public static IReadOnlyList<IModeViewFactory> CreateAll(ModeContext context, IAppLogger logger)
     {
+        // 素材ブラウザの読み込み先・素材の知らせ元。全モードを作ったあとに登録する
+        var assetRouter = new AssetLoadRouter(context.Navigator);
         var creators = new (string Id, string Name, int Order, Func<IModeViewFactory> Create)[]
         {
             (ModeIds.Player, "プレイヤー", 10, () => new PlayerModeViewFactory(context)),
@@ -28,6 +33,7 @@ public static class ModeCatalog
             (ModeIds.Sequencer, "シーケンサー", 30, () => new SequencerModeViewFactory(context)),
             (ModeIds.Recorder, "録音・エフェクト", 40, () => new RecorderModeViewFactory(context)),
             (SamplerMode.Id, SamplerMode.DisplayName, SamplerMode.Order, () => new SamplerModeViewFactory(context)),
+            (BrowserMode.Id, BrowserMode.DisplayName, BrowserMode.Order, () => new BrowserModeViewFactory(context, assetRouter)),
         };
 
         var result = new List<IModeViewFactory>();
@@ -42,6 +48,12 @@ public static class ModeCatalog
                 logger.Error($"モード「{name}」を作成できませんでした", ex);
                 result.Add(new PlaceholderModeViewFactory(new PlaceholderModeModule(id, name, "読み込みに失敗しました（ログを確認してください）", order)));
             }
+        }
+
+        // 素材ブラウザとつなぐ：IAssetLoadTarget / IAssetProvider を実装しているモードを登録する
+        foreach (IModeViewFactory factory in result)
+        {
+            assetRouter.RegisterModule(factory.Module);
         }
 
         return result;

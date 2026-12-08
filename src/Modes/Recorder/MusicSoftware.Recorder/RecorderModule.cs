@@ -1,12 +1,16 @@
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Recorder.Platform;
 using MusicSoftware.Recorder.ViewModels;
 
 namespace MusicSoftware.Recorder;
 
-/// <summary>録音・エフェクトモード（IModeModule の実装）。中身は RecorderViewModel に任せる。</summary>
-public sealed class RecorderModule : IModeModule
+/// <summary>
+/// 録音・エフェクトモード（IModeModule の実装）。中身は RecorderViewModel に任せる。
+/// 素材ブラウザにエフェクトのプリセットを知らせ、素材ブラウザからプリセットを読み込める。
+/// </summary>
+public sealed class RecorderModule : IModeModule, IAssetProvider, IAssetLoadTarget
 {
     private readonly RecorderViewModel _viewModel;
 
@@ -48,6 +52,26 @@ public sealed class RecorderModule : IModeModule
 
     /// <inheritdoc />
     public void SaveState() => _viewModel.SaveState();
+
+    /// <inheritdoc />
+    public string AssetSourceName => RecorderMode.DisplayName;
+
+    /// <inheritdoc />
+    string IAssetLoadTarget.ModeId => ModeIds.Recorder;
+
+    /// <inheritdoc />
+    public IReadOnlyList<AssetReference> ListAssets() =>
+        _viewModel.ListPresetNames().Select(n => new AssetReference(AssetKind.EffectPreset, n, null)).ToArray();
+
+    /// <inheritdoc />
+    public string? GetLoadLabel(AssetKind kind) => kind == AssetKind.EffectPreset ? "録音・エフェクトで使う" : null;
+
+    /// <inheritdoc />
+    public bool LoadAsset(AssetReference asset)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        return asset.Kind == AssetKind.EffectPreset && _viewModel.LoadPresetByName(asset.Name);
+    }
 
     /// <inheritdoc />
     public void Dispose() => _viewModel.Dispose();

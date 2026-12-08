@@ -1,6 +1,7 @@
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Synth.Engine;
 using MusicSoftware.Synth.Presets;
@@ -11,8 +12,10 @@ namespace MusicSoftware.Synth;
 /// <summary>
 /// シンセサイザーモード本体。<see cref="ISynthesizerFactory"/> も実装しているため、
 /// App がシーケンサー用の楽器の作成元として自動でつなぐ（詳細設計 2.6）。
+/// <see cref="IAssetProvider"/> と <see cref="IAssetLoadTarget"/> も実装しているため、
+/// 素材ブラウザにプリセットの一覧を知らせ、素材ブラウザからプリセットを読み込める。
 /// </summary>
-public sealed class SynthModeModule : IModeModule, ISynthesizerFactory
+public sealed class SynthModeModule : IModeModule, ISynthesizerFactory, IAssetProvider, IAssetLoadTarget
 {
     private readonly ModeContext _context;
     private readonly PresetRepository _presets;
@@ -117,6 +120,26 @@ public sealed class SynthModeModule : IModeModule, ISynthesizerFactory
         var engine = new SynthEngine(_presets);
         engine.LoadPreset(presetName ?? BuiltInPresets.DefaultName);
         return engine;
+    }
+
+    /// <inheritdoc />
+    public string AssetSourceName => "シンセ";
+
+    /// <inheritdoc />
+    string IAssetLoadTarget.ModeId => ModeIds.Synth;
+
+    /// <inheritdoc />
+    public IReadOnlyList<AssetReference> ListAssets() =>
+        _presets.Names.Select(n => new AssetReference(AssetKind.SynthPreset, n, null, n)).ToArray();
+
+    /// <inheritdoc />
+    public string? GetLoadLabel(AssetKind kind) => kind == AssetKind.SynthPreset ? "シンセで使う" : null;
+
+    /// <inheritdoc />
+    public bool LoadAsset(AssetReference asset)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        return asset.Kind == AssetKind.SynthPreset && SynthViewModel.LoadPreset(asset.Name);
     }
 
     /// <inheritdoc />

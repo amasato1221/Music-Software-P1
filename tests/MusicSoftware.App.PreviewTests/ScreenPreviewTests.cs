@@ -1,7 +1,9 @@
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Navigation;
 using System.Windows.Threading;
 using MusicSoftware.App.Services;
 using MusicSoftware.App.Views;
@@ -56,11 +58,29 @@ public class ScreenPreviewTests
         }
     }
 
+    /// <summary>
+    /// "/Assets/app.ico" などの相対パックURIを、アプリ本体（MusicSoftware.App）から探すようにする。
+    /// </summary>
+    /// <remarks>
+    /// WPF は相対パックURIを入口のアセンブリから探すが、テスト実行時の入口はテストホストなので
+    /// app.ico が見つからない。Application.ResourceAssembly の setter は入口のアセンブリがあると
+    /// 例外になるため、WPF 内部の保存先（Application と BaseUriHelper）をリフレクションで書き換える。
+    /// テスト専用の処理で、アプリ本体の動作には関係しない。
+    /// </remarks>
+    private static void UseAppAsResourceAssembly()
+    {
+        Assembly appAssembly = typeof(App).Assembly;
+        FieldInfo appField = typeof(Application).GetField("_resourceAssembly", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("Application._resourceAssembly が見つかりません。");
+        appField.SetValue(null, appAssembly);
+        PropertyInfo uriProperty = typeof(BaseUriHelper).GetProperty("ResourceAssembly", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("BaseUriHelper.ResourceAssembly が見つかりません。");
+        uriProperty.SetValue(null, appAssembly);
+    }
+
     private static void Capture()
     {
-        // テスト実行時の入口はテストホストなので、"/Assets/app.ico" などの相対パックURIを
-        // アプリ本体のアセンブリから探すように指定する（指定しないと app.ico が見つからない）。
-        Application.ResourceAssembly = typeof(App).Assembly;
+        UseAppAsResourceAssembly();
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.InitializeComponent(); // App.xaml のリソース（ダークテーマ）を読み込む
         WindowTheme.Install();

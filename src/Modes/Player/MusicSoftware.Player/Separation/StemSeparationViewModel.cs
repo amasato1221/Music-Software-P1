@@ -1,0 +1,610 @@
+using System.Collections.ObjectModel;
+using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Player.Models;
+
+namespace MusicSoftware.Player.Separation;
+
+/// <summary>
+/// 「パート分離」画面の ViewModel。曲をボーカル・ドラム・ベース・その他に分けて保存し、パートごとにミュート・ソロ・音量を変えて再生する。
+/// UI スレッドからだけ呼ぶこと（裏のスレッドの進み具合は UI スレッドへ移してから反映する）。
+/// </summary>
+public sealed class StemSeparationViewModel : ObservableObject, IDisposable
+{
+    /// <summary>設定の区画</summary>
+    public const string SettingsSection = "player.stems";
+
+    /// <summary>画面に常に出す注意</summary>
+    public const string NoticeText =
+        "AI で音を分けるため、ほかのパートの音が少し残ることがあります。分離した音も元の曲の著作権の対象です。個人で楽しむ範囲で使ってください。";
+
+    private const string DialogTitle = "パート分離";
+
+    /// <summary>残り時間を出し始める進み具合（はじめは見積もりがぶれるため）</summary>
+    private const double MinProgressForEstimate = 0.05;
+
+    private readonly ModeContext _context;
+    private readonly StemSeparationDependencies _deps;
+    private readonly Action<IReadOnlyList<string>> _addToPlaylist;
+    private readonly Action _pauseMainPlayer;
+    private readonly StemSeparationSettings _settings;
+    private readonly StemSeparationService _service;
+    private readonly StemModelDownloader _downloader;
+    private readonly StemMixPlayer _player;
+    private CancellationTokenSource? _cancel;
+    private string? _sourcePath;
+    private string _saveFolder;
+    private bool _isBusy;
+    private double _progressPercent;
+    private bool _isIndeterminate;
+    private string _statusText = string.Empty;
+    private string? _resultFolder;
+    private bool _disposed;
+
+    /// <summary>作成する。前回の保存先を読み込む。</summary>
+    /// <param name="context">共通サービス</param>
+    /// <param name="deps">部品</param>
+    /// <param name="addToPlaylist">書き出したファイルをプレイリストへ追加する処理</param>
+    /// <param name="pauseMainPlayer">パートの再生を始めるときにプレイヤーの再生を止める処理</param>
+    public StemSeparationViewModel(ModeContext context, StemSeparationDependencies deps, Action<IReadOnlyList<string>> addToPlaylist, Action pauseMainPlayer)
+    {
+        _context = context ?? throw new ArgumentNullException(nameof(context));
+        _deps = deps ?? throw new ArgumentNullException(nameof(deps));
+        _addToPlaylist = addToPlaylist ?? throw new ArgumentNullException(nameof(addToPlaylist));
+        _pauseMainPlayer = pauseMainPlayer ?? throw new ArgumentNullException(nameof(pauseMainPlayer));
+        _service = new StemSeparationService(deps);
+        _downloader = new StemModelDownloader(deps);
+        _player = new StemMixPlayer(context.AudioOutput, deps.OpenDecoder);
+        _player.PlaybackEnded += OnPlaybackEnded;
+
+        _settings = context.Settings.Load<StemSeparationSettings>(SettingsSection);
+        _saveFolder = string.IsNullOrWhiteSpace(_settings.SaveFolder) ? deps.DefaultSaveFolder : _settings.SaveFolder;
+
+        ChooseFileCommand = new RelayCommand(ChooseFile, () => !_isBusy);
+        SeparateCommand = new RelayCommand(() => _ = SeparateAsync(), () => CanSeparate);
+        CancelCommand = new RelayCommand(Cancel, () => _isBusy);
+        DownloadModelCommand = new RelayCommand(() => _ = DownloadModelAsync(), () => !_isBusy && !IsModelInstalled);
+        ChangeFolderCommand = new RelayCommand(ChangeFolder, () => !_isBusy);
+        OpenFolderCommand = new RelayCommand(OpenFolder);
+        OpenResultCommand = new RelayCommand(OpenResult, () => !_isBusy);
+        PlayPauseCommand = new RelayCommand(PlayPause, () => HasStems);
+        StopCommand = new RelayCommand(Stop, () => HasStems);
+        ExportMixCommand = new RelayCommand(() => _ = ExportMixAsync(), () => HasStems && !_isBusy);
+    }
+
+    // ───────────── 表示する値 ─────────────
+
+    /// <summary>分離する曲</summary>
+    public string? SourcePath
+    {
+        get => _sourcePath;
+        private set
+        {
+            if (SetProperty(ref _sourcePath, value))
+            {
+                OnPropertyChanged(nameof(SourceName));
+                RaiseCommands();
+            }
+        }
+    }
+
+    /// <summary>分離する曲の名前（未選択なら案内）</summary>
+    public string SourceName => _sourcePath is null ? "（曲を選んでください）" : Path.GetFileName(_sourcePath);
+
+    /// <summary>保存先</summary>
+    public string SaveFolder
+    {
+        get => _saveFolder;
+        private set => SetProperty(ref _saveFolder, value);
+    }
+
+    /// <summary>モデルを取得済みか</summary>
+    public bool IsModelInstalled => _downloader.IsInstalled;
+
+    /// <summary>モデルの状態の説明</summary>
+    public string ModelStatusText => IsModelInstalled
+        ? $"AI モデル：{StemModelInfo.DisplayName}（取得済み）"
+        : $"AI モデル：{StemModelInfo.DisplayName}（未取得。初めて分離するときに取得します）";
+
+    /// <summary>処理中か（モデルの取得・分離・書き出し）</summary>
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            // Begin（false→true）と End（true→false）からだけ呼ぶので、値は必ず変わる
+            _isBusy = value;
+            OnPropertyChanged();
+            RaiseCommands();
+        }
+    }
+
+    /// <summary>分離を始められるか（処理中でなく、曲を選んでいる）</summary>
+    public bool CanSeparate => !_isBusy && _sourcePath is not null;
+
+    /// <summary>進み具合（0～100）</summary>
+    public double ProgressPercent
+    {
+        get => _progressPercent;
+        private set => SetProperty(ref _progressPercent, value);
+    }
+
+    /// <summary>進み具合が分からないか</summary>
+    public bool IsIndeterminate
+    {
+        get => _isIndeterminate;
+        private set => SetProperty(ref _isIndeterminate, value);
+    }
+
+    /// <summary>状態の説明</summary>
+    public string StatusText
+    {
+        get => _statusText;
+        private set => SetProperty(ref _statusText, value);
+    }
+
+    /// <summary>今読み込んでいる分離結果のフォルダ</summary>
+    public string? ResultFolder
+    {
+        get => _resultFolder;
+        private set => SetProperty(ref _resultFolder, value);
+    }
+
+    /// <summary>分離したパート</summary>
+    public ObservableCollection<StemChannelViewModel> Stems { get; } = new();
+
+    /// <summary>パートを読み込んでいるか</summary>
+    public bool HasStems => Stems.Count > 0;
+
+    /// <summary>パートを再生中か</summary>
+    public bool IsPlaying => _player.IsPlaying;
+
+    /// <summary>再生位置（秒）。設定するとその位置へ移る。</summary>
+    public double PositionSeconds
+    {
+        get => _player.Position.TotalSeconds;
+        set
+        {
+            _player.Position = TimeSpan.FromSeconds(Math.Max(0, value));
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(PositionText));
+        }
+    }
+
+    /// <summary>長さ（秒）</summary>
+    public double DurationSeconds => _player.Duration.TotalSeconds;
+
+    /// <summary>「位置 / 長さ」の表示</summary>
+    public string PositionText => $"{TimeFormat.Format(_player.Position)} / {TimeFormat.Format(_player.Duration)}";
+
+    // ───────────── 操作 ─────────────
+
+    /// <summary>曲を選ぶ</summary>
+    public RelayCommand ChooseFileCommand { get; }
+
+    /// <summary>分離する</summary>
+    public RelayCommand SeparateCommand { get; }
+
+    /// <summary>中止する</summary>
+    public RelayCommand CancelCommand { get; }
+
+    /// <summary>モデルを取得する</summary>
+    public RelayCommand DownloadModelCommand { get; }
+
+    /// <summary>保存先を変える</summary>
+    public RelayCommand ChangeFolderCommand { get; }
+
+    /// <summary>保存先（分離結果があればそのフォルダ）を開く</summary>
+    public RelayCommand OpenFolderCommand { get; }
+
+    /// <summary>前に分離したフォルダを開いて読み込む</summary>
+    public RelayCommand OpenResultCommand { get; }
+
+    /// <summary>パートの再生・一時停止</summary>
+    public RelayCommand PlayPauseCommand { get; }
+
+    /// <summary>パートの停止</summary>
+    public RelayCommand StopCommand { get; }
+
+    /// <summary>今の聞こえ方（ミュート・ソロ・音量）で1つの WAV に書き出す</summary>
+    public RelayCommand ExportMixCommand { get; }
+
+    /// <summary>分離する曲を決める（処理中や空のときは何もしない）。プレイヤーの選択中の曲を渡す。</summary>
+    public void SetSource(string? path)
+    {
+        if (_isBusy || string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        SourcePath = path;
+    }
+
+    /// <summary>
+    /// 分離する。モデルが無ければ先に取得する（確認あり）。終わったらパートを読み込む。
+    /// </summary>
+    public async Task SeparateAsync()
+    {
+        if (!CanSeparate)
+        {
+            return;
+        }
+
+        if (!IsModelInstalled && !await DownloadModelAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        string source = _sourcePath!;
+        string folder = _service.MakeOutputFolder(_saveFolder, source);
+        UnloadStems();
+        CancellationToken token = Begin("分離の準備をしています…（AI モデルの読み込みに少し時間がかかります）");
+        DateTimeOffset started = _deps.Time.GetUtcNow();
+        StemSeparationResult? result = null;
+        try
+        {
+            await _deps.RunInBackground(() => result = _service.Separate(
+                source,
+                folder,
+                p => _context.Dispatcher.Post(() => ReportSeparation(p, started)),
+                token)).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            End("分離を中止しました。");
+            return;
+        }
+        catch (StemModelLoadException ex)
+        {
+            // 壊れたモデルは消して、次に分離するときに取得し直す
+            _context.Logger.Error("パート分離のモデルを開けませんでした", ex);
+            _deps.DeleteFile(_deps.ModelPath);
+            NotifyModelState();
+            End("AI モデルを開けませんでした。");
+            _context.Dialogs.ShowError(DialogTitle, ex.Message + "\nもう一度「分離する」を押すと、モデルを取得し直します。");
+            return;
+        }
+        catch (Exception ex)
+        {
+            _context.Logger.Error("パート分離に失敗しました", ex);
+            End("分離できませんでした。");
+            _context.Dialogs.ShowError(DialogTitle, "分離できませんでした。\n" + ex.Message);
+            return;
+        }
+
+        TimeSpan elapsed = _deps.Time.GetUtcNow() - started;
+        End($"分離しました（{TimeFormat.Format(elapsed)} かかりました）。");
+        _context.Status.Report("パート分離が終わりました");
+        LoadStems(result!.Folder, result.Files);
+    }
+
+    /// <summary>モデルを取得する（確認あり）。取得できたら true。</summary>
+    public async Task<bool> DownloadModelAsync()
+    {
+        if (_isBusy || !_context.Dialogs.Confirm(DialogTitle, StemModelInfo.DownloadConfirmMessage))
+        {
+            return false;
+        }
+
+        CancellationToken token = Begin("AI モデルを取得しています…");
+        try
+        {
+            await _downloader.DownloadAsync(
+                StemModelInfo.DownloadUrl,
+                (received, total) => _context.Dispatcher.Post(() => ReportDownload(received, total)),
+                token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            End("モデルの取得を中止しました。");
+            return false;
+        }
+        catch (Exception ex)
+        {
+            _context.Logger.Error("パート分離のモデルを取得できませんでした", ex);
+            End("モデルを取得できませんでした。");
+            _context.Dialogs.ShowError(DialogTitle, "AI モデルを取得できませんでした。インターネットの接続を確かめて、もう一度試してください。\n" + ex.Message);
+            return false;
+        }
+
+        NotifyModelState();
+        End("AI モデルを取得しました。");
+        return true;
+    }
+
+    /// <summary>今の聞こえ方で1つの WAV に書き出し、プレイリストに追加する。</summary>
+    public async Task ExportMixAsync()
+    {
+        if (!HasStems || _isBusy)
+        {
+            return;
+        }
+
+        bool anySolo = Stems.Any(s => s.IsSolo);
+        var files = Stems.Select(s => s.Path).ToList();
+        var gains = Stems.Select(s => s.EffectiveGain(anySolo)).ToList();
+        if (gains.All(g => g <= 0f))
+        {
+            _context.Dialogs.ShowError(DialogTitle, "鳴っているパートがありません。ミュート・ソロ・音量を確かめてください。");
+            return;
+        }
+
+        string? path = _context.Dialogs.SaveFile("混ぜて書き出す", "WAV ファイル|*.wav", MixFileName(anySolo));
+        if (path is null)
+        {
+            return;
+        }
+
+        CancellationToken token = Begin("書き出しています…");
+        try
+        {
+            await _deps.RunInBackground(() => _service.ExportMix(files, gains, path, token)).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            End("書き出しを中止しました。");
+            return;
+        }
+        catch (Exception ex)
+        {
+            _context.Logger.Error("パートの書き出しに失敗しました", ex);
+            End("書き出せませんでした。");
+            _context.Dialogs.ShowError(DialogTitle, "書き出せませんでした。\n" + ex.Message);
+            return;
+        }
+
+        End($"書き出しました：{Path.GetFileName(path)}（プレイリストに追加しました）");
+        _addToPlaylist([path]);
+    }
+
+    /// <summary>書き出すファイル名の候補（例「曲名_ドラム+ベース+その他.wav」、全部鳴っていれば「曲名_全パート.wav」）。</summary>
+    internal string MixFileName(bool anySolo)
+    {
+        var audible = Stems.Where(s => s.EffectiveGain(anySolo) > 0f).Select(s => s.Name).ToList();
+        string parts = audible.Count == Stems.Count ? "全パート" : string.Join("+", audible);
+        string song = _resultFolder is null ? "曲" : Path.GetFileName(_resultFolder.TrimEnd('\\', '/'));
+        return $"{song}_{parts}.wav";
+    }
+
+    /// <summary>位置の表示を更新する（画面の定期処理から呼ぶ）。</summary>
+    public void Tick()
+    {
+        if (HasStems)
+        {
+            OnPropertyChanged(nameof(PositionSeconds));
+            OnPropertyChanged(nameof(PositionText));
+        }
+    }
+
+    /// <summary>設定を保存する。</summary>
+    public void SaveState()
+    {
+        _settings.SaveFolder = _saveFolder;
+        _context.Settings.Save(SettingsSection, _settings);
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _cancel?.Cancel();
+        _cancel?.Dispose();
+        _cancel = null;
+        _player.PlaybackEnded -= OnPlaybackEnded;
+        _player.Dispose();
+        _service.Dispose();
+    }
+
+    // ───────────── 内部 ─────────────
+
+    private void ChooseFile()
+    {
+        IReadOnlyList<string> files = _context.Dialogs.OpenFiles("分離する曲を選ぶ", SupportedFormats.AudioFilter, multiselect: false);
+        if (files.Count > 0)
+        {
+            SetSource(files[0]);
+        }
+    }
+
+    private void Cancel() => _cancel?.Cancel();
+
+    private void ChangeFolder()
+    {
+        string? folder = _context.Dialogs.PickFolder("パート分離の保存先を選ぶ");
+        if (folder is not null)
+        {
+            SaveFolder = folder;
+            SaveState();
+        }
+    }
+
+    private void OpenFolder()
+    {
+        string target = _resultFolder ?? _saveFolder;
+        if (!_deps.DirectoryExists(target))
+        {
+            _deps.CreateDirectory(target);
+        }
+
+        _deps.OpenInExplorer(target);
+    }
+
+    private void OpenResult()
+    {
+        string? folder = _context.Dialogs.PickFolder("分離したフォルダを選ぶ（drums.wav などがあるフォルダ）");
+        if (folder is null)
+        {
+            return;
+        }
+
+        IReadOnlyList<(StemKind Kind, string Path)> files = _service.FindStemFiles(folder);
+        if (files.Count == 0)
+        {
+            _context.Dialogs.ShowError(DialogTitle, "このフォルダには分離したファイル（drums.wav・bass.wav・other.wav・vocals.wav）がありません。");
+            return;
+        }
+
+        LoadStems(folder, files);
+    }
+
+    private void LoadStems(string folder, IReadOnlyList<(StemKind Kind, string Path)> files)
+    {
+        UnloadStems();
+        try
+        {
+            _player.Load(files.Select(f => f.Path).ToList());
+        }
+        catch (Exception ex)
+        {
+            _context.Logger.Error("分離したファイルを読み込めませんでした", ex);
+            _context.Dialogs.ShowError(DialogTitle, "分離したファイルを読み込めませんでした。\n" + ex.Message);
+            return;
+        }
+
+        foreach (var (kind, path) in files)
+        {
+            Stems.Add(new StemChannelViewModel(kind, path, ApplyGains));
+        }
+
+        ResultFolder = folder;
+        ApplyGains();
+        NotifyStems();
+    }
+
+    private void UnloadStems()
+    {
+        _player.Unload();
+        Stems.Clear();
+        ResultFolder = null;
+        NotifyStems();
+    }
+
+    /// <summary>ミュート・ソロ・音量を再生に反映する。</summary>
+    private void ApplyGains()
+    {
+        bool anySolo = Stems.Any(s => s.IsSolo);
+        for (int i = 0; i < Stems.Count; i++)
+        {
+            _player.SetGain(i, Stems[i].EffectiveGain(anySolo));
+        }
+    }
+
+    private void PlayPause()
+    {
+        if (_player.IsPlaying)
+        {
+            _player.Pause();
+        }
+        else
+        {
+            _pauseMainPlayer();
+            _player.Play();
+        }
+
+        OnPropertyChanged(nameof(IsPlaying));
+    }
+
+    private void Stop()
+    {
+        _player.Stop();
+        OnPropertyChanged(nameof(IsPlaying));
+        Tick();
+    }
+
+    private void OnPlaybackEnded(object? sender, EventArgs e) =>
+        _context.Dispatcher.Post(() => OnPropertyChanged(nameof(IsPlaying)));
+
+    private CancellationToken Begin(string status)
+    {
+        _cancel?.Dispose();
+        _cancel = new CancellationTokenSource();
+        ProgressPercent = 0;
+        IsIndeterminate = true;
+        StatusText = status;
+        IsBusy = true;
+        return _cancel.Token;
+    }
+
+    private void End(string status)
+    {
+        IsIndeterminate = false;
+        StatusText = status;
+        IsBusy = false;
+    }
+
+    private void ReportSeparation(double progress, DateTimeOffset started)
+    {
+        if (!_isBusy)
+        {
+            return;
+        }
+
+        IsIndeterminate = false;
+        ProgressPercent = progress * 100;
+        string text = $"分離しています… {progress * 100:0}%";
+        if (progress >= MinProgressForEstimate)
+        {
+            TimeSpan elapsed = _deps.Time.GetUtcNow() - started;
+            TimeSpan remaining = TimeSpan.FromSeconds(elapsed.TotalSeconds * (1 - progress) / progress);
+            text += $"（残り 約 {TimeFormat.Format(remaining)}）";
+        }
+
+        StatusText = text;
+    }
+
+    private void ReportDownload(long received, long? total)
+    {
+        if (!_isBusy)
+        {
+            return;
+        }
+
+        const double MegaByte = 1024 * 1024;
+        if (total is > 0)
+        {
+            IsIndeterminate = false;
+            ProgressPercent = Math.Min(100, received * 100.0 / total.Value);
+            StatusText = $"AI モデルを取得しています… {received / MegaByte:0} / {total.Value / MegaByte:0} MB";
+        }
+        else
+        {
+            StatusText = $"AI モデルを取得しています… {received / MegaByte:0} MB";
+        }
+    }
+
+    private void NotifyModelState()
+    {
+        OnPropertyChanged(nameof(IsModelInstalled));
+        OnPropertyChanged(nameof(ModelStatusText));
+        DownloadModelCommand.RaiseCanExecuteChanged();
+    }
+
+    private void NotifyStems()
+    {
+        OnPropertyChanged(nameof(HasStems));
+        OnPropertyChanged(nameof(IsPlaying));
+        OnPropertyChanged(nameof(DurationSeconds));
+        OnPropertyChanged(nameof(PositionSeconds));
+        OnPropertyChanged(nameof(PositionText));
+        PlayPauseCommand.RaiseCanExecuteChanged();
+        StopCommand.RaiseCanExecuteChanged();
+        ExportMixCommand.RaiseCanExecuteChanged();
+    }
+
+    private void RaiseCommands()
+    {
+        OnPropertyChanged(nameof(CanSeparate));
+        ChooseFileCommand.RaiseCanExecuteChanged();
+        SeparateCommand.RaiseCanExecuteChanged();
+        CancelCommand.RaiseCanExecuteChanged();
+        DownloadModelCommand.RaiseCanExecuteChanged();
+        ChangeFolderCommand.RaiseCanExecuteChanged();
+        OpenResultCommand.RaiseCanExecuteChanged();
+        ExportMixCommand.RaiseCanExecuteChanged();
+    }
+}

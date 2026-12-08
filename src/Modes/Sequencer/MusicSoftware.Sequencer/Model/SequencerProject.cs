@@ -1,5 +1,6 @@
 using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Harmony;
+using MusicSoftware.Sequencer.Notation;
 
 namespace MusicSoftware.Sequencer.Model;
 
@@ -125,6 +126,9 @@ public sealed class SequencerTrack
     /// <summary>ノート</summary>
     public List<NoteEvent> Notes { get; set; } = new();
 
+    /// <summary>楽譜・TAB譜の設定（音部記号・チューニング・コードダイアグラム）</summary>
+    public TrackNotation Notation { get; set; } = new();
+
     /// <summary>オートメーションのレーン（パラメーターごとに1本）</summary>
     public List<AutomationLane> Automation { get; set; } = new();
 
@@ -221,11 +225,14 @@ public sealed class NoteEvent
     /// <summary>ベロシティ（1～127）</summary>
     public int Velocity { get; set; } = 100;
 
+    /// <summary>TAB譜で弾く弦（1＝1弦。null なら自動で決める）</summary>
+    public int? TabString { get; set; }
+
     /// <summary>終わりのティック</summary>
     public long EndTick => StartTick + LengthTicks;
 
     /// <summary>複製する。</summary>
-    public NoteEvent Clone() => new(StartTick, LengthTicks, Note, Velocity);
+    public NoteEvent Clone() => new(StartTick, LengthTicks, Note, Velocity) { TabString = TabString };
 
     /// <summary>値を写す。</summary>
     public void CopyFrom(NoteEvent other)
@@ -234,6 +241,7 @@ public sealed class NoteEvent
         LengthTicks = other.LengthTicks;
         Note = other.Note;
         Velocity = other.Velocity;
+        TabString = other.TabString;
     }
 }
 

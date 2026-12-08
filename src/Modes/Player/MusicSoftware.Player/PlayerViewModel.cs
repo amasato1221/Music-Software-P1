@@ -9,6 +9,7 @@ using MusicSoftware.Player.Features;
 using MusicSoftware.Player.Models;
 using MusicSoftware.Player.Playback;
 using MusicSoftware.Player.Playlist;
+using MusicSoftware.Player.Separation;
 
 namespace MusicSoftware.Player;
 
@@ -128,6 +129,15 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             YouTubeImport = new YouTubeImportViewModel(context, deps.YouTube, paths => AddFiles(paths, playNow: false));
         }
 
+        if (deps.StemSeparation is not null)
+        {
+            StemSeparation = new StemSeparationViewModel(
+                context,
+                deps.StemSeparation,
+                paths => AddFiles(paths, playNow: false),
+                PauseIfPlaying);
+        }
+
         RestoreSettings();
     }
 
@@ -138,6 +148,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     /// <summary>YouTube からの取り込み（使えないときは null）</summary>
     public YouTubeImportViewModel? YouTubeImport { get; }
+
+    /// <summary>パート分離（使えないときは null）</summary>
+    public StemSeparationViewModel? StemSeparation { get; }
 
     /// <summary>曲の一覧</summary>
     public ObservableCollection<Track> Tracks => Playlist.Tracks;
@@ -730,6 +743,16 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
 
         UpdateSleepTimer();
+        StemSeparation?.Tick();
+    }
+
+    /// <summary>再生中なら一時停止する（パート分離の再生を始めるとき）。</summary>
+    internal void PauseIfPlaying()
+    {
+        if (_state == PlaybackState.Playing)
+        {
+            PlayPause();
+        }
     }
 
     // ───────────── 音量・リピート・A-B・スリープ ─────────────
@@ -865,6 +888,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         };
         _context.Settings.Save(SettingsSection, settings);
         YouTubeImport?.SaveState();
+        StemSeparation?.SaveState();
     }
 
     /// <inheritdoc />
@@ -877,6 +901,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         YouTubeImport?.Dispose();
+        StemSeparation?.Dispose();
         _waveformCancel?.Cancel();
         _waveformCancel?.Dispose();
         _waveformCancel = null;

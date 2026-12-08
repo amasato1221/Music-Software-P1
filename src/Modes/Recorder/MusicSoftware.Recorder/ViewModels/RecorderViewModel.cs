@@ -67,6 +67,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private string _processingText = "";
     private CancellationTokenSource? _processingCts;
     private bool _isActive;
+    private bool _isTakeMode;
     private bool _disposed;
 
     /// <summary>作成する。</summary>
@@ -98,8 +99,9 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
 
         _context.AudioInput.DataAvailable += OnInputData;
         _context.AudioInput.Stopped += OnInputStopped;
+        TakeComp = new TakeCompViewModel(context, platform, new TakeCompHost(this));
 
-        RecordCommand = new RelayCommand(Record, () => _state != RecordingState.Recording);
+        RecordCommand = new RelayCommand(Record, () => _state != RecordingState.Recording && !TakeComp.IsLoopRecording);
         PauseCommand = new RelayCommand(Pause, () => _state == RecordingState.Recording);
         StopCommand = new RelayCommand(() => RunSafe(StopRecordingAsync), () => _state != RecordingState.Stopped);
         ToggleMonitorCommand = new RelayCommand(ToggleMonitor);
@@ -113,8 +115,8 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         OpenPluginEditorCommand = new RelayCommand(p => OpenPluginEditor((EffectViewModel)p!), p => p is EffectViewModel { IsPlugin: true });
         SavePresetCommand = new RelayCommand(SavePreset);
         LoadPresetCommand = new RelayCommand(LoadPreset, () => _selectedPreset is not null);
-        DeletePresetCommand = new RelayCommand(DeletePreset, () => _selectedPreset is not null);
-        ChangeFolderCommand = new RelayCommand(ChangeFolder, () => _state == RecordingState.Stopped);
+        DeletePresetCommand = new RelayCommand(DeletePreset, () => _selectedPreset is not null && !BuiltInPresets.IsBuiltIn(_selectedPreset));
+        ChangeFolderCommand = new RelayCommand(ChangeFolder, () => _state == RecordingState.Stopped && !TakeComp.IsLoopRecording);
         RefreshRecordingsCommand = new RelayCommand(RefreshRecordings);
         PlayRecordingCommand = new RelayCommand(TogglePreview, () => IsPreviewPlaying || _selectedRecording is not null);
         RenameRecordingCommand = new RelayCommand(RenameRecording, () => _selectedRecording is not null);
@@ -125,6 +127,24 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         CancelProcessingCommand = new RelayCommand(CancelProcessing, () => _isProcessing);
 
         RefreshPresets();
+    }
+
+    // ───────────── テイク録音（ループ録音・コンピング） ─────────────
+
+    /// <summary>テイク録音（ループ録音・テイクフォルダ・コンピング）</summary>
+    public TakeCompViewModel TakeComp { get; }
+
+    /// <summary>「テイク録音」を表示しているか（false なら通常の録音）</summary>
+    public bool IsTakeMode
+    {
+        get => _isTakeMode;
+        set
+        {
+            if (SetProperty(ref _isTakeMode, value) && value)
+            {
+                TakeComp.RefreshFolders();
+            }
+        }
     }
 
     // ───────────── 入力デバイスと形式 ─────────────
@@ -208,7 +228,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>デバイスと形式を変えられるか（停止中のみ）</summary>
-    public bool CanChangeFormat => _state == RecordingState.Stopped;
+    public bool CanChangeFormat => _state == RecordingState.Stopped && !TakeComp.IsLoopRecording;
 
     /// <summary>入力デバイスが動いているか</summary>
     public bool IsInputRunning => _context.AudioInput.IsRunning;
@@ -599,6 +619,16 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             await StopRecordingAsync();
         }
 
+        if (TakeComp.IsLoopRecording)
+        {
+            if (!_context.Dialogs.Confirm("ループ録音中です", "ループ録音を止めてテイクを保存し、終了しますか？"))
+            {
+                return false;
+            }
+
+            await TakeComp.StopLoopRecordingAsync();
+        }
+
         if (_isProcessing)
         {
             if (!_context.Dialogs.Confirm("処理中です", "ファイルの処理を中止して終了しますか？"))
@@ -618,6 +648,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         _settings.Effects = EffectChainSerializer.ToStates(_chain);
         _settings.RecordingFolder = _library.Folder;
         _context.Settings.Save(ModeIds.Recorder, _settings);
+        TakeComp.SaveState();
     }
 
     /// <summary>
@@ -642,6 +673,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         SetMonitor(false);
         _chain.DisposeEffects();
         _session.Dispose();
+        TakeComp.Dispose();
         if (_context.AudioInput.IsRunning)
         {
             _context.AudioInput.Stop();
@@ -703,7 +735,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
 
     private void StopInputIfIdle()
     {
-        if (!_isActive && _state == RecordingState.Stopped && !_isMonitorOn && _context.AudioInput.IsRunning)
+        if (!_isActive && _state == RecordingState.Stopped && !_isMonitorOn && !TakeComp.IsLoopRecording && _context.AudioInput.IsRunning)
         {
             _context.AudioInput.Stop();
             OnPropertyChanged(nameof(IsInputRunning));
@@ -739,6 +771,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
 
         ReadOnlySpan<float> samples = e.Samples.AsSpan(0, e.Count);
         _session.Write(samples);
+        TakeComp.OnInput(samples);
         _monitorBuffer?.Write(samples);
         if (_tunerEnabled)
         {
@@ -781,7 +814,12 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         SetMonitor(false);
         ResetLevels();
         OnPropertyChanged(nameof(IsInputRunning));
-        if (_state != RecordingState.Stopped)
+        if (TakeComp.IsLoopRecording)
+        {
+            await TakeComp.StopLoopRecordingAsync();
+            _context.Dialogs.ShowError("録音デバイス", "録音デバイスが使えなくなったため、ループ録音を止めて、そこまでのテイクを保存しました。");
+        }
+        else if (_state != RecordingState.Stopped)
         {
             await StopRecordingAsync();
             _context.Dialogs.ShowError("録音デバイス", "録音デバイスが使えなくなったため、そこまでの録音を保存して停止しました。");
@@ -943,6 +981,11 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private void RebuildEffects()
     {
         IEffect? selected = _selectedEffect?.Effect;
+        foreach (EffectViewModel old in Effects)
+        {
+            old.Detach();
+        }
+
         Effects.Clear();
         foreach (IEffect effect in _chain.Effects)
         {
@@ -1107,6 +1150,11 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     {
         string? selected = _selectedPreset;
         Presets.Clear();
+        foreach (string builtIn in BuiltInPresets.Names)
+        {
+            Presets.Add(builtIn);
+        }
+
         try
         {
             foreach (string name in _presets.List())
@@ -1128,7 +1176,9 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private void SavePreset()
     {
         string name = _presetName.Trim();
-        string? error = EffectPresetStore.ValidateName(name);
+        string? error = BuiltInPresets.IsBuiltIn(name)
+            ? $"「{BuiltInPresets.Prefix}」で始まる名前は内蔵プリセット用のため使えません。"
+            : EffectPresetStore.ValidateName(name);
         if (error is not null)
         {
             _context.Dialogs.ShowError("プリセットの保存", error);
@@ -1154,13 +1204,32 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void LoadPreset()
+    private void LoadPreset() => LoadPresetByName(_selectedPreset!);
+
+    /// <summary>プリセットの名前の一覧（素材ブラウザから使う）。読めなければ空。</summary>
+    public IReadOnlyList<string> ListPresetNames()
     {
-        string name = _selectedPreset!;
+        try
+        {
+            return _presets.List();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _context.Logger.Warn("プリセットの一覧を取得できませんでした", ex);
+            return Array.Empty<string>();
+        }
+    }
+
+    /// <summary>
+    /// 名前を指定してプリセットを読み込む（素材ブラウザからも使う）。読めなければメッセージを出して false。
+    /// </summary>
+    public bool LoadPresetByName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
         EffectPreset? preset;
         try
         {
-            preset = _presets.Load(name);
+            preset = BuiltInPresets.Find(name) ?? _presets.Load(name);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1171,7 +1240,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         if (preset is null)
         {
             _context.Dialogs.ShowError("プリセット", $"「{name}」を読み込めませんでした。ファイルが壊れている可能性があります。");
-            return;
+            return false;
         }
 
         ChangeChain($"プリセットの読み込み：{preset.Name}", () => _chain.ReplaceAll(EffectChainSerializer.CreateEffects(preset.Effects, _platform.Vst3Host)));
@@ -1181,6 +1250,8 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             // モニター中は今の周波数で読み込む（読み込めないものは素通しになり、ステータスバーで知らせる）
             LoadPlugins(PluginSampleRate);
         }
+
+        return true;
     }
 
     private void DeletePreset()
@@ -1460,6 +1531,35 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         ConvertToMp3Command.RaiseCanExecuteChanged();
         ApplyEffectsToFileCommand.RaiseCanExecuteChanged();
         CancelProcessingCommand.RaiseCanExecuteChanged();
+        TakeComp.RaiseAllCanExecuteChanged();
+    }
+
+    /// <summary>テイク録音に、入力デバイス・形式・録音フォルダを貸す。</summary>
+    private sealed class TakeCompHost(RecorderViewModel owner) : ITakeCompHost
+    {
+        public bool CanStartLoopRecording => owner._state == RecordingState.Stopped && !owner._isProcessing;
+
+        public RecordingFormat Format => owner.CurrentFormat;
+
+        public string RecordingFolder => owner._library.Folder;
+
+        public bool EnsureInput() => owner.EnsureInput();
+
+        public void StopInputIfIdle() => owner.StopInputIfIdle();
+
+        public void OnLoopRecordingChanged()
+        {
+            owner.OnPropertyChanged(nameof(CanChangeFormat));
+            owner.RecordCommand.RaiseCanExecuteChanged();
+            owner.ChangeFolderCommand.RaiseCanExecuteChanged();
+        }
+
+        public void OnCompExported(string path)
+        {
+            // 書き出したファイルは録音フォルダの直下にあるので、一覧に必ず出る
+            owner.RefreshRecordings();
+            owner.SelectedRecording = owner.Recordings.FirstOrDefault(r => r.FilePath == path);
+        }
     }
 
     /// <summary>進み具合を UI スレッドへ渡す。</summary>

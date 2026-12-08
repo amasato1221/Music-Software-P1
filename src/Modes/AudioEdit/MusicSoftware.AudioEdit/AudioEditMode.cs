@@ -1,7 +1,9 @@
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.AudioEdit.Audio;
 using MusicSoftware.AudioEdit.Pages;
+using MusicSoftware.AudioEdit.Timing;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.AudioEdit;
 
@@ -36,13 +38,14 @@ public static class AudioEditMode
     public static IModeModule Create(ModeContext context, IAudioClipDecoder? decoder = null, IReadOnlyList<IAudioEditPage>? pages = null)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return new AudioEditModeModule(context, decoder ?? new WavAudioClipDecoder(), pages ?? CreateDefaultPages());
+        return new AudioEditModeModule(context, decoder ?? new WavAudioClipDecoder(), pages ?? CreateDefaultPages(context.Status));
     }
 
     /// <summary>標準の切替ページ（各担当がここを自分のページに差し替える）。</summary>
-    public static IReadOnlyList<IAudioEditPage> CreateDefaultPages() => new IAudioEditPage[]
+    /// <param name="status">ステータスバー</param>
+    public static IReadOnlyList<IAudioEditPage> CreateDefaultPages(IStatusReporter status) => new IAudioEditPage[]
     {
-        new PlaceholderEditPage(TimingTitle, "タイミング補正・テンポ検出は準備中です。"),
-        new PlaceholderEditPage(PitchTitle, "音程補正は準備中です。"),
+        new TimingPageViewModel(status),
+        new Pitch.PitchEditPage(),
     };
 }

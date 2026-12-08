@@ -1,3 +1,5 @@
+using MusicSoftware.Audio.Effects.Guitar;
+
 namespace MusicSoftware.Audio.Effects;
 
 /// <summary>追加できるエフェクトの種類。</summary>
@@ -22,6 +24,12 @@ public static class EffectFactory
         (FlangerEffect.Id, "フランジャー", () => new FlangerEffect()),
         (PhaserEffect.Id, "フェイザー", () => new PhaserEffect()),
         (TremoloEffect.Id, "トレモロ", () => new TremoloEffect()),
+        (PitchCorrectionEffect.Id, "自動ピッチ補正", () => new PitchCorrectionEffect()),
+        (AmpEffect.GuitarId, "ギターアンプ", () => new AmpEffect(bass: false)),
+        (AmpEffect.BassId, "ベースアンプ", () => new AmpEffect(bass: true)),
+        (CabinetEffect.Id, "キャビネット", () => new CabinetEffect()),
+        (WahEffect.Id, "ワウ", () => new WahEffect()),
+        (PedalboardEffect.Id, "ペダルボード", () => new PedalboardEffect()),
     };
 
     /// <summary>追加できる種類の一覧（メニューに表示する順）</summary>

@@ -67,7 +67,11 @@
             <WrapPanel DockPanel.Dock="Top" Margin="4,0,4,4">
                 <TextBlock Text="表示" />
                 <RadioButton Content="ピアノロール" IsChecked="{Binding IsPianoRollView}" GroupName="View" VerticalAlignment="Center" Margin="4,0" />
-                <RadioButton Content="ステップ入力" IsChecked="{Binding IsStepView}" GroupName="View" VerticalAlignment="Center" Margin="4,0,12,0"
+                <ComboBox ItemsSource="{Binding Displays}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                          SelectedValue="{Binding Display}" Width="104" VerticalAlignment="Center"
+                          IsEnabled="{Binding IsPianoRollView}"
+                          ToolTip="ピアノロールの欄を、楽譜（五線譜）・TAB譜で表示する" />
+                <RadioButton Content="ステップ入力" IsChecked="{Binding IsStepView}" GroupName="View" VerticalAlignment="Center" Margin="10,0,12,0"
                              ToolTip="ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
                 <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" VerticalAlignment="Center" Margin="4,0,12,0"
                              ToolTip="全トラックの音量・パン・エフェクト・送り・グループをまとめて調整する" />
@@ -206,7 +210,7 @@
                     <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" />
 
                     <!-- ピアノロール（時間軸の横スクロールバーは編集操作のため残す。2026-12-08 利用者が決定） -->
-                    <Grid Grid.Column="2">
+                    <Grid Grid.Column="2" Visibility="{Binding IsPianoRollVisible, Converter={StaticResource BoolToVisibility}}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
@@ -254,7 +258,50 @@
                         </WrapPanel>
                         <c:AutomationLanesControl x:Name="Lanes" Grid.Row="4" />
                     </Grid>
+
+                    <!-- 楽譜・TAB譜（段を下へ折り返して並べるので、横スクロールはしない） -->
+                    <DockPanel Grid.Column="2" Visibility="{Binding IsScoreVisible, Converter={StaticResource BoolToVisibility}}">
+                        <WrapPanel DockPanel.Dock="Top" Margin="2,0,2,2">
+                            <TextBlock Text="音部記号" />
+                            <ComboBox ItemsSource="{Binding Score.ClefModes}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                                      SelectedValue="{Binding Score.Clef}" Width="150" VerticalAlignment="Center"
+                                      ToolTip="自動：音の高さでト音記号かヘ音記号を選ぶ。大譜表：C4 から上をト音記号、下をヘ音記号に書く" />
+                            <TextBlock Text="表示の細かさ" Margin="10,0,3,0" />
+                            <ComboBox ItemsSource="{Binding Score.Grids}" SelectedItem="{Binding Score.SelectedGrid}" Width="60" VerticalAlignment="Center"
+                                      ToolTip="音の位置と長さをこの細かさに揃えて書く（元のデータは変わらない）" />
+                            <TextBlock Text="入力する長さ" Margin="10,0,3,0" />
+                            <ComboBox ItemsSource="{Binding Score.InputDurations}" SelectedItem="{Binding Score.InputDuration}" Width="82" VerticalAlignment="Center"
+                                      ToolTip="鉛筆ツールで五線を押したときに置く音符の長さ" />
+                            <Button Content="選択中の音に適用" Command="{Binding ApplyLengthCommand}" ToolTip="選択中の音符の長さを、入力する長さにする" />
+                            <Button Content="印刷" Click="OnPrintScore" ToolTip="印刷する（「Microsoft Print to PDF」を選ぶと PDF に保存できる）" Margin="10,2,2,2" />
+                        </WrapPanel>
+                        <WrapPanel DockPanel.Dock="Top" Margin="2,0,2,2">
+                            <TextBlock Text="チューニング" />
+                            <ComboBox ItemsSource="{Binding Score.Tunings}" SelectedItem="{Binding Score.SelectedTuning}" Width="130" VerticalAlignment="Center"
+                                      ToolTip="TAB譜の弦の数と開放弦の音（プリセット）" />
+                            <TextBox Text="{Binding Score.TuningText, UpdateSourceTrigger=LostFocus}" Width="170" Margin="4,0" VerticalAlignment="Center"
+                                     ToolTip="1弦から順に音名を空白で区切って入力（4～8本。例 E4 B3 G3 D3 A2 E2）" />
+                            <TextBlock Text="{Binding Score.TuningError}" Foreground="Firebrick" TextWrapping="Wrap" />
+                            <TextBlock Text="弦" Margin="10,0,3,0" />
+                            <Button Content="↑高い弦へ" Command="{Binding StringUpCommand}" ToolTip="選択中の音を、同じ高さのまま1つ高い弦（番号の小さい弦）で弾く" />
+                            <Button Content="↓低い弦へ" Command="{Binding StringDownCommand}" ToolTip="選択中の音を、同じ高さのまま1つ低い弦で弾く" />
+                            <Button Content="自動に戻す" Command="{Binding ResetStringsCommand}" ToolTip="選択中の音の弦の指定をやめる" />
+                        </WrapPanel>
+                        <WrapPanel DockPanel.Dock="Top" Margin="2,0,2,2">
+                            <TextBlock Text="コードダイアグラム" />
+                            <TextBox Text="{Binding Score.DiagramChordText, UpdateSourceTrigger=PropertyChanged}" Width="80" VerticalAlignment="Center"
+                                     ToolTip="例 C、Am7、D/F#" />
+                            <Button Content="挿入" Command="{Binding InsertChordDiagramCommand}"
+                                    ToolTip="選択中の最初の音の位置（なければ再生位置）に挿入する。鉛筆ツールで譜面の上の欄を押しても挿入できる。消しゴムで消せる" />
+                            <TextBlock Text="{Binding Score.DiagramError}" Foreground="Firebrick" TextWrapping="Wrap" />
+                        </WrapPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding Score.Message}" Foreground="Gray" Margin="8,4" TextWrapping="Wrap" />
+                        <ScrollViewer x:Name="ScoreScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Background="White">
+                            <c:ScoreControl x:Name="ScoreCanvas" />
+                        </ScrollViewer>
+                    </DockPanel>
                 </Grid>
+
             </Grid>
         </DockPanel>
 

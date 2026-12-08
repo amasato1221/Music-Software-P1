@@ -1,0 +1,70 @@
+namespace MusicSoftware.Player.Separation;
+
+/// <summary>
+/// AI モデルを取得して保存する。いったん「.part」に書き、大きさとモデルとして開けるかを確かめてから本来の名前にする
+/// （途中で止まったり壊れたファイルを、取得済みと誤らないため）。
+/// </summary>
+public sealed class StemModelDownloader
+{
+    private const int BufferSize = 81920;
+    private readonly StemSeparationDependencies _deps;
+
+    /// <summary>作成する。</summary>
+    public StemModelDownloader(StemSeparationDependencies deps)
+    {
+        _deps = deps ?? throw new ArgumentNullException(nameof(deps));
+    }
+
+    /// <summary>取得済みか</summary>
+    public bool IsInstalled => _deps.FileExists(_deps.ModelPath);
+
+    /// <summary>
+    /// 取得する。
+    /// </summary>
+    /// <param name="url">取得先</param>
+    /// <param name="progress">受け取ったバイト数と全体のバイト数（不明なら null）</param>
+    /// <param name="cancellationToken">中止</param>
+    /// <exception cref="HttpRequestException">通信の失敗</exception>
+    /// <exception cref="InvalidDataException">ファイルが小さすぎる、またはモデルとして開けない</exception>
+    public async Task DownloadAsync(string url, Action<long, long?>? progress, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(url);
+        string target = _deps.ModelPath;
+        string part = target + ".part";
+        _deps.CreateDirectory(_deps.ModelFolder);
+        try
+        {
+            long received = 0;
+            using (HttpClient client = _deps.CreateHttpClient())
+            using (HttpResponseMessage response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
+            {
+                response.EnsureSuccessStatusCode();
+                long? total = response.Content.Headers.ContentLength;
+                using Stream input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                using Stream output = _deps.OpenWrite(part);
+                var buffer = new byte[BufferSize];
+                int read;
+                while ((read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                    received += read;
+                    progress?.Invoke(received, total);
+                }
+            }
+
+            if (received < StemModelInfo.MinBytes)
+            {
+                throw new InvalidDataException($"取得したファイルが小さすぎます（{received:N0} バイト）。取得先が変わった可能性があります。");
+            }
+
+            // モデルとして開けるか（形も含めて）確かめる
+            _deps.OpenModel(part, StemModelInfo.StemCount).Dispose();
+            _deps.MoveFile(part, target);
+        }
+        catch
+        {
+            _deps.DeleteFile(part);
+            throw;
+        }
+    }
+}

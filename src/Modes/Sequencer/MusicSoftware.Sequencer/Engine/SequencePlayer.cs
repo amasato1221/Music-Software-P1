@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Effects;
+using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Mixing;
 using NAudio.Wave;
@@ -13,7 +14,7 @@ namespace MusicSoftware.Sequencer.Engine;
 /// トラックの音は <see cref="MixerEngine"/>（インサート・音量・パン・送り・バス・マスター）で混ぜる。
 /// 操作（再生・停止・移動・データの差し替え）は UI スレッドから、Read は音声スレッドから呼ばれるため、ロックで守る。
 /// </summary>
-public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget
+public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, IDisposable
 {
     /// <summary>自動で止まるまでの、最後のノートの後の余白（ティック、2拍）</summary>
     public const long EndMarginTicks = 960;
@@ -38,11 +39,12 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget
     /// <summary>作成する（ステレオ・float、サンプリング周波数は clock に合わせる）。</summary>
     /// <param name="clock">時刻の計算</param>
     /// <param name="createEffect">インサートのエフェクトを作る（null なら内蔵エフェクト）</param>
-    public SequencePlayer(TransportClock clock, Func<string, IEffect?>? createEffect = null)
+    /// <param name="vst3Host">インサートの VST3 エフェクトを読み込むホスト（null なら使えない扱い）</param>
+    public SequencePlayer(TransportClock clock, Func<string, IEffect?>? createEffect = null, IVst3Host? vst3Host = null)
     {
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _click = new MetronomeClick(clock.SampleRate);
-        _mixer = new MixerEngine(clock.SampleRate, createEffect);
+        _mixer = new MixerEngine(clock.SampleRate, createEffect, vst3Host);
         _readTrack = (i, buffer) => _snapshot.Tracks[i].Synth.Read(buffer);
         WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(clock.SampleRate, 2);
     }
@@ -105,6 +107,15 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget
             _snapshot = snapshot;
             _mixer.Apply(snapshot.Mixer);
             _eventIndex = snapshot.FindFirstIndex(_position);
+        }
+    }
+
+    /// <summary>インサートの VST3 エフェクトなどを閉じる（楽器は閉じない。持ち主が閉じる）。</summary>
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            _mixer.ReleaseEffects();
         }
     }
 

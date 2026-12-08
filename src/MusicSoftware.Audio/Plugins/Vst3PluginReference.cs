@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MusicSoftware.Audio.Plugins;
 
 /// <summary>
@@ -19,6 +21,7 @@ public sealed class Vst3PluginReference
     public string? State { get; set; }
 
     /// <summary>使える内容か（場所が空でない）</summary>
+    [JsonIgnore]
     public bool IsValid => !string.IsNullOrWhiteSpace(Path);
 
     /// <summary>写しを作る。</summary>

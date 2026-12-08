@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.Mixing;
 using MusicSoftware.Sequencer.Model;
@@ -41,6 +42,7 @@ public sealed class MixerStripViewModel : ObservableObject
         _track = kind == MixerStripKind.Track ? owner.Project.Tracks[index] : null;
         _bus = kind == MixerStripKind.Bus ? owner.Project.Mixer.Buses[index] : null;
         AddInsertCommand = new RelayCommand(p => AddInsert(p as string), _ => CanAddInsert);
+        AddPluginInsertCommand = new RelayCommand(p => AddPluginInsert(p as Vst3PluginInfo), p => CanAddInsert && p is Vst3PluginInfo && _owner.IsVst3Available);
         RemoveBusCommand = new RelayCommand(RemoveBus, () => Kind == MixerStripKind.Bus);
     }
 
@@ -284,6 +286,9 @@ public sealed class MixerStripViewModel : ObservableObject
     /// <summary>インサートを追加する（引数はエフェクトの種類のID）</summary>
     public RelayCommand AddInsertCommand { get; }
 
+    /// <summary>VST3 エフェクトを追加する（引数は <see cref="Vst3PluginInfo"/>）</summary>
+    public RelayCommand AddPluginInsertCommand { get; }
+
     /// <summary>バスを削除する（バスだけ）</summary>
     public RelayCommand RemoveBusCommand { get; }
 
@@ -335,6 +340,7 @@ public sealed class MixerStripViewModel : ObservableObject
         }
 
         AddInsertCommand.RaiseCanExecuteChanged();
+        AddPluginInsertCommand.RaiseCanExecuteChanged();
         OnPropertyChanged(string.Empty);
     }
 
@@ -373,6 +379,18 @@ public sealed class MixerStripViewModel : ObservableObject
         if (MixerEditing.AddInsert(InsertList!, typeId ?? "") is { } slot)
         {
             RecordInserts("エフェクトの追加", before);
+            _owner.SelectedInsert = Inserts.FirstOrDefault(i => i.Slot == slot);
+        }
+    }
+
+    private void AddPluginInsert(Vst3PluginInfo? info)
+    {
+        // 追加できるか・VST3 を使えるかはコマンドの実行可否で確かめてある
+        InsertSlot[] before = InsertList!.ToArray();
+        if (MixerEditing.AddInsert(InsertList!, Vst3Effect.Id) is { } slot)
+        {
+            slot.Plugin = Vst3PluginReference.From(info!);
+            RecordInserts($"エフェクトの追加（{info!.Name}）", before);
             _owner.SelectedInsert = Inserts.FirstOrDefault(i => i.Slot == slot);
         }
     }

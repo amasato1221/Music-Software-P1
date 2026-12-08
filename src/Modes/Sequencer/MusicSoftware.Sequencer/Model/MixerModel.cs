@@ -1,3 +1,5 @@
+using MusicSoftware.Audio.Plugins;
+
 namespace MusicSoftware.Sequencer.Model;
 
 /// <summary>ミキサーの全体設定（バスとマスター）。.msproj に保存する。</summary>
@@ -50,12 +52,16 @@ public sealed class InsertSlot
     /// <summary>パラメーターの値（キー → 値）。ないキーはエフェクトの初期値</summary>
     public Dictionary<string, float> Parameters { get; set; } = new();
 
+    /// <summary>VST3 エフェクト（種類が <see cref="Vst3Effect.Id"/> のとき）の場所・設定。内蔵エフェクトは null</summary>
+    public Vst3PluginReference? Plugin { get; set; }
+
     /// <summary>複製する（識別子は新しくする）。</summary>
     public InsertSlot Clone() => new()
     {
         TypeId = TypeId,
         Enabled = Enabled,
         Parameters = new Dictionary<string, float>(Parameters),
+        Plugin = Plugin?.Clone(),
     };
 }
 

@@ -5,6 +5,7 @@ using MusicSoftware.Audio.Effects;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Music;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.Automation;
@@ -50,6 +51,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     private readonly SequencerInstrumentFactory _instruments;
     private readonly IDisposable _sourceHandle;
     private readonly SequencerSettings _settings;
+    private readonly Dictionary<string, Vst3PluginInfo> _vst3Instruments = new(StringComparer.Ordinal);
     private GridValue _selectedGrid;
     private long _positionTick;
     private bool _isPlaying;
@@ -77,17 +79,20 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         Drums = drums ?? new DrumLibrary(SequencerMode.BuiltInDrumDirectory, SequencerMode.UserDrumDirectory, context.Logger);
-        _instruments = new SequencerInstrumentFactory(context.SynthesizerFactory, Drums);
+        _instruments = new SequencerInstrumentFactory(context.SynthesizerFactory, Drums, context.Vst3Host);
         Steps = new StepSequencerViewModel(Document, () => Tracks);
         Steps.StepTurnedOn += (_, e) => PreviewStep(e.Track, e.Note);
         _settings = context.Settings.Load<SequencerSettings>(ModeIds.Sequencer);
         Clock = new TransportClock();
-        Player = new SequencePlayer(Clock)
+        Player = new SequencePlayer(Clock, vst3Host: context.Vst3Host)
         {
             MetronomeEnabled = _settings.Metronome,
             MetronomeVolume = _settings.MetronomeVolume,
         };
-        Mixer = new MixerViewModel(Document, EffectFactory.TryCreate, EffectFactory.Types);
+        Mixer = new MixerViewModel(Document, EffectFactory.TryCreate, EffectFactory.Types)
+        {
+            Plugins = new MixerPluginSupport(context.Vst3Host, Player.FindInsertEffect, context.Status.Report),
+        };
         PianoRoll = new PianoRollViewModel(Document);
         PianoRoll.PreviewRequested += (_, e) => PreviewNote(e);
         PianoRoll.PlacementRejected += (_, message) => _context.Status.Report(message);
@@ -133,6 +138,8 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         AddTrackCommand = new RelayCommand(() => AddTrack(), () => Document.Project.Tracks.Count < SequencerProject.MaxTracks);
         RemoveTrackCommand = new RelayCommand(() => RemoveTrack(), () => Document.Project.Tracks.Count > 1);
         InputProgressionCommand = new RelayCommand(() => InputProgression());
+        // 一覧の行のボタンから引数付きで呼ぶ。引数が届く前に実行可否を聞かれても無効にならないよう、可否は判定しない
+        OpenInstrumentEditorCommand = new RelayCommand(p => OpenInstrumentEditor(p as TrackViewModel), null);
         InputNoteNumbersCommand = new RelayCommand(() => InputNoteNumbers());
         InsertChordDiagramCommand = new RelayCommand(() => Score.InsertChordDiagram(PianoRoll.Selection.Count > 0 ? PianoRoll.Selection.Min(n => n.StartTick) : PositionTick));
         StringUpCommand = new RelayCommand(() => Score.ChangeString(-1));
@@ -615,6 +622,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>コード進行を入力する</summary>
     public RelayCommand InputProgressionCommand { get; }
 
+    /// <summary>トラックの VST3 楽器の画面を開く（引数は <see cref="TrackViewModel"/>）</summary>
+    public RelayCommand OpenInstrumentEditorCommand { get; }
+
     /// <summary>選択ツールか（ラジオボタン用）</summary>
     public bool IsSelectTool
     {
@@ -938,6 +948,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
 
         StopTransport();
+        CapturePluginStates();
         SequencerProject copy = ProjectSerializer.Deserialize(ProjectSerializer.Serialize(Document.Project));
         string baseName = DefaultFileName(string.Empty);
         var exporter = new AudioExporter(_instruments, Mp3Encoder) { DitherSeed = DitherSeed };
@@ -1096,8 +1107,16 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             preset = DrumLibrary.DefaultKitPreset;
         }
 
-        var before = new TrackSettings(model.Name, model.InstrumentPreset, model.IsDrum);
-        var after = new TrackSettings(resolvedName, preset, isDrum);
+        // 「VST3: 名前」を選んだら、そのプラグインの場所を覚える（同じものを選び直したときは設定ごと残す）
+        Vst3PluginReference? plugin = ResolveInstrumentPlugin(model, preset);
+        if (plugin is null && IsVst3Label(preset))
+        {
+            _context.Status.Report($"「{preset}」が見つからないため、既定の音色にしました。");
+            preset = null;
+        }
+
+        var before = new TrackSettings(model.Name, model.InstrumentPreset, model.IsDrum, model.InstrumentPlugin);
+        var after = new TrackSettings(resolvedName, preset, isDrum, plugin);
         ApplyTrackSettings(model, after);
         track.Refresh();
         Document.History.RecordChange("トラック設定の変更", before, after, v => ApplyTrackSettings(model, v));
@@ -1222,11 +1241,63 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         View = SequencerViewKind.PianoRoll;
     }
 
-    /// <summary>トラックの楽器で選べる音色。</summary>
+    /// <summary>
+    /// トラックの楽器で選べる音色（内蔵の音色、ドラム、インストール済みの VST3 プラグイン「VST3: 名前」の順）。
+    /// VST3 はこのときに探し直す。今のトラックの VST3 が見つからなくても、選んだままにできるよう残す。
+    /// </summary>
     public IReadOnlyList<string> GetPresetNames(TrackViewModel track)
     {
         ArgumentNullException.ThrowIfNull(track);
-        return _synths.ContainsKey(track.Model) ? _instruments.PresetNames() : Array.Empty<string>();
+        if (!_synths.ContainsKey(track.Model))
+        {
+            return Array.Empty<string>();
+        }
+
+        var names = _instruments.PresetNames().ToList();
+        names.AddRange(ScanVst3Instruments());
+        if (track.Model.InstrumentPlugin is { IsValid: true } && track.Model.InstrumentPreset is { } current && !names.Contains(current))
+        {
+            names.Add(current);
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// プラグインの今の設定を、保存する内容（トラックの楽器・インサート）へ写す。
+    /// プラグインの画面で変えた設定は、保存と書き出しの前にここで取り込む（変えただけでは未保存の印は付かない）。
+    /// </summary>
+    public void CapturePluginStates()
+    {
+        foreach ((SequencerTrack track, ISynthesizer synth) in _synths)
+        {
+            if (synth is Vst3Instrument instrument && track.InstrumentPlugin is { } reference && reference.Path == instrument.PluginPath)
+            {
+                reference.SetStateBytes(instrument.SaveState() ?? reference.GetStateBytes());
+                reference.ClassId = instrument.ClassId ?? reference.ClassId;
+            }
+        }
+
+        SequencerProject project = Document.Project;
+        IEnumerable<InsertSlot> slots = project.Tracks.SelectMany(t => t.Inserts ?? new List<InsertSlot>())
+            .Concat((project.Mixer?.Buses ?? new List<MixerBus>()).SelectMany(b => b.Inserts ?? new List<InsertSlot>()));
+        foreach (InsertSlot slot in slots)
+        {
+            if (slot?.Plugin is { } reference && Player.FindInsertEffect(slot.Id) is Vst3Effect effect && effect.PluginPath == reference.Path)
+            {
+                reference.SetStateBytes(effect.SaveState() ?? reference.GetStateBytes());
+                reference.ClassId = effect.ClassId ?? reference.ClassId;
+            }
+        }
+    }
+
+    /// <summary>トラックの VST3 楽器の状態（読み込めないときの理由など）。VST3 でなければ null。</summary>
+    public string? GetInstrumentStatus(TrackViewModel track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        return _synths.GetValueOrDefault(track.Model) is Vst3Instrument instrument
+            ? instrument.LastError ?? (instrument.IsLoaded ? null : "読み込まれていません。")
+            : null;
     }
 
     /// <summary>ループ範囲を設定してループを有効にする（グリッドに丸める）。</summary>
@@ -1377,7 +1448,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>トラック設定（名前・音色・ドラム）</summary>
-    private readonly record struct TrackSettings(string Name, string? Preset, bool IsDrum);
+    private readonly record struct TrackSettings(string Name, string? Preset, bool IsDrum, Vst3PluginReference? Plugin);
 
     /// <summary>キー入力。処理したら true。</summary>
     public bool HandleKey(KeyInput key)
@@ -1438,12 +1509,83 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         _exportCancel?.Cancel();
         Player.Stop();
         _sourceHandle.Dispose();
+        Player.Dispose();
         foreach (ISynthesizer synth in _synths.Values)
         {
             synth.Dispose();
         }
 
         _synths.Clear();
+    }
+
+    private static bool IsVst3Label(string? preset) => preset?.StartsWith(Vst3Instrument.LabelPrefix, StringComparison.Ordinal) == true;
+
+    /// <summary>音色名から VST3 楽器の情報を決める（VST3 でなければ null）。</summary>
+    private Vst3PluginReference? ResolveInstrumentPlugin(SequencerTrack model, string? preset)
+    {
+        if (!IsVst3Label(preset))
+        {
+            return null;
+        }
+
+        if (preset == model.InstrumentPreset && model.InstrumentPlugin is { IsValid: true } current)
+        {
+            return current;
+        }
+
+        return _vst3Instruments.TryGetValue(preset!, out Vst3PluginInfo? info) ? Vst3PluginReference.From(info) : null;
+    }
+
+    /// <summary>インストール済みの VST3 を探し、「VST3: 名前」の一覧を返す（探せないときは空）。</summary>
+    private IReadOnlyList<string> ScanVst3Instruments()
+    {
+        _vst3Instruments.Clear();
+        if (!_context.Vst3Host.IsAvailable)
+        {
+            return Array.Empty<string>();
+        }
+
+        try
+        {
+            foreach (Vst3PluginInfo info in _context.Vst3Host.Scan())
+            {
+                _vst3Instruments.TryAdd(Vst3Instrument.LabelPrefix + info.Name, info);
+            }
+        }
+        catch (Exception ex)
+        {
+            // 探せなくても内蔵の音色は選べるようにする
+            _context.Status.Report($"VST3 プラグインを探せませんでした：{ex.Message}");
+        }
+
+        return _vst3Instruments.Keys.ToArray();
+    }
+
+    /// <summary>トラックの VST3 楽器の画面を開く（読み込めていなければ読み込み直す）。</summary>
+    private void OpenInstrumentEditor(TrackViewModel? track)
+    {
+        if (track is null || _synths.GetValueOrDefault(track.Model) is not Vst3Instrument instrument)
+        {
+            return;
+        }
+
+        if (!instrument.EnsureLoaded())
+        {
+            _context.Status.Report($"{track.Name}：{instrument.LastError}");
+            return;
+        }
+
+        try
+        {
+            if (!_context.Vst3Host.ShowEditor(instrument.Instance!, $"{track.Name} - {instrument.Name}"))
+            {
+                _context.Status.Report($"{instrument.Name} には画面がありません。");
+            }
+        }
+        catch (Exception ex)
+        {
+            _context.Status.Report($"画面を開けませんでした：{ex.Message}");
+        }
     }
 
     internal static bool IsFileError(Exception ex) =>
@@ -1566,23 +1708,38 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     {
         model.Name = value.Name;
         model.IsDrum = value.IsDrum;
-        if (value.Preset != model.InstrumentPreset)
+        if (value.Preset == model.InstrumentPreset && ReferenceEquals(value.Plugin, model.InstrumentPlugin))
         {
-            model.InstrumentPreset = value.Preset;
-            if (value.Preset is not null && _synths.TryGetValue(model, out ISynthesizer? synth))
-            {
-                if (SequencerInstrumentFactory.IsSameKind(synth, value.Preset))
-                {
-                    synth.LoadPreset(value.Preset);
-                }
-                else
-                {
-                    // ドラムとそれ以外を切り替えたときは楽器を作り直す（下の再構築で新しく作る）
-                    _synths.Remove(model);
-                    RebuildPlayback();
-                    synth.Dispose();
-                }
-            }
+            return;
+        }
+
+        _synths.TryGetValue(model, out ISynthesizer? synth);
+        if (synth is Vst3Instrument old && model.InstrumentPlugin is { } oldReference)
+        {
+            // 元に戻すときに同じ音で鳴るよう、切り替える前のプラグインの設定を残す
+            oldReference.SetStateBytes(old.SaveState() ?? oldReference.GetStateBytes());
+        }
+
+        model.InstrumentPreset = value.Preset;
+        model.InstrumentPlugin = value.Plugin;
+        if (synth is null)
+        {
+            return;
+        }
+
+        // VST3 にした・VST3 から戻した・ドラムとそれ以外を切り替えたときは楽器を作り直す（下の再構築で新しく作る）
+        bool recreate = value.Plugin is not null
+            || synth is Vst3Instrument
+            || (value.Preset is not null && !SequencerInstrumentFactory.IsSameKind(synth, value.Preset));
+        if (recreate)
+        {
+            _synths.Remove(model);
+            RebuildPlayback();
+            synth.Dispose();
+        }
+        else if (value.Preset is not null)
+        {
+            synth.LoadPreset(value.Preset);
         }
     }
 
@@ -1670,6 +1827,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     {
         return TryFile("保存できませんでした。", path, () =>
         {
+            CapturePluginStates();
             ProjectSerializer.Save(Document.Project, path);
             Document.MarkSaved(path);
             _context.Status.Report($"保存しました：{Path.GetFileName(path)}");
@@ -1745,7 +1903,12 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         {
             if (!_synths.ContainsKey(track))
             {
-                _synths[track] = _instruments.Create(track.InstrumentPreset);
+                ISynthesizer created = _instruments.CreateFor(track);
+                _synths[track] = created;
+                if (created is Vst3Instrument { LastError: { } error })
+                {
+                    _context.Status.Report($"{track.Name}：{error}");
+                }
             }
         }
 

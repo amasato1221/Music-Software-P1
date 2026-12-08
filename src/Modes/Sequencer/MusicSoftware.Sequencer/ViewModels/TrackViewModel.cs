@@ -37,6 +37,9 @@ public sealed class TrackViewModel : ObservableObject
     /// <summary>音色</summary>
     public string InstrumentPreset => Model.InstrumentPreset ?? "（既定）";
 
+    /// <summary>VST3 の楽器で鳴らすか（トラック一覧に「楽器の画面」ボタンを出す）</summary>
+    public bool UsesVst3 => Model.InstrumentPlugin is { IsValid: true };
+
     /// <summary>ドラムトラックか</summary>
     public bool IsDrum => Model.IsDrum;
 

@@ -46,6 +46,6 @@ public static class AudioEditMode
     public static IReadOnlyList<IAudioEditPage> CreateDefaultPages(IStatusReporter status) => new IAudioEditPage[]
     {
         new TimingPageViewModel(status),
-        new PlaceholderEditPage(PitchTitle, "音程補正は準備中です。"),
+        new Pitch.PitchEditPage(),
     };
 }

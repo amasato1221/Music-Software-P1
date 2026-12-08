@@ -122,8 +122,8 @@ public class ViewModelPreviewEffectsTests : ViewModelTestBase
         return data;
     }
 
-    /// <summary>0.25秒ごとに 大きい音／無音／小さい音／無音 をくり返す2秒の入力。</summary>
-    private static float[] TestSignal(int rate, int channels)
+    /// <summary>0.25秒ごとに 大きい音／無音／小さい音／無音 をくり返す2秒の入力（既定は 440Hz）。</summary>
+    private static float[] TestSignal(int rate, int channels, double frequency = 440)
     {
         int frames = rate * 2;
         var s = new float[frames * channels];
@@ -132,7 +132,7 @@ public class ViewModelPreviewEffectsTests : ViewModelTestBase
             double t = (double)f / rate;
             int segment = (int)(t / 0.25);
             float amp = segment % 2 == 1 ? 0 : (segment % 4 == 0 ? 0.8f : 0.05f);
-            float v = (float)(amp * Math.Sin(2 * Math.PI * 440 * t));
+            float v = (float)(amp * Math.Sin(2 * Math.PI * frequency * t));
             for (int c = 0; c < channels; c++)
             {
                 s[f * channels + c] = v;
@@ -143,7 +143,7 @@ public class ViewModelPreviewEffectsTests : ViewModelTestBase
     }
 
     /// <summary>エフェクト1つだけでモニターし、出力を集める。key が null なら初期値のまま。</summary>
-    private static float[] Monitor(string typeId, string? key, float value, bool enabled)
+    private static float[] Monitor(string typeId, string? key, float value, bool enabled, double frequency = 440)
     {
         using var env = new TestEnvironment();
         using var vm = new RecorderViewModel(env.Context, env.Platform);
@@ -174,7 +174,7 @@ public class ViewModelPreviewEffectsTests : ViewModelTestBase
         vm.ToggleMonitorCommand.Execute(null);
         ISampleProvider source = env.Output.Sources["録音モニター"];
         WaveFormat format = env.Input.CurrentFormat!;
-        float[] signal = TestSignal(format.SampleRate, format.Channels);
+        float[] signal = TestSignal(format.SampleRate, format.Channels, frequency);
         int block = format.SampleRate / 100 * format.Channels;
         var result = new List<float>();
         var buffer = new float[block];
@@ -205,8 +205,10 @@ public class ViewModelPreviewEffectsTests : ViewModelTestBase
     public void モニター_各つまみを最小と最大にすると出力が変わる(string typeId, string key)
     {
         EffectParameter p = EffectFactory.Create(typeId).Parameters.Single(x => x.Key == key);
-        float[] low = Monitor(typeId, key, p.Min, enabled: true);
-        float[] high = Monitor(typeId, key, p.Max, enabled: true);
+        // 自動ピッチ補正は音程がずれた音でないと直す所がないので、A4 より少し高い 450Hz を入れる
+        double frequency = typeId == PitchCorrectionEffect.Id ? 450 : 440;
+        float[] low = Monitor(typeId, key, p.Min, enabled: true, frequency);
+        float[] high = Monitor(typeId, key, p.Max, enabled: true, frequency);
         Assert.True(DiffRms(low, high) > 0.003, $"{typeId}.{key} の差が小さすぎます: {DiffRms(low, high)}");
     }
 

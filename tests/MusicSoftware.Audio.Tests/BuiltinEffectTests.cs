@@ -53,9 +53,9 @@ public class BuiltinEffectTests
     // ── 一覧 ──
 
     [Fact]
-    public void 一覧_12種類で新しい6種類はキーが重複しない()
+    public void 一覧_18種類で新しい6種類はキーが重複しない()
     {
-        Assert.Equal(17, EffectFactory.Types.Count);   // ギター用5種類（アンプ2・キャビネット・ワウ・ペダルボード）を含む
+        Assert.Equal(18, EffectFactory.Types.Count);   // 12 種類＋自動ピッチ補正（PitchCorrectionTests で確認）＋ギター用5種類（アンプ2・キャビネット・ワウ・ペダルボード）
         foreach (string id in new[] { EqEffect.Id, FilterEffect.Id, SaturationEffect.Id, FlangerEffect.Id, PhaserEffect.Id, TremoloEffect.Id })
         {
             IEffect e = EffectFactory.Create(id);

@@ -17,6 +17,9 @@ namespace MusicSoftware.App.Views;
 /// </summary>
 public partial class MainWindow : Window
 {
+    /// <summary>「操作の履歴」に並べる最大件数</summary>
+    private const int HistoryMenuMax = 30;
+
     private readonly ShellViewModel _shell;
     private readonly AppServices _services;
     private readonly DispatcherTimer _statusTimer;
@@ -141,6 +144,31 @@ public partial class MainWindow : Window
                 InputGestureText = i < 9 ? $"Ctrl+{i + 1}" : string.Empty,
             });
         }
+    }
+
+    /// <summary>
+    /// 「編集」メニューを開いたときに「操作の履歴」を作り直す。新しい順に最大 <see cref="HistoryMenuMax"/> 件並べ、
+    /// 選ぶとその操作まで（その操作を含めて）元に戻す。
+    /// </summary>
+    private void OnEditMenuOpened(object sender, RoutedEventArgs e)
+    {
+        // 「操作の履歴」を開いたときもここへ届く（イベントが親へ伝わる）ので、編集メニュー自身のときだけ作り直す
+        if (!ReferenceEquals(e.OriginalSource, sender))
+        {
+            return;
+        }
+
+        HistoryMenu.Items.Clear();
+        IReadOnlyList<string> names = _shell.CurrentHistory?.UndoNames ?? Array.Empty<string>();
+        for (int i = 0; i < names.Count && i < HistoryMenuMax; i++)
+        {
+            int steps = i + 1;
+            var item = new MenuItem { Header = new TextBlock { Text = $"{steps}. {names[i]}" } };
+            item.Click += (_, _) => _shell.UndoSteps(steps);
+            HistoryMenu.Items.Add(item);
+        }
+
+        HistoryMenu.IsEnabled = HistoryMenu.Items.Count > 0;
     }
 
     /// <summary>キー入力をシェルへ渡す。文字入力欄にフォーカスがあるときは渡さない。</summary>

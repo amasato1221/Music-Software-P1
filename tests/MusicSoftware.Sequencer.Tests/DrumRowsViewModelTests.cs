@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Sequencer.Drums;
 using MusicSoftware.Sequencer.IO;
 using MusicSoftware.Sequencer.Model;
@@ -183,7 +184,7 @@ public sealed class DrumRowsViewModelTests : IDisposable
 
         // 一覧にないトラックは選ばない
         Vm.IsStepView = true;
-        Vm.OpenInPianoRoll(new TrackViewModel(new SequencerTrack(), 9, _ => { }));
+        Vm.OpenInPianoRoll(new TrackViewModel(new SequencerTrack(), 9, new UndoHistory()));
         Assert.Equal(1, Vm.Document.SelectedTrackIndex);
         Assert.False(Vm.IsStepView);
         Assert.Throws<ArgumentNullException>(() => Vm.OpenInPianoRoll(null!));

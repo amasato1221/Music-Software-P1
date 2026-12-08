@@ -1,5 +1,6 @@
 using MusicSoftware.Core.Changelog;
 using MusicSoftware.Core.Diagnostics;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
@@ -30,6 +31,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     private string _updateStatus = string.Empty;
     private bool _canApplyUpdate;
     private bool _hasReleaseNotes;
+    private UndoHistory? _observedHistory;
 
     /// <summary>作成する。</summary>
     public ShellViewModel(
@@ -65,6 +67,8 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         ShowChangelogCommand = new RelayCommand(() => ChangelogRequested?.Invoke(this, EventArgs.Empty));
         ExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty));
         SwitchModeCommand = new RelayCommand(p => SwitchTo(p as string ?? string.Empty), _ => true);
+        UndoCommand = new RelayCommand(() => Undo(), () => CurrentHistory?.CanUndo == true);
+        RedoCommand = new RelayCommand(() => Redo(), () => CurrentHistory?.CanRedo == true);
     }
 
     /// <summary>設定画面を開く要求</summary>
@@ -121,6 +125,21 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     /// <summary>モードIDを引数にしてタブを切り替える（メニュー用）</summary>
     public RelayCommand SwitchModeCommand { get; }
 
+    /// <summary>元に戻す（Ctrl+Z）。表示中のモードの履歴に対して行う。</summary>
+    public RelayCommand UndoCommand { get; }
+
+    /// <summary>やり直し（Ctrl+Y / Ctrl+Shift+Z）</summary>
+    public RelayCommand RedoCommand { get; }
+
+    /// <summary>表示中のモードの履歴（元に戻す・やり直しに対応していないモードなら null）</summary>
+    public UndoHistory? CurrentHistory => _selectedIndex >= 0 && SelectedMode is IUndoableMode undoable ? undoable.History : null;
+
+    /// <summary>「編集」メニューに出す元に戻すの文言</summary>
+    public string UndoText => CurrentHistory?.UndoName is { } name ? $"元に戻す：{name}" : "元に戻す";
+
+    /// <summary>「編集」メニューに出すやり直しの文言</summary>
+    public string RedoText => CurrentHistory?.RedoName is { } name ? $"やり直し：{name}" : "やり直し";
+
     /// <summary>選択中のタブ。切り替えると前のモードに OnDeactivated、新しいモードに OnActivated を呼ぶ。</summary>
     public int SelectedIndex
     {
@@ -140,6 +159,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedMode));
             OnPropertyChanged(nameof(CurrentModeId));
+            ObserveHistory();
         }
     }
 
@@ -261,6 +281,13 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     public bool HandleKey(KeyInput key)
     {
         ArgumentNullException.ThrowIfNull(key);
+
+        // 元に戻す・やり直しは、PC キーボードを鍵盤に使うモードでも効くよう、モードより先に処理する
+        if (HandleUndoKey(key))
+        {
+            return true;
+        }
+
         if (SelectedMode.HandleKey(key))
         {
             return true;
@@ -293,6 +320,57 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         }
 
         return false;
+    }
+
+    /// <summary>表示中のモードで元に戻す。戻したらステータスバーに操作名を出す。</summary>
+    /// <returns>戻したなら true</returns>
+    public bool Undo()
+    {
+        UndoHistory? history = CurrentHistory;
+        string? name = history?.UndoName;
+        if (history is null || !history.Undo())
+        {
+            return false;
+        }
+
+        Report($"元に戻しました：{name}");
+        return true;
+    }
+
+    /// <summary>表示中のモードでやり直す。やり直したらステータスバーに操作名を出す。</summary>
+    /// <returns>やり直したなら true</returns>
+    public bool Redo()
+    {
+        UndoHistory? history = CurrentHistory;
+        string? name = history?.RedoName;
+        if (history is null || !history.Redo())
+        {
+            return false;
+        }
+
+        Report($"やり直しました：{name}");
+        return true;
+    }
+
+    /// <summary>
+    /// 履歴一覧で選んだ所まで戻す。<paramref name="steps"/> 個の操作を元に戻す（1 なら直前の操作だけ）。
+    /// </summary>
+    /// <returns>実際に戻した数</returns>
+    public int UndoSteps(int steps)
+    {
+        UndoHistory? history = CurrentHistory;
+        if (history is null || steps < 1)
+        {
+            return 0;
+        }
+
+        int done = history.Undo(steps);
+        if (done > 0)
+        {
+            Report($"{done} 個の操作を元に戻しました");
+        }
+
+        return done;
     }
 
     /// <summary>更新履歴（CHANGELOG.md の内容）を読み込む。null や空なら空の一覧。</summary>
@@ -428,6 +506,59 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         HasReleaseNotes = CanApplyUpdate && !string.IsNullOrWhiteSpace(ReleaseNotes);
         OnPropertyChanged(nameof(AvailableVersion));
         OnPropertyChanged(nameof(ReleaseNotes));
+    }
+
+    /// <summary>Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z を処理する。元に戻す・やり直しに対応していないモードでは処理しない。</summary>
+    private bool HandleUndoKey(KeyInput key)
+    {
+        if (!key.IsDown || !key.Ctrl || key.Alt || CurrentHistory is null)
+        {
+            return false;
+        }
+
+        bool undo = key.Key == "Z" && !key.Shift;
+        bool redo = (key.Key == "Y" && !key.Shift) || (key.Key == "Z" && key.Shift);
+        if (undo)
+        {
+            Undo();
+        }
+        else if (redo)
+        {
+            Redo();
+        }
+
+        // 戻すものがなくても、キーはモード（鍵盤など）へ渡さない
+        return undo || redo;
+    }
+
+    /// <summary>表示中のモードの履歴の変化を、メニューの文言と押せるかに反映する。</summary>
+    private void ObserveHistory()
+    {
+        UndoHistory? history = CurrentHistory;
+        if (!ReferenceEquals(history, _observedHistory))
+        {
+            if (_observedHistory is not null)
+            {
+                _observedHistory.Changed -= OnHistoryChanged;
+            }
+
+            _observedHistory = history;
+            if (history is not null)
+            {
+                history.Changed += OnHistoryChanged;
+            }
+        }
+
+        OnHistoryChanged(this, EventArgs.Empty);
+    }
+
+    private void OnHistoryChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(CurrentHistory));
+        OnPropertyChanged(nameof(UndoText));
+        OnPropertyChanged(nameof(RedoText));
+        UndoCommand.RaiseCanExecuteChanged();
+        RedoCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>"D1"・"NumPad1" などのキー名から数字を取り出す。数字キーでなければ -1。</summary>

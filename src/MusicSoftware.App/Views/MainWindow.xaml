@@ -11,6 +11,21 @@
             <MenuItem Header="ファイル(_F)">
                 <MenuItem Header="終了(_X)" Command="{Binding ExitCommand}" InputGestureText="Alt+F4" />
             </MenuItem>
+            <MenuItem Header="編集(_E)" SubmenuOpened="OnEditMenuOpened">
+                <!-- 元に戻す・やり直しは表示中のモードの履歴に対して行う（対応していないモードでは押せない） -->
+                <MenuItem Command="{Binding UndoCommand}" InputGestureText="Ctrl+Z">
+                    <MenuItem.Header>
+                        <TextBlock Text="{Binding UndoText}" />
+                    </MenuItem.Header>
+                </MenuItem>
+                <MenuItem Command="{Binding RedoCommand}" InputGestureText="Ctrl+Y">
+                    <MenuItem.Header>
+                        <TextBlock Text="{Binding RedoText}" />
+                    </MenuItem.Header>
+                </MenuItem>
+                <Separator />
+                <MenuItem Header="操作の履歴(_H)" x:Name="HistoryMenu" />
+            </MenuItem>
             <MenuItem Header="表示(_V)" x:Name="ViewMenu" />
             <MenuItem Header="ツール(_T)">
                 <MenuItem Header="設定(_S)…" Command="{Binding OpenSettingsCommand}" InputGestureText="Ctrl+," />

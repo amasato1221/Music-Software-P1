@@ -2,10 +2,20 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf"
-             xmlns:vm="clr-namespace:MusicSoftware.Recorder.ViewModels;assembly=MusicSoftware.Recorder">
+             xmlns:vm="clr-namespace:MusicSoftware.Recorder.ViewModels;assembly=MusicSoftware.Recorder"
+             xmlns:local="clr-namespace:MusicSoftware.Recorder.Views">
     <!-- 録音・エフェクト画面（M-04）。配置は画面遷移図 4.4 の図に合わせる -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <!-- 「テイク録音」表示中は隠す（通常の録音の部分） -->
+        <Style x:Key="NormalModeOnly" TargetType="FrameworkElement">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsTakeMode}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
 
         <!-- エフェクトのパラメーター1つ（つまみ＋名前＋値） -->
         <DataTemplate x:Key="ParameterTemplate" DataType="{x:Type vm:EffectParameterViewModel}">
@@ -86,6 +96,12 @@
         <DockPanel Margin="8">
             <!-- 上段：入力デバイス・形式・モニター・チューナー、レベルメーターと録音ボタン -->
             <StackPanel DockPanel.Dock="Top">
+                <!-- 通常の録音／テイク録音（ループ録音・コンピング）の切り替え -->
+                <WrapPanel Margin="0,0,0,6">
+                    <RadioButton Content="通常録音" GroupName="RecorderKind" Margin="0,0,12,0"
+                                 IsChecked="{Binding IsTakeMode, Converter={x:Static local:InverseBooleanConverter.Instance}}" />
+                    <RadioButton Content="テイク録音（ループで重ねて良い所を選ぶ）" GroupName="RecorderKind" IsChecked="{Binding IsTakeMode}" />
+                </WrapPanel>
                 <WrapPanel>
                     <TextBlock Text="入力デバイス" VerticalAlignment="Center" Margin="0,0,4,0" />
                     <ComboBox Width="220" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}"
@@ -122,7 +138,7 @@
                     <c:LevelMeterView Grid.Row="2" Grid.Column="1" Level="{Binding RightLevel}" />
                     <TextBlock Grid.Column="2" Grid.RowSpan="3" Text="{Binding LevelText}" Width="150" Margin="8,0" VerticalAlignment="Center" />
                 </Grid>
-                <WrapPanel Margin="0,8,0,0">
+                <WrapPanel Margin="0,8,0,0" Style="{StaticResource NormalModeOnly}">
                     <Button Content="⏺ 録音" Width="80" Command="{Binding RecordCommand}" Foreground="Firebrick" FontWeight="Bold" />
                     <Button Content="⏸ 一時停止" Width="80" Margin="4,0" Command="{Binding PauseCommand}" />
                     <Button Content="⏹ 停止" Width="80" Command="{Binding StopCommand}" />
@@ -131,7 +147,7 @@
                 </WrapPanel>
             </StackPanel>
 
-            <!-- 下段：左にエフェクトチェーン、右に録音一覧 -->
+            <!-- 下段：左にエフェクトチェーン、右に録音一覧（テイク録音のときはテイク録音の画面） -->
             <Grid Margin="0,8,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -139,7 +155,7 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <GroupBox Header="エフェクトチェーン（上から順にかかります）" Padding="6">
+                <GroupBox Header="エフェクトチェーン（上から順にかかります）" Padding="6" Style="{StaticResource NormalModeOnly}">
                     <DockPanel>
                         <!-- エフェクトが効く場面の説明 -->
                         <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,0,0,6"
@@ -172,9 +188,9 @@
                     </DockPanel>
                 </GroupBox>
 
-                <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" />
+                <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Style="{StaticResource NormalModeOnly}" />
 
-                <GroupBox Grid.Column="2" Padding="6">
+                <GroupBox Grid.Column="2" Padding="6" Style="{StaticResource NormalModeOnly}">
                     <GroupBox.Header>
                         <TextBlock>
                             <Run Text="録音一覧（フォルダ: " /><Run Text="{Binding RecordingFolder, Mode=OneWay}" /><Run Text="）" />
@@ -213,6 +229,10 @@
                         </ListView>
                     </DockPanel>
                 </GroupBox>
+
+                <!-- テイク録音（「テイク録音」を選んだときだけ表示） -->
+                <local:TakeCompView Grid.ColumnSpan="3" DataContext="{Binding TakeComp}"
+                                    Visibility="{Binding DataContext.IsTakeMode, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}" />
             </Grid>
         </DockPanel>
 

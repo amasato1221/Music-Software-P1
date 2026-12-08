@@ -34,6 +34,7 @@ public sealed class SendViewModel : ObservableObject
         {
             if (MixerEditing.SetSendLevel(_track, BusIndex, (float)value))
             {
+                _owner.NotifyKnob(_track, MixerParameterIds.SendLevel(BusIndex), Level);
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(LevelText));
                 _strip.Changed();

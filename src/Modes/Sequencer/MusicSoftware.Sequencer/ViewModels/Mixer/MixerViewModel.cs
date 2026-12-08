@@ -37,6 +37,12 @@ public sealed class MixerViewModel : ObservableObject
         Refresh();
     }
 
+    /// <summary>
+    /// トラックのつまみ（音量・パン・送り・インサート）を画面で動かした。オートメーションの記録に使う。
+    /// 値は 0～1 の正規化値、ID はオートメーションと共通（<see cref="MixerParameterIds"/>）。
+    /// </summary>
+    public event EventHandler<MixerKnobChangedEventArgs>? KnobChanged;
+
     /// <summary>トラックとバスの帯（トラック、バスの順）</summary>
     public ObservableCollection<MixerStripViewModel> Strips { get; } = new();
 
@@ -182,6 +188,10 @@ public sealed class MixerViewModel : ObservableObject
         return Math.Max(ratio, previous - 0.05);
     }
 
+    /// <summary>トラックのつまみが動いたことを知らせる。</summary>
+    internal void NotifyKnob(SequencerTrack track, string parameterId, double normalized) =>
+        KnobChanged?.Invoke(this, new MixerKnobChangedEventArgs(track, parameterId, normalized));
+
     /// <summary>帯の値が変わった（保存が必要になり、再生に反映される）。</summary>
     internal void NotifyChanged() => _document.MarkSettingsChanged();
 
@@ -223,3 +233,9 @@ public sealed class MixerViewModel : ObservableObject
         NextPageCommand.RaiseCanExecuteChanged();
     }
 }
+
+/// <summary>トラックのつまみが動いたときの情報。</summary>
+/// <param name="Track">トラック</param>
+/// <param name="ParameterId">ID（"track.volume" など）</param>
+/// <param name="Normalized">0～1 の正規化値</param>
+public sealed record MixerKnobChangedEventArgs(SequencerTrack Track, string ParameterId, double Normalized);

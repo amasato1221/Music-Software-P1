@@ -7,11 +7,13 @@ using MusicSoftware.Audio.Music;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Drums;
 using MusicSoftware.Sequencer.Editing;
 using MusicSoftware.Sequencer.Engine;
 using MusicSoftware.Sequencer.Harmony;
 using MusicSoftware.Sequencer.IO;
+using MusicSoftware.Sequencer.Mixing;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.Recording;
 using MusicSoftware.Sequencer.ViewModels.Mixer;
@@ -85,6 +87,11 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         PianoRoll.PlacementRejected += (_, message) => _context.Status.Report(message);
         PianoRoll.IsNoteAllowed = IsNoteAllowed;
         PianoRoll.Chord = ChordSymbol.Parse(_chordText);
+        Automation = new AutomationViewModel(Document, () => PianoRoll.GridTicks, () => Player.IsPlaying, () => Player.PositionTick)
+        {
+            ExtraParameters = MixerAutomationParameters,
+        };
+        Mixer.KnobChanged += (_, e) => Automation.OnKnobChanged(e.Track, e.ParameterId, e.Normalized);
         _selectedGrid = Quantizer.Grids[Math.Clamp(_settings.GridIndex, 0, Quantizer.Grids.Count - 1)];
         PianoRoll.GridTicks = _selectedGrid.Ticks;
         if (_settings.ExportBits is not (16 or 24))
@@ -120,6 +127,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         RemoveTrackCommand = new RelayCommand(() => RemoveTrack(), () => Document.Project.Tracks.Count > 1);
         InputProgressionCommand = new RelayCommand(() => InputProgression());
         AddSoundFileRowsCommand = new RelayCommand(() => AddSoundFileRows());
+        Accompaniment = new AccompanimentViewModel(Document, m => _context.Status.Report(m), () => PositionTick, () => ProgressionText);
 
         _sourceHandle = context.AudioOutput.AddSource(Player, "シーケンサー");
         OnProjectReplaced();
@@ -131,6 +139,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>ピアノロール</summary>
     public PianoRollViewModel PianoRoll { get; }
+
+    /// <summary>オートメーション（選択中のトラックのレーン）</summary>
+    public AutomationViewModel Automation { get; }
 
     /// <summary>ステップ入力</summary>
     public StepSequencerViewModel Steps { get; }
@@ -198,6 +209,8 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>WAV ファイルを選んでステップ入力の行を追加する</summary>
     public RelayCommand AddSoundFileRowsCommand { get; }
+    /// <summary>コードトラックと自動伴奏</summary>
+    public AccompanimentViewModel Accompaniment { get; }
 
     /// <summary>テンポと時間の換算</summary>
     public TransportClock Clock { get; }
@@ -1035,9 +1048,10 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>止める。録音中なら録音したノートをトラックに加える。</summary>
+    /// <summary>止める。録音中なら録音したノートをトラックに加える。つまみの動きを記録していればレーンに書き込む。</summary>
     public void StopTransport()
     {
+        FinishAutomationRecording();
         if (IsRecording)
         {
             IReadOnlyList<NoteEvent> notes = Recorder.Stop(Player.PositionTick);
@@ -1095,6 +1109,12 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     {
         PositionTick = Player.PositionTick;
         IsPlaying = Player.IsPlaying;
+
+        // 最後まで再生して自動で止まったときも、記録した動きを書き込む
+        if (!Player.IsPlaying)
+        {
+            FinishAutomationRecording();
+        }
     }
 
     /// <summary>鍵盤の入力（PC キーボード・MIDI キーボード・画面の鍵盤）。選択中のトラックの音で鳴らし、録音中なら記録する。</summary>
@@ -1441,7 +1461,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             }
         }
 
-        Player.SetSnapshot(PlaybackSnapshot.Build(project, project.Tracks.Select(t => _synths[t]).ToList()));
+        Player.SetSnapshot(PlaybackSnapshot.Build(project, project.Tracks.Select(t => _synths[t]).ToList(), isTouched: Automation.IsTouched));
         foreach (SequencerTrack track in removed)
         {
             _synths[track].Dispose();
@@ -1449,6 +1469,47 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
 
         UpdateInputSynth();
+    }
+
+    /// <summary>
+    /// オートメーションの「＋レーン」に出す、ミキサーのパラメーター（送り・インサートのつまみ）。
+    /// 音量・パンはオートメーション側が持つので除く。値の表示は実際の値（単位なし）。
+    /// </summary>
+    private IEnumerable<AutomationParameterInfo> MixerAutomationParameters(SequencerTrack track) =>
+        Player.GetAutomatableParameters(Document.Project.Tracks.IndexOf(track))
+            .Where(p => p.Id is not (MixerParameterIds.TrackVolume or MixerParameterIds.TrackPan))
+            .Select(p => new AutomationParameterInfo(
+                p.Id,
+                p.Name,
+                p.ToNormalized(p.Default),
+                v => p.FromNormalized(v).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)));
+
+    /// <summary>トラックの音量・パンのつまみが動いた。</summary>
+    private void OnTrackKnobChanged(TrackViewModel row, string? property)
+    {
+        if (property == nameof(TrackViewModel.Volume))
+        {
+            Automation.OnKnobChanged(row.Model, AutomationParameters.Volume, row.Volume);
+        }
+        else if (property == nameof(TrackViewModel.Pan))
+        {
+            Automation.OnKnobChanged(row.Model, AutomationParameters.Pan, row.Pan);
+        }
+    }
+
+    /// <summary>つまみの動きを記録していれば、レーンに書き込んで知らせる。</summary>
+    private void FinishAutomationRecording()
+    {
+        if (!Automation.Recorder.IsRecording)
+        {
+            return;
+        }
+
+        int lanes = Automation.FinishRecording(Player.PositionTick);
+        if (lanes > 0)
+        {
+            _context.Status.Report($"{lanes} 本のオートメーションを記録しました。");
+        }
     }
 
     /// <summary>トラック一覧をプロジェクトに合わせる。</summary>
@@ -1460,7 +1521,11 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             Tracks.Clear();
             for (int i = 0; i < tracks.Count; i++)
             {
-                Tracks.Add(new TrackViewModel(tracks[i], i + 1, _ => Document.MarkSettingsChanged()));
+                var row = new TrackViewModel(tracks[i], i + 1, _ => Document.MarkSettingsChanged());
+
+                // つまみの値が変わった直後（再生データを作り直す前）に、オートメーションの記録へ渡す
+                row.PropertyChanged += (sender, e) => OnTrackKnobChanged((TrackViewModel)sender!, e.PropertyName);
+                Tracks.Add(row);
             }
         }
 

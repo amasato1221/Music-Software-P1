@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Effects;
+using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Mixing;
 using NAudio.Wave;
 
@@ -16,6 +17,9 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget
 {
     /// <summary>自動で止まるまでの、最後のノートの後の余白（ティック、2拍）</summary>
     public const long EndMarginTicks = 960;
+
+    /// <summary>オートメーションがあるとき、値を計算し直す間隔の最大（フレーム）。音量・パンは間を直線で補う</summary>
+    public const int AutomationBlockFrames = 128;
 
     private readonly object _lock = new();
     private readonly TransportClock _clock;
@@ -61,6 +65,12 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget
         get => _click.Volume;
         set => _click.Volume = Math.Clamp(value, 0f, 1f);
     }
+
+    /// <summary>
+    /// 音量・パン以外のオートメーションの値を渡す先（トラック番号、パラメーターの ID、0～1 の値）。
+    /// 再生中に音声スレッドから呼ぶため、渡す先は軽く・ロックを長く持たない処理にすること。ミキサーがつなぐ。
+    /// </summary>
+    public Action<int, string, double>? ParameterSink { get; set; }
 
     /// <summary>最後のノートを過ぎたら自動で止めるか（録音中は false にする）</summary>
     public bool StopAtEnd { get; set; } = true;
@@ -188,6 +198,10 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget
                 if (_playing)
                 {
                     chunk = Math.Min(chunk, Advance());
+                    if (_playing && _snapshot.HasAutomation)
+                    {
+                        chunk = Math.Min(chunk, AutomationBlockFrames);
+                    }
                 }
 
                 Render(buffer.Slice(done * 2, chunk * 2));
@@ -276,9 +290,43 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget
             _temp = new float[output.Length];
         }
 
+        int frames = output.Length / 2;
+        double startTick = _position;
+        double endTick = _position + (frames * _clock.TicksPerSample);
+        for (int t = 0; t < _snapshot.Tracks.Count; t++)
+        {
+            // 再生中はオートメーションの値を使う。区間の始めと終わりの値の間を直線でつなぎ、音のぷつぷつを防ぐ
+            PlaybackTrack track = _snapshot.Tracks[t];
+            if (!_playing || !track.HasAutomation)
+            {
+                _mixer.ClearGainRamp(t);
+                continue;
+            }
+
+            (float left0, float right0) = Gains(LaneValue(track.VolumeLane, startTick, true, track.Volume), LaneValue(track.PanLane, startTick, true, track.Pan));
+            (float left1, float right1) = Gains(LaneValue(track.VolumeLane, endTick, true, track.Volume), LaneValue(track.PanLane, endTick, true, track.Pan));
+            _mixer.SetGainRamp(t, left0, right0, left1, right1);
+
+            // 音量・パン以外（ミキサーの送り・インサートのつまみ）はミキサーに渡す
+            foreach (PlaybackLane lane in track.OtherLanes)
+            {
+                double value = AutomationCurve.ValueAt(lane.Points, startTick)!.Value;
+                _mixer.SetNormalized(t, lane.ParameterId, value);
+                ParameterSink?.Invoke(t, lane.ParameterId, value);
+            }
+        }
+
         _mixer.Render(output, _readTrack, _temp);
         _click.MixInto(output);
     }
+
+    /// <summary>音量とパンから左右の音量を求める（パンは中央で左右とも等倍、端で片側0）。</summary>
+    internal static (float Left, float Right) Gains(float volume, float pan) =>
+        (volume * Math.Min(1f, 2f * (1f - pan)), volume * Math.Min(1f, 2f * pan));
+
+    /// <summary>オートメーションを使うならその位置の値、使わない（レーンがない・止まっている）ならつまみの値。</summary>
+    internal static float LaneValue(AutomationPoint[]? lane, double tick, bool automate, float knob) =>
+        automate && lane is not null ? (float)AutomationCurve.ValueAt(lane, tick)!.Value : knob;
 
     private void MoveTo(double tick)
     {

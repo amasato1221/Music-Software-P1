@@ -90,8 +90,17 @@ public sealed class InsertSlotViewModel : ObservableObject
         OnPropertyChanged(string.Empty);
     }
 
-    /// <summary>つまみの値が変わった。</summary>
-    internal void ParameterChanged() => Strip.Changed();
+    /// <summary>つまみの値が変わった。トラックのインサートならオートメーションの記録にも知らせる。</summary>
+    internal void ParameterChanged(InsertParameterViewModel parameter)
+    {
+        if (Strip.Track is { } track)
+        {
+            double normalized = parameter.Max > parameter.Min ? (parameter.Value - parameter.Min) / (parameter.Max - parameter.Min) : 0;
+            _owner.NotifyKnob(track, MixerParameterIds.Insert(Position, parameter.Key), normalized);
+        }
+
+        Strip.Changed();
+    }
 
     private void Move(int delta)
     {
@@ -169,7 +178,7 @@ public sealed class InsertParameterViewModel : ObservableObject
             _insert.Slot.Parameters[Key] = v;
             OnPropertyChanged();
             OnPropertyChanged(nameof(ValueText));
-            _insert.ParameterChanged();
+            _insert.ParameterChanged(this);
         }
     }
 

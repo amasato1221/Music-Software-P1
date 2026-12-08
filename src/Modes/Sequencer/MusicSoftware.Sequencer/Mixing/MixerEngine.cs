@@ -108,19 +108,26 @@ public sealed class MixerEngine
                 continue;
             }
 
+            // 左右の掛け率（オートメーション中は区間の始めと終わりの間を直線でつなぐ）
             (float left, float right) = MixerMath.PanGains(ch.Pan);
-            float gainL = ch.Volume * left;
-            float gainR = ch.Volume * right;
+            (float l0, float r0, float l1, float r1) = ch.HasRamp
+                ? (ch.RampL0, ch.RampR0, ch.RampL1, ch.RampR1)
+                : (ch.Volume * left, ch.Volume * right, ch.Volume * left, ch.Volume * right);
             for (int s = 0; s < ch.State.Sends.Count; s++)
             {
                 SendState send = ch.State.Sends[s];
                 float level = ch.SendLevels[s];
-                float sendL = send.PreFader ? level : level * gainL;
-                float sendR = send.PreFader ? level : level * gainR;
-                AddScaled(work[..read], _busBuffers[send.Bus], sendL, sendR);
+                if (send.PreFader)
+                {
+                    AddScaled(work[..read], _busBuffers[send.Bus], level, level);
+                }
+                else
+                {
+                    AddRamped(work[..read], _busBuffers[send.Bus], level * l0, level * r0, level * l1, level * r1, length / 2);
+                }
             }
 
-            _channelPeaks[i] = Math.Max(_channelPeaks[i], AddScaled(work[..read], output, gainL, gainR));
+            _channelPeaks[i] = Math.Max(_channelPeaks[i], AddRamped(work[..read], output, l0, r0, l1, r1, length / 2));
         }
 
         for (int b = 0; b < _busBuffers.Length; b++)
@@ -146,6 +153,28 @@ public sealed class MixerEngine
         }
 
         _masterPeak = Math.Max(_masterPeak, peak);
+    }
+
+    /// <summary>
+    /// 次の <see cref="Render"/> 1回分だけ、トラックの左右の掛け率（音量×パン）を区間の始め→終わりで直線的に変える。
+    /// オートメーションの音量・パンに使う（つまみの音量・パンより優先）。範囲外のトラックは何もしない。
+    /// </summary>
+    public void SetGainRamp(int trackIndex, float left0, float right0, float left1, float right1)
+    {
+        if (trackIndex >= 0 && trackIndex < _channels.Length)
+        {
+            ChannelRuntime ch = _channels[trackIndex];
+            (ch.HasRamp, ch.RampL0, ch.RampR0, ch.RampL1, ch.RampR1) = (true, left0, right0, left1, right1);
+        }
+    }
+
+    /// <summary>トラックの掛け率をつまみ（または <see cref="SetNormalized"/>）の値に戻す。範囲外のトラックは何もしない。</summary>
+    public void ClearGainRamp(int trackIndex)
+    {
+        if (trackIndex >= 0 && trackIndex < _channels.Length)
+        {
+            _channels[trackIndex].HasRamp = false;
+        }
     }
 
     /// <summary>前回読んでからのピークを返し、0 に戻す。</summary>
@@ -267,6 +296,31 @@ public sealed class MixerEngine
         return peak;
     }
 
+    /// <summary>
+    /// 掛け率を始め（l0, r0）から終わり（l1, r1）へ直線的に変えながら source を target に足し、足した音のピークを返す。
+    /// frames は区間全体のフレーム数（source が短くても掛け率の進み方は区間に合わせる）。
+    /// </summary>
+    internal static float AddRamped(ReadOnlySpan<float> source, Span<float> target, float l0, float r0, float l1, float r1, int frames)
+    {
+        if (l0 == l1 && r0 == r1)
+        {
+            return AddScaled(source, target, l0, r0);
+        }
+
+        float peak = 0;
+        for (int s = 0; s + 1 < source.Length; s += 2)
+        {
+            float k = frames > 1 ? (float)(s / 2) / frames : 0f;
+            float l = source[s] * (l0 + ((l1 - l0) * k));
+            float r = source[s + 1] * (r0 + ((r1 - r0) * k));
+            target[s] += l;
+            target[s + 1] += r;
+            peak = Math.Max(peak, Math.Max(Math.Abs(l), Math.Abs(r)));
+        }
+
+        return peak;
+    }
+
     private void PrepareInserts(IReadOnlyList<InsertState> inserts, HashSet<string> used)
     {
         foreach (InsertState insert in inserts)
@@ -332,5 +386,15 @@ public sealed class MixerEngine
         public float Pan { get; set; }
 
         public float[] SendLevels { get; }
+
+        public bool HasRamp { get; set; }
+
+        public float RampL0 { get; set; }
+
+        public float RampR0 { get; set; }
+
+        public float RampL1 { get; set; }
+
+        public float RampR1 { get; set; }
     }
 }

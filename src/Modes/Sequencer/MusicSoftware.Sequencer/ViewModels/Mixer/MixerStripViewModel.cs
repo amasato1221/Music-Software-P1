@@ -113,6 +113,7 @@ public sealed class MixerStripViewModel : ObservableObject
             {
                 case MixerStripKind.Track:
                     MixerGroups.SetVolume(Tracks, Index, v);
+                    _owner.NotifyKnob(_track!, MixerParameterIds.TrackVolume, v);
                     break;
                 case MixerStripKind.Bus:
                     _bus!.Volume = v;
@@ -156,6 +157,7 @@ public sealed class MixerStripViewModel : ObservableObject
             if (Kind == MixerStripKind.Track)
             {
                 _track!.Pan = v;
+                _owner.NotifyKnob(_track, MixerParameterIds.TrackPan, v);
             }
             else
             {

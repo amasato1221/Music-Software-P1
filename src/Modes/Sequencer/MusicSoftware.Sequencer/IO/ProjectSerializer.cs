@@ -1,4 +1,6 @@
 using System.Text.Json;
+using MusicSoftware.Sequencer.Accompaniment;
+using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Harmony;
 using MusicSoftware.Sequencer.Mixing;
 using MusicSoftware.Sequencer.Model;
@@ -88,6 +90,9 @@ public static class ProjectSerializer
             project.PlacementLimit = PlacementLimit.None;
         }
 
+        // コードトラック（旧ファイルにはない）。読めないコードは除き、重なりを直す
+        project.ChordTrack = ChordTrack.Normalize(project.ChordTrack);
+
         project.Tracks = (project.Tracks ?? new List<SequencerTrack>()).Where(t => t is not null).Take(SequencerProject.MaxTracks).ToList();
         if (project.Tracks.Count == 0)
         {
@@ -104,6 +109,11 @@ public static class ProjectSerializer
                 track.StepNote = null;
             }
 
+            if (track.Accompaniment is { } accompaniment)
+            {
+                track.Accompaniment = AccompanimentCatalog.Normalize(accompaniment);
+            }
+
             track.Notes = (track.Notes ?? new List<NoteEvent>())
                 .Where(n => n is not null && n.StartTick >= 0 && n.LengthTicks > 0 && n.Note >= 0 && n.Note <= 127)
                 .ToList();
@@ -111,8 +121,26 @@ public static class ProjectSerializer
             {
                 note.Velocity = Math.Clamp(note.Velocity, 1, 127);
             }
+
+            NormalizeAutomation(track);
         }
 
         MixerEditing.Normalize(project);
+    }
+
+    /// <summary>
+    /// オートメーションを直す。ID が空のレーンと、同じパラメーターの2本目以降のレーンは捨てる。
+    /// 点は値を 0～1、位置を 0 以上に直して位置の順に並べる。
+    /// </summary>
+    internal static void NormalizeAutomation(SequencerTrack track)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        track.Automation = (track.Automation ?? new List<AutomationLane>())
+            .Where(l => l is not null && !string.IsNullOrWhiteSpace(l.ParameterId) && seen.Add(l.ParameterId))
+            .ToList();
+        foreach (AutomationLane lane in track.Automation)
+        {
+            lane.Points = AutomationCurve.Normalize(lane.Points);
+        }
     }
 }

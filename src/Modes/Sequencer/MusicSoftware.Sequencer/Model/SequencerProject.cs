@@ -1,3 +1,4 @@
+using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Harmony;
 
 namespace MusicSoftware.Sequencer.Model;
@@ -49,6 +50,9 @@ public sealed class SequencerProject
 
     /// <summary>ピアノロールで手で置ける音の制限</summary>
     public PlacementLimit PlacementLimit { get; set; } = PlacementLimit.None;
+
+    /// <summary>コードトラック（曲のコード進行。位置順で重ならない）。旧ファイルでは空</summary>
+    public List<ChordRegion> ChordTrack { get; set; } = new();
 
     /// <summary>ミキサーの全体設定（バス・マスター）</summary>
     public MixerSettings Mixer { get; set; } = new();
@@ -120,6 +124,72 @@ public sealed class SequencerTrack
 
     /// <summary>ノート</summary>
     public List<NoteEvent> Notes { get; set; } = new();
+
+    /// <summary>オートメーションのレーン（パラメーターごとに1本）</summary>
+    public List<AutomationLane> Automation { get; set; } = new();
+
+    /// <summary>パラメーターのレーン（なければ null）</summary>
+    public AutomationLane? FindLane(string parameterId) => Automation.Find(l => l.ParameterId == parameterId);
+
+    /// <summary>自動伴奏で作ったトラックならその設定（作り直しに使う）。手で作ったトラックは null</summary>
+    public AccompanimentSettings? Accompaniment { get; set; }
+}
+
+/// <summary>コードトラックのコード1つ。</summary>
+public sealed class ChordRegion
+{
+    /// <summary>空のコードを作る（JSON 読み込み用）。</summary>
+    public ChordRegion()
+    {
+    }
+
+    /// <summary>値を指定して作る。</summary>
+    public ChordRegion(long startTick, long lengthTicks, string name)
+    {
+        StartTick = startTick;
+        LengthTicks = lengthTicks;
+        Name = name;
+    }
+
+    /// <summary>開始位置（ティック）</summary>
+    public long StartTick { get; set; }
+
+    /// <summary>長さ（ティック、1以上）</summary>
+    public long LengthTicks { get; set; }
+
+    /// <summary>コード名（例 "Am7"、"C/E"）</summary>
+    public string Name { get; set; } = "C";
+
+    /// <summary>終わりのティック</summary>
+    public long EndTick => StartTick + LengthTicks;
+
+    /// <summary>複製する。</summary>
+    public ChordRegion Clone() => new(StartTick, LengthTicks, Name);
+}
+
+/// <summary>自動伴奏の設定（トラックに保存し、作り直しに使う）。</summary>
+public sealed class AccompanimentSettings
+{
+    /// <summary>演奏者（パート）</summary>
+    public Accompaniment.SessionPart Part { get; set; }
+
+    /// <summary>ジャンル</summary>
+    public Accompaniment.AccompanimentGenre Genre { get; set; }
+
+    /// <summary>スタイル（0～2）</summary>
+    public int Style { get; set; }
+
+    /// <summary>激しさ（0=シンプル～1=手数多め）</summary>
+    public double Intensity { get; set; } = 0.5;
+
+    /// <summary>強さ（0=小さめ～1=大きめ）</summary>
+    public double Loudness { get; set; } = 0.5;
+
+    /// <summary>乱数の種（「別パターン」で変わる）</summary>
+    public int Seed { get; set; }
+
+    /// <summary>複製する。</summary>
+    public AccompanimentSettings Clone() => (AccompanimentSettings)MemberwiseClone();
 }
 
 /// <summary>ノート1つ。編集の対象を参照で区別するためクラスにしている。</summary>

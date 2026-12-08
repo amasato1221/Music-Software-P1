@@ -92,7 +92,9 @@ public class AudioFileScannerTests
         string a = dir.File("a.wav", 10);
         dir.File("sub/b.mp3");
         dir.File("readme.txt");
-        dir.File(".hidden.wav");
+        string hidden = dir.File(".hidden.wav");
+        // Windows では先頭の「.」だけでは隠しファイルにならないため、隠し属性も付ける
+        File.SetAttributes(hidden, File.GetAttributes(hidden) | FileAttributes.Hidden);
 
         AudioFileScanResult result = AudioFileScanner.Scan(dir.Path);
 

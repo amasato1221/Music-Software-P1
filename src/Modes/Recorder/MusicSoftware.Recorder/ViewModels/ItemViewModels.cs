@@ -4,7 +4,7 @@ using MusicSoftware.Audio.Effects.Guitar;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Recorder.Effects;
-using MusicSoftware.Recorder.Effects.Plugins;
+using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Recorder.Library;
 
 namespace MusicSoftware.Recorder.ViewModels;

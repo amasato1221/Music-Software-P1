@@ -4,7 +4,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using NAudio.Vst3;
 
-namespace MusicSoftware.Recorder.Views.Platform;
+namespace MusicSoftware.Shared.Wpf.Audio.Vst3;
 
 /// <summary>VST3 プラグインの画面を表示するウィンドウ。閉じるとプラグインの画面を外して破棄する。</summary>
 internal sealed class Vst3EditorWindow : Window

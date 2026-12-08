@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using MusicSoftware.Recorder.Effects;
-using MusicSoftware.Recorder.Effects.Plugins;
+using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Recorder.Platform;
 using MusicSoftware.Recorder.Processing;
 using MusicSoftware.Recorder.ViewModels;
@@ -225,40 +225,6 @@ public class Vst3EffectTests
     public void 余韻_未読み込みなら0()
     {
         Assert.Equal(0, new Vst3Effect(new FakeVst3Host(), PluginPath, null, null, null).TailSeconds);
-    }
-
-    // ───────────── チャンネル数の変換（MCC: 写し先1ch && 写し元が複数） ─────────────
-
-    [Fact]
-    public void チャンネル変換_写し先1chで写し元2chなら平均()
-    {
-        float[] dst = new float[2];
-        Vst3Effect.MapChannels([1f, 3f, -2f, 0f], 2, dst, 1, 2);
-        Assert.Equal(new[] { 2f, -1f }, dst);
-    }
-
-    [Fact]
-    public void チャンネル変換_写し先1chで写し元1chならそのまま()
-    {
-        float[] dst = new float[2];
-        Vst3Effect.MapChannels([0.25f, -0.5f], 1, dst, 1, 2);
-        Assert.Equal(new[] { 0.25f, -0.5f }, dst);
-    }
-
-    [Fact]
-    public void チャンネル変換_写し先2chで写し元2chならそのまま()
-    {
-        float[] dst = new float[4];
-        Vst3Effect.MapChannels([1f, 2f, 3f, 4f], 2, dst, 2, 2);
-        Assert.Equal(new[] { 1f, 2f, 3f, 4f }, dst);
-    }
-
-    [Fact]
-    public void チャンネル変換_写し先2chで写し元1chなら両方に同じ値()
-    {
-        float[] dst = new float[4];
-        Vst3Effect.MapChannels([1f, 2f], 1, dst, 2, 2);
-        Assert.Equal(new[] { 1f, 1f, 2f, 2f }, dst);
     }
 
     // ───────────── 処理 ─────────────

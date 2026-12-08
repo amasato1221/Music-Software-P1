@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- オーディオ編集モードの画面と Windows 用の読み込み -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>MusicSoftware.AudioEdit.Views</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MusicSoftware.AudioEdit\MusicSoftware.AudioEdit.csproj" />
+    <ProjectReference Include="..\..\..\MusicSoftware.Shared.Wpf\MusicSoftware.Shared.Wpf.csproj" />
+  </ItemGroup>
+</Project>

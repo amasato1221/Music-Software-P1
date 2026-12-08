@@ -1,6 +1,7 @@
 <Window x:Class="MusicSoftware.App.Views.AboutWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
         Title="バージョン情報" Width="480" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <StackPanel Margin="20">
@@ -8,7 +9,7 @@
         <TextBlock Margin="0,6,0,0">
             <Run Text="バージョン " /><Run Text="{Binding AppVersion, Mode=OneWay}" />
         </TextBlock>
-        <TextBlock Text="{Binding UpdateStatus}" Foreground="Gray" Margin="0,4,0,0" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding UpdateStatus}" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="0,4,0,0" TextWrapping="Wrap" />
         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
             <Button Content="更新を確認" Command="{Binding CheckUpdateCommand}" Margin="0" />
         </StackPanel>
@@ -18,7 +19,7 @@
             </Hyperlink>
         </TextBlock>
         <GroupBox Header="使用しているライブラリ" Margin="0,12,0,0" Padding="6">
-            <TextBlock TextWrapping="Wrap" Foreground="DimGray"
+            <TextBlock TextWrapping="Wrap" Foreground="{x:Static t:ThemeBrushes.TextDim}"
                        Text="NAudio（MIT License）／ Velopack（MIT License）／ Sentry（MIT License）／ .NET（MIT License）" />
         </GroupBox>
         <Button Content="閉じる" IsCancel="True" IsDefault="True" HorizontalAlignment="Right" Margin="0,16,0,0" />

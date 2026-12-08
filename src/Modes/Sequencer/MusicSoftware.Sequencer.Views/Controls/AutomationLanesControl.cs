@@ -2,9 +2,11 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using MusicSoftware.Core.Theme;
 using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.ViewModels;
+using MusicSoftware.Shared.Wpf.Theme;
 
 namespace MusicSoftware.Sequencer.Views.Controls;
 
@@ -33,7 +35,7 @@ public sealed class AutomationLanesControl : FrameworkElement
     private static readonly Pen EmptyPen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x80, 0x84, 0x8C)), 1) { DashStyle = DashStyles.Dash });
     private static readonly Pen SeparatorPen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x44, 0x47, 0x4E)), 1));
     private static readonly Pen BarPen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x3A, 0x3D, 0x44)), 1));
-    private static readonly Pen PlayheadPen = Frozen(new Pen(Brushes.OrangeRed, 1.5));
+    private static readonly Pen PlayheadPen = ThemeBrushes.CreatePen(DawPalette.Playhead, 1.5);
     private static readonly Typeface Font = new("Yu Gothic UI");
 
     private SequencerViewModel? _vm;

@@ -1,6 +1,7 @@
 <UserControl x:Class="MusicSoftware.Browser.Views.BrowserView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
              xmlns:c="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf"
              xmlns:vm="clr-namespace:MusicSoftware.Browser.ViewModels;assembly=MusicSoftware.Browser">
     <!--
@@ -9,7 +10,7 @@
     -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
-        <Style x:Key="RowButton" TargetType="Button">
+        <Style x:Key="RowButton" TargetType="Button" BasedOn="{StaticResource Theme.Button}">
             <Setter Property="Padding" Value="8,2" />
             <Setter Property="Margin" Value="0,2,6,2" />
         </Style>
@@ -41,7 +42,7 @@
             <Button Content="一覧の更新" Command="{Binding RescanCommand}" Style="{StaticResource RowButton}"
                     ToolTip="フォルダとプリセットを調べ直します" />
             <TextBlock Text="{Binding CountText}" Style="{StaticResource RowLabel}" Margin="6,2" />
-            <TextBlock Text="調べています…" Style="{StaticResource RowLabel}" Foreground="DimGray"
+            <TextBlock Text="調べています…" Style="{StaticResource RowLabel}" Foreground="{x:Static t:ThemeBrushes.TextDim}"
                        Visibility="{Binding IsScanning, Converter={StaticResource BoolToVisibility}}" />
         </WrapPanel>
 
@@ -73,7 +74,7 @@
                 <KeyBinding Key="Space" Command="{Binding PreviewCommand}" />
             </ListView.InputBindings>
             <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem">
+                <Style TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
                     <EventSetter Event="MouseDoubleClick" Handler="OnItemDoubleClick" />
                 </Style>
             </ListView.ItemContainerStyle>
@@ -93,7 +94,7 @@
         <!-- 選んだ素材 -->
         <GroupBox Grid.Row="3" Header="選んだ素材" Margin="0,6,0,0">
             <StackPanel>
-                <TextBlock Text="一覧から素材を選んでください（ダブルクリック・スペースキーで試聴）" Foreground="DimGray" Margin="0,2">
+                <TextBlock Text="一覧から素材を選んでください（ダブルクリック・スペースキーで試聴）" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="0,2">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Visibility" Value="Collapsed" />
@@ -106,7 +107,7 @@
                     </TextBlock.Style>
                 </TextBlock>
                 <TextBlock Text="{Binding SelectedItem.Name}" FontWeight="Bold" TextWrapping="Wrap" Margin="0,2" />
-                <TextBlock Text="{Binding SelectedItem.Item.FilePath}" Foreground="DimGray" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding SelectedItem.Item.FilePath}" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" />
                 <WrapPanel Margin="0,4,0,0">
                     <Button Content="▶ 試聴" Command="{Binding PreviewCommand}" Style="{StaticResource RowButton}" />
                     <Button Content="■ 止める" Command="{Binding StopPreviewCommand}" Style="{StaticResource RowButton}" />
@@ -141,7 +142,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock Text="{Binding LoadHint}" Style="{StaticResource RowLabel}" Foreground="DimGray" />
+                    <TextBlock Text="{Binding LoadHint}" Style="{StaticResource RowLabel}" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
                 </WrapPanel>
             </StackPanel>
         </GroupBox>
@@ -149,7 +150,7 @@
         <!-- フォルダの設定 -->
         <Expander Grid.Row="4" Header="素材を探すフォルダ" Margin="0,6,0,0">
             <StackPanel Margin="4">
-                <TextBlock Text="いつも探す場所（変えられません）" Foreground="DimGray" />
+                <TextBlock Text="いつも探す場所（変えられません）" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
                 <ItemsControl ItemsSource="{Binding BuiltInFolderTexts}" Margin="8,0,0,4">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -157,7 +158,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Text="追加したフォルダ（下のフォルダも探します。外してもファイルは消えません）" Foreground="DimGray" />
+                <TextBlock Text="追加したフォルダ（下のフォルダも探します。外してもファイルは消えません）" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
                 <ListBox ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedFolder}" MaxHeight="100" Margin="0,2"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>

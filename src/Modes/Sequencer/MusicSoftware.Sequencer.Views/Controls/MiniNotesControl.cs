@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using MusicSoftware.Sequencer.ViewModels;
+using MusicSoftware.Shared.Wpf.Theme;
 
 namespace MusicSoftware.Sequencer.Views.Controls;
 
@@ -12,8 +13,8 @@ public sealed class MiniNotesControl : FrameworkElement
         nameof(Notes), typeof(IReadOnlyList<MiniNote>), typeof(MiniNotesControl),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    private static readonly Brush Background = Freeze(new SolidColorBrush(Color.FromRgb(0xEE, 0xEE, 0xF2)));
-    private static readonly Brush NoteBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x4A, 0x7B, 0xC8)));
+    private static readonly Brush Background = ThemeBrushes.Input;
+    private static readonly Brush NoteBrush = ThemeBrushes.Accent;
 
     /// <summary>描くノート</summary>
     public IReadOnlyList<MiniNote>? Notes
@@ -41,11 +42,5 @@ public sealed class MiniNotesControl : FrameworkElement
             double width = Math.Max(2, note.Width * w);
             dc.DrawRectangle(NoteBrush, null, new Rect(x, 1 + (note.Y * usable), width, noteHeight));
         }
-    }
-
-    private static Brush Freeze(Brush brush)
-    {
-        brush.Freeze();
-        return brush;
     }
 }

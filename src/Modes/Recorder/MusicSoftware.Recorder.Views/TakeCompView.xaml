@@ -1,6 +1,7 @@
 <UserControl x:Class="MusicSoftware.Recorder.Views.TakeCompView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
              xmlns:ctl="clr-namespace:MusicSoftware.Recorder.Views.Controls"
              xmlns:c="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf">
     <!-- テイク録音（ループ録音・テイクフォルダ・コンピング）。DataContext は TakeCompViewModel -->
@@ -37,10 +38,10 @@
                     <Button Content="選ぶ…" Padding="6,0" Margin="6,0,2,0" Command="{Binding ChooseBackingCommand}"
                             ToolTip="ループに合わせて流す音（シーケンサーで書き出した WAV など）" />
                     <Button Content="なし" Padding="6,0" Command="{Binding ClearBackingCommand}" />
-                    <TextBlock Text="{Binding LoopInfoText}" Foreground="Gray" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <TextBlock Text="{Binding LoopInfoText}" Foreground="{x:Static t:ThemeBrushes.TextDim}" VerticalAlignment="Center" Margin="12,0,0,0" />
                 </WrapPanel>
                 <WrapPanel Margin="0,8,0,0">
-                    <Button Content="⏺ ループ録音" Width="110" Command="{Binding StartCommand}" Foreground="Firebrick" FontWeight="Bold" />
+                    <Button Content="⏺ ループ録音" Width="110" Command="{Binding StartCommand}" Foreground="{x:Static t:ThemeBrushes.Error}" FontWeight="Bold" />
                     <Button Content="⏹ 停止" Width="80" Margin="4,0" Command="{Binding StopCommand}" />
                     <TextBlock Text="{Binding StatusText}" FontSize="18" Margin="12,0,0,0" VerticalAlignment="Center" />
                 </WrapPanel>
@@ -83,7 +84,7 @@
                     </TextBlock>
                 </GroupBox.Header>
                 <Grid>
-                    <TextBlock Text="ループ録音をするか、左の一覧からテイクフォルダを開いてください。" Foreground="Gray" TextWrapping="Wrap">
+                    <TextBlock Text="ループ録音をするか、左の一覧からテイクフォルダを開いてください。" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Style.Triggers>
@@ -104,9 +105,9 @@
                             <TextBlock Text="ms" VerticalAlignment="Center" Margin="2,0,10,0" />
                             <Button Content="完成版を書き出す" Padding="6,2" Command="{Binding ExportCommand}"
                                     ToolTip="完成版を WAV にして録音一覧に追加します（テイクは消えません）" />
-                            <TextBlock Text="{Binding PreviewText}" Foreground="Gray" VerticalAlignment="Center" Margin="10,0,0,0" />
+                            <TextBlock Text="{Binding PreviewText}" Foreground="{x:Static t:ThemeBrushes.TextDim}" VerticalAlignment="Center" Margin="10,0,0,0" />
                         </WrapPanel>
-                        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,0,0,4"
+                        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{x:Static t:ThemeBrushes.TextDim}" FontSize="11" Margin="0,0,0,4"
                                    Text="テイクのレーンを横にドラッグすると、その区間にそのテイクを使います。クリックだけなら1拍分です。選び直しはいつでもでき、使わなかったテイクも残ります。" />
                         <!-- テイクごとの試聴・全体に使う -->
                         <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Lanes}" Margin="0,6,0,0">
@@ -117,7 +118,7 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border BorderBrush="#40808080" BorderThickness="1" CornerRadius="3" Padding="4,2" Margin="0,0,4,4">
+                                    <Border BorderBrush="{x:Static t:ThemeBrushes.BorderLight}" BorderThickness="1" CornerRadius="3" Padding="4,2" Margin="0,0,4,4">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Margin="0,0,4,0" />
                                             <Button Content="▶" Width="24" ToolTip="このテイクを試聴／停止"

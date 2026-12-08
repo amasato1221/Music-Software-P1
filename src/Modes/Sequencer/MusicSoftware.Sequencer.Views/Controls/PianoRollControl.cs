@@ -3,8 +3,10 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using MusicSoftware.Audio.Music;
+using MusicSoftware.Core.Theme;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.ViewModels;
+using MusicSoftware.Shared.Wpf.Theme;
 
 namespace MusicSoftware.Sequencer.Views.Controls;
 
@@ -28,9 +30,8 @@ public sealed class PianoRollControl : FrameworkElement
     private static readonly Brush DisabledRow = Frozen(new SolidColorBrush(Color.FromArgb(0xA0, 0x08, 0x08, 0x0A)));
     private static readonly Brush DisabledKey = Frozen(new SolidColorBrush(Color.FromArgb(0x90, 0x60, 0x60, 0x60)));
     private static readonly Brush RulerBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x33, 0x36, 0x3D)));
-    private static readonly Brush LoopBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x60, 0x3D, 0xA5, 0xF4)));
+    private static readonly Brush LoopBrush = ThemeBrushes.Create(DawPalette.Solo.WithAlpha(0x70));
     private static readonly Brush LoopOffBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x30, 0x90, 0x90, 0x90)));
-    private static readonly Brush GhostNote = Frozen(new SolidColorBrush(Color.FromArgb(0x50, 0xB0, 0xB0, 0xB0)));
     private static readonly Brush SelectedNote = Frozen(new SolidColorBrush(Color.FromRgb(0xFF, 0xC1, 0x07)));
     private static readonly Brush TextBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xDD, 0xDD, 0xDD)));
     private static readonly Brush SelectionFill = Frozen(new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)));
@@ -40,7 +41,7 @@ public sealed class PianoRollControl : FrameworkElement
     private static readonly Pen RowPen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x30, 0x32, 0x38)), 1));
     private static readonly Pen NotePen = Frozen(new Pen(Brushes.Black, 1));
     private static readonly Pen SelectedPen = Frozen(new Pen(Brushes.White, 1.5));
-    private static readonly Pen PlayheadPen = Frozen(new Pen(Brushes.OrangeRed, 1.5));
+    private static readonly Pen PlayheadPen = ThemeBrushes.CreatePen(DawPalette.Playhead, 1.5);
     private static readonly Pen SelectionPen = Frozen(new Pen(Brushes.White, 1) { DashStyle = DashStyles.Dash });
     private static readonly Typeface Font = new("Yu Gothic UI");
 
@@ -317,13 +318,22 @@ public sealed class PianoRollControl : FrameworkElement
     private static long SnapTick(SequencerViewModel vm, double tick) =>
         Math.Max(0, Editing.Quantizer.Round((long)Math.Round(tick), vm.PianoRoll.GridTicks));
 
-    private static Brush NoteBrush(int velocity)
+    private static readonly Brush?[,] NoteBrushes = new Brush?[TrackColors.Count, 128];
+    private static readonly Brush?[] GhostBrushes = new Brush?[TrackColors.Count];
+
+    /// <summary>ノートの色（トラックの色。強いほど明るい）。作ったブラシは使い回す。</summary>
+    private static Brush NoteBrush(int trackIndex, int velocity)
     {
-        // 強いほど明るい青
-        byte v = (byte)(80 + (velocity * 175 / 127));
-        var brush = new SolidColorBrush(Color.FromRgb((byte)(v / 4), (byte)(v * 2 / 3), v));
-        brush.Freeze();
-        return brush;
+        int i = ((trackIndex % TrackColors.Count) + TrackColors.Count) % TrackColors.Count;
+        int v = Math.Clamp(velocity, 0, 127);
+        return NoteBrushes[i, v] ??= ThemeBrushes.Create(TrackColors.Note(TrackColors.ForIndex(i), v));
+    }
+
+    /// <summary>他のトラックのノートの色（トラックの色を薄く）。</summary>
+    private static Brush GhostBrush(int trackIndex)
+    {
+        int i = ((trackIndex % TrackColors.Count) + TrackColors.Count) % TrackColors.Count;
+        return GhostBrushes[i] ??= ThemeBrushes.Create(TrackColors.ForIndex(i).WithAlpha(0x48));
     }
 
     private void OnInvalidated(object? sender, EventArgs e)
@@ -481,9 +491,10 @@ public sealed class PianoRollControl : FrameworkElement
     {
         SequencerTrack? selected = vm.Document.SelectedTrack;
 
-        // 他のトラックのノートは薄く表示する
-        foreach (SequencerTrack track in project.Tracks)
+        // 他のトラックのノートは、そのトラックの色で薄く表示する
+        for (int t = 0; t < project.Tracks.Count; t++)
         {
+            SequencerTrack track = project.Tracks[t];
             if (ReferenceEquals(track, selected))
             {
                 continue;
@@ -491,7 +502,7 @@ public sealed class PianoRollControl : FrameworkElement
 
             foreach (NoteEvent n in track.Notes)
             {
-                DrawNote(dc, roll, n, GhostNote, null, w, h);
+                DrawNote(dc, roll, n, GhostBrush(t), null, w, h);
             }
         }
 
@@ -500,11 +511,25 @@ public sealed class PianoRollControl : FrameworkElement
             return;
         }
 
+        int index = IndexOf(project, selected);
         foreach (NoteEvent n in selected.Notes)
         {
             bool isSelected = roll.IsSelected(n);
-            DrawNote(dc, roll, n, isSelected ? SelectedNote : NoteBrush(n.Velocity), isSelected ? SelectedPen : NotePen, w, h);
+            DrawNote(dc, roll, n, isSelected ? SelectedNote : NoteBrush(index, n.Velocity), isSelected ? SelectedPen : NotePen, w, h);
         }
+    }
+
+    private static int IndexOf(SequencerProject project, SequencerTrack track)
+    {
+        for (int i = 0; i < project.Tracks.Count; i++)
+        {
+            if (ReferenceEquals(project.Tracks[i], track))
+            {
+                return i;
+            }
+        }
+
+        return 0;
     }
 
     private static void DrawNote(DrawingContext dc, PianoRollViewModel roll, NoteEvent n, Brush fill, Pen? pen, double w, double h)
@@ -556,11 +581,12 @@ public sealed class PianoRollControl : FrameworkElement
             return;
         }
 
+        int index = IndexOf(vm.Document.Project, track);
         foreach (NoteEvent n in track.Notes)
         {
             double x = roll.TickToX(n.StartTick);
             double barHeight = (VelocityHeight - 6) * n.Velocity / 127.0;
-            Brush brush = roll.IsSelected(n) ? SelectedNote : NoteBrush(n.Velocity);
+            Brush brush = roll.IsSelected(n) ? SelectedNote : NoteBrush(index, n.Velocity);
             dc.DrawRectangle(brush, null, new Rect(x, VelocityHeight - barHeight, 3, barHeight));
         }
     }

@@ -3,20 +3,23 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnMainWindowClose">
     <Application.Resources>
-        <!-- 全画面で使う共通のスタイル -->
-        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
-        <Style TargetType="Window">
-            <Setter Property="FontFamily" Value="Yu Gothic UI, Meiryo UI, Segoe UI" />
-            <Setter Property="FontSize" Value="13" />
-        </Style>
-        <Style TargetType="Button">
-            <Setter Property="Padding" Value="10,3" />
-            <Setter Property="Margin" Value="4,0" />
-            <Setter Property="MinWidth" Value="72" />
-        </Style>
-        <Style TargetType="TabItem">
-            <Setter Property="Padding" Value="16,6" />
-            <Setter Property="FontSize" Value="14" />
-        </Style>
+        <ResourceDictionary>
+            <!-- 暗い配色（DAW 風）。部品の色と形はここで一括して決まる -->
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/MusicSoftware.Shared.Wpf;component/Theme/DarkTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- 全画面で使う共通のスタイル（ウィンドウの地と文字色は WindowTheme がすべてのウィンドウに付ける） -->
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+            <Style TargetType="Window">
+                <Setter Property="FontFamily" Value="Yu Gothic UI, Meiryo UI, Segoe UI" />
+                <Setter Property="FontSize" Value="13" />
+            </Style>
+            <Style TargetType="Button" BasedOn="{StaticResource Theme.Button}">
+                <Setter Property="Padding" Value="10,3" />
+                <Setter Property="Margin" Value="4,0" />
+                <Setter Property="MinWidth" Value="72" />
+            </Style>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

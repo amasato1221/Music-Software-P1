@@ -1,6 +1,7 @@
 <Window x:Class="MusicSoftware.App.Views.ReleaseNotesWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
         Title="更新内容" Width="560" Height="460"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <DockPanel Margin="16">
@@ -11,7 +12,7 @@
             <Button Content="再起動して更新" Command="{Binding ApplyUpdateCommand}" IsDefault="True" FontWeight="Bold" />
             <Button Content="あとで" IsCancel="True" />
         </StackPanel>
-        <TextBlock DockPanel.Dock="Bottom" Foreground="Gray" Margin="0,8,0,0" TextWrapping="Wrap"
+        <TextBlock DockPanel.Dock="Bottom" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="0,8,0,0" TextWrapping="Wrap"
                    Text="「あとで」を選んでも、アプリを終了すると自動で更新されます。" />
         <TextBox Text="{Binding ReleaseNotes, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
                  VerticalScrollBarVisibility="Auto" Margin="0,8,0,0" />

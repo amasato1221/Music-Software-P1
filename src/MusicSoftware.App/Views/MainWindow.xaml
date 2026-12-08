@@ -70,7 +70,7 @@
             </StatusBarItem>
         </StatusBar>
 
-        <!-- モードのタブ（項目はコードで作る） -->
-        <TabControl x:Name="ModeTabs" SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}" Margin="4" />
+        <!-- モードのタブ（項目はコードで作る）。上部の帯に、つながったボタンのように並べる（DAW 風の配色は Theme.ModeTabControl） -->
+        <TabControl x:Name="ModeTabs" SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}" Style="{StaticResource Theme.ModeTabControl}" />
     </DockPanel>
 </Window>

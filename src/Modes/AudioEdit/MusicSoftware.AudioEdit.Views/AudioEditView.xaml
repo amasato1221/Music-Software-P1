@@ -1,6 +1,7 @@
 <UserControl x:Class="MusicSoftware.AudioEdit.Views.AudioEditView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
              xmlns:c="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf"
              xmlns:pages="clr-namespace:MusicSoftware.AudioEdit.Pages;assembly=MusicSoftware.AudioEdit"
              xmlns:timing="clr-namespace:MusicSoftware.AudioEdit.Timing;assembly=MusicSoftware.AudioEdit"
@@ -15,7 +16,7 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Margin" Value="12,0,6,0" />
         </Style>
-        <Style TargetType="Button">
+        <Style TargetType="Button" BasedOn="{StaticResource Theme.Button}">
             <Setter Property="Padding" Value="10,2" />
             <Setter Property="Margin" Value="0,0,4,0" />
         </Style>
@@ -24,7 +25,7 @@
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Margin" Value="0,0,8,0" />
         </Style>
-        <Style x:Key="Number" TargetType="TextBox">
+        <Style x:Key="Number" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="Width" Value="56" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
@@ -42,7 +43,7 @@
                 <WrapPanel Grid.Row="0" Margin="0,2">
                     <TextBlock Text="テンポ" Style="{StaticResource Group}" />
                     <TextBlock Text="検出" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <TextBlock Text="{Binding DetectedText}" VerticalAlignment="Center" Foreground="SteelBlue" Margin="0,0,12,0" />
+                    <TextBlock Text="{Binding DetectedText}" VerticalAlignment="Center" Foreground="{x:Static t:ThemeBrushes.Accent}" Margin="0,0,12,0" />
                     <TextBlock Text="テンポ" VerticalAlignment="Center" Margin="0,0,4,0" />
                     <TextBox Text="{Binding Bpm, StringFormat=0.0}" Style="{StaticResource Number}" ToolTip="グリッドの元になるテンポ（20～300 BPM）" />
                     <Button Content="½" Command="{Binding HalveTempoCommand}" Margin="4,0,0,0" ToolTip="テンポを半分にする" />
@@ -89,14 +90,14 @@
                 <tv:TimingEditorView Grid.Row="4" Margin="0,4,0,0" Page="{Binding}" />
                 <WrapPanel Grid.Row="5" Margin="0,4,0,0">
                     <Button Content="全体を表示" Command="{Binding ShowAllCommand}" />
-                    <TextBlock Foreground="DimGray" VerticalAlignment="Center" Margin="8,0" TextWrapping="Wrap"
+                    <TextBlock Foreground="{x:Static t:ThemeBrushes.TextDim}" VerticalAlignment="Center" Margin="8,0" TextWrapping="Wrap"
                                Text="印をドラッグで移動・Ctrl+クリックで複数選択・空いた所をダブルクリックで印を追加・ホイールで拡大・Shift+ホイールで移動・←→で5msずつ動かす" />
                 </WrapPanel>
             </Grid>
         </DataTemplate>
         <!-- 準備中のページ -->
         <DataTemplate DataType="{x:Type pages:PlaceholderEditPage}">
-            <TextBlock Text="{Binding Message}" Margin="16" Foreground="DimGray" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Message}" Margin="16" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" />
         </DataTemplate>
         <!-- 音程ページ -->
         <DataTemplate DataType="{x:Type pitch:PitchEditPage}">
@@ -112,19 +113,21 @@
         </Grid.RowDefinitions>
 
         <!-- 上段：開く・保存・最初に戻す（横幅に収まらないときは折り返す） -->
-        <WrapPanel Grid.Row="0" Margin="8,6">
+        <Border Grid.Row="0" Style="{StaticResource Theme.ToolbarBand}" Padding="8,6">
+        <WrapPanel>
             <Button Content="開く…" Command="{Binding OpenCommand}" ToolTip="WAV・MP3 などの音声ファイルを開く（10 分まで）" />
             <TextBlock Text="{Binding FileName}" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,0,0" />
             <TextBlock Text="長さ" Style="{StaticResource Label}" />
             <TextBlock Text="{Binding DurationText}" VerticalAlignment="Center" />
-            <TextBlock Text="＊未保存" Foreground="DarkOrange" VerticalAlignment="Center" Margin="8,0,0,0"
+            <TextBlock Text="＊未保存" Foreground="{x:Static t:ThemeBrushes.Warning}" VerticalAlignment="Center" Margin="8,0,0,0"
                        Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibility}}" />
             <Button Content="WAV で保存…" Command="{Binding SaveAsCommand}" Margin="16,0,4,0"
                     ToolTip="編集した音を新しい WAV ファイルに保存（元のファイルは変えません）" />
             <Button Content="最初に戻す" Command="{Binding RevertCommand}" ToolTip="すべての編集を捨てて、開いたときの音に戻す" />
-            <TextBlock Text="{Binding BusyMessage}" Foreground="SteelBlue" VerticalAlignment="Center" Margin="8,0,0,0"
+            <TextBlock Text="{Binding BusyMessage}" Foreground="{x:Static t:ThemeBrushes.Accent}" VerticalAlignment="Center" Margin="8,0,0,0"
                        Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
         </WrapPanel>
+        </Border>
 
         <!-- 波形（クリックで再生位置を移動） -->
         <c:WaveformView Grid.Row="1" Margin="8,0" Peaks="{Binding Peaks}" Progress="{Binding Progress}" SeekCommand="{Binding SeekCommand}" />

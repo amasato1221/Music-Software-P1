@@ -1,11 +1,12 @@
 <UserControl x:Class="MusicSoftware.Sequencer.Views.Controls.StepSequencerView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
              xmlns:c="clr-namespace:MusicSoftware.Sequencer.Views.Controls">
     <!-- ステップ入力（1行＝1トラック）。DataContext は SequencerViewModel。横スクロールは使わず、ステップの幅を画面に合わせる -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
-        <!-- ステップのボタン：オン＝強調色、オフ＝拍ごとに明るさを変えた灰色 -->
+        <!-- ステップのボタン：オン＝アクセント色、オフ＝拍ごとに明るさを変えた暗い灰色 -->
         <Style x:Key="StepButton" TargetType="Button">
             <Setter Property="Margin" Value="1" />
             <Setter Property="Focusable" Value="False" />
@@ -13,17 +14,17 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Face" CornerRadius="2" Background="#E4E4E8" BorderBrush="#B8B8C0" BorderThickness="1" />
+                        <Border x:Name="Face" CornerRadius="2" Background="{x:Static t:ThemeBrushes.Control}" BorderBrush="{x:Static t:ThemeBrushes.Border}" BorderThickness="1" />
                         <ControlTemplate.Triggers>
                             <DataTrigger Binding="{Binding IsShaded}" Value="True">
-                                <Setter TargetName="Face" Property="Background" Value="#CFCFD6" />
+                                <Setter TargetName="Face" Property="Background" Value="{x:Static t:ThemeBrushes.SurfaceRaised}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsOn}" Value="True">
-                                <Setter TargetName="Face" Property="Background" Value="{x:Static SystemColors.HighlightBrush}" />
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{x:Static SystemColors.HighlightBrush}" />
+                                <Setter TargetName="Face" Property="Background" Value="{x:Static t:ThemeBrushes.Accent}" />
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{x:Static t:ThemeBrushes.Accent}" />
                             </DataTrigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="#505060" />
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{x:Static t:ThemeBrushes.TextDim}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -43,7 +44,7 @@
             <Button Content="◀" Command="{Binding Steps.PreviousPageCommand}" Margin="2" Padding="8,3" ToolTip="前の小節へ" />
             <TextBlock Text="{Binding Steps.PageText}" VerticalAlignment="Center" MinWidth="80" TextAlignment="Center" />
             <Button Content="▶" Command="{Binding Steps.NextPageCommand}" Margin="2" Padding="8,3" ToolTip="次の小節へ" />
-            <TextBlock Text="マス目をクリックでオン・オフ。名前をクリックでピアノロールを開く（右クリックで削除）" Foreground="Gray"
+            <TextBlock Text="マス目をクリックでオン・オフ。名前をクリックでピアノロールを開く（右クリックで削除）" Foreground="{x:Static t:ThemeBrushes.TextDim}"
                        VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
         </WrapPanel>
 
@@ -59,8 +60,8 @@
                                 </Grid.ColumnDefinitions>
                                 <!-- 行の頭：ミュート・ソロ・音量・パン・名前 -->
                                 <DockPanel Grid.Column="0" Margin="0,0,4,0">
-                                    <ToggleButton DockPanel.Dock="Left" Content="M" Width="22" IsChecked="{Binding Track.Mute}" ToolTip="ミュート" Margin="0,2" />
-                                    <ToggleButton DockPanel.Dock="Left" Content="S" Width="22" IsChecked="{Binding Track.Solo}" ToolTip="ソロ" Margin="2,2" />
+                                    <ToggleButton DockPanel.Dock="Left" Content="M" Style="{StaticResource Theme.MuteToggle}" IsChecked="{Binding Track.Mute}" ToolTip="ミュート" Margin="0,2" />
+                                    <ToggleButton DockPanel.Dock="Left" Content="S" Style="{StaticResource Theme.SoloToggle}" IsChecked="{Binding Track.Solo}" ToolTip="ソロ" Margin="2,2" />
                                     <Slider DockPanel.Dock="Left" Minimum="0" Maximum="1" Value="{Binding Track.Volume}" Width="52" VerticalAlignment="Center"
                                             ToolTip="音量" />
                                     <Slider DockPanel.Dock="Left" Minimum="0" Maximum="1" Value="{Binding Track.Pan}" Width="38" VerticalAlignment="Center"
@@ -108,7 +109,7 @@
             </ScrollViewer>
             <!-- 再生位置（再生中だけ表示） -->
             <Canvas IsHitTestVisible="False">
-                <Rectangle x:Name="Playhead" Width="2" Fill="#C04040" Visibility="Collapsed" />
+                <Rectangle x:Name="Playhead" Width="2" Fill="{x:Static t:ThemeBrushes.Playhead}" Visibility="Collapsed" />
             </Canvas>
         </Grid>
     </DockPanel>

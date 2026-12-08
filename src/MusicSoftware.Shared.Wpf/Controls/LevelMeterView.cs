@@ -1,10 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using MusicSoftware.Core.Theme;
+using MusicSoftware.Shared.Wpf.Theme;
 
 namespace MusicSoftware.Shared.Wpf.Controls;
 
-/// <summary>レベルメーター。Level（0～1）を緑→黄→赤の帯で表示する。</summary>
+/// <summary>レベルメーター。Level（0～1）までを、位置に応じて緑→黄→赤に塗り分けて表示する（DAW 風）。</summary>
 public sealed class LevelMeterView : FrameworkElement
 {
     /// <summary>レベル（0～1）</summary>
@@ -17,7 +19,13 @@ public sealed class LevelMeterView : FrameworkElement
         nameof(Orientation), typeof(Orientation), typeof(LevelMeterView),
         new FrameworkPropertyMetadata(Orientation.Horizontal, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    private static readonly Brush Background = new SolidColorBrush(Color.FromRgb(0x20, 0x20, 0x20));
+    private static readonly Brush Background = ThemeBrushes.LcdBackground;
+    private static readonly Brush[] ZoneBrushes =
+    {
+        ThemeBrushes.Create(MeterZones.ColorOf(MeterZone.Low)),
+        ThemeBrushes.Create(MeterZones.ColorOf(MeterZone.Mid)),
+        ThemeBrushes.Create(MeterZones.ColorOf(MeterZone.High)),
+    };
 
     /// <summary>レベル（0～1）</summary>
     public double Level
@@ -38,11 +46,12 @@ public sealed class LevelMeterView : FrameworkElement
     {
         var area = new Rect(RenderSize);
         dc.DrawRectangle(Background, null, area);
-        double level = Math.Clamp(Level, 0, 1);
-        Brush brush = level > 0.9 ? Brushes.Red : level > 0.7 ? Brushes.Gold : Brushes.LimeGreen;
-        Rect bar = Orientation == Orientation.Horizontal
-            ? new Rect(0, 0, area.Width * level, area.Height)
-            : new Rect(0, area.Height * (1 - level), area.Width, area.Height * level);
-        dc.DrawRectangle(brush, null, bar);
+        foreach (MeterSegment seg in MeterZones.Split(Level))
+        {
+            Rect bar = Orientation == Orientation.Horizontal
+                ? new Rect(area.Width * seg.Start, 0, area.Width * (seg.End - seg.Start), area.Height)
+                : new Rect(0, area.Height * (1 - seg.End), area.Width, area.Height * (seg.End - seg.Start));
+            dc.DrawRectangle(ZoneBrushes[(int)seg.Zone], null, bar);
+        }
     }
 }

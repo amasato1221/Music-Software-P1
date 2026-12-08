@@ -620,7 +620,11 @@ public class GuitarEffectTests
         Assert.IsType<PedalboardEffect>(EffectFactory.Create(PedalboardEffect.Id));
         foreach (string id in new[] { AmpEffect.GuitarId, AmpEffect.BassId, CabinetEffect.Id, WahEffect.Id, PedalboardEffect.Id })
         {
-            Assert.Equal(EffectFactory.Types.Single(t => t.TypeId == id).Name, EffectFactory.Create(id).Name);
+            IEffect e = EffectFactory.Create(id);
+            Assert.Equal(EffectFactory.Types.Single(t => t.TypeId == id).Name, e.Name);
+            Assert.Equal(e.Parameters.Count, e.Parameters.Select(p => p.Key).Distinct().Count());
+            Assert.All(e.Parameters, p => Assert.InRange(p.Default, p.Min, p.Max));
+            Assert.All(e.Parameters.Where(p => p.Labels is not null), p => Assert.Equal(p.Labels!.Count - 1, p.Max));
         }
     }
 }

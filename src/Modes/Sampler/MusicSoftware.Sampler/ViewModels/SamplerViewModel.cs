@@ -623,9 +623,23 @@ public sealed class SamplerViewModel : ObservableObject
 
     private void MarkDirty() => IsDirty = true;
 
-    private void LoadFiles()
+    private void LoadFiles() =>
+        LoadFilesIntoPads(_dialogs.OpenFiles("サンプラーに読み込む音声ファイル（複数選ぶと次のパッドへ順に入ります）", _decoder.DialogFilter, true));
+
+    /// <summary>
+    /// 音声ファイルを選択中のパッドから順に読み込む（ファイル選択・スマホからの取り込みで使う）。
+    /// 録音中は読み込まない。
+    /// </summary>
+    /// <param name="files">読み込むファイル</param>
+    public void LoadFilesIntoPads(IReadOnlyList<string> files)
     {
-        IReadOnlyList<string> files = _dialogs.OpenFiles("サンプラーに読み込む音声ファイル（複数選ぶと次のパッドへ順に入ります）", _decoder.DialogFilter, true);
+        ArgumentNullException.ThrowIfNull(files);
+        if (IsRecording)
+        {
+            _status.Report("録音中のため、サンプラーに読み込めませんでした");
+            return;
+        }
+
         int index = _selectedPadIndex;
         int loaded = 0;
 

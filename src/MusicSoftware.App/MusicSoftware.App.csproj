@@ -27,6 +27,8 @@
   <ItemGroup>
     <PackageReference Include="Velopack" />
     <PackageReference Include="Sentry" />
+    <!-- スマホから取り込みの QR コード（MIT ライセンス） -->
+    <PackageReference Include="QRCoder" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MusicSoftware.Shared.Wpf\MusicSoftware.Shared.Wpf.csproj" />

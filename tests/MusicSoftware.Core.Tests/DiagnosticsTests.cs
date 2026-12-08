@@ -162,3 +162,17 @@ public class ShellCrashReportConsentTests
         Assert.Contains(nameof(ShellViewModel.NeedsCrashReportConsent), changed);
     }
 }
+
+public class NullProblemReporterTests
+{
+    [Fact]
+    public void 何もしない_共有の1つ()
+    {
+        var report = new ProblemReport("c", "s", new Dictionary<string, string?> { ["k"] = "v" });
+
+        NullProblemReporter.Instance.Report(report);   // 例外を投げない
+
+        Assert.Same(NullProblemReporter.Instance, NullProblemReporter.Instance);
+        Assert.Equal(("c", "s", "v"), (report.Category, report.Summary, report.Details["k"]));
+    }
+}

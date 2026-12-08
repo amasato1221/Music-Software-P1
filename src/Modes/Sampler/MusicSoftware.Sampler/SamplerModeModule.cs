@@ -4,6 +4,7 @@ using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Sampler.Engine;
 using MusicSoftware.Sampler.IO;
 using MusicSoftware.Sampler.Kits;
@@ -17,7 +18,7 @@ namespace MusicSoftware.Sampler;
 /// <see cref="IAssetProvider"/> と <see cref="IAssetLoadTarget"/> も実装しているため、
 /// 素材ブラウザにキットの一覧を知らせ、素材ブラウザからキット・音声ファイルを読み込める。
 /// </summary>
-public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizerFactory, IAssetProvider, IAssetLoadTarget
+public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizerFactory, IAssetProvider, IAssetLoadTarget, IAudioImportTarget
 {
     private readonly ModeContext _context;
     private readonly KitRepository _kits;
@@ -123,6 +124,9 @@ public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizer
 
         return engine;
     }
+
+    /// <inheritdoc />
+    public void ImportAudioFiles(IReadOnlyList<string> filePaths) => SamplerViewModel.LoadFilesIntoPads(filePaths);
 
     /// <inheritdoc />
     public string AssetSourceName => SamplerMode.DisplayName;

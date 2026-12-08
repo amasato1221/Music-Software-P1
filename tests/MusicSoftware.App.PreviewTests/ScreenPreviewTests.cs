@@ -109,7 +109,10 @@ public class ScreenPreviewTests
         };
         bridge.Shell = shell;
         shell.Initialize();
-        window = new MainWindow(shell, factories, new AppServices(output, input, midi, logger))
+        // スマホから取り込み（受け付けは始めない）
+        var phoneImport = MusicSoftware.App.PhoneImport.PhoneImportComponents.Create(
+            () => shell.AppSettings, () => { }, factories.Select(f => f.Module), playlistSink, dispatcher, bridge, logger);
+        window = new MainWindow(shell, factories, new AppServices(output, input, midi, logger, phoneImport))
         {
             Width = 1400,
             Height = 880,
@@ -143,6 +146,7 @@ public class ScreenPreviewTests
         }
 
         window.Close();
+        phoneImport.Dispose();
         app.Shutdown();
     }
 

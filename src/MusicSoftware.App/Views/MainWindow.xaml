@@ -30,6 +30,9 @@
             <MenuItem Header="ツール(_T)">
                 <MenuItem x:Name="SettingsMenuItem" Header="設定(_S)…" Command="{Binding OpenSettingsCommand}" />
                 <MenuItem x:Name="KeyAssignMenuItem" Header="キー割り当て(_K)…" Command="{Binding OpenKeyAssignCommand}" />
+                <Separator />
+                <MenuItem Header="スマホから取り込み(_P)…" Click="OnPhoneImportClick"
+                          ToolTip="iPhone などで録音したファイルを、同じ Wi-Fi から受け取ります" />
             </MenuItem>
             <MenuItem Header="ヘルプ(_H)">
                 <MenuItem Header="更新履歴(_H)…" Command="{Binding ShowChangelogCommand}" />

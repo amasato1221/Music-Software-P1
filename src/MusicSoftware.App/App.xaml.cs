@@ -39,6 +39,7 @@ public partial class App : Application
     private WasapiAudioInput? _audioInput;
     private NAudioMidiInput? _midiInput;
     private MusicSoftware.Audio.Midi.FilteringMidiInput? _modeMidiInput;
+    private MusicSoftware.App.PhoneImport.PhoneImportComponents? _phoneImport;
 
     /// <summary>%APPDATA%\MusicSoftwareP1</summary>
     public static string RoamingDataFolder =>
@@ -123,6 +124,7 @@ public partial class App : Application
             MidiInput = _modeMidiInput,
             SynthesizerFactory = synthFactory,
             PlaylistSink = playlistSink,
+            ProblemReporter = _crashReporter,
         };
 
         IReadOnlyList<IModeViewFactory> factories = ModeCatalog.CreateAll(context, _logger);
@@ -162,7 +164,22 @@ public partial class App : Application
         shell.Initialize();
         _shell = shell;
         shell.LoadChangelog(ReadEmbeddedChangelog());
-        var services = new AppServices(_audioOutput, _audioInput, _midiInput, _logger);
+        // スマホからの取り込み（設定で「常に受け付ける」なら起動時に受け付けを始める）
+        _phoneImport = MusicSoftware.App.PhoneImport.PhoneImportComponents.Create(
+            () => shell.AppSettings,
+            () =>
+            {
+                settings.Save(ModeIds.App, shell.AppSettings);
+                settings.Flush();
+            },
+            factories.Select(f => f.Module),
+            playlistSink,
+            dispatcher,
+            bridge,
+            _logger);
+        _phoneImport.Coordinator.OnStartup();
+
+        var services = new AppServices(_audioOutput, _audioInput, _midiInput, _logger, _phoneImport);
         mainWindow = new MainWindow(shell, factories, services);
         MainWindow = mainWindow;
         mainWindow.Show();
@@ -229,6 +246,7 @@ public partial class App : Application
                     owner,
                     "アプリで不具合やクラッシュが起きたとき、その情報を作成者に自動で送ってもよいですか？\n\n"
                     + "送るもの：エラーの内容、アプリと Windows の版、直前のログ（50行まで）\n"
+                    + "YouTube の取り込みに失敗したときは、そのリンクと取り込みの記録も送ります\n"
                     + "送らないもの：ユーザー名、PC 名、IP アドレス、ファイルの名前と場所（拡張子だけ残します）\n\n"
                     + "あとから「ツール > 設定」でいつでも変えられます。",
                     "不具合の情報の送信",
@@ -262,6 +280,7 @@ public partial class App : Application
     /// <inheritdoc />
     protected override void OnExit(ExitEventArgs e)
     {
+        _phoneImport?.Dispose();
         _modeMidiInput?.Dispose();
         _midiInput?.Dispose();
         _audioInput?.Dispose();
@@ -302,4 +321,9 @@ public partial class App : Application
 /// <param name="AudioInput">入力</param>
 /// <param name="MidiInput">MIDI 入力</param>
 /// <param name="Logger">ログ</param>
-public sealed record AppServices(WasapiAudioOutput AudioOutput, WasapiAudioInput AudioInput, NAudioMidiInput MidiInput, IAppLogger Logger);
+public sealed record AppServices(
+    WasapiAudioOutput AudioOutput,
+    WasapiAudioInput AudioInput,
+    NAudioMidiInput MidiInput,
+    IAppLogger Logger,
+    MusicSoftware.App.PhoneImport.PhoneImportComponents PhoneImport);

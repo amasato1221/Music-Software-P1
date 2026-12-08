@@ -1298,6 +1298,47 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         SelectedRecording = Recordings.FirstOrDefault(r => r.FilePath == selected);
     }
 
+    /// <summary>
+    /// ほかの場所（スマホからの取り込みなど）から届いた音声ファイルを録音フォルダへ移し、一覧に加える。
+    /// 同じ名前があれば _2 などを付ける。移せなかったファイルは元の場所に残す。
+    /// </summary>
+    /// <param name="filePaths">取り込むファイル（WAV または MP3）</param>
+    public void ImportFiles(IReadOnlyList<string> filePaths)
+    {
+        ArgumentNullException.ThrowIfNull(filePaths);
+        string? last = null;
+        foreach (string source in filePaths)
+        {
+            try
+            {
+                _platform.FileSystem.CreateDirectory(_library.Folder);
+                string destination = _library.MakeUniquePath(
+                    _library.Folder, Path.GetFileNameWithoutExtension(source), Path.GetExtension(source).ToLowerInvariant());
+                _platform.FileSystem.Move(source, destination);
+                last = destination;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _context.Logger.Warn("取り込んだファイルを録音フォルダへ移せませんでした", ex);
+                _context.Status.Report($"「{Path.GetFileName(source)}」を録音フォルダへ移せませんでした。");
+            }
+        }
+
+        if (last is null)
+        {
+            return;
+        }
+
+        RefreshRecordings();
+        if (_state == RecordingState.Stopped)
+        {
+            // 録音中は選択を変えない（録音の操作を邪魔しない）
+            SelectedRecording = Recordings.FirstOrDefault(r => r.FilePath == last) ?? SelectedRecording;
+        }
+
+        _context.Status.Report($"録音一覧に「{Path.GetFileName(last)}」を加えました");
+    }
+
     private void ChangeFolder()
     {
         string? folder = _context.Dialogs.PickFolder("録音フォルダを選ぶ");

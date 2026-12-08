@@ -23,7 +23,12 @@ public partial class YouTubeImportWindow : Window
         DataContext = viewModel;
         IsIdle = !viewModel.IsBusy;
         viewModel.PropertyChanged += OnViewModelChanged;
-        Loaded += (_, _) => UrlBox.Focus();
+        Loaded += (_, _) =>
+        {
+            // 前回のリンクが残っていても、そのまま貼り付ければ上書きされるよう全選択しておく
+            UrlBox.Focus();
+            UrlBox.SelectAll();
+        };
         Closed += (_, _) => viewModel.PropertyChanged -= OnViewModelChanged;
     }
 

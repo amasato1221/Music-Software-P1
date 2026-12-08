@@ -812,7 +812,9 @@
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{x:Static t:ThemeBrushes.Accent}" />
-                            <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.TextOnLight}" />
+                            <!-- 暗い文字色は見出しの枠（Bd）にだけ付ける。TabItem の Foreground に付けると
+                                 タブの中身（各モードの画面）にも引き継がれ、画面の文字が暗くなってしまう -->
+                            <Setter TargetName="Bd" Property="TextElement.Foreground" Value="{x:Static t:ThemeBrushes.TextOnLight}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

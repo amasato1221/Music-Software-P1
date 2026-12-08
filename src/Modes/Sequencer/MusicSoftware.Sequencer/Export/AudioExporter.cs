@@ -329,10 +329,10 @@ public sealed class AudioExporter
         }
     }
 
-    /// <summary>.tmp に書いてから置き換える。失敗したら .tmp を消す。</summary>
+    /// <summary>作業用の名前に書いてから置き換える。失敗したら作業用のファイルを消す。</summary>
     private static T WithOutput<T>(string path, Func<string, T> write)
     {
-        string temp = path + ".tmp";
+        string temp = TempPathFor(path);
         try
         {
             T result = write(temp);
@@ -345,6 +345,13 @@ public sealed class AudioExporter
             throw;
         }
     }
+
+    /// <summary>
+    /// 書きかけのファイルの名前（例：曲.mp3 → 曲.mp3.tmp.mp3）。
+    /// Windows の MP3 変換（Media Foundation）は拡張子で形式を決めるため、本来の拡張子で終わらせる
+    /// （「.tmp」で終わると「この拡張子用のシンク ライターを作成できません」で失敗する）。
+    /// </summary>
+    internal static string TempPathFor(string path) => path + ".tmp" + Path.GetExtension(path);
 
     private void CheckMp3(AudioFormat format)
     {

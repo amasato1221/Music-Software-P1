@@ -1,3 +1,4 @@
+using MusicSoftware.Audio.Dsp;
 namespace MusicSoftware.Recorder.Tuning;
 
 /// <summary>

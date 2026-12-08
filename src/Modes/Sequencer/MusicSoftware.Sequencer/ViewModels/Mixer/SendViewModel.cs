@@ -8,14 +8,12 @@ namespace MusicSoftware.Sequencer.ViewModels.Mixer;
 public sealed class SendViewModel : ObservableObject
 {
     private readonly MixerViewModel _owner;
-    private readonly MixerStripViewModel _strip;
     private readonly SequencerTrack _track;
 
     /// <summary>作成する（トラックの帯だけが持つ）。</summary>
     internal SendViewModel(MixerViewModel owner, MixerStripViewModel strip, int bus)
     {
         _owner = owner;
-        _strip = strip;
         _track = strip.Track!;
         BusIndex = bus;
     }
@@ -32,12 +30,14 @@ public sealed class SendViewModel : ObservableObject
         get => Send?.Level ?? 0;
         set
         {
+            TrackSendsState before = TrackSendsState.Capture(_track);
             if (MixerEditing.SetSendLevel(_track, BusIndex, (float)value))
             {
-                _owner.NotifyKnob(_track, MixerParameterIds.SendLevel(BusIndex), Level);
+                // 送りが新しく作られることもあるため、トラックの送り全体を覚えて書き戻す
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(LevelText));
-                _strip.Changed();
+                _owner.RecordChange("送り量の変更", before, TrackSendsState.Capture(_track), s => s.Restore(), (_track, "Send", BusIndex));
+                _owner.NotifyKnob(_track, MixerParameterIds.SendLevel(BusIndex), Level);
             }
         }
     }
@@ -51,10 +51,11 @@ public sealed class SendViewModel : ObservableObject
         get => Send?.PreFader ?? false;
         set
         {
+            TrackSendsState before = TrackSendsState.Capture(_track);
             if (MixerEditing.SetSendPreFader(_track, BusIndex, value))
             {
                 OnPropertyChanged();
-                _strip.Changed();
+                _owner.RecordChange(value ? "送りをプリフェーダーに" : "送りをポストフェーダーに", before, TrackSendsState.Capture(_track), s => s.Restore());
             }
         }
     }

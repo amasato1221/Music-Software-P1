@@ -3,6 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf"
              xmlns:pages="clr-namespace:MusicSoftware.AudioEdit.Pages;assembly=MusicSoftware.AudioEdit"
+             xmlns:timing="clr-namespace:MusicSoftware.AudioEdit.Timing;assembly=MusicSoftware.AudioEdit"
+             xmlns:tv="clr-namespace:MusicSoftware.AudioEdit.Views.Timing"
+             xmlns:pitch="clr-namespace:MusicSoftware.AudioEdit.Pitch;assembly=MusicSoftware.AudioEdit"
+             xmlns:pitchViews="clr-namespace:MusicSoftware.AudioEdit.Views.Pitch"
              Focusable="True">
     <!-- オーディオ編集画面（画面遷移図 M-06）。上：ファイル・保存、中：波形と試聴、下：切替ページ（タイミング／音程） -->
     <UserControl.Resources>
@@ -15,9 +19,88 @@
             <Setter Property="Padding" Value="10,2" />
             <Setter Property="Margin" Value="0,0,4,0" />
         </Style>
+        <Style x:Key="Group" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+        <Style x:Key="Number" TargetType="TextBox">
+            <Setter Property="Width" Value="56" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <!-- ページ「タイミング」（テンポ検出・打点・クオンタイズ・伸縮） -->
+        <DataTemplate DataType="{x:Type timing:TimingPageViewModel}">
+            <Grid Margin="4">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" MinHeight="120" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <WrapPanel Grid.Row="0" Margin="0,2">
+                    <TextBlock Text="テンポ" Style="{StaticResource Group}" />
+                    <TextBlock Text="検出" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <TextBlock Text="{Binding DetectedText}" VerticalAlignment="Center" Foreground="SteelBlue" Margin="0,0,12,0" />
+                    <TextBlock Text="テンポ" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <TextBox Text="{Binding Bpm, StringFormat=0.0}" Style="{StaticResource Number}" ToolTip="グリッドの元になるテンポ（20～300 BPM）" />
+                    <Button Content="½" Command="{Binding HalveTempoCommand}" Margin="4,0,0,0" ToolTip="テンポを半分にする" />
+                    <Button Content="×2" Command="{Binding DoubleTempoCommand}" ToolTip="テンポを倍にする" />
+                    <TextBlock Text="最初の拍" VerticalAlignment="Center" Margin="12,0,4,0" />
+                    <TextBox Text="{Binding FirstBeatSeconds, StringFormat=0.000}" Style="{StaticResource Number}" ToolTip="最初の拍の位置（秒）" />
+                    <TextBlock Text="秒" VerticalAlignment="Center" Margin="2,0,4,0" />
+                    <Button Content="検出した値に戻す" Command="{Binding RedetectCommand}" />
+                </WrapPanel>
+                <WrapPanel Grid.Row="1" Margin="0,2">
+                    <TextBlock Text="打点" Style="{StaticResource Group}" />
+                    <TextBlock Text="感度" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <Slider Value="{Binding Sensitivity, Delay=300}" Minimum="0" Maximum="1" Width="120" VerticalAlignment="Center"
+                            ToolTip="大きいほど小さな音の頭も拾う（変えると印を検出し直します）" />
+                    <TextBlock Text="{Binding MarkerSummary}" VerticalAlignment="Center" Margin="12,0" />
+                    <Button Content="選んだ印を元の位置に" Command="{Binding ResetSelectedCommand}" />
+                    <Button Content="選んだ印を消す" Command="{Binding RemoveSelectedCommand}" ToolTip="Delete キーでも消せます" />
+                </WrapPanel>
+                <WrapPanel Grid.Row="2" Margin="0,2">
+                    <TextBlock Text="クオンタイズ" Style="{StaticResource Group}" />
+                    <TextBlock Text="グリッド" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ComboBox ItemsSource="{Binding GridChoices}" SelectedItem="{Binding SelectedGrid}" DisplayMemberPath="Name" Width="70" />
+                    <CheckBox Content="3連符" IsChecked="{Binding Triplet}" VerticalAlignment="Center" Margin="8,0" />
+                    <TextBlock Text="強さ" VerticalAlignment="Center" Margin="4,0" />
+                    <Slider Value="{Binding StrengthPercent}" Minimum="0" Maximum="100" Width="100" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding StrengthPercent, StringFormat={}{0:0}%}" VerticalAlignment="Center" Width="40" Margin="4,0" />
+                    <Button Content="クオンタイズ" Command="{Binding QuantizeCommand}" ToolTip="選んだ印（なければ全部）をグリッドへ寄せる" />
+                </WrapPanel>
+                <WrapPanel Grid.Row="3" Margin="0,2">
+                    <TextBlock Text="伸縮" Style="{StaticResource Group}" />
+                    <TextBlock Text="長さ" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <Slider Value="{Binding LengthPercent}" Minimum="50" Maximum="200" Width="120" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding LengthPercent, StringFormat={}{0:0.0}%}" VerticalAlignment="Center" Width="50" Margin="4,0" />
+                    <TextBlock Text="合わせるテンポ" VerticalAlignment="Center" Margin="8,0,4,0" />
+                    <TextBox Text="{Binding TargetBpm, StringFormat=0.0}" Style="{StaticResource Number}" ToolTip="例：シーケンサーの曲のテンポ" />
+                    <Button Content="このテンポに合わせる" Command="{Binding MatchTempoCommand}" Margin="4,0" />
+                    <TextBlock VerticalAlignment="Center" Margin="8,0">
+                        <Run Text="伸縮後のテンポ" />
+                        <Run Text="{Binding ResultBpm, StringFormat=0.0, Mode=OneWay}" />
+                        <Run Text="BPM" />
+                    </TextBlock>
+                    <Button Content="すべて元に戻す" Command="{Binding ResetAllCommand}" Margin="8,0,0,0" ToolTip="印の移動と伸縮をすべて取り消す" />
+                </WrapPanel>
+                <tv:TimingEditorView Grid.Row="4" Margin="0,4,0,0" Page="{Binding}" />
+                <WrapPanel Grid.Row="5" Margin="0,4,0,0">
+                    <Button Content="全体を表示" Command="{Binding ShowAllCommand}" />
+                    <TextBlock Foreground="DimGray" VerticalAlignment="Center" Margin="8,0" TextWrapping="Wrap"
+                               Text="印をドラッグで移動・Ctrl+クリックで複数選択・空いた所をダブルクリックで印を追加・ホイールで拡大・Shift+ホイールで移動・←→で5msずつ動かす" />
+                </WrapPanel>
+            </Grid>
+        </DataTemplate>
         <!-- 準備中のページ -->
         <DataTemplate DataType="{x:Type pages:PlaceholderEditPage}">
             <TextBlock Text="{Binding Message}" Margin="16" Foreground="DimGray" TextWrapping="Wrap" />
+        </DataTemplate>
+        <!-- 音程ページ -->
+        <DataTemplate DataType="{x:Type pitch:PitchEditPage}">
+            <pitchViews:PitchEditView />
         </DataTemplate>
     </UserControl.Resources>
     <Grid>

@@ -7,6 +7,11 @@
     <RootNamespace>MusicSoftware.Sequencer.Views</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- 楽譜の記号のフォント Bravura（Steinberg、SIL Open Font License 1.1）。ライセンス文を一緒に配布する -->
+    <Resource Include="Fonts\Bravura.otf" />
+    <None Include="Fonts\Bravura-OFL.txt" CopyToOutputDirectory="PreserveNewest" Link="licenses\Bravura-OFL.txt" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\MusicSoftware.Sequencer\MusicSoftware.Sequencer.csproj" />
     <ProjectReference Include="..\..\..\MusicSoftware.Shared.Wpf\MusicSoftware.Shared.Wpf.csproj" />
   </ItemGroup>

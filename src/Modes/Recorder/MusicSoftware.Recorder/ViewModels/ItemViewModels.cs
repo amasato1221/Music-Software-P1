@@ -1,4 +1,6 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
+using MusicSoftware.Audio.Effects.Guitar;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Recorder.Effects;
@@ -111,6 +113,9 @@ public sealed class EffectViewModel : ObservableObject
         Effect = effect ?? throw new ArgumentNullException(nameof(effect));
         _history = history;
         Parameters = effect.Parameters.Select(p => new EffectParameterViewModel(p, history, effect.Name)).ToList();
+        Branches = effect is PedalboardEffect board
+            ? board.Branches.Select(b => new PedalBranchViewModel(b)).ToList()
+            : Array.Empty<PedalBranchViewModel>();
     }
 
     /// <summary>元のエフェクト</summary>
@@ -148,6 +153,21 @@ public sealed class EffectViewModel : ObservableObject
         }
     }
 
+    /// <summary>ペダルボードの系統（A, B）。ペダルボード以外は空。</summary>
+    public IReadOnlyList<PedalBranchViewModel> Branches { get; }
+
+    /// <summary>ペダルボードかどうか（系統の編集欄を出す）</summary>
+    public bool IsPedalboard => Branches.Count > 0;
+
+    /// <summary>表示を作り直すときに呼ぶ。系統の変更通知の受け取りをやめる。</summary>
+    public void Detach()
+    {
+        foreach (PedalBranchViewModel branch in Branches)
+        {
+            branch.Detach();
+        }
+    }
+
     /// <summary>VST3 プラグインか（「プラグイン画面」ボタンを出す）</summary>
     public bool IsPlugin => Effect is Vst3Effect;
 
@@ -163,6 +183,99 @@ public sealed class EffectViewModel : ObservableObject
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(HasStatus));
     }
+}
+
+/// <summary>ペダルボードの系統1つ分の表示（ペダルの追加・並べ替え・削除）。</summary>
+public sealed class PedalBranchViewModel : ObservableObject
+{
+    private EffectTypeInfo? _selectedPedalType;
+
+    /// <summary>作成する。</summary>
+    public PedalBranchViewModel(PedalBranch branch)
+    {
+        Branch = branch ?? throw new ArgumentNullException(nameof(branch));
+        AddPedalCommand = new RelayCommand(AddPedal, () => _selectedPedalType is not null);
+        Branch.Changed += OnBranchChanged;
+        Rebuild();
+    }
+
+    /// <summary>元の系統</summary>
+    public PedalBranch Branch { get; }
+
+    /// <summary>見出し（例「系統 A」）</summary>
+    public string Title => "系統 " + Branch.Name;
+
+    /// <summary>並び順のペダル</summary>
+    public ObservableCollection<PedalViewModel> Pedals { get; } = new();
+
+    /// <summary>追加できるペダルの種類</summary>
+    public IReadOnlyList<EffectTypeInfo> PedalTypes => PedalboardEffect.PedalTypes;
+
+    /// <summary>追加するペダルの種類</summary>
+    public EffectTypeInfo? SelectedPedalType
+    {
+        get => _selectedPedalType;
+        set
+        {
+            if (SetProperty(ref _selectedPedalType, value))
+            {
+                AddPedalCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>選んだ種類のペダルを末尾に追加</summary>
+    public RelayCommand AddPedalCommand { get; }
+
+    /// <summary>系統の変更通知の受け取りをやめる（中のペダルの表示も）。</summary>
+    public void Detach()
+    {
+        Branch.Changed -= OnBranchChanged;
+    }
+
+    private void OnBranchChanged(object? sender, EventArgs e) => Rebuild();
+
+    private void AddPedal() => Branch.Add(EffectFactory.Create(_selectedPedalType!.TypeId));
+
+    private void Rebuild()
+    {
+        Pedals.Clear();
+        IReadOnlyList<IEffect> pedals = Branch.Pedals;
+        for (int i = 0; i < pedals.Count; i++)
+        {
+            Pedals.Add(new PedalViewModel(Branch, pedals[i], i, pedals.Count));
+        }
+    }
+}
+
+/// <summary>ペダル1つ分の表示（つまみは EffectViewModel、並べ替え・削除はこちら）。</summary>
+public sealed class PedalViewModel
+{
+    /// <summary>作成する。</summary>
+    /// <param name="branch">入っている系統</param>
+    /// <param name="pedal">ペダル</param>
+    /// <param name="index">並びの位置</param>
+    /// <param name="count">系統のペダルの数</param>
+    public PedalViewModel(PedalBranch branch, IEffect pedal, int index, int count)
+    {
+        ArgumentNullException.ThrowIfNull(branch);
+        Effect = new EffectViewModel(pedal);
+        MoveUpCommand = new RelayCommand(() => branch.Move(index, index - 1), () => index > 0);
+        MoveDownCommand = new RelayCommand(() => branch.Move(index, index + 1), () => index < count - 1);
+        RemoveCommand = new RelayCommand(() => branch.Remove(pedal));
+    }
+
+    /// <summary>ペダルの表示（名前・ON/OFF・つまみ）</summary>
+    public EffectViewModel Effect { get; }
+
+    /// <summary>前（入力側）へ</summary>
+    public RelayCommand MoveUpCommand { get; }
+
+    /// <summary>後ろ（出力側）へ</summary>
+    public RelayCommand MoveDownCommand { get; }
+
+    /// <summary>取り外す</summary>
+    public RelayCommand RemoveCommand { get; }
 }
 
 /// <summary>録音一覧の1行の表示。</summary>

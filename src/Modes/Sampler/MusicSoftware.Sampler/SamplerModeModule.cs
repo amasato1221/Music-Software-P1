@@ -1,6 +1,7 @@
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
@@ -14,8 +15,10 @@ namespace MusicSoftware.Sampler;
 /// <summary>
 /// サンプラーモード本体。<see cref="ISynthesizerFactory"/> も実装しているため、
 /// App がシーケンサー用の楽器の作成元としてつなぐ（保存したキットを「サンプラー: 名前 (パッド)」などの音色で選べる）。
+/// <see cref="IAssetProvider"/> と <see cref="IAssetLoadTarget"/> も実装しているため、
+/// 素材ブラウザにキットの一覧を知らせ、素材ブラウザからキット・音声ファイルを読み込める。
 /// </summary>
-public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizerFactory, IAudioImportTarget
+public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizerFactory, IAssetProvider, IAssetLoadTarget, IAudioImportTarget
 {
     private readonly ModeContext _context;
     private readonly KitRepository _kits;
@@ -124,6 +127,38 @@ public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizer
 
     /// <inheritdoc />
     public void ImportAudioFiles(IReadOnlyList<string> filePaths) => SamplerViewModel.LoadFilesIntoPads(filePaths);
+
+    /// <inheritdoc />
+    public string AssetSourceName => SamplerMode.DisplayName;
+
+    /// <inheritdoc />
+    string IAssetLoadTarget.ModeId => SamplerMode.Id;
+
+    /// <inheritdoc />
+    public IReadOnlyList<AssetReference> ListAssets() =>
+        _kits.ListKits()
+            .Select(k => new AssetReference(AssetKind.SamplerKit, k, null, KitRepository.ToPresetName(k, SamplerPlayStyle.Pads)))
+            .ToArray();
+
+    /// <inheritdoc />
+    public string? GetLoadLabel(AssetKind kind) => kind switch
+    {
+        AssetKind.SamplerKit => "サンプラーで開く",
+        _ when AssetKinds.IsAudio(kind) => "サンプラーのパッドへ",
+        _ => null,
+    };
+
+    /// <inheritdoc />
+    public bool LoadAsset(AssetReference asset)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        if (asset.Kind == AssetKind.SamplerKit)
+        {
+            return SamplerViewModel.OpenKit(asset.Name);
+        }
+
+        return AssetKinds.IsAudio(asset.Kind) && asset.FilePath is not null && SamplerViewModel.LoadFileToSelectedPad(asset.FilePath);
+    }
 
     /// <inheritdoc />
     public void Dispose()

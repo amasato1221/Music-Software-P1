@@ -5,8 +5,10 @@ using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Player.Download;
 using MusicSoftware.Player.Playback;
+using MusicSoftware.Player.Separation;
 using MusicSoftware.Player.Views.Devices;
 using MusicSoftware.Shared.Wpf.Modes;
+using NAudio.Wave;
 
 namespace MusicSoftware.Player.Views;
 
@@ -32,6 +34,7 @@ public sealed class PlayerModeViewFactory : IModeViewFactory
             WaveformLoader = new WaveformLoader(),
             ChordAnalyzer = new ChordAnalyzer(),
             YouTube = CreateYouTubeDependencies(),
+            StemSeparation = CreateStemSeparationDependencies(),
         };
         Module = PlayerMode.Create(context, deps);
         _viewModel = (PlayerViewModel)Module.ViewModel;
@@ -57,4 +60,19 @@ public sealed class PlayerModeViewFactory : IModeViewFactory
         DefaultSaveFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), DataFolderName, "ダウンロード"),
         OpenInExplorer = ExplorerLauncher.Open,
     };
+
+    /// <summary>パート分離の部品。AI モデルは初回に %LOCALAPPDATA%\MusicSoftwareP1\models へ取得する（同梱しない）。</summary>
+    private static StemSeparationDependencies CreateStemSeparationDependencies() => new()
+    {
+        OpenDecoder = OpenForSeparation,
+        ModelFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataFolderName, "models"),
+        DefaultSaveFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), DataFolderName, "パート分離"),
+        OpenInExplorer = ExplorerLauncher.Open,
+    };
+
+    /// <summary>分離元の曲と分離した WAV を開く（WAV は位置合わせが正確な WaveFileReader、それ以外はプレイヤーと同じ）。</summary>
+    private static IAudioDecoder OpenForSeparation(string path) =>
+        Path.GetExtension(path).Equals(".wav", StringComparison.OrdinalIgnoreCase)
+            ? new WaveStreamDecoder(new WaveFileReader(path))
+            : AudioDecoders.Open(path);
 }

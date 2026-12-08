@@ -416,6 +416,42 @@ public sealed class PianoRollViewModel : ObservableObject
         Invalidate();
     }
 
+    /// <summary>
+    /// ノートを選択する（楽譜・TAB譜の画面から使う）。additive が true なら選択を切り替え、false なら そのノートだけを選ぶ。
+    /// 選択中のトラックのノートでなければ何もしない。
+    /// </summary>
+    public void SelectNote(NoteEvent note, bool additive)
+    {
+        ArgumentNullException.ThrowIfNull(note);
+        if (_doc.SelectedTrack is not { } track || !track.Notes.Contains(note))
+        {
+            return;
+        }
+
+        if (!additive)
+        {
+            _selection.Clear();
+            _selection.Add(note);
+        }
+        else if (!_selection.Remove(note))
+        {
+            _selection.Add(note);
+        }
+
+        Invalidate();
+    }
+
+    /// <summary>選択中のノートの長さをまとめて変える（楽譜の画面から使う）。</summary>
+    public bool SetSelectedLength(long lengthTicks)
+    {
+        if (lengthTicks <= 0)
+        {
+            return false;
+        }
+
+        return ChangeSelected("長さの変更", n => new NoteEvent(n.StartTick, lengthTicks, n.Note, n.Velocity));
+    }
+
     /// <summary>選択を外す。</summary>
     public void ClearSelection()
     {
@@ -526,7 +562,7 @@ public sealed class PianoRollViewModel : ObservableObject
 
         IEnumerable<NoteEvent> targets = _selection.Count > 0 ? _selection : track.Notes;
         var changes = targets
-            .Select(n => (Target: n, Before: n.Clone(), After: Quantizer.Quantize(n, GridTicks)))
+            .Select(n => (Target: n, Before: n.Clone(), After: KeepTabString(n, Quantizer.Quantize(n, GridTicks))))
             .Where(c => !SameValue(c.Before, c.After))
             .ToList();
         if (changes.Count == 0)
@@ -553,6 +589,13 @@ public sealed class PianoRollViewModel : ObservableObject
     private static bool SameValue(NoteEvent a, NoteEvent b) =>
         a.StartTick == b.StartTick && a.LengthTicks == b.LengthTicks && a.Note == b.Note && a.Velocity == b.Velocity;
 
+    // 高さが変わらない変更では、TAB譜の弦の指定を残す（高さが変わったら自動に戻す）
+    private static NoteEvent KeepTabString(NoteEvent before, NoteEvent after)
+    {
+        after.TabString = after.Note == before.Note ? before.TabString : null;
+        return after;
+    }
+
     private bool ChangeSelected(string name, Func<NoteEvent, NoteEvent> change)
     {
         if (_selection.Count == 0)
@@ -560,7 +603,7 @@ public sealed class PianoRollViewModel : ObservableObject
             return false;
         }
 
-        var changes = _selection.Select(n => (Target: n, Before: n.Clone(), After: change(n))).ToList();
+        var changes = _selection.Select(n => (Target: n, Before: n.Clone(), After: KeepTabString(n, change(n)))).ToList();
         _doc.History.Execute(new ChangeNotesCommand(changes, name));
         Invalidate();
         return true;

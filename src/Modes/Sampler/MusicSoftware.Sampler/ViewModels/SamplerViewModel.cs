@@ -799,10 +799,24 @@ public sealed class SamplerViewModel : ObservableObject
     private void LoadSelectedKit()
     {
         // コマンドは一覧で選んでいるときだけ実行できる
-        string name = SelectedKitName!;
+        OpenKit(SelectedKitName!);
+    }
+
+    /// <summary>
+    /// 名前を指定してキットを開く（素材ブラウザからも使う）。録音中・変更を破棄しないとき・読めないときは false。
+    /// </summary>
+    public bool OpenKit(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (IsRecording)
+        {
+            _status.Report("録音中はキットを開けません");
+            return false;
+        }
+
         if (!ConfirmDiscard())
         {
-            return;
+            return false;
         }
 
         SamplerKit? kit = _kits.Load(name);
@@ -810,11 +824,46 @@ public sealed class SamplerViewModel : ObservableObject
         {
             _dialogs.ShowError("キットを開く", $"「{name}」を読み込めませんでした。");
             RefreshKitNames();
-            return;
+            return false;
         }
 
         ApplyKit(name, kit);
         _status.Report($"キット「{name}」を開きました");
+        return true;
+    }
+
+    /// <summary>
+    /// 音声ファイルを選んでいるパッドへ読み込む（素材ブラウザから使う）。
+    /// 録音中・上書きを取りやめたとき・読めないときは false。
+    /// </summary>
+    public bool LoadFileToSelectedPad(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (IsRecording)
+        {
+            _status.Report("録音中はパッドへ読み込めません");
+            return false;
+        }
+
+        int index = _selectedPadIndex;
+        if (_pads[index].Buffer is not null
+            && !_dialogs.Confirm("サンプラー", $"パッド {index + 1} の音を「{Path.GetFileName(path)}」に置き換えますか？"))
+        {
+            return false;
+        }
+
+        try
+        {
+            SampleBuffer buffer = _decoder.Decode(path);
+            AssignBuffer(index, buffer, Path.GetFileNameWithoutExtension(path));
+            _status.Report($"パッド {index + 1} に「{Path.GetFileName(path)}」を読み込みました");
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or FormatException or ArgumentException or NotSupportedException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            _dialogs.ShowError("読み込みエラー", $"「{Path.GetFileName(path)}」を読み込めませんでした。\n{ex.Message}");
+            return false;
+        }
     }
 
     private void DeleteSelectedKit()

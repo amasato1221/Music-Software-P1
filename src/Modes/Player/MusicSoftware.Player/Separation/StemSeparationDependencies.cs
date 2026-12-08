@@ -49,6 +49,11 @@ public sealed class StemSeparationDependencies
     /// <summary>裏のスレッドで処理を動かす（テストではその場で実行する）</summary>
     public Func<Action, Task> RunInBackground { get; init; } = Task.Run;
 
+    /// <summary>
+    /// AI を動かす前の確認。問題があればその説明を、なければ null を返す（Windows では Visual C++ ランタイムの版を確かめる。VcRuntimeCheck）。
+    /// </summary>
+    public Func<string?> CheckRuntime { get; init; } = () => null;
+
     /// <summary>時刻（経過時間・残り時間の表示用）</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;
 

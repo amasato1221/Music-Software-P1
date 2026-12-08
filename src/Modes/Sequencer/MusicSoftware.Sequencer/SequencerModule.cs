@@ -7,7 +7,7 @@ using MusicSoftware.Sequencer.ViewModels;
 namespace MusicSoftware.Sequencer;
 
 /// <summary>シーケンサーモードの窓口（IModeModule）。</summary>
-public sealed class SequencerModule : IModeModule, IUndoableMode
+public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode
 {
     private readonly ModeContext _context;
     private bool _active;
@@ -43,6 +43,19 @@ public sealed class SequencerModule : IModeModule, IUndoableMode
 
     /// <inheritdoc />
     public UndoHistory History => Sequencer.Document.History;
+
+    /// <inheritdoc />
+    public bool IsFullScreen => Sequencer.IsFullScreen;
+
+    /// <inheritdoc />
+    public event EventHandler? FullScreenChanged
+    {
+        add => Sequencer.FullScreenChanged += value;
+        remove => Sequencer.FullScreenChanged -= value;
+    }
+
+    /// <inheritdoc />
+    public void ExitFullScreen() => Sequencer.ExitFullScreen();
 
     /// <summary>表示中か</summary>
     public bool IsActive => _active;

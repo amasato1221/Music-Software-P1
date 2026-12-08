@@ -236,6 +236,9 @@ public sealed class SeparationFixture
     public Exception? OpenDecoderThrows { get; set; }
     public FakeHttpHandler? Http { get; set; }
 
+    /// <summary>AI を動かす前の確認の結果（null なら問題なし）</summary>
+    public string? RuntimeProblem { get; set; }
+
     /// <summary>ModeContext（共通ミキサーは偽物）</summary>
     public ModeContext Context => new()
     {
@@ -302,6 +305,7 @@ public sealed class SeparationFixture
             Files.Remove(from);
         },
         OpenInExplorer = Opened.Add,
+        CheckRuntime = () => RuntimeProblem,
         RunInBackground = action =>
         {
             action();

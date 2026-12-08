@@ -49,6 +49,10 @@ jobs:
       - name: アプリを発行（.NET 同梱、64bit）
         run: dotnet publish src/MusicSoftware.App/MusicSoftware.App.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ steps.version.outputs.value }} -o publish
 
+      - name: Visual C++ ランタイムを同梱（パート分離の ONNX Runtime 用。PC の古い版で落ちないように）
+        shell: pwsh
+        run: ./build/Copy-VcRuntime.ps1 -Destination publish
+
       - name: 取り込み用ツール（yt-dlp・FFmpeg LGPL 版・Deno）を同梱（公式配布元から取得しハッシュを確認）
         shell: pwsh
         run: ./build/Get-YouTubeTools.ps1 -Destination publish/tools -FfmpegBranch ${{ env.FFMPEG_BRANCH }}

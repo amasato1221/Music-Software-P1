@@ -126,6 +126,9 @@ public sealed class FakeTextFileStore : ITextFileStore
 /// <summary>共通ミキサーの偽物（追加された音を記録する）。</summary>
 public sealed class FakeAudioOutput : IAudioOutput
 {
+    /// <summary>出力先を開いているか（false で「スピーカー未選択」を再現する）</summary>
+    public bool IsDeviceOpen { get; set; } = true;
+
     public List<(ISampleProvider Source, string Name, Registration Handle)> Sources { get; } = new();
 
 #pragma warning disable CS0067 // 使わないイベント
@@ -326,6 +329,7 @@ public sealed class PlayerFixture
     public RecordingLogger Logger { get; } = new();
     public RecordingStatus Status { get; } = new();
     public FakeEngine Engine { get; } = new();
+    public FakeAudioOutput Output { get; } = new();
     public FakeTagReader Tags { get; } = new();
     public FakeWaveformLoader Waveform { get; } = new();
     public FakeChordAnalyzer Chords { get; } = new();
@@ -344,7 +348,7 @@ public sealed class PlayerFixture
         Logger = Logger,
         Status = Status,
         Navigator = null!,
-        AudioOutput = null!,
+        AudioOutput = Output,
         AudioInput = null!,
         MidiInput = null!,
         SynthesizerFactory = null!,

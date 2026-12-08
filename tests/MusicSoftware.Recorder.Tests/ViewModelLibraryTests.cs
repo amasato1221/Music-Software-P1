@@ -210,6 +210,20 @@ public class ViewModelLibraryTests : ViewModelTestBase
     }
 
     [Fact]
+    public void 試聴_出力先のスピーカーがなければメッセージを出して鳴らさない()
+    {
+        MakeWav("a.wav", 10);
+        using RecorderViewModel vm = Create();
+        vm.Activate();
+        Select(vm, "a.wav");
+        Env.Output.IsDeviceOpen = false;
+        vm.PlayRecordingCommand.Execute(null);
+        Assert.False(vm.IsPreviewPlaying);
+        Assert.Empty(Env.Output.Sources);
+        Assert.Single(Env.Dialogs.Errors);
+    }
+
+    [Fact]
     public void 試聴_再生すると出力に入り_もう一度押すと止まる_最後まで再生すると自動で止まる()
     {
         MakeWav("a.wav", 10);

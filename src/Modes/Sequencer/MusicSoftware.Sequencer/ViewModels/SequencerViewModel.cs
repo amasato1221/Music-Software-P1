@@ -63,7 +63,10 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     private string _chordText = "C";
     private string _progressionText = "C | Am | F | G7";
     private string? _progressionError;
+    private string _noteNumberText = "60 62 64 65 67";
+    private string? _noteNumberError;
     private SequencerViewKind _view;
+    private bool _isFullScreen;
     private bool _disposed;
     private SequencerDisplay _display = SequencerDisplay.PianoRoll;
 
@@ -121,6 +124,8 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         DeleteCommand = new RelayCommand(() => PianoRoll.DeleteSelection());
         SelectAllCommand = new RelayCommand(PianoRoll.SelectAll);
         QuantizeCommand = new RelayCommand(() => PianoRoll.Quantize());
+        ToggleFullScreenCommand = new RelayCommand(() => ToggleFullScreen(), () => IsFullScreen || !IsMixerView);
+        ExitFullScreenCommand = new RelayCommand(ExitFullScreen);
         PlayCommand = new RelayCommand(TogglePlay);
         StopCommand = new RelayCommand(StopTransport);
         RewindCommand = new RelayCommand(Rewind);
@@ -128,6 +133,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         AddTrackCommand = new RelayCommand(() => AddTrack(), () => Document.Project.Tracks.Count < SequencerProject.MaxTracks);
         RemoveTrackCommand = new RelayCommand(() => RemoveTrack(), () => Document.Project.Tracks.Count > 1);
         InputProgressionCommand = new RelayCommand(() => InputProgression());
+        InputNoteNumbersCommand = new RelayCommand(() => InputNoteNumbers());
         InsertChordDiagramCommand = new RelayCommand(() => Score.InsertChordDiagram(PianoRoll.Selection.Count > 0 ? PianoRoll.Selection.Min(n => n.StartTick) : PositionTick));
         StringUpCommand = new RelayCommand(() => Score.ChangeString(-1));
         StringDownCommand = new RelayCommand(() => Score.ChangeString(1));
@@ -223,6 +229,14 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsPianoRollView));
                 OnPropertyChanged(nameof(IsStepView));
                 OnPropertyChanged(nameof(IsMixerView));
+
+                // ミキサーは全画面の対象外のため、ミキサーへ切り替えたら全画面を終える
+                if (value == SequencerViewKind.Mixer)
+                {
+                    ExitFullScreen();
+                }
+
+                ToggleFullScreenCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -494,6 +508,73 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _progressionError, value);
     }
 
+    /// <summary>ノート番号での入力（例 60 62 64、和音は 60+64+67、- は休み）</summary>
+    public string NoteNumberText
+    {
+        get => _noteNumberText;
+        set
+        {
+            _noteNumberText = value ?? string.Empty;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>ノート番号が読めなかったときのメッセージ</summary>
+    public string? NoteNumberError
+    {
+        get => _noteNumberError;
+        private set => SetProperty(ref _noteNumberError, value);
+    }
+
+    /// <summary>ノート番号で入力する</summary>
+    public RelayCommand InputNoteNumbersCommand { get; }
+
+    /// <summary>ピアノロールの鍵盤と選んだ音にノート番号を表示するか（設定に保存する）</summary>
+    public bool ShowNoteNumbers
+    {
+        get => _settings.ShowNoteNumbers;
+        set
+        {
+            if (_settings.ShowNoteNumbers != value)
+            {
+                _settings.ShowNoteNumbers = value;
+                OnPropertyChanged();
+                PianoRoll.Invalidate();
+            }
+        }
+    }
+
+    /// <summary>
+    /// ノート番号の並び（<see cref="NoteNumberText"/>）を、選択中のトラックの再生位置（グリッドに合わせて切り捨て）から
+    /// 1グリッドずつ順に置き、置いた分だけ再生位置を進める。まとめて1回で元に戻せる。
+    /// 置ける音の制限（スケール・コード）はかけない。
+    /// </summary>
+    /// <returns>置いたら true。トラックがない・読めない番号があるときは false（何も置かない）</returns>
+    public bool InputNoteNumbers()
+    {
+        if (Document.SelectedTrack is not { } track)
+        {
+            return false;
+        }
+
+        NoteNumberParseResult result = NoteNumberInput.Parse(NoteNumberText);
+        if (!result.IsValid)
+        {
+            NoteNumberError = result.Error;
+            _context.Status.Report(result.Error!);
+            return false;
+        }
+
+        NoteNumberError = null;
+        int grid = PianoRoll.GridTicks;
+        long start = Quantizer.Floor(Math.Max(0, PositionTick), grid);
+        IReadOnlyList<NoteEvent> notes = NoteNumberInput.CreateNotes(result.Steps, start, grid, 100);
+        Document.History.Execute(new AddNotesCommand(track, notes, "ノート番号の入力"));
+        Seek(start + (result.Steps.Count * (long)grid));
+        _context.Status.Report($"{notes.Count} 個の音を入力しました。");
+        return true;
+    }
+
     /// <summary>選べるキーの主音（0=C～11=B）</summary>
     public IReadOnlyList<KeyValuePair<int, string>> KeyRoots { get; } = new[]
     {
@@ -668,6 +749,54 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>クオンタイズ</summary>
     public RelayCommand QuantizeCommand { get; }
+
+    /// <summary>打ち込み欄の全画面表示を切り替える（F11。ミキサー表示中は全画面にできない）</summary>
+    public RelayCommand ToggleFullScreenCommand { get; }
+
+    /// <summary>全画面表示を終える</summary>
+    public RelayCommand ExitFullScreenCommand { get; }
+
+    /// <summary><see cref="IsFullScreen"/> が変わった（モードの窓口からシェルへ伝える）</summary>
+    public event EventHandler? FullScreenChanged;
+
+    /// <summary>
+    /// 打ち込み欄（ピアノロール・楽譜・ステップ入力）を全画面表示しているか。
+    /// 全画面中は操作の帯・トラック一覧を隠し、細い帯だけを出す。状態は保存しない。
+    /// </summary>
+    public bool IsFullScreen
+    {
+        get => _isFullScreen;
+        private set
+        {
+            if (SetProperty(ref _isFullScreen, value))
+            {
+                ToggleFullScreenCommand.RaiseCanExecuteChanged();
+                FullScreenChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+    }
+
+    /// <summary>全画面表示を切り替える。</summary>
+    /// <returns>切り替えたら true。ミキサー表示中で全画面にできないときは false</returns>
+    public bool ToggleFullScreen()
+    {
+        if (IsFullScreen)
+        {
+            IsFullScreen = false;
+            return true;
+        }
+
+        if (IsMixerView)
+        {
+            return false;
+        }
+
+        IsFullScreen = true;
+        return true;
+    }
+
+    /// <summary>全画面表示を終える（全画面でなければ何もしない）。</summary>
+    public void ExitFullScreen() => IsFullScreen = false;
 
     /// <summary>再生／一時停止</summary>
     public RelayCommand PlayCommand { get; }
@@ -1127,7 +1256,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         {
             StopTransport();
         }
-        else
+        else if (OutputDeviceCheck.EnsureReady(_context))
         {
             Player.StopAtEnd = true;
             Player.Start(PositionTick);
@@ -1386,8 +1515,20 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             case "Right":
                 PianoRoll.Nudge(PianoRoll.GridTicks);
                 return true;
+            case "F11":
+                return ToggleFullScreen();
             case "Escape":
-                PianoRoll.ClearSelection();
+                // 全画面中は、選んだ音がなければ（ステップ入力では音の選択がないので常に）全画面を終える。
+                // 選んだ音があれば、これまでどおり先に選択を外す
+                if (IsFullScreen && (IsStepView || PianoRoll.Selection.Count == 0))
+                {
+                    ExitFullScreen();
+                }
+                else
+                {
+                    PianoRoll.ClearSelection();
+                }
+
                 return true;
             default:
                 return false;

@@ -13,6 +13,11 @@ public partial class SequencerView : UserControl
 {
     private readonly DispatcherTimer _timer;
 
+    // 全画面にする前のトラック一覧の幅（区切りで幅を変えていた場合も元に戻すため）
+    private GridLength _trackWidth;
+    private double _trackMinWidth;
+    private bool _chromeHidden;
+
     /// <summary>作成する。</summary>
     public SequencerView(SequencerViewModel viewModel)
     {
@@ -29,6 +34,13 @@ public partial class SequencerView : UserControl
         Unloaded += (_, _) => _timer.Stop();
         Roll.ViewChanged += (_, _) => UpdateScrollBars();
         Roll.SizeChanged += (_, _) => UpdateScrollBars();
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SequencerViewModel.IsFullScreen))
+            {
+                ApplyFullScreen(viewModel.IsFullScreen);
+            }
+        };
     }
 
     /// <summary>画面の状態</summary>
@@ -68,6 +80,44 @@ public partial class SequencerView : UserControl
         {
             ScoreScroll.ScrollToVerticalOffset(top);
         }
+    }
+
+    /// <summary>
+    /// 全画面表示のときは、上の操作の帯（1～5段目）とトラック一覧を隠し、打ち込み欄を広げる。
+    /// 細い帯（FullScreenBar）の表示はバインディングで切り替える。
+    /// </summary>
+    private void ApplyFullScreen(bool fullScreen)
+    {
+        if (fullScreen == _chromeHidden)
+        {
+            return;
+        }
+
+        _chromeHidden = fullScreen;
+        Visibility chrome = fullScreen ? Visibility.Collapsed : Visibility.Visible;
+        MainToolbar.Visibility = chrome;
+        ViewBar.Visibility = chrome;
+        ChordBar.Visibility = chrome;
+        AccompanimentPanel.Visibility = chrome;
+        TrackPanel.Visibility = chrome;
+        TrackSplitter.Visibility = chrome;
+        if (fullScreen)
+        {
+            _trackWidth = TrackColumn.Width;
+            _trackMinWidth = TrackColumn.MinWidth;
+            TrackColumn.MinWidth = 0;
+            TrackColumn.Width = new GridLength(0);
+            SplitterColumn.Width = new GridLength(0);
+        }
+        else
+        {
+            TrackColumn.MinWidth = _trackMinWidth;
+            TrackColumn.Width = _trackWidth;
+            SplitterColumn.Width = new GridLength(4);
+        }
+
+        // 欄の大きさが変わった後にスクロールバーの範囲を合わせ直す
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateScrollBars));
     }
 
     private void OnPrintScore(object sender, RoutedEventArgs e) => ScorePrinter.Print(ViewModel);

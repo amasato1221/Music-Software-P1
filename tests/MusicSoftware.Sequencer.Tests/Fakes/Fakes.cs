@@ -109,6 +109,9 @@ public sealed class FakeSynthFactory : ISynthesizerFactory
 
 public sealed class FakeAudioOutput : IAudioOutput
 {
+    /// <summary>出力先を開いているか（false で「スピーカー未選択」を再現する）</summary>
+    public bool IsDeviceOpen { get; set; } = true;
+
     public List<ISampleProvider> Sources { get; } = new();
 
     public WaveFormat MixFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);

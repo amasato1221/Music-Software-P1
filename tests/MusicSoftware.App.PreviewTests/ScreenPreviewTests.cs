@@ -1,8 +1,12 @@
 using System.IO;
+using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Navigation;
 using System.Windows.Threading;
+using Microsoft.Diagnostics.Runtime;
 using MusicSoftware.App.Services;
 using MusicSoftware.App.Views;
 using MusicSoftware.Audio.Midi;
@@ -32,6 +36,12 @@ public class ScreenPreviewTests
 {
     private static readonly string OutputDir = FindOutputDir();
 
+    /// <summary>描画の待ち時間の上限。超えたら（確認ダイアログなどで止まったら）失敗にする。</summary>
+    private static readonly TimeSpan CaptureTimeout = TimeSpan.FromMinutes(5);
+
+    /// <summary>今どこまで進んだか（止まったときに失敗のメッセージに出す）。</summary>
+    private static volatile string _step = "開始前";
+
     [Fact]
     public void 全モードの画面を画像にする()
     {
@@ -49,17 +59,95 @@ public class ScreenPreviewTests
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        thread.Join();
+        int managedId = thread.ManagedThreadId;
+        if (!thread.Join(CaptureTimeout))
+        {
+            // CI では画面を操作できないため、止まったまま待ち続けないようにする。原因が分かるよう描画スレッドの呼び出し履歴も出す
+            throw new TimeoutException($"画面の描画が {CaptureTimeout.TotalMinutes} 分で終わりませんでした。止まった所: {_step}\n{DescribeStack(managedId)}");
+        }
+
         if (error is not null)
         {
             throw new InvalidOperationException("画面の描画で例外が出ました。", error);
         }
     }
 
+    /// <summary>
+    /// App.xaml の Application.Resources と同じものを作る（App.xaml を変えたらここも合わせる）。
+    /// </summary>
+    private static ResourceDictionary CreateAppResources()
+    {
+        var resources = new ResourceDictionary();
+        resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/MusicSoftware.Shared.Wpf;component/Theme/DarkTheme.xaml", UriKind.Absolute),
+        });
+        resources.Add("BoolToVisibility", new System.Windows.Controls.BooleanToVisibilityConverter());
+
+        var window = new Style(typeof(Window));
+        window.Setters.Add(new Setter(Control.FontFamilyProperty, new FontFamily("Yu Gothic UI, Meiryo UI, Segoe UI")));
+        window.Setters.Add(new Setter(Control.FontSizeProperty, 13.0));
+        resources.Add(typeof(Window), window);
+
+        var button = new Style(typeof(System.Windows.Controls.Button), (Style)resources["Theme.Button"]);
+        button.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(4, 0, 4, 0)));
+        button.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(10, 3, 10, 3)));
+        button.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 72.0));
+        resources.Add(typeof(System.Windows.Controls.Button), button);
+        return resources;
+    }
+
+    /// <summary>止まったスレッドの呼び出し履歴を文字にする（自分のプロセスのスナップショットを ClrMD で読む）。</summary>
+    private static string DescribeStack(int managedThreadId)
+    {
+        try
+        {
+            using DataTarget target = DataTarget.CreateSnapshotAndAttach(Environment.ProcessId);
+            using ClrRuntime runtime = target.ClrVersions[0].CreateRuntime();
+            ClrThread? stuck = runtime.Threads.FirstOrDefault(t => t.ManagedThreadId == managedThreadId);
+            if (stuck is null)
+            {
+                return "（呼び出し履歴: スレッドが見つかりません）";
+            }
+
+            IEnumerable<string> frames = stuck.EnumerateStackTrace().Take(80).Select(f => "  " + (f.Method?.Signature ?? f.FrameName ?? f.Kind.ToString()));
+            return "呼び出し履歴:\n" + string.Join("\n", frames);
+        }
+        catch (Exception ex)
+        {
+            return $"（呼び出し履歴を取れませんでした: {ex.GetType().Name} {ex.Message}）";
+        }
+    }
+
+    /// <summary>
+    /// "/Assets/app.ico" などの相対パックURIを、アプリ本体（MusicSoftware.App）から探すようにする。
+    /// </summary>
+    /// <remarks>
+    /// WPF は相対パックURIを入口のアセンブリから探すが、テスト実行時の入口はテストホストなので
+    /// app.ico が見つからない。Application.ResourceAssembly の setter は入口のアセンブリがあると
+    /// 例外になるため、WPF 内部の保存先（Application と BaseUriHelper）をリフレクションで書き換える。
+    /// テスト専用の処理で、アプリ本体の動作には関係しない。
+    /// </remarks>
+    private static void UseAppAsResourceAssembly()
+    {
+        Assembly appAssembly = typeof(App).Assembly;
+        FieldInfo appField = typeof(Application).GetField("_resourceAssembly", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("Application._resourceAssembly が見つかりません。");
+        appField.SetValue(null, appAssembly);
+        PropertyInfo uriProperty = typeof(BaseUriHelper).GetProperty("ResourceAssembly", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("BaseUriHelper.ResourceAssembly が見つかりません。");
+        uriProperty.SetValue(null, appAssembly);
+    }
+
     private static void Capture()
     {
-        var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        app.InitializeComponent(); // App.xaml のリソース（ダークテーマ）を読み込む
+        _step = "App の作成";
+        UseAppAsResourceAssembly();
+        // App（本物）は作らない。Application のコンストラクターが OnStartup の呼び出しを予約するため、
+        // 画面の処理を進めた時点で本物の起動処理（更新の確認・2つ目のメイン画面など）が走り、
+        // テスト環境では Velopack の例外 → App のエラー表示（MessageBox）で止まってしまう。
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Resources = CreateAppResources();
         WindowTheme.Install();
 
         string dataDir = Path.Combine(Path.GetTempPath(), "music-software-preview", Guid.NewGuid().ToString("N"));
@@ -77,7 +165,7 @@ public class ScreenPreviewTests
         var context = new ModeContext
         {
             Dispatcher = dispatcher,
-            Dialogs = new WpfDialogService(() => window),
+            Dialogs = new NoUiDialogService(),
             Settings = settings,
             Logger = logger,
             Status = bridge,
@@ -89,6 +177,7 @@ public class ScreenPreviewTests
             PlaylistSink = playlistSink,
         };
 
+        _step = "モードの作成";
         IReadOnlyList<IModeViewFactory> factories = ModeCatalog.CreateAll(context, logger);
         foreach (IModeModule module in factories.Select(f => f.Module))
         {
@@ -108,10 +197,12 @@ public class ScreenPreviewTests
             OutputDeviceName = "スピーカー（プレビュー）",
         };
         bridge.Shell = shell;
+        _step = "ShellViewModel.Initialize";
         shell.Initialize();
         // スマホから取り込み（受け付けは始めない）
         var phoneImport = MusicSoftware.App.PhoneImport.PhoneImportComponents.Create(
             () => shell.AppSettings, () => { }, factories.Select(f => f.Module), playlistSink, dispatcher, bridge, logger);
+        _step = "MainWindow の作成";
         window = new MainWindow(shell, factories, new AppServices(output, input, midi, logger, phoneImport))
         {
             Width = 1400,
@@ -121,12 +212,15 @@ public class ScreenPreviewTests
             Left = 0,
             Top = 0,
         };
+        _step = "MainWindow.Show";
         window.Show();
         Pump();
 
+        _step = "シーケンサーの準備";
         PrepareSequencer(factories);
         for (int i = 0; i < shell.Modes.Count; i++)
         {
+            _step = $"モード {i + 1}（{shell.Modes[i].DisplayName}）の表示";
             shell.SelectedIndex = i;
             Pump();
             Save(window, $"{i + 1:00}_{Safe(shell.Modes[i].DisplayName)}.png");
@@ -136,18 +230,22 @@ public class ScreenPreviewTests
         int seq = shell.Modes.ToList().FindIndex(m => m.Id == ModeIds.Sequencer);
         if (seq >= 0 && shell.Modes[seq].ViewModel is SequencerViewModel vm)
         {
+            _step = "ミキサーの表示";
             shell.SelectedIndex = seq;
             vm.IsMixerView = true;
             Pump();
             Save(window, "08_シーケンサー_ミキサー.png");
+            _step = "ステップ入力の表示";
             vm.IsStepView = true;
             Pump();
             Save(window, "09_シーケンサー_ステップ入力.png");
         }
 
+        _step = "終了処理";
         window.Close();
         phoneImport.Dispose();
         app.Shutdown();
+        _step = "完了";
     }
 
     // シーケンサーにトラックとノートを入れて、トラックの色が分かるようにする
@@ -184,13 +282,23 @@ public class ScreenPreviewTests
         vm.SelectedTrack = vm.Tracks[Math.Min(2, vm.Tracks.Count - 1)];
     }
 
+    /// <summary>
+    /// 画面の処理を進める。暇になったら（ContextIdle）、または 300ms たったら抜ける。
+    /// </summary>
+    /// <remarks>
+    /// メーターや時計のタイマーが動き続けると ContextIdle まで下がらないことがあるため、時間でも抜ける。
+    /// </remarks>
     private static void Pump()
     {
         for (int i = 0; i < 10; i++)
         {
             var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(300) };
+            timer.Tick += (_, _) => frame.Continue = false;
+            timer.Start();
             Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => frame.Continue = false));
             Dispatcher.PushFrame(frame);
+            timer.Stop();
             Thread.Sleep(30);
         }
     }
@@ -229,6 +337,27 @@ public class ScreenPreviewTests
         }
 
         return Path.Combine(dir?.FullName ?? Path.GetTempPath(), "TestResults", "theme-previews");
+    }
+
+    /// <summary>
+    /// ダイアログを出さない（プレビュー用）。
+    /// </summary>
+    /// <remarks>
+    /// CI では誰もダイアログを閉じられないため、本物の WpfDialogService を使うと、
+    /// 例えば終了時の「変更を破棄しますか」で止まったままになる。確認は「はい」（破棄して閉じる）とし、
+    /// エラーは出力に書くだけにする。
+    /// </remarks>
+    private sealed class NoUiDialogService : IDialogService
+    {
+        public IReadOnlyList<string> OpenFiles(string title, string filter, bool multiselect) => Array.Empty<string>();
+
+        public string? SaveFile(string title, string filter, string defaultFileName) => null;
+
+        public string? PickFolder(string title) => null;
+
+        public bool Confirm(string title, string message) => true;
+
+        public void ShowError(string title, string message) => Console.WriteLine($"[{title}] {message}");
     }
 
     /// <summary>更新を確認しない（プレビュー用）。</summary>

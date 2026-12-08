@@ -786,7 +786,10 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
             return;
         }
 
-        StartPreview(take);
+        if (OutputDeviceCheck.EnsureReady(_context))
+        {
+            StartPreview(take);
+        }
     }
 
     private void StartPreview(int take)

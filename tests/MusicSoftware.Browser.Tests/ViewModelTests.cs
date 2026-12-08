@@ -307,6 +307,24 @@ public class BrowserViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Preview_NoOutputDevice_ShowsMessageAndPlaysNothing()
+    {
+        BrowserViewModel vm = await CreateScanned();
+        _fakes.AudioOutput.IsDeviceOpen = false;
+
+        vm.SelectedItem = Find(vm, "kick");
+        vm.PreviewCommand.Execute(null);
+        vm.SelectedItem = Find(vm, "ベース");
+        vm.PreviewCommand.Execute(null);
+
+        Assert.Empty(_opener.Owners);
+        Assert.Empty(_fakes.Instruments.Created);
+        Assert.Empty(_fakes.AudioOutput.Sources);
+        Assert.Equal(2, _fakes.Dialogs.Errors.Count);
+        Assert.All(_fakes.Dialogs.Errors, m => Assert.Equal(MusicSoftware.Audio.Modes.OutputDeviceCheck.Message, m));
+    }
+
+    [Fact]
     public async Task Preview_AudioSynthKitAndError()
     {
         BrowserViewModel vm = await CreateScanned();

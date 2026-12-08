@@ -928,6 +928,12 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // 出力先のスピーカーを開いていなければ、メッセージを出して ON にしない
+        if (!OutputDeviceCheck.EnsureReady(_context))
+        {
+            return;
+        }
+
         // ハウリング防止のため、ON にするときはヘッドホンの使用を確認する（D-02）
         if (!_context.Dialogs.Confirm("モニター", "ハウリングを防ぐため、ヘッドホンを使ってください。\nヘッドホンを使っていますか？"))
         {
@@ -1358,6 +1364,11 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         if (IsPreviewPlaying)
         {
             StopPreview();
+            return;
+        }
+
+        if (!OutputDeviceCheck.EnsureReady(_context))
+        {
             return;
         }
 

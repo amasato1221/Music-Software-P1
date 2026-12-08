@@ -6,6 +6,10 @@
     <Project Path="src/MusicSoftware.Shared.Wpf/MusicSoftware.Shared.Wpf.csproj" />
   </Folder>
   <Folder Name="/src/Modes/" />
+  <Folder Name="/src/Modes/AudioEdit/">
+    <Project Path="src/Modes/AudioEdit/MusicSoftware.AudioEdit.Views/MusicSoftware.AudioEdit.Views.csproj" />
+    <Project Path="src/Modes/AudioEdit/MusicSoftware.AudioEdit/MusicSoftware.AudioEdit.csproj" />
+  </Folder>
   <Folder Name="/src/Modes/Browser/">
     <Project Path="src/Modes/Browser/MusicSoftware.Browser.Views/MusicSoftware.Browser.Views.csproj" />
     <Project Path="src/Modes/Browser/MusicSoftware.Browser/MusicSoftware.Browser.csproj" />
@@ -32,6 +36,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MusicSoftware.Audio.Tests/MusicSoftware.Audio.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.AudioEdit.Tests/MusicSoftware.AudioEdit.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Browser.Tests/MusicSoftware.Browser.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Core.Tests/MusicSoftware.Core.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Player.Tests/MusicSoftware.Player.Tests.csproj" />

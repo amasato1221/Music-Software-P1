@@ -27,7 +27,7 @@ public class BrowserModeTests
         Assert.Equal("browser", module.Id);
         Assert.Equal("素材ブラウザ", module.DisplayName);
         Assert.Equal(BrowserMode.Description, module.Description);
-        Assert.Equal(60, module.Order);
+        Assert.Equal(70, module.Order);
         Assert.True(module.IsAvailable);
         Assert.False(module.HandleKey(new KeyInput("Space", true, false, false, false, false)));
         Assert.True(await module.CanCloseAsync());

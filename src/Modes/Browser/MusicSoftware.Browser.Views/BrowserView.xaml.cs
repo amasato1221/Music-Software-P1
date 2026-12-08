@@ -4,7 +4,7 @@ using MusicSoftware.Browser.ViewModels;
 
 namespace MusicSoftware.Browser.Views;
 
-/// <summary>素材ブラウザの画面（M-06）。</summary>
+/// <summary>素材ブラウザの画面（M-07）。</summary>
 public partial class BrowserView : UserControl
 {
     /// <summary>作成する。</summary>

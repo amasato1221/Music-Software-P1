@@ -22,8 +22,8 @@ public static class BrowserMode
     /// <summary>説明</summary>
     public const string Description = "ループ・ワンショット・音色・キット・エフェクトを1か所で探して試聴し、各モードへ読み込む";
 
-    /// <summary>タブの並び順（サンプラーの右）</summary>
-    public const int Order = 60;
+    /// <summary>タブの並び順（オーディオ編集の右）</summary>
+    public const int Order = 70;
 
     /// <summary>アプリのデータの置き場所の名前</summary>
     private const string DataFolderName = "MusicSoftwareP1";

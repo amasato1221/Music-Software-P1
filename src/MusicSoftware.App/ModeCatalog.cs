@@ -1,4 +1,6 @@
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.AudioEdit;
+using MusicSoftware.AudioEdit.Views;
 using MusicSoftware.Browser;
 using MusicSoftware.Browser.Views;
 using MusicSoftware.Core.Assets;
@@ -33,6 +35,7 @@ public static class ModeCatalog
             (ModeIds.Sequencer, "シーケンサー", 30, () => new SequencerModeViewFactory(context)),
             (ModeIds.Recorder, "録音・エフェクト", 40, () => new RecorderModeViewFactory(context)),
             (SamplerMode.Id, SamplerMode.DisplayName, SamplerMode.Order, () => new SamplerModeViewFactory(context)),
+            (AudioEditMode.Id, AudioEditMode.DisplayName, AudioEditMode.Order, () => new AudioEditModeViewFactory(context)),
             (BrowserMode.Id, BrowserMode.DisplayName, BrowserMode.Order, () => new BrowserModeViewFactory(context, assetRouter)),
         };
 

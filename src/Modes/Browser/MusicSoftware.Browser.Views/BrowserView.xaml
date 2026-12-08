@@ -4,7 +4,7 @@
              xmlns:c="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf"
              xmlns:vm="clr-namespace:MusicSoftware.Browser.ViewModels;assembly=MusicSoftware.Browser">
     <!--
-        素材ブラウザ（M-06）。横スクロールを出さないよう、枠は縦に積み、操作の行は WrapPanel で折り返す。
+        素材ブラウザ（M-07）。横スクロールを出さないよう、枠は縦に積み、操作の行は WrapPanel で折り返す。
         上から：絞り込み → タグの絞り込み → 素材の一覧 → 選んだ素材 → フォルダの設定
     -->
     <UserControl.Resources>

@@ -1,7 +1,9 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Player.Download;
 using MusicSoftware.Player.Playback;
 using MusicSoftware.Player.Views.Devices;
 using MusicSoftware.Shared.Wpf.Modes;
@@ -14,6 +16,9 @@ namespace MusicSoftware.Player.Views;
 /// </summary>
 public sealed class PlayerModeViewFactory : IModeViewFactory
 {
+    /// <summary>データを置くフォルダ名（App と同じ）</summary>
+    private const string DataFolderName = "MusicSoftwareP1";
+
     private readonly PlayerViewModel _viewModel;
 
     /// <summary>作成する（UI スレッドで呼ぶ）。</summary>
@@ -26,6 +31,7 @@ public sealed class PlayerModeViewFactory : IModeViewFactory
             TagReader = new TagLibTagReader(),
             WaveformLoader = new WaveformLoader(),
             ChordAnalyzer = new ChordAnalyzer(),
+            YouTube = CreateYouTubeDependencies(),
         };
         Module = PlayerMode.Create(context, deps);
         _viewModel = (PlayerViewModel)Module.ViewModel;
@@ -40,4 +46,15 @@ public sealed class PlayerModeViewFactory : IModeViewFactory
 
     /// <inheritdoc />
     public FrameworkElement CreateView() => new PlayerView(_viewModel);
+
+    /// <summary>YouTube 取り込みの部品。ツールはアプリのフォルダ\tools に同梱（リリース時に入れる）。</summary>
+    private static YouTubeImportDependencies CreateYouTubeDependencies() => new()
+    {
+        Runner = new ProcessRunner(),
+        Tools = YouTubeToolPaths.FromFolders(
+            AppContext.BaseDirectory,
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataFolderName)),
+        DefaultSaveFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), DataFolderName, "ダウンロード"),
+        OpenInExplorer = ExplorerLauncher.Open,
+    };
 }

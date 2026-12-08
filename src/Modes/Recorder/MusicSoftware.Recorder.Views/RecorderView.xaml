@@ -39,12 +39,38 @@
                                 Command="{Binding DataContext.OpenPluginEditorCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                 CommandParameter="{Binding}" ToolTip="VST3 プラグインの画面を開く（音色の選択など）" />
                         <CheckBox IsChecked="{Binding Enabled}" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Name}" FontWeight="Bold" />
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Name}" FontWeight="Bold" />
+                                <!-- OFF のときは音に効かないことを書く -->
+                                <TextBlock Text="（OFF：音に効きません）" Foreground="Gray" Margin="4,0,0,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Enabled}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
                         </CheckBox>
                     </DockPanel>
                     <TextBlock Text="{Binding StatusText}" Foreground="Firebrick" TextWrapping="Wrap" Margin="0,4,0,0"
                                Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
-                    <ItemsControl ItemsSource="{Binding Parameters}" ItemTemplate="{StaticResource ParameterTemplate}" Margin="0,4,0,0">
+                    <!-- OFF のときはつまみを薄くして動かせなくする -->
+                    <ItemsControl ItemsSource="{Binding Parameters}" ItemTemplate="{StaticResource ParameterTemplate}" Margin="0,4,0,0"
+                                  IsEnabled="{Binding Enabled}">
+                        <ItemsControl.Style>
+                            <Style TargetType="ItemsControl">
+                                <Style.Triggers>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter Property="Opacity" Value="0.4" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ItemsControl.Style>
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <WrapPanel />
@@ -115,6 +141,9 @@
 
                 <GroupBox Header="エフェクトチェーン（上から順にかかります）" Padding="6">
                     <DockPanel>
+                        <!-- エフェクトが効く場面の説明 -->
+                        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,0,0,6"
+                                   Text="エフェクトが効くのは「モニター ON」で聞く入力の音、「エフェクトをかけて試聴」、「ファイルにエフェクトをかける…」だけです。録音したファイルそのものには、かかりません。VST3 プラグインは試聴にはかかりません（モニターとファイルで使えます）。" />
                         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                             <ComboBox Width="140" ItemsSource="{Binding EffectTypes}" SelectedItem="{Binding SelectedEffectType}" DisplayMemberPath="Name" />
                             <Button Content="＋追加" Margin="4,0" Padding="6,0" Command="{Binding AddEffectCommand}" />
@@ -155,6 +184,8 @@
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                             <WrapPanel>
                                 <Button Content="再生／停止" Padding="6,2" Command="{Binding PlayRecordingCommand}" />
+                                <CheckBox Content="エフェクトをかけて試聴" IsChecked="{Binding PreviewWithEffects}" VerticalAlignment="Center" Margin="4,0"
+                                          ToolTip="試聴の音に今のエフェクトをかけます（録音ファイルは変わりません。VST3 プラグインは除きます）" />
                                 <Button Content="削除" Padding="6,2" Margin="4,0" Command="{Binding DeleteRecordingCommand}" ToolTip="ごみ箱へ移動" />
                                 <Button Content="プレイヤーへ" Padding="6,2" Command="{Binding SendToPlayerCommand}" ToolTip="プレイヤーで再生" />
                                 <Button Content="MP3 に変換" Padding="6,2" Margin="4,0" Command="{Binding ConvertToMp3Command}"

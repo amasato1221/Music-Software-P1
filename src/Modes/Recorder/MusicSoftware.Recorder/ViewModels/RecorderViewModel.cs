@@ -49,6 +49,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private volatile MonitorBuffer? _monitorBuffer;
     private IDisposable? _monitorHandle;
     private volatile bool _tunerEnabled;
+    private volatile bool _previewWithEffects;
     private string _tunerText = "—";
     private EffectViewModel? _selectedEffect;
     private EffectTypeInfo? _selectedEffectType;
@@ -79,6 +80,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         _selectedBitDepth = format.BitDepth;
         _selectedChannels = format.Channels;
         _tunerEnabled = _settings.TunerEnabled;
+        _previewWithEffects = _settings.PreviewWithEffects;
 
         _session = new RecordingSession(platform.FileSystem);
         _session.WriteFailed += OnWriteFailed;
@@ -477,6 +479,23 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
 
     /// <summary>試聴中か</summary>
     public bool IsPreviewPlaying => _previewHandle is not null;
+
+    /// <summary>試聴にエフェクトをかけるか（録音ファイルそのものは変えない。試聴中に切り替えてもすぐ反映される）</summary>
+    public bool PreviewWithEffects
+    {
+        get => _previewWithEffects;
+        set
+        {
+            if (_previewWithEffects == value)
+            {
+                return;
+            }
+
+            _previewWithEffects = value;
+            _settings.PreviewWithEffects = value;
+            OnPropertyChanged();
+        }
+    }
 
     /// <summary>MP3 変換が使えるか</summary>
     public bool IsMp3Available => _platform.Mp3Encoder.IsAvailable;
@@ -1194,7 +1213,8 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         try
         {
             IAudioFile file = _platform.FileOpener.Open(_selectedRecording!.FilePath);
-            var provider = new EndNotifyingSampleProvider(file.Samples, () => _context.Dispatcher.Post(StopPreview));
+            var withEffects = new MirroredEffectChainSampleProvider(_chain, file.Samples, () => _previewWithEffects);
+            var provider = new EndNotifyingSampleProvider(withEffects, () => _context.Dispatcher.Post(StopPreview));
             _previewFile = file;
             _previewHandle = _context.AudioOutput.AddSource(provider, "録音の試聴");
             OnPropertyChanged(nameof(IsPreviewPlaying));

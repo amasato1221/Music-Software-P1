@@ -18,6 +18,7 @@ public partial class PlayerView : UserControl
     private readonly PlayerViewModel _viewModel;
     private Point _dragStart;
     private Track? _dragTrack;
+    private YouTubeImportWindow? _youTubeWindow;
 
     /// <summary>作成する。</summary>
     public PlayerView(PlayerViewModel viewModel)
@@ -25,6 +26,7 @@ public partial class PlayerView : UserControl
         _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
         InitializeComponent();
         DataContext = viewModel;
+        YouTubeButton.Visibility = viewModel.YouTubeImport is null ? Visibility.Collapsed : Visibility.Visible;
 
         // 検索文字で一覧を絞り込む
         ICollectionView view = CollectionViewSource.GetDefaultView(viewModel.Tracks);
@@ -36,6 +38,30 @@ public partial class PlayerView : UserControl
                 view.Refresh();
             }
         };
+    }
+
+    /// <summary>「URLから取り込み」の窓を開く（初回は注意事項への同意を求める）。開いていれば前に出す。</summary>
+    private void OnOpenYouTubeImport(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.YouTubeImport is not { } import)
+        {
+            return;
+        }
+
+        if (_youTubeWindow is not null)
+        {
+            _youTubeWindow.Activate();
+            return;
+        }
+
+        if (!import.EnsureConsent())
+        {
+            return;
+        }
+
+        _youTubeWindow = new YouTubeImportWindow(import) { Owner = Window.GetWindow(this) };
+        _youTubeWindow.Closed += (_, _) => _youTubeWindow = null;
+        _youTubeWindow.Show();
     }
 
     private void OnDragOver(object sender, DragEventArgs e)

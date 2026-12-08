@@ -119,11 +119,12 @@ public sealed class TimingPageViewModelTests
     }
 
     [Fact]
-    public void 既定の実行方法はTaskRun()
+    public async Task 既定の実行方法はTaskRun()
     {
         var vm = new TimingPageViewModel(_status);
         vm.Load(Beats120);
-        Assert.True(vm.AnalysisTask!.Wait(TimeSpan.FromSeconds(30)));
+        await vm.AnalysisTask!.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(16, vm.Markers.Count);
     }
 
     [Fact]
@@ -322,6 +323,7 @@ public sealed class TimingPageViewModelTests
         vm.FirstBeatSeconds = 0.25;
         vm.SelectedGrid = vm.GridChoices[1];
         vm.SelectedGrid = null!; // null は無視
+        vm.SelectedGrid = vm.GridChoices[1]; // 同じなら何もしない
         Assert.Equal("1/8", vm.SelectedGrid.Name);
         vm.Triplet = true;
         Assert.True(vm.Triplet);

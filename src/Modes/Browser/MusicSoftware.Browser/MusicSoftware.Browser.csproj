@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 素材ブラウザ モードのロジック・ViewModel（素材ブラウザ 担当） -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MusicSoftware.Browser</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MusicSoftware.Browser.Tests" />
+  </ItemGroup>
+</Project>

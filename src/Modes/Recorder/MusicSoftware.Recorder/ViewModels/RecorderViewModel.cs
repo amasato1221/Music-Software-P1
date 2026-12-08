@@ -1204,9 +1204,28 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void LoadPreset()
+    private void LoadPreset() => LoadPresetByName(_selectedPreset!);
+
+    /// <summary>プリセットの名前の一覧（素材ブラウザから使う）。読めなければ空。</summary>
+    public IReadOnlyList<string> ListPresetNames()
     {
-        string name = _selectedPreset!;
+        try
+        {
+            return _presets.List();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _context.Logger.Warn("プリセットの一覧を取得できませんでした", ex);
+            return Array.Empty<string>();
+        }
+    }
+
+    /// <summary>
+    /// 名前を指定してプリセットを読み込む（素材ブラウザからも使う）。読めなければメッセージを出して false。
+    /// </summary>
+    public bool LoadPresetByName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
         EffectPreset? preset;
         try
         {
@@ -1221,7 +1240,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         if (preset is null)
         {
             _context.Dialogs.ShowError("プリセット", $"「{name}」を読み込めませんでした。ファイルが壊れている可能性があります。");
-            return;
+            return false;
         }
 
         ChangeChain($"プリセットの読み込み：{preset.Name}", () => _chain.ReplaceAll(EffectChainSerializer.CreateEffects(preset.Effects, _platform.Vst3Host)));
@@ -1231,6 +1250,8 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             // モニター中は今の周波数で読み込む（読み込めないものは素通しになり、ステータスバーで知らせる）
             LoadPlugins(PluginSampleRate);
         }
+
+        return true;
     }
 
     private void DeletePreset()

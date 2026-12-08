@@ -1,6 +1,6 @@
 using NAudio.Wave;
 
-namespace MusicSoftware.Recorder.Effects;
+namespace MusicSoftware.Audio.Effects;
 
 /// <summary>エフェクトの共通部分。各エフェクトは OnPrepare / ProcessCore / Reset を実装する。</summary>
 public abstract class EffectBase : IEffect

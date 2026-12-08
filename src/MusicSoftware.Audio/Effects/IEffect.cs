@@ -1,6 +1,6 @@
 using NAudio.Wave;
 
-namespace MusicSoftware.Recorder.Effects;
+namespace MusicSoftware.Audio.Effects;
 
 /// <summary>
 /// エフェクト1つ。詳細設計書 7.1 の形に、チェーンから直接呼ぶための

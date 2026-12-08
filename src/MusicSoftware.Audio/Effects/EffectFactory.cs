@@ -1,4 +1,4 @@
-namespace MusicSoftware.Recorder.Effects;
+namespace MusicSoftware.Audio.Effects;
 
 /// <summary>追加できるエフェクトの種類。</summary>
 /// <param name="TypeId">種類のID</param>

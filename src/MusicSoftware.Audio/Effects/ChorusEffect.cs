@@ -1,4 +1,4 @@
-namespace MusicSoftware.Recorder.Effects;
+namespace MusicSoftware.Audio.Effects;
 
 /// <summary>コーラス（少しずつ揺れる遅延音を重ねて厚みを出す）。左右で揺れのタイミングをずらす。</summary>
 public sealed class ChorusEffect : EffectBase

@@ -367,6 +367,35 @@ public class ShellViewModelTests
     }
 
     [Fact]
+    public void 出力デバイスの切り替え_変わったら保存して通知()
+    {
+        ShellViewModel shell = Create();
+        Assert.True(shell.ChangeOutputDevice("id-a"));
+        Assert.Equal("id-a", shell.AppSettings.OutputDeviceId);
+        Assert.Equal("id-a", _settings.Load<AppSettings>(ModeIds.App).OutputDeviceId);
+        Assert.Equal(1, _settings.FlushCount);
+        Assert.Equal("出力デバイスを切り替えました", shell.StatusMessage);
+
+        // 既定のデバイス（null）へ戻す
+        Assert.True(shell.ChangeOutputDevice(null));
+        Assert.Null(shell.AppSettings.OutputDeviceId);
+        Assert.Equal(2, _settings.FlushCount);
+    }
+
+    [Fact]
+    public void 出力デバイスの切り替え_同じなら何もしない()
+    {
+        ShellViewModel shell = Create();
+        Assert.False(shell.ChangeOutputDevice(null));
+        Assert.Equal(0, _settings.FlushCount);
+        Assert.Equal(string.Empty, shell.StatusMessage);
+
+        shell.ChangeOutputDevice("id-a");
+        Assert.False(shell.ChangeOutputDevice("id-a"));
+        Assert.Equal(1, _settings.FlushCount);
+    }
+
+    [Fact]
     public async Task 終了確認_全モードがOKならtrue()
     {
         Assert.True(await Create().CanCloseAsync());

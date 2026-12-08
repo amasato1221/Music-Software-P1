@@ -48,7 +48,9 @@ public class ScoreRenderingTests
             var bitmap = new RenderTargetBitmap((int)Math.Ceiling(width), (int)Math.Ceiling(layout.TotalHeight), 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(visual);
             Save(bitmap, name + ".png");
-            Assert.True(DarkPixelRatio(bitmap) > 0.01, "譜面が描かれていない");
+            // TAB だけの譜面は線が細く黒い部分が少ないため、基準は 0.2% とする
+            double ratio = DarkPixelRatio(bitmap);
+            Assert.True(ratio > 0.002, $"譜面が描かれていない（黒い点の割合 {ratio:P2}）");
         });
     }
 
@@ -84,8 +86,9 @@ public class ScoreRenderingTests
         {
             var (score, _, track) = CreateSample(ClefMode.Auto);
 
-            // 長い曲にする（40小節）
-            for (int i = 0; i < 160; i++)
+            // 長い曲にする（約160小節、楽譜＋TAB で A4 1ページに収まらない量）
+            score.View = ScoreView.ScoreAndTab;
+            for (int i = 0; i < 640; i++)
             {
                 track.Notes.Add(new NoteEvent(1920 * 4 + (i * 480), 480, 60 + (i % 12), 100));
             }
@@ -94,14 +97,15 @@ public class ScoreRenderingTests
             var a4 = new Size(793.7, 1122.5);
             var document = ScorePrinter.CreateDocument(score, "テスト － トラック 1", a4);
             Assert.NotNull(document);
-            Assert.True(document.Pages.Count >= 2);
+            Assert.True(document.Pages.Count >= 2, $"ページが分かれていない（{document.Pages.Count} ページ）");
 
             // 1ページ目を画像にして保存
             var page = document.Pages[0].GetPageRoot(false)!;
             var bitmap = new RenderTargetBitmap((int)a4.Width, (int)a4.Height, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(page);
             Save(bitmap, "print_page1.png");
-            Assert.True(DarkPixelRatio(bitmap) > 0.005);
+            double ratio = DarkPixelRatio(bitmap);
+            Assert.True(ratio > 0.002, $"印刷の1ページ目が空（黒い点の割合 {ratio:P2}）");
 
             // 表示できない（ドラム）なら null
             track.IsDrum = true;

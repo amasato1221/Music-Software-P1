@@ -1,4 +1,4 @@
-namespace MusicSoftware.Recorder.Effects;
+namespace MusicSoftware.Audio.Effects;
 
 /// <summary>
 /// ディレイ（やまびこ）。初期値：350ms、フィードバック 35%、ミックス 30%（詳細設計書 7.3）。

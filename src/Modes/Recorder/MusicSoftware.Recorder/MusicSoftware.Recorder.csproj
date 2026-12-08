@@ -8,6 +8,10 @@
     <ProjectReference Include="..\..\..\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- エフェクト本体は共通部品（MusicSoftware.Audio.Effects）へ移したため、全ファイルで参照できるようにする -->
+    <Using Include="MusicSoftware.Audio.Effects" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="MusicSoftware.Recorder.Tests" />
   </ItemGroup>
 </Project>

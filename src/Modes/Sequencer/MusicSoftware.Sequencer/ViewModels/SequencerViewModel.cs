@@ -101,6 +101,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         AddTrackCommand = new RelayCommand(() => AddTrack(), () => Document.Project.Tracks.Count < SequencerProject.MaxTracks);
         RemoveTrackCommand = new RelayCommand(() => RemoveTrack(), () => Document.Project.Tracks.Count > 1);
         InputProgressionCommand = new RelayCommand(() => InputProgression());
+        Accompaniment = new AccompanimentViewModel(Document, m => _context.Status.Report(m), () => PositionTick, () => ProgressionText);
 
         _sourceHandle = context.AudioOutput.AddSource(Player, "シーケンサー");
         OnProjectReplaced();
@@ -112,6 +113,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>ピアノロール</summary>
     public PianoRollViewModel PianoRoll { get; }
+
+    /// <summary>コードトラックと自動伴奏</summary>
+    public AccompanimentViewModel Accompaniment { get; }
 
     /// <summary>テンポと時間の換算</summary>
     public TransportClock Clock { get; }

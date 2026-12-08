@@ -40,9 +40,14 @@
                 </StackPanel>
             </StatusBarItem>
             <StatusBarItem DockPanel.Dock="Right">
-                <TextBlock Margin="8,0">
-                    <Run Text="出力: " /><Run Text="{Binding OutputDeviceName, Mode=OneWay}" />
-                </TextBlock>
+                <!-- 押すと出力デバイスの一覧を出し、その場で切り替える -->
+                <Button x:Name="OutputDeviceButton" Margin="8,0" Padding="6,0" Click="OnOutputDeviceClick"
+                        Background="Transparent" BorderThickness="0" Cursor="Hand"
+                        ToolTip="クリックして出力デバイス（スピーカー）を選ぶ">
+                    <TextBlock>
+                        <Run Text="出力: " /><Run Text="{Binding OutputDeviceName, Mode=OneWay}" /><Run Text=" ▾" />
+                    </TextBlock>
+                </Button>
             </StatusBarItem>
             <StatusBarItem>
                 <TextBlock Text="{Binding StatusMessage}" TextTrimming="CharacterEllipsis" />

@@ -43,6 +43,6 @@ public static class AudioEditMode
     public static IReadOnlyList<IAudioEditPage> CreateDefaultPages() => new IAudioEditPage[]
     {
         new PlaceholderEditPage(TimingTitle, "タイミング補正・テンポ検出は準備中です。"),
-        new PlaceholderEditPage(PitchTitle, "音程補正は準備中です。"),
+        new Pitch.PitchEditPage(),
     };
 }

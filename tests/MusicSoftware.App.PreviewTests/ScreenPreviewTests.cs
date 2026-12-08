@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
 using System.Windows.Threading;
+using Microsoft.Diagnostics.Runtime;
 using MusicSoftware.App.Services;
 using MusicSoftware.App.Views;
 using MusicSoftware.Audio.Midi;
@@ -57,15 +58,38 @@ public class ScreenPreviewTests
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
+        int managedId = thread.ManagedThreadId;
         if (!thread.Join(CaptureTimeout))
         {
-            // CI では画面を操作できないため、止まったまま待ち続けないようにする
-            throw new TimeoutException($"画面の描画が {CaptureTimeout.TotalMinutes} 分で終わりませんでした。止まった所: {_step}");
+            // CI では画面を操作できないため、止まったまま待ち続けないようにする。原因が分かるよう描画スレッドの呼び出し履歴も出す
+            throw new TimeoutException($"画面の描画が {CaptureTimeout.TotalMinutes} 分で終わりませんでした。止まった所: {_step}\n{DescribeStack(managedId)}");
         }
 
         if (error is not null)
         {
             throw new InvalidOperationException("画面の描画で例外が出ました。", error);
+        }
+    }
+
+    /// <summary>止まったスレッドの呼び出し履歴を文字にする（自分のプロセスのスナップショットを ClrMD で読む）。</summary>
+    private static string DescribeStack(int managedThreadId)
+    {
+        try
+        {
+            using DataTarget target = DataTarget.CreateSnapshotAndAttach(Environment.ProcessId);
+            using ClrRuntime runtime = target.ClrVersions[0].CreateRuntime();
+            ClrThread? stuck = runtime.Threads.FirstOrDefault(t => t.ManagedThreadId == managedThreadId);
+            if (stuck is null)
+            {
+                return "（呼び出し履歴: スレッドが見つかりません）";
+            }
+
+            IEnumerable<string> frames = stuck.EnumerateStackTrace().Take(80).Select(f => "  " + (f.Method?.Signature ?? f.FrameName ?? f.Kind.ToString()));
+            return "呼び出し履歴:\n" + string.Join("\n", frames);
+        }
+        catch (Exception ex)
+        {
+            return $"（呼び出し履歴を取れませんでした: {ex.GetType().Name} {ex.Message}）";
         }
     }
 

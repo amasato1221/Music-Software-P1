@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Recorder.Platform;
 using MusicSoftware.Recorder.ViewModels;
@@ -6,7 +7,7 @@ using MusicSoftware.Recorder.ViewModels;
 namespace MusicSoftware.Recorder;
 
 /// <summary>録音・エフェクトモード（IModeModule の実装）。中身は RecorderViewModel に任せる。</summary>
-public sealed class RecorderModule : IModeModule
+public sealed class RecorderModule : IModeModule, IUndoableMode
 {
     private readonly RecorderViewModel _viewModel;
 
@@ -33,6 +34,9 @@ public sealed class RecorderModule : IModeModule
 
     /// <inheritdoc />
     public object ViewModel => _viewModel;
+
+    /// <inheritdoc />
+    public UndoHistory History => _viewModel.History;
 
     /// <inheritdoc />
     public void OnActivated() => _viewModel.Activate();

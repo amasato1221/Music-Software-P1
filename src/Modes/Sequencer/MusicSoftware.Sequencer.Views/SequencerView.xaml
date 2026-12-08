@@ -71,6 +71,8 @@
                 <RadioButton Content="ピアノロール" IsChecked="{Binding IsPianoRollView}" GroupName="View" VerticalAlignment="Center" Margin="4,0" />
                 <RadioButton Content="ステップ入力" IsChecked="{Binding IsStepView}" GroupName="View" VerticalAlignment="Center" Margin="4,0,12,0"
                              ToolTip="ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
+                <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" VerticalAlignment="Center" Margin="4,0,12,0"
+                             ToolTip="全トラックの音量・パン・エフェクト・送り・グループをまとめて調整する" />
                 <TextBlock Text="ツール" />
                 <RadioButton Content="選択" IsChecked="{Binding IsSelectTool}" GroupName="Tool" VerticalAlignment="Center" Margin="4,0" />
                 <RadioButton Content="鉛筆" IsChecked="{Binding IsPencilTool}" GroupName="Tool" VerticalAlignment="Center" Margin="4,0" />
@@ -108,8 +110,54 @@
                 <ComboBox ItemsSource="{Binding ScaleTypes}" SelectedItem="{Binding SelectedScale}" Width="150" Margin="4,0" VerticalAlignment="Center" />
             </WrapPanel>
 
-            <!-- ステップ入力（表示の切り替えで、トラック一覧とピアノロールの代わりに出す） -->
+            <!-- 5段目：コードトラックと自動伴奏（バーチャル演奏者）。開閉できる -->
+            <Expander DockPanel.Dock="Top" Header="コードトラック・自動伴奏" Margin="4,0,4,4" IsExpanded="True"
+                      DataContext="{Binding Accompaniment}">
+                <StackPanel>
+                    <WrapPanel>
+                        <TextBlock Text="コードトラック" FontWeight="SemiBold" />
+                        <Button Content="コード進行から作る" Command="{Binding ProgressionToChordTrackCommand}"
+                                ToolTip="上の「コード進行」の文字を、再生位置の小節からコードトラックに入れる（その範囲は上書き）" />
+                        <Button Content="MIDIから検出" Command="{Binding DetectCommand}"
+                                ToolTip="選択中のトラックのノートからコードを割り出してコードトラックに入れる（精度は目安）" />
+                        <ComboBox ItemsSource="{Binding Resolutions}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                                  SelectedValue="{Binding DetectResolution}" Width="96" Margin="2" VerticalAlignment="Center"
+                                  ToolTip="検出の細かさ" />
+                        <TextBlock Text="選んだコード" Margin="12,0,3,0" />
+                        <TextBox Text="{Binding SelectedChordText, UpdateSourceTrigger=PropertyChanged}" Width="72" VerticalAlignment="Center"
+                                 ToolTip="コード帯でクリックしたコード。書き換えて「変更」" />
+                        <Button Content="変更" Command="{Binding ApplyChordCommand}" />
+                        <Button Content="削除" Command="{Binding DeleteChordCommand}" />
+                        <Button Content="すべて消す" Command="{Binding ClearChordTrackCommand}" />
+                        <TextBlock Text="{Binding ChordError}" Foreground="Firebrick" />
+                    </WrapPanel>
+                    <WrapPanel>
+                        <TextBlock Text="自動伴奏" FontWeight="SemiBold" />
+                        <ComboBox ItemsSource="{Binding Parts}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                                  SelectedValue="{Binding Part}" Width="72" Margin="2" VerticalAlignment="Center" ToolTip="演奏者" />
+                        <ComboBox ItemsSource="{Binding Genres}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                                  SelectedValue="{Binding Genre}" Width="84" Margin="2" VerticalAlignment="Center" ToolTip="ジャンル" />
+                        <ComboBox ItemsSource="{Binding Styles}" SelectedIndex="{Binding Style}" Width="150" Margin="2" VerticalAlignment="Center"
+                                  ToolTip="スタイル" />
+                        <TextBlock Text="激しさ" ToolTip="左：シンプル　右：手数多め" />
+                        <Slider Minimum="0" Maximum="1" Value="{Binding Intensity}" Width="90" VerticalAlignment="Center"
+                                ToolTip="左：シンプル　右：手数多め（フィルやゴーストノートが増える）" />
+                        <TextBlock Text="強さ" />
+                        <Slider Minimum="0" Maximum="1" Value="{Binding Loudness}" Width="90" VerticalAlignment="Center"
+                                ToolTip="左：小さめ　右：大きめ" />
+                        <Button Content="{Binding GenerateText}" Command="{Binding GenerateCommand}"
+                                ToolTip="コードトラックに合わせて演奏をMIDIで作る。選択中が同じ演奏者の伴奏トラックなら作り直す" />
+                        <Button Content="別パターン" Command="{Binding VariationCommand}" ToolTip="同じ設定で少し違う演奏にする" />
+                        <Button Content="すべての伴奏をコードに合わせる" Command="{Binding RegenerateAllCommand}"
+                                ToolTip="コードトラックを変えた後に、伴奏トラックをまとめて作り直す" />
+                    </WrapPanel>
+                </StackPanel>
+            </Expander>
+
+            <!-- ステップ入力・ミキサー（表示の切り替えで、トラック一覧とピアノロールの代わりに出す） -->
             <Grid>
+                <c:MixerView DataContext="{Binding Mixer}"
+                             Visibility="{Binding DataContext.IsMixerView, ElementName=Root, Converter={StaticResource BoolToVisibility}}" />
                 <c:StepSequencerView x:Name="StepsView"
                                      Visibility="{Binding IsStepView, Converter={StaticResource BoolToVisibility}}" />
 
@@ -162,16 +210,51 @@
                     <!-- ピアノロール（時間軸の横スクロールバーは編集操作のため残す。2026-12-08 利用者が決定） -->
                     <Grid Grid.Column="2">
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <c:PianoRollControl x:Name="Roll" />
-                        <ScrollBar x:Name="VerticalBar" Grid.Column="1" Orientation="Vertical" Scroll="OnVerticalScroll" />
-                        <ScrollBar x:Name="HorizontalBar" Grid.Row="1" Orientation="Horizontal" Scroll="OnHorizontalScroll" />
+                        <c:ChordLaneControl x:Name="ChordLane" />
+                        <c:PianoRollControl x:Name="Roll" Grid.Row="1" />
+                        <ScrollBar x:Name="VerticalBar" Grid.Row="1" Grid.Column="1" Orientation="Vertical" Scroll="OnVerticalScroll" />
+                        <ScrollBar x:Name="HorizontalBar" Grid.Row="2" Orientation="Horizontal" Scroll="OnHorizontalScroll" />
+
+                        <!-- オートメーション（ピアノロールと同じ時間軸で、表示するレーンを縦に並べる） -->
+                        <WrapPanel Grid.Row="3" Grid.ColumnSpan="2" DataContext="{Binding Automation}" Margin="0,2">
+                            <CheckBox Content="オートメーション" IsChecked="{Binding IsPanelVisible}" VerticalAlignment="Center" Margin="2,0,6,0"
+                                      ToolTip="音量・パンなどを曲の進行に合わせて変える線（選択中のトラック）" />
+                            <ComboBox ItemsSource="{Binding AddableParameters}" SelectedItem="{Binding SelectedAddParameter}" DisplayMemberPath="DisplayName"
+                                      Width="110" VerticalAlignment="Center" />
+                            <Button Content="＋レーン" Command="{Binding AddLaneCommand}" ToolTip="選んだパラメーターのレーンを加える" />
+                            <ItemsControl ItemsSource="{Binding Lanes}" VerticalAlignment="Center">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="Gray" BorderThickness="1" CornerRadius="3" Margin="2,0" Padding="4,0,0,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <CheckBox Content="{Binding Name}" IsChecked="{Binding IsVisible}" VerticalAlignment="Center" ToolTip="表示する" />
+                                                <Button Content="✕" Padding="4,0" Margin="4,0,0,0"
+                                                        Command="{Binding DataContext.RemoveLaneCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}" ToolTip="このレーンを消す（元に戻せます）" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <CheckBox Content="⏺ つまみを記録" IsChecked="{Binding IsWriteEnabled}" VerticalAlignment="Center" Margin="10,0,4,0" Foreground="Firebrick"
+                                      ToolTip="ON にして再生中に音量・パンのつまみを動かすと、その動きをレーンに記録する（止めたときに確定）" />
+                        </WrapPanel>
+                        <c:AutomationLanesControl x:Name="Lanes" Grid.Row="4" />
                     </Grid>
                 </Grid>
             </Grid>

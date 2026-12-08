@@ -1,6 +1,6 @@
 using NAudio.Wave;
 
-namespace MusicSoftware.Recorder.Effects;
+namespace MusicSoftware.Audio.Effects;
 
 /// <summary>
 /// エフェクト1つ。詳細設計書 7.1 の形に、チェーンから直接呼ぶための
@@ -59,10 +59,26 @@ public sealed class EffectParameter
     /// <summary>単位（"ms", "dB", "%" など）</summary>
     public string Unit { get; init; } = "";
 
-    /// <summary>現在の値。範囲外の値は最小値～最大値に収める。</summary>
+    /// <summary>
+    /// 選択肢の名前（モード切り替え用。例「テープ」「真空管」）。null なら連続値。
+    /// 選択肢があるときは Min=0、Max=選択肢の数-1 とし、値は四捨五入した添字になる。
+    /// </summary>
+    public IReadOnlyList<string>? Labels { get; init; }
+
+    /// <summary>現在の値。範囲外の値は最小値～最大値に収める。選択肢があるときは整数に丸める。</summary>
     public float Value
     {
         get => _value;
-        set => _value = float.IsNaN(value) ? Default : Math.Clamp(value, Min, Max);
+        set
+        {
+            float v = float.IsNaN(value) ? Default : Math.Clamp(value, Min, Max);
+            _value = Labels is null ? v : MathF.Round(v, MidpointRounding.AwayFromZero);
+        }
     }
+
+    /// <summary>選択肢の添字（選択肢がないときは四捨五入した値）。</summary>
+    public int Index => (int)MathF.Round(_value, MidpointRounding.AwayFromZero);
+
+    /// <summary>選択中の名前（選択肢がないときは null）。</summary>
+    public string? Label => Labels is { Count: > 0 } labels ? labels[Math.Clamp(Index, 0, labels.Count - 1)] : null;
 }

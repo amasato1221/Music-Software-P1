@@ -13,6 +13,13 @@ public class GuitarRecorderTests : ViewModelTestBase
     // ───────────── 保存内容（入れ子） ─────────────
 
     [Fact]
+    public void 画面_系統の表示はnullを受け付けない()
+    {
+        Assert.Throws<ArgumentNullException>(() => new PedalBranchViewModel(null!));
+    }
+
+
+    [Fact]
     public void 保存内容_ペダルボードは系統ごとのペダルも往復する_他のエフェクトはBranchesなし()
     {
         var chain = new EffectChain();

@@ -145,7 +145,7 @@ public sealed class PitchEditPage : ObservableObject, IAudioEditPage
         _runInBackground = runInBackground ?? (work => Task.Run(work));
         ShiftUpCommand = new RelayCommand(() => ShiftSelected(1), () => _selected is not null);
         ShiftDownCommand = new RelayCommand(() => ShiftSelected(-1), () => _selected is not null);
-        ResetSelectedCommand = new RelayCommand(() => _selected?.Reset(), () => _selected is not null);
+        ResetSelectedCommand = new RelayCommand(() => _selected!.Reset(), () => _selected is not null);
         CorrectAllCommand = new RelayCommand(CorrectAll, () => Notes.Count > 0);
         ResetAllCommand = new RelayCommand(ResetAll, () => HasPendingEdits);
     }
@@ -344,13 +344,8 @@ public sealed class PitchEditPage : ObservableObject, IAudioEditPage
         RaiseEditsChanged();
     }
 
-    private void ShiftSelected(int delta)
-    {
-        if (_selected is not null)
-        {
-            _selected.Shift += delta;
-        }
-    }
+    /// <summary>選んだ帯を動かす（コマンドが選んでいるときだけ呼ぶ）。</summary>
+    private void ShiftSelected(int delta) => _selected!.Shift += delta;
 
     private void CorrectAll()
     {

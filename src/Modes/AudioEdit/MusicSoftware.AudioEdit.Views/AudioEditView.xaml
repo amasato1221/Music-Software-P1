@@ -3,6 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf"
              xmlns:pages="clr-namespace:MusicSoftware.AudioEdit.Pages;assembly=MusicSoftware.AudioEdit"
+             xmlns:pitch="clr-namespace:MusicSoftware.AudioEdit.Pitch;assembly=MusicSoftware.AudioEdit"
+             xmlns:pitchViews="clr-namespace:MusicSoftware.AudioEdit.Views.Pitch"
              Focusable="True">
     <!-- オーディオ編集画面（画面遷移図 M-06）。上：ファイル・保存、中：波形と試聴、下：切替ページ（タイミング／音程） -->
     <UserControl.Resources>
@@ -18,6 +20,10 @@
         <!-- 準備中のページ -->
         <DataTemplate DataType="{x:Type pages:PlaceholderEditPage}">
             <TextBlock Text="{Binding Message}" Margin="16" Foreground="DimGray" TextWrapping="Wrap" />
+        </DataTemplate>
+        <!-- 音程ページ -->
+        <DataTemplate DataType="{x:Type pitch:PitchEditPage}">
+            <pitchViews:PitchEditView />
         </DataTemplate>
     </UserControl.Resources>
     <Grid>

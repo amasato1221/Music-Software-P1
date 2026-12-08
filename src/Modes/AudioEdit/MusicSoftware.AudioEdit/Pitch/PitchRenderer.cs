@@ -67,8 +67,8 @@ public static class PitchRenderer
             for (int f = 0; f < frames; f++)
             {
                 float dry = source[f * AudioClip.Channels + ch];
-                // 窓の重なりの合計で割って音量をそろえる（重なりがほぼない所は元の音）
-                float wet = windowSum[f] > 1e-3f ? sum[f] / windowSum[f] : dry;
+                // 窓の重なりの合計で割って音量をそろえる（窓は必ず重なるので合計は 0 にならないが、念のため下限を設ける）
+                float wet = sum[f] / Math.Max(windowSum[f], 1e-3f);
                 result[f * AudioClip.Channels + ch] = dry + (wet - dry) * weight[f];
             }
         }

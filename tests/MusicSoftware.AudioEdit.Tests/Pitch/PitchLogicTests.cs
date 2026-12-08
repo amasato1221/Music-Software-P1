@@ -323,6 +323,24 @@ public sealed class PitchLogicTests
         Assert.Equal(1f, w[frames - 1]);
     }
 
+    [Fact]
+    public void 変換_切り出しの計画は新しい周期の間隔_音程のない所と線の外は元の間隔()
+    {
+        // 10 区切り：前半 5 つは A4（周期 109.09 サンプル）、後半 5 つは音程なし
+        PitchTrack track = Track(Repeat(69f, 5).Concat(Repeat(float.NaN, 5)).ToArray());
+        var curve = new float[] { 12, 12 };   // 最初の 2 区切りだけ 1 オクターブ上（線は 10 区切りより短い）
+        var grains = PitchRenderer.PlanGrains(track.FrameCount * PitchAnalyzer.HopSize, track, curve).ToList();
+
+        Assert.Equal(new PitchRenderer.Grain(0, 0, 110), grains[0]);
+        Assert.Equal(54, grains[1].Target);                 // 周期の半分の間隔
+        Assert.Equal(0, grains[1].Source);                  // 近い元の印はまだ 0
+        var middle = grains.First(g => g.Target >= 3 * PitchAnalyzer.HopSize);   // 線の外 → 元の周期
+        var next = grains[grains.IndexOf(middle) + 1];
+        Assert.InRange(next.Target - middle.Target, 108, 110);
+        var unvoiced = grains.Where(g => g.Source >= 6 * PitchAnalyzer.HopSize).ToList();
+        Assert.All(unvoiced, g => Assert.Equal(PitchRenderer.UnvoicedPeriod, g.Half));
+    }
+
     // ── PitchRollLayout ──
 
     [Fact]

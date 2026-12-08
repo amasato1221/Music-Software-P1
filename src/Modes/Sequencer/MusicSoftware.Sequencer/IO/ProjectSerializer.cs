@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MusicSoftware.Sequencer.Harmony;
+using MusicSoftware.Sequencer.Mixing;
 using MusicSoftware.Sequencer.Model;
 
 namespace MusicSoftware.Sequencer.IO;
@@ -111,5 +112,7 @@ public static class ProjectSerializer
                 note.Velocity = Math.Clamp(note.Velocity, 1, 127);
             }
         }
+
+        MixerEditing.Normalize(project);
     }
 }

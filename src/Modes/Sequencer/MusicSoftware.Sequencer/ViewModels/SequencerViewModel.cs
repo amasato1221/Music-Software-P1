@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Audio.Effects;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Music;
 using MusicSoftware.Audio.Modes;
@@ -13,6 +14,7 @@ using MusicSoftware.Sequencer.Harmony;
 using MusicSoftware.Sequencer.IO;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.Recording;
+using MusicSoftware.Sequencer.ViewModels.Mixer;
 
 namespace MusicSoftware.Sequencer.ViewModels;
 
@@ -57,7 +59,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     private string _chordText = "C";
     private string _progressionText = "C | Am | F | G7";
     private string? _progressionError;
-    private bool _isStepView;
+    private SequencerViewKind _view;
     private bool _disposed;
 
     /// <summary>作成する。</summary>
@@ -77,6 +79,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             MetronomeEnabled = _settings.Metronome,
             MetronomeVolume = _settings.MetronomeVolume,
         };
+        Mixer = new MixerViewModel(Document, EffectFactory.TryCreate, EffectFactory.Types);
         PianoRoll = new PianoRollViewModel(Document);
         PianoRoll.PreviewRequested += (_, e) => PreviewNote(e);
         PianoRoll.PlacementRejected += (_, message) => _context.Status.Report(message);
@@ -135,24 +138,62 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>ドラムの音の置き場所</summary>
     public DrumLibrary Drums { get; }
 
-    /// <summary>ステップ入力の画面を表示しているか（false ならピアノロール）</summary>
-    public bool IsStepView
+    /// <summary>ミキサー</summary>
+    public MixerViewModel Mixer { get; }
+
+    /// <summary>表示中の画面（ピアノロール・ステップ入力・ミキサー）</summary>
+    public SequencerViewKind View
     {
-        get => _isStepView;
+        get => _view;
         set
         {
-            if (SetProperty(ref _isStepView, value))
+            if (SetProperty(ref _view, value))
             {
                 OnPropertyChanged(nameof(IsPianoRollView));
+                OnPropertyChanged(nameof(IsStepView));
+                OnPropertyChanged(nameof(IsMixerView));
             }
         }
     }
 
-    /// <summary>ピアノロールを表示しているか</summary>
+    /// <summary>ステップ入力の画面を表示しているか。false を入れるとステップ入力のときだけピアノロールに戻す</summary>
+    public bool IsStepView
+    {
+        get => _view == SequencerViewKind.Steps;
+        set => SetView(SequencerViewKind.Steps, value);
+    }
+
+    /// <summary>ピアノロールを表示しているか。false を入れるとステップ入力に切り替える（ピアノロール表示中のときだけ）</summary>
     public bool IsPianoRollView
     {
-        get => !_isStepView;
-        set => IsStepView = !value;
+        get => _view == SequencerViewKind.PianoRoll;
+        set
+        {
+            if (value)
+            {
+                View = SequencerViewKind.PianoRoll;
+            }
+            else if (_view == SequencerViewKind.PianoRoll)
+            {
+                View = SequencerViewKind.Steps;
+            }
+        }
+    }
+
+    /// <summary>ミキサーを表示しているか。false を入れるとミキサーのときだけピアノロールに戻す</summary>
+    public bool IsMixerView
+    {
+        get => _view == SequencerViewKind.Mixer;
+        set => SetView(SequencerViewKind.Mixer, value);
+    }
+
+    /// <summary>ミキサーのメーターを更新する（画面のタイマーから呼ぶ。ミキサー表示中でなければ何もしない）。</summary>
+    public void UpdateMixerMeters()
+    {
+        if (IsMixerView)
+        {
+            Mixer.UpdateMeters(Player.TakeMeters());
+        }
     }
 
     /// <summary>WAV ファイルを選んでステップ入力の行を追加する</summary>
@@ -949,7 +990,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             Document.SelectedTrackIndex = index;
         }
 
-        IsStepView = false;
+        View = SequencerViewKind.PianoRoll;
     }
 
     /// <summary>トラックの楽器で選べる音色。</summary>
@@ -1370,6 +1411,12 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     {
         RebuildPlayback();
         SyncTracks();
+        foreach (TrackViewModel track in Tracks)
+        {
+            track.Refresh();
+        }
+
+        Mixer.Refresh();
         Steps.Refresh();
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(UndoText));
@@ -1420,6 +1467,19 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         SyncSelectedTrack();
     }
 
+    /// <summary>ラジオボタンの「選ぶ／外す」を表示の切り替えにする。外すのは表示中のときだけ（ピアノロールに戻す）。</summary>
+    private void SetView(SequencerViewKind kind, bool selected)
+    {
+        if (selected)
+        {
+            View = kind;
+        }
+        else if (_view == kind)
+        {
+            View = SequencerViewKind.PianoRoll;
+        }
+    }
+
     private void SyncSelectedTrack()
     {
         UpdateInputSynth();
@@ -1437,4 +1497,17 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     {
         public void Report(double value) => context.Dispatcher.Post(() => report(value));
     }
+}
+
+/// <summary>シーケンサーの表示の種類。</summary>
+public enum SequencerViewKind
+{
+    /// <summary>トラック一覧とピアノロール</summary>
+    PianoRoll,
+
+    /// <summary>ステップ入力</summary>
+    Steps,
+
+    /// <summary>ミキサー</summary>
+    Mixer,
 }

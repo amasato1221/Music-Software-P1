@@ -71,6 +71,8 @@
                 <RadioButton Content="ピアノロール" IsChecked="{Binding IsPianoRollView}" GroupName="View" VerticalAlignment="Center" Margin="4,0" />
                 <RadioButton Content="ステップ入力" IsChecked="{Binding IsStepView}" GroupName="View" VerticalAlignment="Center" Margin="4,0,12,0"
                              ToolTip="ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
+                <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" VerticalAlignment="Center" Margin="4,0,12,0"
+                             ToolTip="全トラックの音量・パン・エフェクト・送り・グループをまとめて調整する" />
                 <TextBlock Text="ツール" />
                 <RadioButton Content="選択" IsChecked="{Binding IsSelectTool}" GroupName="Tool" VerticalAlignment="Center" Margin="4,0" />
                 <RadioButton Content="鉛筆" IsChecked="{Binding IsPencilTool}" GroupName="Tool" VerticalAlignment="Center" Margin="4,0" />
@@ -108,8 +110,10 @@
                 <ComboBox ItemsSource="{Binding ScaleTypes}" SelectedItem="{Binding SelectedScale}" Width="150" Margin="4,0" VerticalAlignment="Center" />
             </WrapPanel>
 
-            <!-- ステップ入力（表示の切り替えで、トラック一覧とピアノロールの代わりに出す） -->
+            <!-- ステップ入力・ミキサー（表示の切り替えで、トラック一覧とピアノロールの代わりに出す） -->
             <Grid>
+                <c:MixerView DataContext="{Binding Mixer}"
+                             Visibility="{Binding DataContext.IsMixerView, ElementName=Root, Converter={StaticResource BoolToVisibility}}" />
                 <c:StepSequencerView x:Name="StepsView"
                                      Visibility="{Binding IsStepView, Converter={StaticResource BoolToVisibility}}" />
 

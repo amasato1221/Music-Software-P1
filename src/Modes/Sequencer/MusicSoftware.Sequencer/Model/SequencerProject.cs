@@ -50,6 +50,9 @@ public sealed class SequencerProject
     /// <summary>ピアノロールで手で置ける音の制限</summary>
     public PlacementLimit PlacementLimit { get; set; } = PlacementLimit.None;
 
+    /// <summary>ミキサーの全体設定（バス・マスター）</summary>
+    public MixerSettings Mixer { get; set; } = new();
+
     /// <summary>1拍のティック数（分母が8なら8分音符が1拍）</summary>
     public long TicksPerBeat => (long)TicksPerQuarter * 4 / Denominator;
 
@@ -77,6 +80,9 @@ public sealed class SequencerProject
 /// <summary>トラック1つ。</summary>
 public sealed class SequencerTrack
 {
+    /// <summary>グループ番号の上限</summary>
+    public const int MaxGroup = 8;
+
     /// <summary>トラック名</summary>
     public string Name { get; set; } = "トラック";
 
@@ -102,6 +108,15 @@ public sealed class SequencerTrack
 
     /// <summary>パン（0=左、0.5=中央、1=右）</summary>
     public float Pan { get; set; } = 0.5f;
+
+    /// <summary>ミキサーのグループ番号（0=なし、1～<see cref="MaxGroup"/>）。同じ番号のトラックは音量・ミュート・ソロが連動する</summary>
+    public int Group { get; set; }
+
+    /// <summary>インサートエフェクト（上から順にかける）</summary>
+    public List<InsertSlot> Inserts { get; set; } = new();
+
+    /// <summary>バスへの送り</summary>
+    public List<TrackSend> Sends { get; set; } = new();
 
     /// <summary>ノート</summary>
     public List<NoteEvent> Notes { get; set; } = new();

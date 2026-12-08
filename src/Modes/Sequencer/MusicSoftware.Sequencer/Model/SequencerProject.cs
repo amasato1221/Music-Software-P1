@@ -1,3 +1,4 @@
+using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Harmony;
 
 namespace MusicSoftware.Sequencer.Model;
@@ -108,6 +109,12 @@ public sealed class SequencerTrack
 
     /// <summary>ノート</summary>
     public List<NoteEvent> Notes { get; set; } = new();
+
+    /// <summary>オートメーションのレーン（パラメーターごとに1本）</summary>
+    public List<AutomationLane> Automation { get; set; } = new();
+
+    /// <summary>パラメーターのレーン（なければ null）</summary>
+    public AutomationLane? FindLane(string parameterId) => Automation.Find(l => l.ParameterId == parameterId);
 
     /// <summary>自動伴奏で作ったトラックならその設定（作り直しに使う）。手で作ったトラックは null</summary>
     public AccompanimentSettings? Accompaniment { get; set; }

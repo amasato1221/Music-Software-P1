@@ -202,6 +202,7 @@ public class NotationBasicsTests
     [InlineData("C", new[] { 69, 64, 60, 67 })]
     [InlineData("Am", new[] { 64, 59, 55, 50, 45, 40, 35 })]
     [InlineData("G9", new[] { 64, 59, 55, 50, 45, 40 })]
+    [InlineData("Bm7-5", new[] { 64, 59, 55, 50, 45, 40 })]
     [InlineData("A5", new[] { 64, 59, 55, 50, 45, 40, 35, 30 })]
     public void 押さえ方_探して見つかる_正しい(string name, int[] tuning)
     {

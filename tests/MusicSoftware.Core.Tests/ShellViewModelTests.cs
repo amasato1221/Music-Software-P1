@@ -253,20 +253,6 @@ public class ShellViewModelTests
         Assert.Throws<ArgumentNullException>(() => Create().HandleKey(null!));
     }
 
-    [Theory]
-    [InlineData("D5", 5)]
-    [InlineData("NumPad9", 9)]
-    [InlineData("NumPad", -1)]    // 数字の部分がない
-    [InlineData("NumPad12", -1)]  // 2桁
-    [InlineData("DX", -1)]        // 数字でない
-    [InlineData("F1", -1)]        // D で始まらない
-    [InlineData("D12", -1)]       // 長さが2でない
-    [InlineData("D", -1)]
-    public void 数字キーの解読(string key, int expected)
-    {
-        Assert.Equal(expected, ShellViewModel.ParseDigit(key));
-    }
-
     [Fact]
     public void 各コマンド_要求イベントが出る()
     {

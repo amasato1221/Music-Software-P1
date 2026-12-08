@@ -1,6 +1,7 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
@@ -71,6 +72,31 @@ public class ScreenPreviewTests
         }
     }
 
+    /// <summary>
+    /// App.xaml の Application.Resources と同じものを作る（App.xaml を変えたらここも合わせる）。
+    /// </summary>
+    private static ResourceDictionary CreateAppResources()
+    {
+        var resources = new ResourceDictionary();
+        resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/MusicSoftware.Shared.Wpf;component/Theme/DarkTheme.xaml", UriKind.Absolute),
+        });
+        resources.Add("BoolToVisibility", new System.Windows.Controls.BooleanToVisibilityConverter());
+
+        var window = new Style(typeof(Window));
+        window.Setters.Add(new Setter(Control.FontFamilyProperty, new FontFamily("Yu Gothic UI, Meiryo UI, Segoe UI")));
+        window.Setters.Add(new Setter(Control.FontSizeProperty, 13.0));
+        resources.Add(typeof(Window), window);
+
+        var button = new Style(typeof(System.Windows.Controls.Button), (Style)resources["Theme.Button"]);
+        button.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(4, 0, 4, 0)));
+        button.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(10, 3, 10, 3)));
+        button.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 72.0));
+        resources.Add(typeof(System.Windows.Controls.Button), button);
+        return resources;
+    }
+
     /// <summary>止まったスレッドの呼び出し履歴を文字にする（自分のプロセスのスナップショットを ClrMD で読む）。</summary>
     private static string DescribeStack(int managedThreadId)
     {
@@ -117,8 +143,11 @@ public class ScreenPreviewTests
     {
         _step = "App の作成";
         UseAppAsResourceAssembly();
-        var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        app.InitializeComponent(); // App.xaml のリソース（ダークテーマ）を読み込む
+        // App（本物）は作らない。Application のコンストラクターが OnStartup の呼び出しを予約するため、
+        // 画面の処理を進めた時点で本物の起動処理（更新の確認・2つ目のメイン画面など）が走り、
+        // テスト環境では Velopack の例外 → App のエラー表示（MessageBox）で止まってしまう。
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Resources = CreateAppResources();
         WindowTheme.Install();
 
         string dataDir = Path.Combine(Path.GetTempPath(), "music-software-preview", Guid.NewGuid().ToString("N"));

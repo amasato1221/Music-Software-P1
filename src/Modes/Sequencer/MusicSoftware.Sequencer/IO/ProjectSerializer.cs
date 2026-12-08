@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MusicSoftware.Sequencer.Accompaniment;
 using MusicSoftware.Sequencer.Harmony;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.Notation;
@@ -88,6 +89,9 @@ public static class ProjectSerializer
             project.PlacementLimit = PlacementLimit.None;
         }
 
+        // コードトラック（旧ファイルにはない）。読めないコードは除き、重なりを直す
+        project.ChordTrack = ChordTrack.Normalize(project.ChordTrack);
+
         project.Tracks = (project.Tracks ?? new List<SequencerTrack>()).Where(t => t is not null).Take(SequencerProject.MaxTracks).ToList();
         if (project.Tracks.Count == 0)
         {
@@ -99,6 +103,16 @@ public static class ProjectSerializer
             track.Name ??= "トラック";
             track.Volume = Math.Clamp(track.Volume, 0f, 1f);
             track.Pan = Math.Clamp(track.Pan, 0f, 1f);
+            if (track.StepNote is < 0 or > 127)
+            {
+                track.StepNote = null;
+            }
+
+            if (track.Accompaniment is { } accompaniment)
+            {
+                track.Accompaniment = AccompanimentCatalog.Normalize(accompaniment);
+            }
+
             track.Notes = (track.Notes ?? new List<NoteEvent>())
                 .Where(n => n is not null && n.StartTick >= 0 && n.LengthTicks > 0 && n.Note >= 0 && n.Note <= 127)
                 .ToList();

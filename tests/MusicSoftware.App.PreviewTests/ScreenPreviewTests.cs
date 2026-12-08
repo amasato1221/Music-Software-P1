@@ -34,6 +34,9 @@ public class ScreenPreviewTests
 {
     private static readonly string OutputDir = FindOutputDir();
 
+    /// <summary>描画の待ち時間の上限。超えたら（確認ダイアログなどで止まったら）失敗にする。</summary>
+    private static readonly TimeSpan CaptureTimeout = TimeSpan.FromMinutes(5);
+
     [Fact]
     public void 全モードの画面を画像にする()
     {
@@ -51,7 +54,12 @@ public class ScreenPreviewTests
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        thread.Join();
+        if (!thread.Join(CaptureTimeout))
+        {
+            // CI では画面を操作できないため、止まったまま待ち続けないようにする
+            throw new TimeoutException($"画面の描画が {CaptureTimeout.TotalMinutes} 分で終わりませんでした（ダイアログで止まっている可能性があります）。");
+        }
+
         if (error is not null)
         {
             throw new InvalidOperationException("画面の描画で例外が出ました。", error);
@@ -100,7 +108,7 @@ public class ScreenPreviewTests
         var context = new ModeContext
         {
             Dispatcher = dispatcher,
-            Dialogs = new WpfDialogService(() => window),
+            Dialogs = new NoUiDialogService(),
             Settings = settings,
             Logger = logger,
             Status = bridge,
@@ -252,6 +260,27 @@ public class ScreenPreviewTests
         }
 
         return Path.Combine(dir?.FullName ?? Path.GetTempPath(), "TestResults", "theme-previews");
+    }
+
+    /// <summary>
+    /// ダイアログを出さない（プレビュー用）。
+    /// </summary>
+    /// <remarks>
+    /// CI では誰もダイアログを閉じられないため、本物の WpfDialogService を使うと、
+    /// 例えば終了時の「変更を破棄しますか」で止まったままになる。確認は「はい」（破棄して閉じる）とし、
+    /// エラーは出力に書くだけにする。
+    /// </remarks>
+    private sealed class NoUiDialogService : IDialogService
+    {
+        public IReadOnlyList<string> OpenFiles(string title, string filter, bool multiselect) => Array.Empty<string>();
+
+        public string? SaveFile(string title, string filter, string defaultFileName) => null;
+
+        public string? PickFolder(string title) => null;
+
+        public bool Confirm(string title, string message) => true;
+
+        public void ShowError(string title, string message) => Console.WriteLine($"[{title}] {message}");
     }
 
     /// <summary>更新を確認しない（プレビュー用）。</summary>

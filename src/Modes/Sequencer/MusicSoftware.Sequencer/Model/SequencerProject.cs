@@ -1,3 +1,4 @@
+using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Harmony;
 
 namespace MusicSoftware.Sequencer.Model;
@@ -100,6 +101,12 @@ public sealed class SequencerTrack
 
     /// <summary>ノート</summary>
     public List<NoteEvent> Notes { get; set; } = new();
+
+    /// <summary>オートメーションのレーン（パラメーターごとに1本）</summary>
+    public List<AutomationLane> Automation { get; set; } = new();
+
+    /// <summary>パラメーターのレーン（なければ null）</summary>
+    public AutomationLane? FindLane(string parameterId) => Automation.Find(l => l.ParameterId == parameterId);
 }
 
 /// <summary>ノート1つ。編集の対象を参照で区別するためクラスにしている。</summary>

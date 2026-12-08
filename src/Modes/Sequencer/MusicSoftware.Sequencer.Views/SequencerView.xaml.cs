@@ -40,10 +40,12 @@ public partial class SequencerView : UserControl
         if (ViewModel.IsPlaying)
         {
             Roll.FollowPlayhead(ViewModel.PositionTick);
+            Lanes.InvalidateVisual();
         }
         else if (wasPlaying)
         {
             Roll.InvalidateVisual();
+            Lanes.InvalidateVisual();
         }
     }
 

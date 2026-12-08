@@ -1,0 +1,14 @@
+# 一時的な確認用（確認が終わったらこの PR の中で消す）：build/Copy-VcRuntime.ps1 が Windows ランナーで動くか試す
+name: tmp-vcruntime-check
+on:
+  pull_request:
+    paths: ['build/Copy-VcRuntime.ps1', '.github/workflows/tmp-vcruntime-check.yml']
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          ./build/Copy-VcRuntime.ps1 -Destination out
+          Get-ChildItem out | ForEach-Object { "{0}  {1}" -f $_.Name, $_.VersionInfo.FileVersion }

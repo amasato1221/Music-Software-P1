@@ -1,3 +1,4 @@
+using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Harmony;
 
 namespace MusicSoftware.Sequencer.Model;
@@ -53,6 +54,9 @@ public sealed class SequencerProject
     /// <summary>コードトラック（曲のコード進行。位置順で重ならない）。旧ファイルでは空</summary>
     public List<ChordRegion> ChordTrack { get; set; } = new();
 
+    /// <summary>ミキサーの全体設定（バス・マスター）</summary>
+    public MixerSettings Mixer { get; set; } = new();
+
     /// <summary>1拍のティック数（分母が8なら8分音符が1拍）</summary>
     public long TicksPerBeat => (long)TicksPerQuarter * 4 / Denominator;
 
@@ -80,6 +84,9 @@ public sealed class SequencerProject
 /// <summary>トラック1つ。</summary>
 public sealed class SequencerTrack
 {
+    /// <summary>グループ番号の上限</summary>
+    public const int MaxGroup = 8;
+
     /// <summary>トラック名</summary>
     public string Name { get; set; } = "トラック";
 
@@ -106,8 +113,23 @@ public sealed class SequencerTrack
     /// <summary>パン（0=左、0.5=中央、1=右）</summary>
     public float Pan { get; set; } = 0.5f;
 
+    /// <summary>ミキサーのグループ番号（0=なし、1～<see cref="MaxGroup"/>）。同じ番号のトラックは音量・ミュート・ソロが連動する</summary>
+    public int Group { get; set; }
+
+    /// <summary>インサートエフェクト（上から順にかける）</summary>
+    public List<InsertSlot> Inserts { get; set; } = new();
+
+    /// <summary>バスへの送り</summary>
+    public List<TrackSend> Sends { get; set; } = new();
+
     /// <summary>ノート</summary>
     public List<NoteEvent> Notes { get; set; } = new();
+
+    /// <summary>オートメーションのレーン（パラメーターごとに1本）</summary>
+    public List<AutomationLane> Automation { get; set; } = new();
+
+    /// <summary>パラメーターのレーン（なければ null）</summary>
+    public AutomationLane? FindLane(string parameterId) => Automation.Find(l => l.ParameterId == parameterId);
 
     /// <summary>自動伴奏で作ったトラックならその設定（作り直しに使う）。手で作ったトラックは null</summary>
     public AccompanimentSettings? Accompaniment { get; set; }

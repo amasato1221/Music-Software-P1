@@ -52,9 +52,9 @@ public class ShortcutSettingsViewModelTests
     public void 行_表示()
     {
         ShortcutSettingsViewModel vm = Create();
-        ShortcutRowViewModel row = Row(vm, "Sequencer.Redo");
+        ShortcutRowViewModel row = Row(vm, "Edit.Redo");
         Assert.Equal("やり直し", row.Name);
-        Assert.Equal("シーケンサー", row.ScopeName);
+        Assert.Equal("アプリ全体", row.ScopeName);
         Assert.Equal("Ctrl+Y, Ctrl+Shift+Z", row.KeyText);
         Assert.Equal("（なし）", row.MidiText);
         Assert.Equal(string.Empty, row.ChangedMark);
@@ -66,13 +66,13 @@ public class ShortcutSettingsViewModelTests
     [InlineData(null, true)]
     [InlineData("  ", true)]
     [InlineData("やり直", true)]       // 名前
-    [InlineData("シーケンサー", true)]  // 場所
+    [InlineData("アプリ全体", true)]    // 場所
     [InlineData("ctrl+shift", true)]   // キー（大文字小文字を問わない）
     [InlineData("なし", true)]         // MIDI
     [InlineData("該当なしの文字", false)]
     public void 行_検索に合うか(string? search, bool expected)
     {
-        ShortcutRowViewModel row = Row(Create(), "Sequencer.Redo");
+        ShortcutRowViewModel row = Row(Create(), "Edit.Redo");
         Assert.Equal(expected, row.Matches(search));
     }
 

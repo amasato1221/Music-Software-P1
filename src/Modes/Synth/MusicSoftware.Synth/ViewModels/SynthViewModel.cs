@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Music;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.ViewModels;
@@ -160,6 +161,14 @@ public sealed class SynthViewModel : ObservableObject
         new Choice<int>(2, "第2転回形"),
     };
 
+    // ---- 元に戻す・やり直し ----
+
+    /// <summary>
+    /// 音色（つまみ・選択肢・プリセットの読み込み）とコード演奏の設定の変更履歴。
+    /// オクターブ・演奏（鍵盤）・プリセットのファイル保存と削除は積まない。
+    /// </summary>
+    public UndoHistory History { get; } = new();
+
     // ---- コード演奏 ----
 
     /// <summary>鍵盤1つでコードを鳴らすか</summary>
@@ -168,10 +177,12 @@ public sealed class SynthViewModel : ObservableObject
         get => _chords.Enabled;
         set
         {
-            if (_chords.Enabled != value)
+            bool before = _chords.Enabled;
+            if (before != value)
             {
                 _chords.Enabled = value;
                 OnPropertyChanged();
+                History.RecordChange(value ? "コード演奏をオン" : "コード演奏をオフ", before, value, v => ChordEnabled = v);
             }
         }
     }
@@ -183,10 +194,12 @@ public sealed class SynthViewModel : ObservableObject
         set
         {
             // 選択肢の作り直しで null が来ることがあるため無視する
-            if (value is not null && _chords.Type != value)
+            ChordType before = _chords.Type;
+            if (value is not null && before != value)
             {
                 _chords.Type = value;
                 OnPropertyChanged();
+                History.RecordChange("コードの種類の変更", before, value, v => ChordType = v);
             }
         }
     }
@@ -202,6 +215,7 @@ public sealed class SynthViewModel : ObservableObject
             if (before != _chords.Inversion)
             {
                 OnPropertyChanged();
+                History.RecordChange("転回形の変更", before, _chords.Inversion, v => ChordInversion = v);
             }
         }
     }
@@ -426,7 +440,10 @@ public sealed class SynthViewModel : ObservableObject
     // ---- 操作 ----
 
     /// <summary>プリセットを読み込む。読めなければステータスバーで知らせて false。</summary>
-    public bool LoadPreset(string name)
+    public bool LoadPreset(string name) => LoadPreset(name, record: true);
+
+    /// <summary>プリセットを読み込む。<paramref name="record"/> が true なら「プリセットの読み込み」として履歴に積む。</summary>
+    private bool LoadPreset(string name, bool record)
     {
         SynthPatch? patch = _presets.Find(name);
         if (patch is null)
@@ -436,15 +453,13 @@ public sealed class SynthViewModel : ObservableObject
             return false;
         }
 
-        _patch = patch;
-        _selectedPreset = name;
-        _bendRange = patch.PitchBendRange;
-        _isModified = false;
-        _engine.SetPatch(_patch, name);
+        SoundState before = CurrentSound;
+        ApplySound(new SoundState(patch, name, false));
+        if (record)
+        {
+            History.Record(new ValueChangeCommand<SoundState>($"プリセットの読み込み：{name}", ApplySound, before, CurrentSound));
+        }
 
-        // すべての表示を更新する
-        OnPropertyChanged(string.Empty);
-        DeletePresetCommand.RaiseCanExecuteChanged();
         return true;
     }
 
@@ -639,6 +654,7 @@ public sealed class SynthViewModel : ObservableObject
             return;
         }
 
+        SoundState before = CurrentSound;
         SynthPatch next = _patch.Clone();
         set(next, value);
         _patch = next.Normalize();
@@ -647,6 +663,26 @@ public sealed class SynthViewModel : ObservableObject
         IsModified = true;
         OnPropertyChanged(name);
         OnPropertyChanged(name + "Knob");
+
+        // つまみのドラッグで続けて変えた同じ値は1つの操作にまとめる
+        History.Record(new ValueChangeCommand<SoundState>("音色の変更", ApplySound, before, CurrentSound, name));
+    }
+
+    /// <summary>音色とプリセット名の組（元に戻す単位）</summary>
+    private readonly record struct SoundState(SynthPatch Patch, string Preset, bool Modified);
+
+    private SoundState CurrentSound => new(_patch, _selectedPreset, _isModified);
+
+    /// <summary>音色とプリセット名をまとめて反映し、すべての表示を更新する。</summary>
+    private void ApplySound(SoundState state)
+    {
+        _patch = state.Patch;
+        _selectedPreset = state.Preset;
+        _bendRange = state.Patch.PitchBendRange;
+        _isModified = state.Modified;
+        _engine.SetPatch(_patch, state.Preset);
+        OnPropertyChanged(string.Empty);
+        DeletePresetCommand.RaiseCanExecuteChanged();
     }
 
     private void AskAndSavePreset()
@@ -670,7 +706,8 @@ public sealed class SynthViewModel : ObservableObject
         if (_presets.Delete(name))
         {
             RefreshPresetNames();
-            LoadPreset(BuiltInPresets.DefaultName);
+            // 消したプリセットへは戻せないので、この読み込みは履歴に積まない
+            LoadPreset(BuiltInPresets.DefaultName, record: false);
             _status.Report($"プリセット「{name}」を削除しました");
         }
         else

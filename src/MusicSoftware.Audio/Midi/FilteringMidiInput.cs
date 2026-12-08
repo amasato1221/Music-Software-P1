@@ -3,7 +3,7 @@ using MusicSoftware.Core.Shortcuts;
 namespace MusicSoftware.Audio.Midi;
 
 /// <summary>
-/// MIDI 入力の受け口。元の入力のメッセージを、MIDI コマンドに使ったものを除いてモードへ渡す（詳細設計書 2.8）。
+/// MIDI 入力の受け口。元の入力のメッセージを、MIDI コマンドに使ったものを除いてモードへ渡す（詳細設計書 2.9）。
 /// モードにはこちらを渡し、デバイスの一覧・開閉は元の入力へそのまま回す。
 /// </summary>
 public sealed class FilteringMidiInput : IMidiInput, IDisposable

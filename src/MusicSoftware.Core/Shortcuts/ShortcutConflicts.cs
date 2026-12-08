@@ -1,7 +1,7 @@
 namespace MusicSoftware.Core.Shortcuts;
 
 /// <summary>
-/// 割り当ての重なり（衝突）を調べる（詳細設計書 2.8）。
+/// 割り当ての重なり（衝突）を調べる（詳細設計書 2.9）。
 /// 同じ場所、またはどちらかがアプリ全体のコマンドどうしで、同じキー・MIDI を使うと衝突とする。
 /// </summary>
 public static class ShortcutConflicts

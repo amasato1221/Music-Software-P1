@@ -277,3 +277,73 @@ public class ShortcutShellTests
         Assert.Same(original.MidiBindings, updated.MidiBindings);
     }
 }
+
+/// <summary>元に戻す・やり直し（Edit.Undo / Edit.Redo）とキー割り当ての組み合わせの試験。</summary>
+public class ShortcutUndoTests
+{
+    private readonly FakeUndoableMode _seq = new("sequencer", 10);
+    private readonly FakeMode _player = new("player", 20);
+    private readonly MemorySettingsStore _settings = new();
+
+    private ShellViewModel CreateShell()
+    {
+        var shell = new ShellViewModel(new IModeModule[] { _seq, _player }, _settings, new UpdateCoordinator(new FakeUpdateClient()), new ImmediateDispatcher(), new RecordingLogger(), "0.1.0");
+        shell.Initialize();
+        return shell;
+    }
+
+    private void PushEdit(string name)
+    {
+        int value = 0;
+        _seq.History.RecordChange(name, 0, 1, v => value = v);
+    }
+
+    [Fact]
+    public void 付け替えたキーで元に戻す_元のCtrlZは渡さない()
+    {
+        ShellViewModel shell = CreateShell();
+        ShortcutBindings b = shell.Shortcuts.Clone();
+        b.SetKeys("Edit.Undo", new[] { new KeyChord("F2") });
+        shell.ApplyShortcuts(b);
+        PushEdit("テンポの変更");
+
+        Assert.False(shell.HandleKey(new KeyInput("Z", true, false, true, false, false)));
+        Assert.True(_seq.History.CanUndo);
+        Assert.True(shell.HandleKey(new KeyInput("F2", true, false, false, false, false)));
+        Assert.False(_seq.History.CanUndo);
+        Assert.Equal("元に戻しました：テンポの変更", shell.StatusMessage);
+        Assert.Equal("F2", shell.KeyTextOf("Edit.Undo"));
+    }
+
+    /// <summary>「押した && 履歴あり」の複数条件網羅（4通り）。</summary>
+    [Fact]
+    public void 元に戻すキー_押したときで履歴のあるモードだけシェルで処理()
+    {
+        ShellViewModel shell = CreateShell();
+        var up = new KeyInput("Z", false, false, true, false, false);
+        var down = up with { IsDown = true };
+
+        Assert.True(shell.HandleKey(down));                  // 真・真：戻すものがなくてもモードへ渡さない
+        Assert.DoesNotContain("Key:Z", _seq.Calls);
+        Assert.False(shell.HandleKey(up));                   // 偽・真：離したときはモードへ
+        Assert.Contains("Key:Z", _seq.Calls);
+
+        shell.SelectedIndex = 1;                             // 履歴のないプレイヤー
+        _player.KeyHandler = _ => true;
+        Assert.True(shell.HandleKey(down));                  // 真・偽：モードへ
+        Assert.True(shell.HandleKey(up));                    // 偽・偽：モードへ
+        Assert.Equal(2, _player.Calls.Count(c => c == "Key:Z"));
+    }
+
+    [Fact]
+    public void MIDIなどからのやり直し()
+    {
+        ShellViewModel shell = CreateShell();
+        PushEdit("音量");
+        Assert.True(shell.Undo());
+        Assert.True(shell.ExecuteShortcut("Edit.Redo"));
+        Assert.True(_seq.History.CanUndo);
+        Assert.True(shell.ExecuteShortcut("Edit.Undo"));
+        Assert.False(shell.ExecuteShortcut("Edit.Undo"));   // もう戻せない
+    }
+}

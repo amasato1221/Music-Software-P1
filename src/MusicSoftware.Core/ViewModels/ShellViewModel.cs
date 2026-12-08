@@ -1,5 +1,6 @@
 using MusicSoftware.Core.Changelog;
 using MusicSoftware.Core.Diagnostics;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
@@ -33,6 +34,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     private bool _hasReleaseNotes;
     private ShortcutBindings _shortcuts;
     private volatile ShortcutRouter _router;
+    private UndoHistory? _observedHistory;
 
     /// <summary>作成する。</summary>
     public ShellViewModel(
@@ -75,6 +77,8 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         ExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty));
         SwitchModeCommand = new RelayCommand(p => SwitchTo(p as string ?? string.Empty), _ => true);
         OpenKeyAssignCommand = new RelayCommand(() => KeyAssignRequested?.Invoke(this, EventArgs.Empty));
+        UndoCommand = new RelayCommand(() => Undo(), () => CurrentHistory?.CanUndo == true);
+        RedoCommand = new RelayCommand(() => Redo(), () => CurrentHistory?.CanRedo == true);
     }
 
     /// <summary>キー割り当て画面を開く要求</summary>
@@ -149,6 +153,21 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     /// <summary>モードIDを引数にしてタブを切り替える（メニュー用）</summary>
     public RelayCommand SwitchModeCommand { get; }
 
+    /// <summary>元に戻す（Ctrl+Z）。表示中のモードの履歴に対して行う。</summary>
+    public RelayCommand UndoCommand { get; }
+
+    /// <summary>やり直し（Ctrl+Y / Ctrl+Shift+Z）</summary>
+    public RelayCommand RedoCommand { get; }
+
+    /// <summary>表示中のモードの履歴（元に戻す・やり直しに対応していないモードなら null）</summary>
+    public UndoHistory? CurrentHistory => _selectedIndex >= 0 && SelectedMode is IUndoableMode undoable ? undoable.History : null;
+
+    /// <summary>「編集」メニューに出す元に戻すの文言</summary>
+    public string UndoText => CurrentHistory?.UndoName is { } name ? $"元に戻す：{name}" : "元に戻す";
+
+    /// <summary>「編集」メニューに出すやり直しの文言</summary>
+    public string RedoText => CurrentHistory?.RedoName is { } name ? $"やり直し：{name}" : "やり直し";
+
     /// <summary>選択中のタブ。切り替えると前のモードに OnDeactivated、新しいモードに OnActivated を呼ぶ。</summary>
     public int SelectedIndex
     {
@@ -168,6 +187,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedMode));
             OnPropertyChanged(nameof(CurrentModeId));
+            ObserveHistory();
         }
     }
 
@@ -291,7 +311,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     }
 
     /// <summary>
-    /// キー入力を振り分ける（詳細設計書 2.8）。キー割り当てに従い、表示中のモードのコマンドなら「元のキー」に
+    /// キー入力を振り分ける（詳細設計書 2.9）。キー割り当てに従い、表示中のモードのコマンドなら「元のキー」に
     /// 読み替えてモードへ渡す。アプリ全体のコマンドは、まずモードへ渡し、処理されなければシェルで実行する。
     /// 付け替えて使われなくなった初期値のキーはどこへも渡さない。
     /// </summary>
@@ -302,6 +322,16 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         KeyRoute route = _router.Resolve(key, CurrentModeId);
         switch (route.Kind)
         {
+            case KeyRouteKind.AppCommand when IsEditCommand(route.CommandId!):
+                // 元に戻す・やり直しは、PC キーボードを鍵盤に使うモードでも効くよう、モードより先に処理する（詳細設計書 2.8.3）。
+                // 戻すものがなくてもキーはモードへ渡さない。対応していないモードと離したときはモードへそのまま渡す
+                if (key.IsDown && CurrentHistory is not null)
+                {
+                    ExecuteAppCommand(route.CommandId!);
+                    return true;
+                }
+
+                return SelectedMode.HandleKey(key);
             case KeyRouteKind.AppCommand:
                 // これまでどおり先にモードへ渡し、処理されなければ押したときだけ動かす（押しっぱなしの繰り返しでも動く）
                 return SelectedMode.HandleKey(key) || (key.IsDown && ExecuteAppCommand(route.CommandId!));
@@ -368,6 +398,8 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         ShortcutsChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    private static bool IsEditCommand(string commandId) => commandId is "Edit.Undo" or "Edit.Redo";
+
     /// <summary>アプリ全体のコマンドを実行する。知らないIDなら false。</summary>
     internal bool ExecuteAppCommand(string commandId)
     {
@@ -383,6 +415,10 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
             case "App.Settings":
                 SettingsRequested?.Invoke(this, EventArgs.Empty);
                 return true;
+            case "Edit.Undo":
+                return Undo();
+            case "Edit.Redo":
+                return Redo();
             case "App.KeyAssign":
                 KeyAssignRequested?.Invoke(this, EventArgs.Empty);
                 return true;
@@ -395,6 +431,57 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
 
                 return false;
         }
+    }
+
+    /// <summary>表示中のモードで元に戻す。戻したらステータスバーに操作名を出す。</summary>
+    /// <returns>戻したなら true</returns>
+    public bool Undo()
+    {
+        UndoHistory? history = CurrentHistory;
+        string? name = history?.UndoName;
+        if (history is null || !history.Undo())
+        {
+            return false;
+        }
+
+        Report($"元に戻しました：{name}");
+        return true;
+    }
+
+    /// <summary>表示中のモードでやり直す。やり直したらステータスバーに操作名を出す。</summary>
+    /// <returns>やり直したなら true</returns>
+    public bool Redo()
+    {
+        UndoHistory? history = CurrentHistory;
+        string? name = history?.RedoName;
+        if (history is null || !history.Redo())
+        {
+            return false;
+        }
+
+        Report($"やり直しました：{name}");
+        return true;
+    }
+
+    /// <summary>
+    /// 履歴一覧で選んだ所まで戻す。<paramref name="steps"/> 個の操作を元に戻す（1 なら直前の操作だけ）。
+    /// </summary>
+    /// <returns>実際に戻した数</returns>
+    public int UndoSteps(int steps)
+    {
+        UndoHistory? history = CurrentHistory;
+        if (history is null || steps < 1)
+        {
+            return 0;
+        }
+
+        int done = history.Undo(steps);
+        if (done > 0)
+        {
+            Report($"{done} 個の操作を元に戻しました");
+        }
+
+        return done;
     }
 
     /// <summary>更新履歴（CHANGELOG.md の内容）を読み込む。null や空なら空の一覧。</summary>
@@ -530,5 +617,35 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         HasReleaseNotes = CanApplyUpdate && !string.IsNullOrWhiteSpace(ReleaseNotes);
         OnPropertyChanged(nameof(AvailableVersion));
         OnPropertyChanged(nameof(ReleaseNotes));
+    }
+
+    /// <summary>表示中のモードの履歴の変化を、メニューの文言と押せるかに反映する。</summary>
+    private void ObserveHistory()
+    {
+        UndoHistory? history = CurrentHistory;
+        if (!ReferenceEquals(history, _observedHistory))
+        {
+            if (_observedHistory is not null)
+            {
+                _observedHistory.Changed -= OnHistoryChanged;
+            }
+
+            _observedHistory = history;
+            if (history is not null)
+            {
+                history.Changed += OnHistoryChanged;
+            }
+        }
+
+        OnHistoryChanged(this, EventArgs.Empty);
+    }
+
+    private void OnHistoryChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(CurrentHistory));
+        OnPropertyChanged(nameof(UndoText));
+        OnPropertyChanged(nameof(RedoText));
+        UndoCommand.RaiseCanExecuteChanged();
+        RedoCommand.RaiseCanExecuteChanged();
     }
 }

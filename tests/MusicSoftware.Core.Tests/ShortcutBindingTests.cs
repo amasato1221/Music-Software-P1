@@ -145,10 +145,10 @@ public class ShortcutBindingTests
     public void 振り分け_初期値のキー_そのままモードへ()
     {
         var router = new ShortcutRouter(NewBindings());
-        KeyRoute route = router.Resolve(Down("Z", ctrl: true, shift: true), ModeIds.Sequencer);
+        KeyRoute route = router.Resolve(Down("Back"), ModeIds.Sequencer);
         Assert.Equal(KeyRouteKind.Translated, route.Kind);
-        Assert.Equal("Sequencer.Redo", route.CommandId);
-        Assert.Equal(Down("Z", ctrl: true, shift: true), route.Key);   // 2つ目の初期値でも読み替えない
+        Assert.Equal("Sequencer.Delete", route.CommandId);
+        Assert.Equal(Down("Back"), route.Key);   // 2つ目の初期値でも読み替えない
     }
 
     [Fact]

@@ -78,7 +78,7 @@ public sealed class ShortcutRowViewModel : ObservableObject
 public sealed record ShortcutScopeChoice(string? Scope, string Name);
 
 /// <summary>
-/// キー割り当て画面（詳細設計書 2.8）。今の割り当ての複製を編集し、OK のときに呼び出し側が
+/// キー割り当て画面（詳細設計書 2.9）。今の割り当ての複製を編集し、OK のときに呼び出し側が
 /// <see cref="Bindings"/> をシェルへ戻す。重なるキー・MIDI を登録しようとしたら確認し、
 /// 「付け替える」で相手から外して登録、「やめる」で何もしない。
 /// </summary>

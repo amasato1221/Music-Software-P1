@@ -1,4 +1,6 @@
 using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Sequencer.Automation;
+using MusicSoftware.Sequencer.Mixing;
 using MusicSoftware.Sequencer.Model;
 
 namespace MusicSoftware.Sequencer.Engine;
@@ -8,7 +10,25 @@ namespace MusicSoftware.Sequencer.Engine;
 /// <param name="Audible">鳴らすか（ミュート・ソロを反映済み）</param>
 /// <param name="Volume">音量（0～1）</param>
 /// <param name="Pan">パン（0～1）</param>
-public sealed record PlaybackTrack(ISynthesizer Synth, bool Audible, float Volume, float Pan);
+public sealed record PlaybackTrack(ISynthesizer Synth, bool Audible, float Volume, float Pan)
+{
+    /// <summary>音量のオートメーション（なければ null、つまみの値を使う）</summary>
+    public AutomationPoint[]? VolumeLane { get; init; }
+
+    /// <summary>パンのオートメーション（なければ null、つまみの値を使う）</summary>
+    public AutomationPoint[]? PanLane { get; init; }
+
+    /// <summary>音量・パン以外のオートメーション（ミキサーへ渡す）</summary>
+    public IReadOnlyList<PlaybackLane> OtherLanes { get; init; } = Array.Empty<PlaybackLane>();
+
+    /// <summary>オートメーションがあるか</summary>
+    public bool HasAutomation => VolumeLane is not null || PanLane is not null || OtherLanes.Count > 0;
+}
+
+/// <summary>再生用のオートメーション1本（作成後は変更しない）。</summary>
+/// <param name="ParameterId">パラメーターの ID</param>
+/// <param name="Points">位置の順に並んだ点（1つ以上）</param>
+public sealed record PlaybackLane(string ParameterId, AutomationPoint[] Points);
 
 /// <summary>再生で送るイベント（ノートオン／オフ）。</summary>
 /// <param name="Tick">位置</param>
@@ -24,9 +44,10 @@ public readonly record struct ScheduledEvent(long Tick, int Track, int Note, flo
 /// </summary>
 public sealed class PlaybackSnapshot
 {
-    private PlaybackSnapshot(PlaybackTrack[] tracks, ScheduledEvent[] events, long endTick, bool loopActive, long loopStart, long loopEnd)
+    private PlaybackSnapshot(PlaybackTrack[] tracks, ScheduledEvent[] events, long endTick, bool loopActive, long loopStart, long loopEnd, MixerSnapshot mixer)
     {
         Tracks = tracks;
+        Mixer = mixer;
         Events = events;
         EndTick = endTick;
         LoopActive = loopActive;
@@ -34,11 +55,17 @@ public sealed class PlaybackSnapshot
         LoopEnd = loopEnd;
     }
 
+    /// <summary>オートメーションのあるトラックが1つでもあるか</summary>
+    public bool HasAutomation => Tracks.Any(t => t.HasAutomation);
+
     /// <summary>空の写し</summary>
-    public static PlaybackSnapshot Empty { get; } = new(Array.Empty<PlaybackTrack>(), Array.Empty<ScheduledEvent>(), 0, false, 0, 0);
+    public static PlaybackSnapshot Empty { get; } = new(Array.Empty<PlaybackTrack>(), Array.Empty<ScheduledEvent>(), 0, false, 0, 0, MixerSnapshot.Empty);
 
     /// <summary>トラック</summary>
     public IReadOnlyList<PlaybackTrack> Tracks { get; }
+
+    /// <summary>ミキサーの設定（トラックと同じ順のチャンネル、バス、マスター）</summary>
+    public MixerSnapshot Mixer { get; }
 
     /// <summary>位置順のイベント（同じ位置ではノートオフが先）</summary>
     public IReadOnlyList<ScheduledEvent> Events { get; }
@@ -65,7 +92,8 @@ public sealed class PlaybackSnapshot
     /// <param name="project">プロジェクト</param>
     /// <param name="synths">トラックと同じ順の楽器</param>
     /// <param name="ignoreLoop">ループを無視するか（WAV 書き出し用）</param>
-    public static PlaybackSnapshot Build(SequencerProject project, IReadOnlyList<ISynthesizer> synths, bool ignoreLoop = false)
+    /// <param name="isTouched">つまみの動きを記録中のパラメーターか（そのレーンは使わず、つまみの値で鳴らす）</param>
+    public static PlaybackSnapshot Build(SequencerProject project, IReadOnlyList<ISynthesizer> synths, bool ignoreLoop = false, Func<SequencerTrack, string, bool>? isTouched = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(synths);
@@ -80,7 +108,7 @@ public sealed class PlaybackSnapshot
         for (int i = 0; i < tracks.Length; i++)
         {
             SequencerTrack track = project.Tracks[i];
-            tracks[i] = new PlaybackTrack(synths[i], IsAudible(track.Mute, anySolo, track.Solo), track.Volume, track.Pan);
+            tracks[i] = BuildTrack(track, synths[i], IsAudible(track.Mute, anySolo, track.Solo), isTouched);
             foreach (NoteEvent note in track.Notes)
             {
                 if (note.LengthTicks <= 0 || note.StartTick < 0 || note.Note < 0 || note.Note > 127)
@@ -99,7 +127,44 @@ public sealed class PlaybackSnapshot
 
         LoopRange loop = project.Loop;
         bool loopActive = !ignoreLoop && loop.IsActive;
-        return new PlaybackSnapshot(tracks, events.ToArray(), project.EndTick, loopActive, loop.StartTick, loop.EndTick);
+        MixerSnapshot mixer = MixerSnapshot.Build(project, tracks.Select(t => t.Audible).ToArray());
+        return new PlaybackSnapshot(tracks, events.ToArray(), project.EndTick, loopActive, loop.StartTick, loop.EndTick, mixer);
+    }
+
+    /// <summary>トラック1つ分を作る。点のないレーンと記録中のレーンは使わない。</summary>
+    private static PlaybackTrack BuildTrack(SequencerTrack track, ISynthesizer synth, bool audible, Func<SequencerTrack, string, bool>? isTouched)
+    {
+        AutomationPoint[]? volume = null;
+        AutomationPoint[]? pan = null;
+        var others = new List<PlaybackLane>();
+        foreach (AutomationLane lane in track.Automation)
+        {
+            if (lane.Points.Count == 0 || (isTouched is not null && isTouched(track, lane.ParameterId)))
+            {
+                continue;
+            }
+
+            AutomationPoint[] points = lane.Points.ToArray();
+            switch (lane.ParameterId)
+            {
+                case AutomationParameters.Volume:
+                    volume = points;
+                    break;
+                case AutomationParameters.Pan:
+                    pan = points;
+                    break;
+                default:
+                    others.Add(new PlaybackLane(lane.ParameterId, points));
+                    break;
+            }
+        }
+
+        return new PlaybackTrack(synth, audible, track.Volume, track.Pan)
+        {
+            VolumeLane = volume,
+            PanLane = pan,
+            OtherLanes = others.ToArray(),
+        };
     }
 
     /// <summary>tick 以上の位置にある最初のイベントの番号（なければ件数）。</summary>

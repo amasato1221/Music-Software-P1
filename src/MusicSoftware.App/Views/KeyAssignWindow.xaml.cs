@@ -6,7 +6,7 @@ using MusicSoftware.Core.ViewModels;
 
 namespace MusicSoftware.App.Views;
 
-/// <summary>キー割り当て画面（詳細設計書 2.8）。</summary>
+/// <summary>キー割り当て画面（詳細設計書 2.9）。</summary>
 public partial class KeyAssignWindow : Window
 {
     private readonly ShortcutSettingsViewModel _viewModel;

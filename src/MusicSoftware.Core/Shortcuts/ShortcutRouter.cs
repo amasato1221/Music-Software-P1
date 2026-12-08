@@ -25,7 +25,7 @@ public enum KeyRouteKind
 public sealed record KeyRoute(KeyRouteKind Kind, KeyInput? Key, string? CommandId);
 
 /// <summary>
-/// 割り当てに従ってキー入力・MIDI を振り分ける（詳細設計書 2.8）。作成後は変わらないので、
+/// 割り当てに従ってキー入力・MIDI を振り分ける（詳細設計書 2.9）。作成後は変わらないので、
 /// 割り当てを変えたら作り直す。MIDI のスレッドからも読まれる。
 /// </summary>
 public sealed class ShortcutRouter

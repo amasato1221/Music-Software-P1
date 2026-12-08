@@ -3,7 +3,7 @@ using MusicSoftware.Core.Modes;
 namespace MusicSoftware.Core.Shortcuts;
 
 /// <summary>
-/// 割り当てられるコマンドと、割り当てに使えないキーの一覧（詳細設計書 2.8）。
+/// 割り当てられるコマンドと、割り当てに使えないキーの一覧（詳細設計書 2.9）。
 /// 初期値のキーは、各モードが処理している「元のキー」と同じにする。
 /// モードに新しいキー操作を足したときは、ここにも足すと利用者が変えられるようになる。
 /// </summary>
@@ -66,6 +66,8 @@ public sealed class ShortcutCatalog
         list.Add(App("App.NextMode", "次のモードへ", new KeyChord("Tab", Ctrl: true)));
         list.Add(App("App.PreviousMode", "前のモードへ", new KeyChord("Tab", Ctrl: true, Shift: true)));
         list.Add(App("App.Settings", "設定を開く", new KeyChord("OemComma", Ctrl: true)));
+        list.Add(App("Edit.Undo", "元に戻す", new KeyChord("Z", Ctrl: true)));
+        list.Add(new ShortcutCommand("Edit.Redo", ModeIds.App, "やり直し", new[] { new KeyChord("Y", Ctrl: true), new KeyChord("Z", Ctrl: true, Shift: true) }));
         list.Add(new ShortcutCommand("App.KeyAssign", ModeIds.App, "キー割り当てを開く", Array.Empty<KeyChord>()));
 
         string p = ModeIds.Player;
@@ -84,8 +86,6 @@ public sealed class ShortcutCatalog
         string s = ModeIds.Sequencer;
         list.Add(Cmd(s, "Sequencer.PlayStop", "再生／停止", K("Space")));
         list.Add(Cmd(s, "Sequencer.Rewind", "先頭へ戻る", K("Home")));
-        list.Add(Cmd(s, "Sequencer.Undo", "元に戻す", C("Z")));
-        list.Add(Cmd(s, "Sequencer.Redo", "やり直し", C("Y"), new KeyChord("Z", Ctrl: true, Shift: true)));
         list.Add(Cmd(s, "Sequencer.Copy", "コピー", C("C")));
         list.Add(Cmd(s, "Sequencer.Cut", "切り取り", C("X")));
         list.Add(Cmd(s, "Sequencer.Paste", "貼り付け", C("V")));
@@ -107,7 +107,7 @@ public sealed class ShortcutCatalog
         {
             new(ModeIds.App, Array.Empty<string>(), false, new KeyChord("F4", Alt: true), "Windows の「閉じる」に使います"),
         };
-        foreach (string menuKey in new[] { "F", "V", "T", "H" })
+        foreach (string menuKey in new[] { "F", "E", "V", "T", "H" })
         {
             reserved.Add(new ReservedKeys(ModeIds.App, Array.Empty<string>(), false, new KeyChord(menuKey, Alt: true), "メニューを開くのに使います"));
         }

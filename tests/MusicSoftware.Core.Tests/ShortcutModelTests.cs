@@ -167,7 +167,8 @@ public class ShortcutModelTests
         Assert.Equal(new KeyChord("Tab", Ctrl: true, Shift: true), catalog.Find("App.PreviousMode")!.DefaultKeys[0]);
         Assert.Empty(catalog.Find("App.KeyAssign")!.DefaultKeys);
         Assert.Equal(ModeIds.Player, catalog.Find("Player.PlayPause")!.Scope);
-        Assert.Equal(2, catalog.Find("Sequencer.Redo")!.DefaultKeys.Count);
+        Assert.Equal(2, catalog.Find("Edit.Redo")!.DefaultKeys.Count);
+        Assert.Equal(ModeIds.App, catalog.Find("Edit.Undo")!.Scope);
         Assert.Equal(ShortcutCatalog.AudioEditScope, catalog.Find("AudioEdit.PlayStop")!.Scope);
         Assert.Null(catalog.Find("Nothing"));
 

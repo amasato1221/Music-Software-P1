@@ -29,7 +29,7 @@ public sealed class StepSequencerViewModelTests
         _tracks.Clear();
         for (int i = 0; i < _doc.Project.Tracks.Count; i++)
         {
-            _tracks.Add(new TrackViewModel(_doc.Project.Tracks[i], i + 1, _ => { }));
+            _tracks.Add(new TrackViewModel(_doc.Project.Tracks[i], i + 1, _doc.History));
         }
     }
 

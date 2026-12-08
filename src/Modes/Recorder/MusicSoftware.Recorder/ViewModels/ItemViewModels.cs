@@ -56,11 +56,19 @@ public sealed class EffectParameterViewModel : ObservableObject
         }
     }
 
-    /// <summary>値の表示（例「350 ms」「1.5 秒」）</summary>
+    /// <summary>ホイール1回で動く量（範囲に対する割合）。選択肢があるときは1つ分、ないときは 10%。</summary>
+    public double SmallChange => Parameter.Labels is { Count: > 1 } labels ? 1.0 / (labels.Count - 1) : 0.1;
+
+    /// <summary>値の表示（例「350 ms」「1.5 秒」。選択肢があるときはその名前）</summary>
     public string ValueText
     {
         get
         {
+            if (Parameter.Label is { } label)
+            {
+                return label;
+            }
+
             float v = Parameter.Value;
             string number = Math.Abs(v) >= 10 || v == MathF.Round(v)
                 ? v.ToString("0", CultureInfo.InvariantCulture)

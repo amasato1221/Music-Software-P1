@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="MusicSoftware.Audio.Effects" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Modes/Recorder/MusicSoftware.Recorder/MusicSoftware.Recorder.csproj" />

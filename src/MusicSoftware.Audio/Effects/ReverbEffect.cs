@@ -1,4 +1,4 @@
-namespace MusicSoftware.Recorder.Effects;
+namespace MusicSoftware.Audio.Effects;
 
 /// <summary>
 /// リバーブ（残響）。並列のコムフィルター4本＋直列のオールパスフィルター2本（Schroeder／Freeverb 方式）。

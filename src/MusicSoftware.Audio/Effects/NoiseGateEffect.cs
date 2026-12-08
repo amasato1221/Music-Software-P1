@@ -1,4 +1,4 @@
-namespace MusicSoftware.Recorder.Effects;
+namespace MusicSoftware.Audio.Effects;
 
 /// <summary>ノイズゲート（しきい値より小さい音を消して、無音部分の雑音を取る）。</summary>
 public sealed class NoiseGateEffect : EffectBase

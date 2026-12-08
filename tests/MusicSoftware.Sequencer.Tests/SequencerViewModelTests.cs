@@ -258,7 +258,10 @@ public sealed class SequencerViewModelTests : IDisposable
         Vm.ApplyTrackSettings(other, "x", "ピアノ", false);
         Assert.Equal("ピアノ", other.Model.InstrumentPreset);
         Assert.Empty(Vm.GetPresetNames(other));
-        Assert.Equal(3, Vm.GetPresetNames(Vm.Tracks[0]).Count);
+        // シンセ・サンプラーの音色（偽の楽器は3つ）のあとにドラムの音色が続く
+        IReadOnlyList<string> names = Vm.GetPresetNames(Vm.Tracks[0]);
+        Assert.Equal(new[] { "既定", "ピアノ", "ベース" }, names.Take(3));
+        Assert.Equal(Vm.Drums.PresetNames, names.Skip(3));
         Assert.Throws<ArgumentNullException>(() => Vm.GetPresetNames(null!));
     }
 

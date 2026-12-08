@@ -20,6 +20,7 @@ public enum MixerStripKind
 
 /// <summary>
 /// ミキサーの帯1本（トラック・バス・マスター共通）。種類にない項目（マスターのパンなど）は Has～ が false になり、画面に出さない。
+/// 値の変更は元に戻せる（フェーダー・つまみは同じ値を続けて動かすと1つの操作にまとまる）。
 /// </summary>
 public sealed class MixerStripViewModel : ObservableObject
 {
@@ -87,8 +88,10 @@ public sealed class MixerStripViewModel : ObservableObject
                 return;
             }
 
+            string before = bus.Name;
             bus.Name = name;
-            Changed();
+            _owner.RecordChange("バス名の変更", before, name, v => bus.Name = v);
+            OnPropertyChanged(string.Empty);
         }
     }
 
@@ -112,18 +115,28 @@ public sealed class MixerStripViewModel : ObservableObject
             switch (Kind)
             {
                 case MixerStripKind.Track:
+                    // グループで一緒に動くトラックもまとめて1つの操作にする
+                    var members = MixerGroups.Members(Tracks, Index).Select(i => Tracks[i]).ToArray();
+                    TrackValue<float>[] before = Capture(members, t => t.Volume);
                     MixerGroups.SetVolume(Tracks, Index, v);
+                    _owner.RecordChange("音量の変更", before, Capture(members, t => t.Volume), s => Restore(s, (t, x) => t.Volume = x), (_track, nameof(Volume)));
                     _owner.NotifyKnob(_track!, MixerParameterIds.TrackVolume, v);
                     break;
                 case MixerStripKind.Bus:
-                    _bus!.Volume = v;
+                    MixerBus bus = _bus!;
+                    float busBefore = bus.Volume;
+                    bus.Volume = v;
+                    _owner.RecordChange("バスの音量の変更", busBefore, v, x => bus.Volume = x, (bus, nameof(Volume)));
                     break;
                 default:
-                    _owner.Project.Mixer.MasterVolume = v;
+                    MixerSettings mixer = _owner.Project.Mixer;
+                    float masterBefore = mixer.MasterVolume;
+                    mixer.MasterVolume = v;
+                    _owner.RecordChange("マスター音量の変更", masterBefore, v, x => mixer.MasterVolume = x, (mixer, nameof(Volume)));
                     break;
             }
 
-            Changed();
+            OnPropertyChanged(string.Empty);
         }
     }
 
@@ -156,15 +169,22 @@ public sealed class MixerStripViewModel : ObservableObject
 
             if (Kind == MixerStripKind.Track)
             {
-                _track!.Pan = v;
-                _owner.NotifyKnob(_track, MixerParameterIds.TrackPan, v);
+                // トラック一覧のパンと同じまとめ方（同じトラックのパンを続けて動かせば1つにまとまる）
+                SequencerTrack track = _track!;
+                float before = track.Pan;
+                track.Pan = v;
+                _owner.RecordChange("パンの変更", before, v, x => track.Pan = x, (track, nameof(Pan)));
+                _owner.NotifyKnob(track, MixerParameterIds.TrackPan, v);
             }
             else
             {
-                _bus!.Pan = v;
+                MixerBus bus = _bus!;
+                float before = bus.Pan;
+                bus.Pan = v;
+                _owner.RecordChange("バスのパンの変更", before, v, x => bus.Pan = x, (bus, nameof(Pan)));
             }
 
-            Changed();
+            OnPropertyChanged(string.Empty);
         }
     }
 
@@ -187,16 +207,22 @@ public sealed class MixerStripViewModel : ObservableObject
                 return;
             }
 
+            string name = value ? "ミュートをオン" : "ミュートをオフ";
             if (Kind == MixerStripKind.Track)
             {
+                var members = MixerGroups.Members(Tracks, Index).Select(i => Tracks[i]).ToArray();
+                TrackValue<bool>[] before = Capture(members, t => t.Mute);
                 MixerGroups.SetMute(Tracks, Index, value);
+                _owner.RecordChange(name, before, Capture(members, t => t.Mute), s => Restore(s, (t, x) => t.Mute = x));
             }
             else
             {
-                _bus!.Mute = value;
+                MixerBus bus = _bus!;
+                bus.Mute = value;
+                _owner.RecordChange(name, !value, value, x => bus.Mute = x);
             }
 
-            Changed();
+            OnPropertyChanged(string.Empty);
         }
     }
 
@@ -211,8 +237,11 @@ public sealed class MixerStripViewModel : ObservableObject
                 return;
             }
 
+            var members = MixerGroups.Members(Tracks, Index).Select(i => Tracks[i]).ToArray();
+            TrackValue<bool>[] before = Capture(members, t => t.Solo);
             MixerGroups.SetSolo(Tracks, Index, value);
-            Changed();
+            _owner.RecordChange(value ? "ソロをオン" : "ソロをオフ", before, Capture(members, t => t.Solo), s => Restore(s, (t, x) => t.Solo = x));
+            OnPropertyChanged(string.Empty);
         }
     }
 
@@ -228,8 +257,11 @@ public sealed class MixerStripViewModel : ObservableObject
                 return;
             }
 
-            _track!.Group = g;
-            Changed();
+            SequencerTrack track = _track!;
+            int before = track.Group;
+            track.Group = g;
+            _owner.RecordChange("グループの変更", before, g, x => track.Group = x);
+            OnPropertyChanged(string.Empty);
         }
     }
 
@@ -264,7 +296,6 @@ public sealed class MixerStripViewModel : ObservableObject
     };
 
     private List<SequencerTrack> Tracks => _owner.Project.Tracks;
-
 
     private List<MixerBus> Buses => _owner.Project.Mixer.Buses;
 
@@ -310,24 +341,53 @@ public sealed class MixerStripViewModel : ObservableObject
     /// <summary>メーターに新しいピークを入れる。</summary>
     internal void SetMeter(float peak) => Meter = MixerViewModel.NextMeter(_meter, peak);
 
-    /// <summary>値が変わったことを知らせる。</summary>
-    internal void Changed() => _owner.NotifyChanged();
+    /// <summary>
+    /// インサートの並びの変更（追加・削除・並べ替え）を履歴に積む。
+    /// 元に戻す・やり直しでは同じインサート（つまみの値を含む）を覚えた順に並べ直す。
+    /// </summary>
+    internal void RecordInserts(string name, InsertSlot[] before)
+    {
+        List<InsertSlot> list = InsertList!;
+        _owner.RecordEdit(name, before, list.ToArray(), s =>
+        {
+            list.Clear();
+            list.AddRange(s);
+        });
+    }
+
+    private static TrackValue<T>[] Capture<T>(SequencerTrack[] tracks, Func<SequencerTrack, T> read) =>
+        tracks.Select(t => new TrackValue<T>(t, read(t))).ToArray();
+
+    private static void Restore<T>(TrackValue<T>[] values, Action<SequencerTrack, T> write)
+    {
+        foreach (TrackValue<T> value in values)
+        {
+            write(value.Track, value.Value);
+        }
+    }
 
     private void AddInsert(string? typeId)
     {
         // 追加できるかはコマンドの実行可否で確かめてある
+        InsertSlot[] before = InsertList!.ToArray();
         if (MixerEditing.AddInsert(InsertList!, typeId ?? "") is { } slot)
         {
-            Changed();
+            RecordInserts("エフェクトの追加", before);
             _owner.SelectedInsert = Inserts.FirstOrDefault(i => i.Slot == slot);
         }
     }
 
     private void RemoveBus()
     {
+        MixerRouting before = MixerRouting.Capture(_owner.Project);
         if (MixerEditing.RemoveBus(_owner.Project, Buses.IndexOf(_bus!)))
         {
-            Changed();
+            _owner.RecordEdit("バスの削除", before, MixerRouting.Capture(_owner.Project), r => r.Restore());
         }
     }
 }
+
+/// <summary>トラック1本の値（グループで連動した値をまとめて元に戻す用）。</summary>
+/// <param name="Track">トラック</param>
+/// <param name="Value">値</param>
+internal readonly record struct TrackValue<T>(SequencerTrack Track, T Value);

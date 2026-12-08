@@ -163,7 +163,9 @@ public sealed class FakeDialogs : IDialogService
         return SaveResults.Count > 0 ? SaveResults.Dequeue() : null;
     }
 
-    public string? PickFolder(string title) => null;
+    public Queue<string?> FolderResults { get; } = new();
+
+    public string? PickFolder(string title) => FolderResults.Count > 0 ? FolderResults.Dequeue() : null;
 
     public bool Confirm(string title, string message)
     {

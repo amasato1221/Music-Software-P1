@@ -3,6 +3,7 @@ using MusicSoftware.Audio.Midi;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Sequencer.Editing;
+using MusicSoftware.Sequencer.Export;
 using MusicSoftware.Sequencer.Harmony;
 using MusicSoftware.Sequencer.IO;
 using MusicSoftware.Sequencer.Model;
@@ -18,7 +19,10 @@ public sealed class SequencerViewModelTests : IDisposable
     private readonly TempDir _dir = new();
     private SequencerViewModel? _vm;
 
-    private SequencerViewModel Vm => _vm ??= new SequencerViewModel(_env.CreateContext());
+    private SequencerViewModel Vm => _vm ??= new SequencerViewModel(_env.CreateContext()) { ExportDialogHandler = d => Dialog(d) };
+
+    /// <summary>書き出しダイアログで行う操作（既定は何もせず OK）</summary>
+    private Func<ExportDialogViewModel, bool> Dialog { get; set; } = _ => true;
 
     private FakeSynth Synth(int track = 0) => (FakeSynth)Vm.Player.Snapshot.Tracks[track].Synth;
 
@@ -56,9 +60,9 @@ public sealed class SequencerViewModelTests : IDisposable
         Assert.Equal("1:1:000", Vm.PositionText);
         Assert.False(Vm.MetronomeEnabled);
         Assert.True(Vm.CountInEnabled);
-        Assert.Equal(16, Vm.ExportBits);
         Assert.Equal(new[] { 2, 4, 8, 16 }, Vm.Denominators);
-        Assert.Equal(new[] { 16, 24 }, Vm.BitDepths);
+        Assert.IsType<UnsupportedMp3Encoder>(Vm.Mp3Encoder);
+        Assert.Equal(string.Empty, Vm.LastExportReport);
         Assert.Equal(8, Vm.Grids.Count);
         Assert.NotNull(Vm.Recorder);
         Assert.Equal(4, Vm.KeyboardOctave);
@@ -70,7 +74,6 @@ public sealed class SequencerViewModelTests : IDisposable
         _env.Settings.Values[ModeIds.Sequencer] = new SequencerSettings { Metronome = true, GridIndex = 99, ExportBits = 8, MetronomeVolume = 0.3f };
         Assert.True(Vm.MetronomeEnabled);
         Assert.Equal("1/32 3連", Vm.SelectedGrid.Label);
-        Assert.Equal(16, Vm.ExportBits);
         Assert.Equal(0.3f, Vm.Player.MetronomeVolume);
     }
 
@@ -79,13 +82,11 @@ public sealed class SequencerViewModelTests : IDisposable
     {
         Vm.MetronomeEnabled = true;
         Vm.CountInEnabled = false;
-        Vm.ExportBits = 24;
         Vm.SelectedGrid = Vm.Grids[0];
         Vm.SaveSettings();
         var s = (SequencerSettings)_env.Settings.Values[ModeIds.Sequencer];
         Assert.True(s.Metronome);
         Assert.False(s.CountIn);
-        Assert.Equal(24, s.ExportBits);
         Assert.Equal(0, s.GridIndex);
     }
 
@@ -152,14 +153,6 @@ public sealed class SequencerViewModelTests : IDisposable
         Vm.PianoRoll.GridTicks = 0;
         Vm.SetLoopRange(50, 50);
         Assert.Equal(51, Vm.Document.Project.Loop.EndTick);
-    }
-
-    [Fact]
-    public void ビット数_16と24以外は無視()
-    {
-        Vm.ExportBits = 24;
-        Vm.ExportBits = 32;
-        Assert.Equal(24, Vm.ExportBits);
     }
 
     [Fact]
@@ -430,10 +423,14 @@ public sealed class SequencerViewModelTests : IDisposable
     {
         string path = _dir.File("a.wav");
         AddNote();
-        Vm.ExportBits = 24;
+        Dialog = d =>
+        {
+            d.Format = d.Formats.First(f => f.Value == AudioFormat.Wav24);
+            return true;
+        };
         _env.Dialogs.SaveResults.Enqueue(path);
         _env.Dialogs.ConfirmResults.Enqueue(open);
-        Assert.True(await Vm.ExportWavAsync());
+        Assert.True(await Vm.ExportAudioAsync());
         Assert.True(File.Exists(path));
         Assert.False(Vm.IsExporting);
         Assert.Equal(1, Vm.ExportProgress);
@@ -451,7 +448,7 @@ public sealed class SequencerViewModelTests : IDisposable
     [Fact]
     public async Task WAV_保存先を選ばなければ何もしない()
     {
-        Assert.False(await Vm.ExportWavAsync());
+        Assert.False(await Vm.ExportAudioAsync());
         Assert.False(Vm.IsExporting);
     }
 
@@ -459,8 +456,8 @@ public sealed class SequencerViewModelTests : IDisposable
     public async Task WAV_書けない場所はエラー()
     {
         _env.Dialogs.SaveResults.Enqueue(Path.Combine(_dir.Path, "ない", "a.wav"));
-        Assert.False(await Vm.ExportWavAsync());
-        Assert.Contains("WAV に書き出せませんでした。", _env.Dialogs.Errors[^1]);
+        Assert.False(await Vm.ExportAudioAsync());
+        Assert.Contains("書き出せませんでした。", _env.Dialogs.Errors[^1]);
     }
 
     [Fact]
@@ -484,19 +481,20 @@ public sealed class SequencerViewModelTests : IDisposable
             SynthesizerFactory = factory,
             PlaylistSink = context.PlaylistSink,
         });
+        vm.ExportDialogHandler = _ => true;
         string path = _dir.File("c.wav");
         env.Dialogs.SaveResults.Enqueue(path);
         factory.Block = true;
-        Task<bool> first = vm.ExportWavAsync();
+        Task<bool> first = vm.ExportAudioAsync();
         Assert.True(vm.IsExporting);
-        Assert.False(vm.ExportWavCommand.CanExecute(null));
-        Assert.False(await vm.ExportWavAsync());
+        Assert.False(vm.ExportAudioCommand.CanExecute(null));
+        Assert.False(await vm.ExportAudioAsync());
         vm.CancelExportCommand.Execute(null);
         gate.Set();
         Assert.False(await first);
         Assert.Contains("中止しました", env.Status.Messages[^1]);
         Assert.False(File.Exists(path));
-        Assert.True(vm.ExportWavCommand.CanExecute(null));
+        Assert.True(vm.ExportAudioCommand.CanExecute(null));
     }
 
     [Fact]
@@ -520,8 +518,9 @@ public sealed class SequencerViewModelTests : IDisposable
             SynthesizerFactory = new SineFallback(factory),
             PlaylistSink = context.PlaylistSink,
         });
+        vm.ExportDialogHandler = _ => true;
         env.Dialogs.SaveResults.Enqueue(_dir.File("d.wav"));
-        Task<bool> task = vm.ExportWavAsync();
+        Task<bool> task = vm.ExportAudioAsync();
         vm.Dispose();
         gate.Set();
         Assert.False(await task);
@@ -540,8 +539,108 @@ public sealed class SequencerViewModelTests : IDisposable
     public void WAV_書き出し中でなければ中止は何もしない()
     {
         Vm.CancelExport();
-        Vm.ExportWavCommand.Execute(null);
+        Vm.ExportAudioCommand.Execute(null);
         Assert.False(Vm.IsExporting);
+    }
+
+    // ───── 書き出しダイアログ・ステム・マスタリング補助 ─────
+
+    [Fact]
+    public async Task 書き出し_ダイアログを出せないときやキャンセルは何もしない()
+    {
+        Vm.ExportDialogHandler = null;
+        Assert.False(await Vm.ExportAudioAsync());
+        Vm.ExportDialogHandler = _ => false;
+        Assert.False(await Vm.ExportAudioAsync());
+        Assert.Empty(_env.Dialogs.SaveDefaultNames);
+        Assert.Null(((SequencerSettings?)(_env.Settings.Values.GetValueOrDefault(ModeIds.Sequencer)))?.ExportFormat);
+    }
+
+    [Fact]
+    public async Task 書き出し_書き出せない設定なら何もしない()
+    {
+        // ノートがないのにステムを選んだ
+        Dialog = d =>
+        {
+            d.Stems = true;
+            return true;
+        };
+        Assert.False(await Vm.ExportAudioAsync());
+        Assert.Empty(_env.Dialogs.SaveDefaultNames);
+    }
+
+    [Fact]
+    public async Task 書き出し_ダイアログの選択を保存し_形式に合う名前とフィルターで尋ねる()
+    {
+        Vm.Mp3Encoder = new FakeMp3Encoder();
+        Dialog = d =>
+        {
+            Assert.True(d.Formats.Count == 6);
+            d.Format = d.Formats.First(f => f.Value == AudioFormat.Mp3);
+            return true;
+        };
+        Assert.False(await Vm.ExportAudioAsync());
+        Assert.Equal("無題.mp3", _env.Dialogs.SaveDefaultNames[^1]);
+        Assert.StartsWith("MP3", _env.Dialogs.SaveFilters[^1]);
+        Vm.SaveSettings();
+        Assert.Equal("Mp3", ((SequencerSettings)_env.Settings.Values[ModeIds.Sequencer]).ExportFormat);
+    }
+
+    [Fact]
+    public async Task 書き出し_ステムはフォルダを選ぶ_選ばなければ何もしない()
+    {
+        AddNote();
+        Dialog = d =>
+        {
+            d.Stems = true;
+            return true;
+        };
+        Assert.False(await Vm.ExportAudioAsync());
+        _env.Dialogs.FolderResults.Enqueue(_dir.Path);
+        Assert.True(await Vm.ExportAudioAsync());
+        Assert.True(File.Exists(_dir.File("無題_01_トラック 1.wav")));
+        Assert.Contains("ステムを 1 個書き出しました", _env.Status.Messages[^1]);
+        Assert.Equal(1, Vm.ExportProgress);
+        Assert.Empty(_env.Dialogs.Confirms);
+    }
+
+    [Fact]
+    public async Task 書き出し_マスタリング補助の結果を確認に出す()
+    {
+        AddNote();
+        Dialog = d =>
+        {
+            d.MasteringEnabled = true;
+            d.Amount = 100;
+            return true;
+        };
+        Vm.DitherSeed = 1;
+        _env.Dialogs.SaveResults.Enqueue(_dir.File("m.wav"));
+        _env.Dialogs.ConfirmResults.Enqueue(false);
+        Assert.True(await Vm.ExportAudioAsync());
+        Assert.StartsWith("マスタリング補助：", Vm.LastExportReport);
+        Assert.Contains(Vm.LastExportReport, _env.Dialogs.Confirms[^1]);
+        Assert.Contains("プレイヤーで開きますか", _env.Dialogs.Confirms[^1]);
+    }
+
+    [Fact]
+    public void 結果の文_マスタリングなし_あり_無音()
+    {
+        var a = new AudioAnalysis(-20.04, -3.21, 0, 0);
+        Assert.Equal("音量：-20.0 LUFS（ピーク -3.2 dBFS）", SequencerViewModel.BuildReport(new MixExportResult("a", 1, a, null, null, 0, 0, 0)));
+
+        var plan = new MasteringPlan(1.5, -2, -14, 2, -14, -1);
+        var after = new AudioAnalysis(-14.1, -1, 0, 0);
+        Assert.Equal(
+            "マスタリング補助：-20.0 LUFS（ピーク -3.2 dBFS） → -14.1 LUFS（ピーク -1.0 dBFS）\n低域 +1.5dB、高域 -2.0dB、コンプ 最大 0.5dB、音量 +5.9dB、リミッター 最大 0.0dB",
+            SequencerViewModel.BuildReport(new MixExportResult("a", 1, a, after, plan, 5.94, 0.5, 0)));
+
+        var silent = new AudioAnalysis(double.NegativeInfinity, double.NegativeInfinity, 0, 0);
+        Assert.Equal("音量：無音", SequencerViewModel.BuildReport(new MixExportResult("a", 1, silent, null, null, 0, 0, 0)));
+
+        // 計画はあるが後の解析がない（通常は起きない）ときはマスタリングなしの表示
+        Assert.Equal("音量：無音", SequencerViewModel.BuildReport(new MixExportResult("a", 1, silent, null, plan, 0, 0, 0)));
+        Assert.StartsWith("マスタリング補助：無音 → 無音\n低域 0.0dB", SequencerViewModel.BuildReport(new MixExportResult("a", 1, silent, silent, new MasteringPlan(0, 0, 0, 1, double.NegativeInfinity, -1), 0, 0, 0)));
     }
 
     private sealed class BlockingFactory(ManualResetEventSlim gate) : ISynthesizerFactory

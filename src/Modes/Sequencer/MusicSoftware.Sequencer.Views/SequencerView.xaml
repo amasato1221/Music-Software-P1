@@ -31,10 +31,8 @@
                 <Separator Margin="4,2" />
                 <Button Content="MIDI読込" Command="{Binding ImportMidiCommand}" ToolTip="標準 MIDI ファイル（.mid）を読み込む" />
                 <Button Content="MIDI書出" Command="{Binding ExportMidiCommand}" ToolTip="標準 MIDI ファイル（Type 1）に書き出す" />
-                <Button Content="WAV書出" Command="{Binding ExportWavCommand}" ToolTip="WAV（48kHz・ステレオ）に書き出す" />
-                <ComboBox ItemsSource="{Binding BitDepths}" SelectedItem="{Binding ExportBits}" Width="52" Margin="2" VerticalAlignment="Center"
-                          ToolTip="WAV のビット数" />
-                <TextBlock Text="bit" Margin="0,0,6,0" />
+                <Button Content="書き出し…" Command="{Binding ExportAudioCommand}"
+                        ToolTip="WAV／AIFF／MP3 に書き出す（48kHz・ステレオ）。トラックごとのステム、マスタリング補助も選べる" />
                 <Separator Margin="4,2" />
                 <Button Content="↶" Command="{Binding UndoCommand}" ToolTip="{Binding UndoText}" />
                 <Button Content="↷" Command="{Binding RedoCommand}" ToolTip="{Binding RedoText}" />
@@ -265,7 +263,7 @@
             <Border Background="{x:Static SystemColors.WindowBrush}" Padding="20" Width="360" VerticalAlignment="Center" HorizontalAlignment="Center"
                     CornerRadius="4">
                 <StackPanel>
-                    <TextBlock Text="WAV に書き出しています…" Margin="0,0,0,10" />
+                    <TextBlock Text="書き出しています…" Margin="0,0,0,10" />
                     <ProgressBar Minimum="0" Maximum="1" Value="{Binding ExportProgress, Mode=OneWay}" Height="18" />
                     <Button Content="中止" Command="{Binding CancelExportCommand}" HorizontalAlignment="Right" Margin="0,10,0,0" />
                 </StackPanel>

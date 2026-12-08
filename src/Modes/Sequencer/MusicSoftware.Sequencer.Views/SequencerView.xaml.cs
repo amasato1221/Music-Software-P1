@@ -20,6 +20,7 @@ public partial class SequencerView : UserControl
         InitializeComponent();
         DataContext = viewModel;
         ViewModel = viewModel;
+        viewModel.ExportDialogHandler = dialog => new ExportWindow(dialog) { Owner = Window.GetWindow(this) }.ShowDialog() == true;
 
         // 再生位置の表示を 1秒に30回更新する
         _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };

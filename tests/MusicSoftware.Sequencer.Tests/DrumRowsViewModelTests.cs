@@ -282,7 +282,8 @@ public sealed class DrumRowsViewModelTests : IDisposable
         Vm.Steps.Toggle(Vm.Steps.Rows[1], 0);
         string path = _dir.File("out.wav");
         _env.Dialogs.SaveResults.Enqueue(path);
-        Assert.True(await Vm.ExportWavAsync());
+        Vm.ExportDialogHandler = _ => true;
+        Assert.True(await Vm.ExportAudioAsync());
         using var reader = new WaveFileReader(path);
         var buffer = new float[48000 * 2];
         int read = reader.ToSampleProvider().Read(buffer.AsSpan());

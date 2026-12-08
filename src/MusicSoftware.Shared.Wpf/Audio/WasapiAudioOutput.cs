@@ -47,6 +47,18 @@ public sealed class WasapiAudioOutput : IAudioOutput, IDisposable
     /// <inheritdoc />
     public TimeSpan Latency => TimeSpan.FromMilliseconds(_bufferMs);
 
+    /// <inheritdoc />
+    public bool IsDeviceOpen
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _output is not null;
+            }
+        }
+    }
+
     /// <summary>出力デバイスの一覧</summary>
     public static IReadOnlyList<AudioDeviceInfo> GetDevices()
     {

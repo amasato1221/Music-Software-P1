@@ -517,7 +517,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         {
             _player.Pause();
         }
-        else
+        else if (OutputDeviceCheck.EnsureReady(_context))
         {
             _pauseMainPlayer();
             _player.Play();

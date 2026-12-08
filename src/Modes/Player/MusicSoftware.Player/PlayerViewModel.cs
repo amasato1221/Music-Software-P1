@@ -561,7 +561,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
         int first = Playlist.Add(tracks);
         LoadTagsInBackground(tracks);
-        if (playNow && first >= 0)
+        if (playNow && first >= 0 && OutputDeviceCheck.EnsureReady(_context))
         {
             PlayIndex(first);
         }
@@ -623,12 +623,23 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
                 State = PlaybackState.Paused;
                 return;
             case PlaybackState.Paused:
+                if (!OutputDeviceCheck.EnsureReady(_context))
+                {
+                    return;
+                }
+
                 _engine.Play();
                 State = PlaybackState.Playing;
                 return;
         }
 
         int selected = _selectedTrack is null ? -1 : Tracks.IndexOf(_selectedTrack);
+        if (Tracks.Count > 0 && !OutputDeviceCheck.EnsureReady(_context))
+        {
+            // 出力先のスピーカーを開いていなければ、メッセージを出して再生しない
+            return;
+        }
+
         if (selected >= 0 && selected != Playlist.CurrentIndex)
         {
             PlayIndex(selected);
@@ -651,7 +662,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     public void PlayTrack(Track? track)
     {
         int index = track is null ? -1 : Tracks.IndexOf(track);
-        if (index >= 0)
+        if (index >= 0 && OutputDeviceCheck.EnsureReady(_context))
         {
             PlayIndex(index);
         }

@@ -523,6 +523,27 @@ public class ViewModelTakeCompTests : ViewModelTestBase
     }
 
     [Fact]
+    public async Task 試聴_出力先のスピーカーがなければメッセージを出して鳴らさない_試聴中の停止はできる()
+    {
+        using RecorderViewModel vm = CreateFast();
+        await RecordTakes(vm, 2);
+        TakeCompViewModel t = vm.TakeComp;
+        Env.Output.IsDeviceOpen = false;
+        t.PlayCompCommand.Execute(null);
+        Assert.False(t.IsPreviewing);
+        Assert.False(Env.Output.Sources.ContainsKey("テイクの試聴"));
+        Assert.Single(Env.Dialogs.Errors);
+
+        // 鳴らしている途中で出力先が外れても、止める操作は確かめない
+        Env.Output.IsDeviceOpen = true;
+        t.PlayCompCommand.Execute(null);
+        Env.Output.IsDeviceOpen = false;
+        t.PlayCompCommand.Execute(null);
+        Assert.False(t.IsPreviewing);
+        Assert.Single(Env.Dialogs.Errors);
+    }
+
+    [Fact]
     public async Task 試聴_完成版とテイクを切り替える_位置が進む_選び直すと鳴らし直す()
     {
         using RecorderViewModel vm = CreateFast();

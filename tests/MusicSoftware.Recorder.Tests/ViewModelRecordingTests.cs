@@ -374,6 +374,18 @@ public class ViewModelRecordingTests : ViewModelTestBase
     // ── モニター ──
 
     [Fact]
+    public void モニター_出力先のスピーカーがなければメッセージを出してONにしない()
+    {
+        using RecorderViewModel vm = Create();
+        Env.Output.IsDeviceOpen = false;
+        vm.ToggleMonitorCommand.Execute(null);
+        Assert.False(vm.IsMonitorOn);
+        Assert.Empty(Env.Dialogs.Confirms);   // ヘッドホンの確認より先に止める
+        Assert.Equal(MusicSoftware.Audio.Modes.OutputDeviceCheck.Message, Assert.Single(Env.Dialogs.Errors).Message);
+        Assert.Empty(Env.Input.Starts);
+    }
+
+    [Fact]
     public void モニター_ヘッドホンの確認でいいえなら何もしない()
     {
         using RecorderViewModel vm = Create();

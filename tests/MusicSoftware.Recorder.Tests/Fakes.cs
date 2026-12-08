@@ -341,6 +341,9 @@ public sealed class FakeSink : IPlaylistSink
 
 public sealed class FakeAudioOutput : IAudioOutput
 {
+    /// <summary>出力先を開いているか（false で「スピーカー未選択」を再現する）</summary>
+    public bool IsDeviceOpen { get; set; } = true;
+
     public event EventHandler? DeviceChanged
     {
         add { }

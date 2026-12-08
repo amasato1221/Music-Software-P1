@@ -38,6 +38,7 @@ public sealed class AudioEditViewModel : ObservableObject
     private string _positionText = FormatTime(0);
     private bool _isPlaying;
     private bool _playingEdited;
+    private readonly Func<bool> _ensureOutput;
 
     /// <summary>作成する。</summary>
     /// <param name="pages">切替ページ（1つ以上）</param>
@@ -47,6 +48,7 @@ public sealed class AudioEditViewModel : ObservableObject
     /// <param name="status">ステータスバー</param>
     /// <param name="logger">ログ</param>
     /// <param name="runInBackground">重い処理を計算用のスレッドで動かす（null なら Task.Run。テストでは同期で動かす）</param>
+    /// <param name="ensureOutput">試聴の前に出力先のスピーカーを確かめる（鳴らせなければ false。null なら確かめない）</param>
     public AudioEditViewModel(
         IReadOnlyList<IAudioEditPage> pages,
         ClipPlayer player,
@@ -54,7 +56,8 @@ public sealed class AudioEditViewModel : ObservableObject
         IDialogService dialogs,
         IStatusReporter status,
         IAppLogger logger,
-        Func<Func<AudioClip>, Task<AudioClip>>? runInBackground = null)
+        Func<Func<AudioClip>, Task<AudioClip>>? runInBackground = null,
+        Func<bool>? ensureOutput = null)
     {
         ArgumentNullException.ThrowIfNull(pages);
         if (pages.Count == 0)
@@ -69,6 +72,7 @@ public sealed class AudioEditViewModel : ObservableObject
         _status = status ?? throw new ArgumentNullException(nameof(status));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _runInBackground = runInBackground ?? (work => Task.Run(work));
+        _ensureOutput = ensureOutput ?? (() => true);
         _selectedPage = pages[0];
         foreach (IAudioEditPage page in pages)
         {
@@ -249,7 +253,8 @@ public sealed class AudioEditViewModel : ObservableObject
     /// <summary>編集後の音を試聴する。</summary>
     public async Task PlayEditedAsync()
     {
-        if (_clip is null || IsBusy)
+        // 出力先のスピーカーを開いていなければ、メッセージを出して試聴しない（書き出しの計算もしない）
+        if (_clip is null || IsBusy || !_ensureOutput())
         {
             return;
         }
@@ -264,7 +269,7 @@ public sealed class AudioEditViewModel : ObservableObject
     /// <summary>編集前（確定済みの音）を試聴する。</summary>
     public void PlayOriginal()
     {
-        if (_clip is not null && !IsBusy)
+        if (_clip is not null && !IsBusy && _ensureOutput())
         {
             StartPlayback(_clip, edited: false);
         }

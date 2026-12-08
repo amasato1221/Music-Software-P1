@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using MusicSoftware.Browser.Catalog;
 using MusicSoftware.Browser.Library;
+using MusicSoftware.Audio.Modes;
 using MusicSoftware.Browser.Preview;
 using MusicSoftware.Browser.Search;
 using MusicSoftware.Core.Assets;
@@ -435,6 +436,13 @@ public sealed class BrowserViewModel : ObservableObject
     {
         // コマンドは試聴できる素材を選んでいるときだけ実行できる
         AssetItemViewModel item = _selectedItem!;
+
+        // 出力先のスピーカーを開いていなければ、メッセージを出して鳴らさない
+        if (!OutputDeviceCheck.EnsureReady(_services.Previewer.Output, _services.Dialogs))
+        {
+            return;
+        }
+
         try
         {
             if (item.IsAudio)

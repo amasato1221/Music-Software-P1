@@ -19,7 +19,8 @@ public sealed class AudioEditModeModule : IModeModule
         ArgumentNullException.ThrowIfNull(decoder);
         ArgumentNullException.ThrowIfNull(pages);
         Player = new ClipPlayer();
-        AudioEditViewModel = new AudioEditViewModel(pages, Player, decoder, context.Dialogs, context.Status, context.Logger);
+        AudioEditViewModel = new AudioEditViewModel(pages, Player, decoder, context.Dialogs, context.Status, context.Logger,
+            ensureOutput: () => OutputDeviceCheck.EnsureReady(context));
 
         try
         {

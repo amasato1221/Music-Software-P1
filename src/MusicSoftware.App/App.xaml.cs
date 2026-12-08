@@ -121,6 +121,7 @@ public partial class App : Application
             MidiInput = _modeMidiInput,
             SynthesizerFactory = synthFactory,
             PlaylistSink = playlistSink,
+            ProblemReporter = _crashReporter,
         };
 
         IReadOnlyList<IModeViewFactory> factories = ModeCatalog.CreateAll(context, _logger);
@@ -227,6 +228,7 @@ public partial class App : Application
                     owner,
                     "アプリで不具合やクラッシュが起きたとき、その情報を作成者に自動で送ってもよいですか？\n\n"
                     + "送るもの：エラーの内容、アプリと Windows の版、直前のログ（50行まで）\n"
+                    + "YouTube の取り込みに失敗したときは、そのリンクと取り込みの記録も送ります\n"
                     + "送らないもの：ユーザー名、PC 名、IP アドレス、ファイルの名前と場所（拡張子だけ残します）\n\n"
                     + "あとから「ツール > 設定」でいつでも変えられます。",
                     "不具合の情報の送信",

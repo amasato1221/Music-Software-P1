@@ -15,6 +15,32 @@ public static partial class DownloadRules
     public static bool ShouldCheckUpdate(DateTimeOffset? lastCheck, DateTimeOffset now) =>
         lastCheck is null || now - lastCheck.Value >= UpdateInterval || lastCheck.Value > now;
 
+    /// <summary>失敗の報告の要約に使う文字数の上限</summary>
+    public const int ReportSummaryMaxLength = 200;
+
+    /// <summary>エラー文がないときの要約</summary>
+    public const string UnknownReason = "原因不明";
+
+    /// <summary>
+    /// 失敗の報告の要約を作る。同じ原因の失敗が1つの報告にまとまるよう、動画IDを「（動画ID）」に置き換え、
+    /// 1行目だけを最大 <see cref="ReportSummaryMaxLength"/> 文字にする。エラー文が空なら「原因不明」。
+    /// </summary>
+    public static string ReportSummary(string? error, string videoId)
+    {
+        if (string.IsNullOrWhiteSpace(error))
+        {
+            return UnknownReason;
+        }
+
+        string line = error.Replace("\r\n", "\n").Split('\n')[0].Trim();
+        if (!string.IsNullOrEmpty(videoId))
+        {
+            line = line.Replace(videoId, "（動画ID）", StringComparison.Ordinal);
+        }
+
+        return line.Length <= ReportSummaryMaxLength ? line : line[..ReportSummaryMaxLength];
+    }
+
     /// <summary>
     /// 中止したときに残る作りかけのファイルか。ファイル名に「[動画ID]」があり、
     /// .part / .ytdl / .temp で終わるか、映像と音声を分けて取った途中のファイル（.f137.mp4 など）のとき true。

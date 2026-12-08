@@ -158,10 +158,26 @@ public class YtDlpServiceTests
 
         YtDlpDownloadResult result = await service.DownloadAsync(YouTubeFixture.VideoUrl, DownloadFormat.AudioM4a, "OUT", lines.Add, None);
 
-        Assert.Equal(new YtDlpDownloadResult(true, "C:/x/b.m4a", null), result);   // 最後に出たパス
+        Assert.Equal((true, "C:/x/b.m4a", (string?)null), (result.Success, result.SavedPath, result.Error));   // 最後に出たパス
+        Assert.Equal(["MSP-FILE C:/x/a.m4a", "MSP-FILE C:/x/b.m4a"], result.OutputTail);   // 進み具合の行は残さない
         Assert.Equal(3, lines.Count);
         Assert.Equal(["OUT"], _f.CreatedFolders);
         Assert.Equal(_f.Tools.UpdatableYtDlp, _f.Runner.DownloadCalls.Single().FileName);
+    }
+
+    [Theory]
+    [InlineData(YtDlpService.OutputTailLines, 0)]        // ちょうど上限：捨てない
+    [InlineData(YtDlpService.OutputTailLines + 3, 3)]    // 上限を超えた：古い行から捨てる
+    public async Task 取り込み_出力の最後だけ残す(int count, int dropped)
+    {
+        YtDlpService service = _f.CreateService();
+        _f.Runner.DownloadLines = Enumerable.Range(0, count).Select(i => $"line {i}").ToArray();
+
+        YtDlpDownloadResult result = await service.DownloadAsync(YouTubeFixture.VideoUrl, DownloadFormat.AudioM4a, "OUT", _ => { }, None);
+
+        Assert.Equal(YtDlpService.OutputTailLines, result.OutputTail!.Count);
+        Assert.Equal($"line {dropped}", result.OutputTail[0]);
+        Assert.Equal($"line {count - 1}", result.OutputTail[^1]);
     }
 
     [Fact]
@@ -173,7 +189,8 @@ public class YtDlpServiceTests
 
         YtDlpDownloadResult result = await service.DownloadAsync(YouTubeFixture.VideoUrl, DownloadFormat.VideoMp4, "OUT", _ => { }, None);
 
-        Assert.Equal(new YtDlpDownloadResult(false, null, "two"), result);
+        Assert.Equal((false, (string?)null, "two"), (result.Success, result.SavedPath, result.Error));
+        Assert.Equal(["ERROR: one", "WARNING: w", "ERROR: two"], result.OutputTail);
         Assert.Contains(_f.Player.Logger.Messages, m => m.Contains("終了コード 1", StringComparison.Ordinal));
     }
 

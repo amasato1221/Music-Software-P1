@@ -9,7 +9,7 @@ namespace MusicSoftware.App.Diagnostics;
 /// 不具合やクラッシュの情報を Sentry 経由で作成者へ送る。
 /// 送るのは利用者が同意したときだけ。送る前にユーザー名・PC 名・ファイルの場所を伏せる。
 /// </summary>
-public sealed class CrashReporter : IDisposable
+public sealed class CrashReporter : IProblemReporter, IDisposable
 {
     /// <summary>
     /// 送り先（Sentry の DSN）。送ることしかできない値なので、公開リポジトリに書いてよい。
@@ -68,6 +68,32 @@ public sealed class CrashReporter : IDisposable
         }
     }
 
+    /// <summary>例外ではない失敗（YouTube 取り込みの失敗など）を送る（同意がなければ何もしない）。</summary>
+    public void Report(ProblemReport report)
+    {
+        try
+        {
+            var e = new SentryEvent
+            {
+                Message = new SentryMessage { Message = report.Summary },
+                Level = SentryLevel.Warning,
+            };
+            e.SetTag("category", report.Category);
+            e.SetFingerprint(report.Category, report.Summary);   // 同じ種類・同じ要約は1つの issue にまとめる
+            foreach (KeyValuePair<string, string?> item in report.Details)
+            {
+                e.SetExtra(item.Key, item.Value);
+            }
+
+            SentrySdk.CaptureEvent(e);
+            SentrySdk.Flush(TimeSpan.FromSeconds(2));
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("失敗の報告の送信に失敗しました", ex);
+        }
+    }
+
     /// <summary>送る直前に呼ばれる。送らないときは null を返す。</summary>
     private SentryEvent? Prepare(SentryEvent e)
     {
@@ -94,6 +120,12 @@ public sealed class CrashReporter : IDisposable
                 frame.AbsolutePath = _scrubber.Scrub(frame.AbsolutePath);
                 frame.FileName = _scrubber.Scrub(frame.FileName);
             }
+        }
+
+        // 追加の情報（YouTube のリンクや yt-dlp の出力など）も伏せる
+        foreach (KeyValuePair<string, object?> item in e.Extra.ToList())
+        {
+            e.SetExtra(item.Key, _scrubber.Scrub(item.Value?.ToString()));
         }
 
         e.SetExtra("log", _scrubber.Scrub(CrashReportPolicy.Tail(_readLog())));

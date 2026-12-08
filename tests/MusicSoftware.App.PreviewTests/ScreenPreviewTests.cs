@@ -58,6 +58,9 @@ public class ScreenPreviewTests
 
     private static void Capture()
     {
+        // テスト実行時の入口はテストホストなので、"/Assets/app.ico" などの相対パックURIを
+        // アプリ本体のアセンブリから探すように指定する（指定しないと app.ico が見つからない）。
+        Application.ResourceAssembly = typeof(App).Assembly;
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.InitializeComponent(); // App.xaml のリソース（ダークテーマ）を読み込む
         WindowTheme.Install();

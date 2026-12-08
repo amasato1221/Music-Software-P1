@@ -1,3 +1,4 @@
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Sequencer.Accompaniment;
 using MusicSoftware.Sequencer.Editing;
 using MusicSoftware.Sequencer.Harmony;

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Music;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.ViewModels;
@@ -135,6 +136,12 @@ public sealed class SamplerViewModel : ObservableObject
     /// <summary>切り出し範囲を全体に戻す</summary>
     public RelayCommand ResetRegionCommand { get; }
 
+    /// <summary>
+    /// パッドの変更履歴（音の読み込み・録音・クリア・切り出し範囲・ループ・音の高さ・音量・ゲート・立ち上がり・余韻）。
+    /// キットを開く・新しいキットにすると消える。キットのファイル保存・削除、演奏方法・オクターブは積まない。
+    /// </summary>
+    public UndoHistory History { get; } = new();
+
     /// <summary>選択中のパッド（0～15。範囲外は丸める）</summary>
     public int SelectedPadIndex
     {
@@ -176,42 +183,42 @@ public sealed class SamplerViewModel : ObservableObject
     public double RegionStart
     {
         get => Selected.Region.Start;
-        set => UpdateRegion(Selected.Region with { Start = value });
+        set => UpdateRegion(Selected.Region with { Start = value }, "鳴らし始める位置の変更");
     }
 
     /// <summary>鳴らし終わる位置（0～1）</summary>
     public double RegionEnd
     {
         get => Selected.Region.End;
-        set => UpdateRegion(Selected.Region with { End = value });
+        set => UpdateRegion(Selected.Region with { End = value }, "鳴らし終わる位置の変更");
     }
 
     /// <summary>ループの始まり（0～1）</summary>
     public double LoopStart
     {
         get => Selected.Region.LoopStart;
-        set => UpdateRegion(Selected.Region with { LoopStart = value });
+        set => UpdateRegion(Selected.Region with { LoopStart = value }, "ループ開始位置の変更");
     }
 
     /// <summary>ループの終わり（0～1）</summary>
     public double LoopEnd
     {
         get => Selected.Region.LoopEnd;
-        set => UpdateRegion(Selected.Region with { LoopEnd = value });
+        set => UpdateRegion(Selected.Region with { LoopEnd = value }, "ループ終了位置の変更");
     }
 
     /// <summary>ループするか</summary>
     public bool LoopEnabled
     {
         get => Selected.Region.LoopEnabled;
-        set => UpdateRegion(Selected.Region with { LoopEnabled = value });
+        set => UpdateRegion(Selected.Region with { LoopEnabled = value }, value ? "ループをオン" : "ループをオフ", merge: false);
     }
 
     /// <summary>元の音の高さ（0～127）</summary>
     public int RootNote
     {
         get => Selected.RootNote;
-        set => UpdateSettings(Selected with { RootNote = value });
+        set => UpdateSettings(Selected with { RootNote = value }, "元の音の高さの変更");
     }
 
     /// <summary>元の音の高さの名前（C4 など）</summary>
@@ -221,28 +228,28 @@ public sealed class SamplerViewModel : ObservableObject
     public double Volume
     {
         get => Selected.Volume;
-        set => UpdateSettings(Selected with { Volume = (float)value });
+        set => UpdateSettings(Selected with { Volume = (float)value }, "音量の変更");
     }
 
     /// <summary>離したら止めるか（false なら最後まで鳴らす）</summary>
     public bool IsGate
     {
         get => Selected.Gate;
-        set => UpdateSettings(Selected with { Gate = value });
+        set => UpdateSettings(Selected with { Gate = value }, "鳴らし方の変更", merge: false);
     }
 
     /// <summary>立ち上がり（ミリ秒）</summary>
     public double AttackMs
     {
         get => Selected.AttackMs;
-        set => UpdateSettings(Selected with { AttackMs = value });
+        set => UpdateSettings(Selected with { AttackMs = value }, "立ち上がりの変更");
     }
 
     /// <summary>余韻（ミリ秒）</summary>
     public double ReleaseMs
     {
         get => Selected.ReleaseMs;
-        set => UpdateSettings(Selected with { ReleaseMs = value });
+        set => UpdateSettings(Selected with { ReleaseMs = value }, "余韻の変更");
     }
 
     /// <summary>鍵盤で弾く（false ならパッドで鳴らす）</summary>
@@ -523,9 +530,10 @@ public sealed class SamplerViewModel : ObservableObject
         _engine.KeyboardPad = _selectedPadIndex;
     }
 
-    private void UpdateRegion(SampleRegion region) => UpdateSettings(Selected with { Region = region });
+    private void UpdateRegion(SampleRegion region, string operation, bool merge = true, [System.Runtime.CompilerServices.CallerMemberName] string? property = null) =>
+        UpdateSettings(Selected with { Region = region }, operation, merge, property);
 
-    private void UpdateSettings(PadSettings settings)
+    private void UpdateSettings(PadSettings settings, string operation, bool merge = true, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
     {
         PadSettings normalized = settings.Normalize();
         if (normalized == Selected)
@@ -534,12 +542,40 @@ public sealed class SamplerViewModel : ObservableObject
             return;
         }
 
-        SetPadContent(_selectedPadIndex, _pads[_selectedPadIndex] with { Settings = normalized }, refreshWaveform: false);
-        MarkDirty();
+        // スライダーのドラッグで続けて変えた同じ値は1つの操作にまとめる
+        int index = _selectedPadIndex;
+        ChangePad(operation, index, _pads[index] with { Settings = normalized }, refreshWaveform: false, merge ? (this, index, property) : null);
         RaiseSettingProperties();
     }
 
-    private void ResetRegion() => UpdateRegion(SampleRegion.Full with { LoopEnabled = Selected.Region.LoopEnabled });
+    private void ResetRegion() => UpdateRegion(SampleRegion.Full with { LoopEnabled = Selected.Region.LoopEnabled }, "切り出し範囲を全体に戻す", merge: false);
+
+    /// <summary>
+    /// パッドの中身を変えて履歴に積む。呼び出し側で「変わる」ことを確かめてから呼ぶ
+    /// （設定は同じ値なら UpdateSettings で止め、クリアは音のあるパッドでだけ実行でき、読み込み・録音は必ず新しい音になる）。
+    /// </summary>
+    private void ChangePad(string operation, int index, KitPad after, bool refreshWaveform, object? mergeKey = null)
+    {
+        KitPad before = _pads[index];
+        SetPadContent(index, after, refreshWaveform);
+        MarkDirty();
+        History.Record(new ValueChangeCommand<KitPad>($"パッド {index + 1}：{operation}", p => ApplyPad(index, p), before, after, mergeKey));
+    }
+
+    /// <summary>元に戻す・やり直しでパッドの中身を戻す。変わったパッドを選んで見えるようにする。</summary>
+    private void ApplyPad(int index, KitPad pad)
+    {
+        SetPadContent(index, pad, refreshWaveform: false);
+        MarkDirty();
+        if (index == _selectedPadIndex)
+        {
+            RefreshSelected();
+        }
+        else
+        {
+            SelectedPadIndex = index;
+        }
+    }
 
     private void SetPadContent(int index, KitPad pad, bool refreshWaveform)
     {
@@ -592,6 +628,9 @@ public sealed class SamplerViewModel : ObservableObject
         IReadOnlyList<string> files = _dialogs.OpenFiles("サンプラーに読み込む音声ファイル（複数選ぶと次のパッドへ順に入ります）", _decoder.DialogFilter, true);
         int index = _selectedPadIndex;
         int loaded = 0;
+
+        // 複数のファイルを一度に読み込んだ場合も、1回の「元に戻す」でまとめて戻す
+        using IDisposable group = History.BeginGroup("音の読み込み");
         foreach (string path in files)
         {
             if (index >= SamplerEngine.PadCount)
@@ -623,19 +662,14 @@ public sealed class SamplerViewModel : ObservableObject
     {
         // 元の設定（音の高さ・音量など）は残し、切り出し範囲だけ全体に戻す
         PadSettings settings = _pads[index].Settings with { Name = name, Region = SampleRegion.Full };
-        SetPadContent(index, new KitPad(buffer, settings), refreshWaveform: true);
-        MarkDirty();
+        ChangePad($"「{name}」を入れる", index, new KitPad(buffer, settings), refreshWaveform: true);
         if (buffer.IsTruncated)
         {
             _status.Report($"「{name}」は {SampleBuffer.MaxSeconds} 秒を超えた部分を切りました");
         }
     }
 
-    private void ClearPad()
-    {
-        SetPadContent(_selectedPadIndex, KitPad.Empty, refreshWaveform: true);
-        MarkDirty();
-    }
+    private void ClearPad() => ChangePad("クリア", _selectedPadIndex, KitPad.Empty, refreshWaveform: true);
 
     private void ToggleRecording()
     {
@@ -816,6 +850,9 @@ public sealed class SamplerViewModel : ObservableObject
         }
 
         IsDirty = false;
+
+        // 別のキットに入れ替えたので、前のキットの操作は戻せないようにする
+        History.Clear();
         _selectedPadIndex = -1;
         SelectedPadIndex = kit.KeyboardPad;
         ApplyStyleToEngine();

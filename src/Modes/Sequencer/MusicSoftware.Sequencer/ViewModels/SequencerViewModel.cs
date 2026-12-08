@@ -8,6 +8,7 @@ using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.Editing;
 using MusicSoftware.Sequencer.Engine;
+using MusicSoftware.Sequencer.Export;
 using MusicSoftware.Sequencer.Harmony;
 using MusicSoftware.Sequencer.IO;
 using MusicSoftware.Sequencer.Model;
@@ -26,9 +27,6 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>MIDI ファイルの種類</summary>
     public const string MidiFilter = "標準 MIDI ファイル (*.mid;*.midi)|*.mid;*.midi";
-
-    /// <summary>WAV ファイルの種類</summary>
-    public const string WavFilter = "WAV ファイル (*.wav)|*.wav";
 
     private const string DialogTitle = "シーケンサー";
 
@@ -69,11 +67,6 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         PianoRoll.Chord = ChordSymbol.Parse(_chordText);
         _selectedGrid = Quantizer.Grids[Math.Clamp(_settings.GridIndex, 0, Quantizer.Grids.Count - 1)];
         PianoRoll.GridTicks = _selectedGrid.Ticks;
-        if (_settings.ExportBits is not (16 or 24))
-        {
-            _settings.ExportBits = 16;
-        }
-
         Document.Changed += (_, _) => OnDocumentChanged();
         Document.ProjectReplaced += (_, _) => OnProjectReplaced();
         Document.SelectedTrackChanged += (_, _) => SyncSelectedTrack();
@@ -84,7 +77,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         SaveAsCommand = new RelayCommand(() => SaveAs());
         ImportMidiCommand = new RelayCommand(() => ImportMidi());
         ExportMidiCommand = new RelayCommand(() => ExportMidi());
-        ExportWavCommand = new RelayCommand(() => _ = ExportWavAsync(), () => !IsExporting);
+        ExportAudioCommand = new RelayCommand(() => _ = ExportAudioAsync(), () => !IsExporting);
         CancelExportCommand = new RelayCommand(CancelExport);
         UndoCommand = new RelayCommand(() => Undo(), () => Document.History.CanUndo);
         RedoCommand = new RelayCommand(() => Redo(), () => Document.History.CanRedo);
@@ -159,8 +152,16 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>選べる拍子の分母</summary>
     public IReadOnlyList<int> Denominators { get; } = new[] { 2, 4, 8, 16 };
 
-    /// <summary>選べる WAV のビット数</summary>
-    public IReadOnlyList<int> BitDepths { get; } = new[] { 16, 24 };
+    /// <summary>MP3 への変換（Windows では画面側が Media Foundation の実装を入れる）</summary>
+    public IMp3Encoder Mp3Encoder { get; set; } = new UnsupportedMp3Encoder();
+
+    /// <summary>
+    /// 書き出しダイアログを開く処理（画面側が入れる）。OK なら true。null ならダイアログを出さず書き出さない。
+    /// </summary>
+    public Func<ExportDialogViewModel, bool>? ExportDialogHandler { get; set; }
+
+    /// <summary>ディザの乱数の種（テスト用。null なら毎回変わる）</summary>
+    internal int? DitherSeed { get; set; }
 
     /// <summary>テンポ（20～300）</summary>
     public double Tempo
@@ -246,21 +247,6 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             {
                 Document.Project.Loop.Enabled = value;
                 Document.MarkSettingsChanged();
-            }
-
-            OnPropertyChanged();
-        }
-    }
-
-    /// <summary>WAV 書き出しのビット数</summary>
-    public int ExportBits
-    {
-        get => _settings.ExportBits;
-        set
-        {
-            if (value is 16 or 24)
-            {
-                _settings.ExportBits = value;
             }
 
             OnPropertyChanged();
@@ -429,7 +415,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _isRecording, value);
     }
 
-    /// <summary>WAV 書き出し中か</summary>
+    /// <summary>書き出し中か</summary>
     public bool IsExporting
     {
         get => _isExporting;
@@ -438,11 +424,11 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             // 書き出しの開始（false→true）と終了（true→false）でだけ呼ばれる
             _isExporting = value;
             OnPropertyChanged();
-            ExportWavCommand.RaiseCanExecuteChanged();
+            ExportAudioCommand.RaiseCanExecuteChanged();
         }
     }
 
-    /// <summary>WAV 書き出しの進捗（0～1）</summary>
+    /// <summary>書き出しの進捗（0～1）</summary>
     public double ExportProgress
     {
         get => _exportProgress;
@@ -483,10 +469,10 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>MIDI 書き出し</summary>
     public RelayCommand ExportMidiCommand { get; }
 
-    /// <summary>WAV 書き出し</summary>
-    public RelayCommand ExportWavCommand { get; }
+    /// <summary>音声ファイルへの書き出し（ダイアログを開く）</summary>
+    public RelayCommand ExportAudioCommand { get; }
 
-    /// <summary>WAV 書き出しの中止</summary>
+    /// <summary>書き出しの中止</summary>
     public RelayCommand CancelExportCommand { get; }
 
     /// <summary>元に戻す</summary>
@@ -624,24 +610,38 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         });
     }
 
-    /// <summary>WAV に書き出す（裏で実行、中止できる）。終わったらプレイヤーで開くか尋ねる。</summary>
+    /// <summary>
+    /// 書き出しダイアログを開き、音声ファイルへ書き出す（裏で実行、中止できる）。
+    /// ミックス全体なら終わったあと結果を示してプレイヤーで開くか尋ねる。ステムならフォルダを選ぶ。
+    /// </summary>
     /// <returns>書き出せたら true</returns>
-    public async Task<bool> ExportWavAsync()
+    public async Task<bool> ExportAudioAsync()
     {
-        if (IsExporting)
+        if (IsExporting || ExportDialogHandler is null)
         {
             return false;
         }
 
-        string? path = _context.Dialogs.SaveFile("WAV に書き出す", WavFilter, DefaultFileName(".wav"));
-        if (path is null)
+        var dialog = new ExportDialogViewModel(_settings, Mp3Encoder.IsAvailable, AudioExporter.StemTracks(Document.Project).Count);
+        if (!ExportDialogHandler(dialog) || !dialog.CanExport)
+        {
+            return false;
+        }
+
+        dialog.SaveTo(_settings);
+        ExportOptions options = dialog.ToOptions();
+        string? target = options.Scope == ExportScope.Mix
+            ? _context.Dialogs.SaveFile("音声ファイルに書き出す", ExportOptions.FilterOf(options.Format), DefaultFileName(ExportOptions.ExtensionOf(options.Format)))
+            : _context.Dialogs.PickFolder("ステムを書き出すフォルダ");
+        if (target is null)
         {
             return false;
         }
 
         StopTransport();
         SequencerProject copy = ProjectSerializer.Deserialize(ProjectSerializer.Serialize(Document.Project));
-        int bits = ExportBits;
+        string baseName = DefaultFileName(string.Empty);
+        var exporter = new AudioExporter(_context.SynthesizerFactory, Mp3Encoder) { DitherSeed = DitherSeed };
         using var cts = new CancellationTokenSource();
         _exportCancel = cts;
         ExportProgress = 0;
@@ -649,12 +649,21 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         var progress = new DispatcherProgress(_context, p => ExportProgress = p);
         try
         {
-            await Task.Run(() => WavExporter.ExportToFile(copy, _context.SynthesizerFactory, path, bits, progress, cts.Token)).ConfigureAwait(true);
-            ExportProgress = 1;
-            _context.Status.Report($"WAV に書き出しました：{Path.GetFileName(path)}");
-            if (_context.Dialogs.Confirm(DialogTitle, "書き出しが終わりました。プレイヤーで開きますか？"))
+            if (options.Scope == ExportScope.Stems)
             {
-                _context.PlaylistSink.Enqueue(new[] { path }, true);
+                IReadOnlyList<string> files = await Task.Run(() => exporter.ExportStems(copy, target, baseName, options, progress, cts.Token)).ConfigureAwait(true);
+                ExportProgress = 1;
+                _context.Status.Report($"ステムを {files.Count} 個書き出しました：{target}");
+                return true;
+            }
+
+            MixExportResult result = await Task.Run(() => exporter.ExportMix(copy, target, options, progress, cts.Token)).ConfigureAwait(true);
+            ExportProgress = 1;
+            LastExportReport = BuildReport(result);
+            _context.Status.Report($"書き出しました：{Path.GetFileName(target)}");
+            if (_context.Dialogs.Confirm(DialogTitle, $"書き出しが終わりました。\n\n{LastExportReport}\n\nプレイヤーで開きますか？"))
+            {
+                _context.PlaylistSink.Enqueue(new[] { target }, true);
                 _context.Navigator.SwitchTo(ModeIds.Player);
             }
 
@@ -662,13 +671,13 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
         catch (OperationCanceledException)
         {
-            _context.Status.Report("WAV の書き出しを中止しました。");
+            _context.Status.Report("書き出しを中止しました。");
             return false;
         }
         catch (Exception ex) when (IsFileError(ex))
         {
-            _context.Logger.Warn($"WAV の書き出しに失敗：{path}", ex);
-            _context.Dialogs.ShowError(DialogTitle, $"WAV に書き出せませんでした。\n{ex.Message}");
+            _context.Logger.Warn($"書き出しに失敗：{target}", ex);
+            _context.Dialogs.ShowError(DialogTitle, $"書き出せませんでした。\n{ex.Message}");
             return false;
         }
         finally
@@ -678,7 +687,31 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>WAV 書き出しを中止する。</summary>
+    /// <summary>最後に書き出したミックスの解析と調整の内容（画面・確認に出す文）</summary>
+    public string LastExportReport { get; private set; } = string.Empty;
+
+    /// <summary>書き出しの結果を文にする。</summary>
+    internal static string BuildReport(MixExportResult result)
+    {
+        string before = Describe(result.Before);
+        if (result.Plan is null || result.After is null)
+        {
+            return $"音量：{before}";
+        }
+
+        MasteringPlan plan = result.Plan;
+        return $"マスタリング補助：{before} → {Describe(result.After)}\n"
+            + $"低域 {Signed(plan.LowShelfDb)}dB、高域 {Signed(plan.HighShelfDb)}dB、"
+            + $"コンプ 最大 {result.CompReductionDb:0.0}dB、音量 {Signed(result.MakeupGainDb)}dB、"
+            + $"リミッター 最大 {result.LimiterReductionDb:0.0}dB";
+    }
+
+    private static string Describe(AudioAnalysis analysis) =>
+        analysis.IsSilent ? "無音" : $"{analysis.IntegratedLufs:0.0} LUFS（ピーク {analysis.PeakDb:0.0} dBFS）";
+
+    private static string Signed(double value) => value.ToString("+0.0;-0.0;0.0", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>書き出しを中止する。</summary>
     public void CancelExport() => _exportCancel?.Cancel();
 
     /// <summary>終了してよいか（未保存の変更があれば確認）。</summary>

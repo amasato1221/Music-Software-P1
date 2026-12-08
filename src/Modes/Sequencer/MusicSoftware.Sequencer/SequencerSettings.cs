@@ -17,4 +17,28 @@ public sealed class SequencerSettings
 
     /// <summary>WAV 書き出しのビット数（16 / 24）</summary>
     public int ExportBits { get; set; } = 16;
+
+    /// <summary>書き出しの形式（AudioFormat の名前。null なら ExportBits から決める＝以前の設定の引き継ぎ）</summary>
+    public string? ExportFormat { get; set; }
+
+    /// <summary>MP3 のビットレート（kbps）</summary>
+    public int Mp3BitrateKbps { get; set; } = 192;
+
+    /// <summary>16bit に落とすときディザをかけるか</summary>
+    public bool ExportDither { get; set; } = true;
+
+    /// <summary>トラックごと（ステム）に書き出すか</summary>
+    public bool ExportStems { get; set; }
+
+    /// <summary>マスタリング補助をかけるか</summary>
+    public bool MasteringEnabled { get; set; }
+
+    /// <summary>マスタリング補助のキャラクター（MasteringCharacter の名前）</summary>
+    public string MasteringCharacter { get; set; } = "Balanced";
+
+    /// <summary>マスタリング補助のかかり具合（0～100%）</summary>
+    public int MasteringAmount { get; set; } = 50;
+
+    /// <summary>マスタリング補助の目標ラウドネス（LUFS）</summary>
+    public double MasteringTargetLufs { get; set; } = -14;
 }

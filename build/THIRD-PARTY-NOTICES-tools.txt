@@ -1,0 +1,22 @@
+Music Software P1 に同梱している外部ツール
+==========================================
+
+「URLから取り込み」機能は、次のツールを別のプログラムとして起動して使います。
+アプリ本体とは結合していません。各ツールのライセンス文は同じフォルダの LICENSE ファイルにあります。
+
+1. yt-dlp（yt-dlp\yt-dlp.exe）
+   ライセンス: The Unlicense（パブリックドメイン）
+   入手元・ソースコード: https://github.com/yt-dlp/yt-dlp
+
+2. FFmpeg（ffmpeg\ffmpeg.exe、ffprobe.exe、*.dll）
+   ライセンス: GNU Lesser General Public License version 2.1 以降（LGPL 版のビルド）
+   ビルドの入手元: https://github.com/BtbN/FFmpeg-Builds （ファイル名 ffmpeg-n<系列>-latest-win64-lgpl-shared-<系列>.zip）
+   ソースコード: https://ffmpeg.org/download.html および https://git.ffmpeg.org/ffmpeg.git
+   ビルドの手順: https://github.com/BtbN/FFmpeg-Builds
+   このビルドには GPL のみの部品（x264、x265 など）は含まれていません。
+
+3. Deno（deno\deno.exe）
+   ライセンス: MIT License
+   入手元・ソースコード: https://github.com/denoland/deno
+
+yt-dlp はアプリの中から自動で更新され、更新版は %LOCALAPPDATA%\MusicSoftwareP1\tools\yt-dlp.exe に置かれます。

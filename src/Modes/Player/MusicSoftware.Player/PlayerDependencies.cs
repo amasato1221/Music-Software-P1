@@ -1,4 +1,5 @@
 using MusicSoftware.Core.Services;
+using MusicSoftware.Player.Download;
 using MusicSoftware.Player.Playback;
 using MusicSoftware.Player.Services;
 
@@ -39,4 +40,7 @@ public sealed class PlayerDependencies
 
     /// <summary>裏のスレッドで処理を動かす（テストではその場で実行する）</summary>
     public Func<Action, Task> RunInBackground { get; init; } = Task.Run;
+
+    /// <summary>YouTube 取り込みの部品（null なら取り込みは使えない）</summary>
+    public YouTubeImportDependencies? YouTube { get; init; }
 }

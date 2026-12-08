@@ -24,6 +24,9 @@ public sealed class RecorderSettings
     /// <summary>チューナーを表示するか</summary>
     public bool TunerEnabled { get; set; } = true;
 
+    /// <summary>試聴にエフェクトをかけるか</summary>
+    public bool PreviewWithEffects { get; set; } = true;
+
     /// <summary>MP3 のビットレート（kbps）</summary>
     public int Mp3BitrateKbps { get; set; } = 192;
 

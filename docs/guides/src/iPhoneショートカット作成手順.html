@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>iPhone のショートカット「音楽ソフトへ送る」の作り方</title>
+<!-- この HTML から docs/guides/iPhoneショートカット作成手順.pdf を作る（Chromium で A4 に印刷）。手順の文は src/MusicSoftware.Core/PhoneImport/ShortcutGuide.cs と同じにする -->
+<style>
+@page { size: A4; margin: 16mm 15mm; }
+body { font-family: "Noto Sans CJK JP", "Yu Gothic", "Meiryo", sans-serif; color: #1f2328; font-size: 10.5pt; line-height: 1.7; }
+h1 { font-size: 19pt; margin: 0 0 2mm; }
+.sub { color: #57606a; margin: 0 0 6mm; }
+h2 { font-size: 13.5pt; border-left: 5px solid #3d7eff; padding-left: 3mm; margin: 7mm 0 3mm; }
+ol.steps { padding-left: 0; list-style: none; counter-reset: step; }
+ol.steps > li { counter-increment: step; position: relative; padding: 2.5mm 3mm 2.5mm 12mm; margin-bottom: 2.5mm; background: #f6f8fa; border-radius: 3mm; break-inside: avoid; }
+ol.steps > li::before { content: counter(step); position: absolute; left: 3mm; top: 2.4mm; width: 6.5mm; height: 6.5mm; border-radius: 50%; background: #3d7eff; color: #fff; text-align: center; font-weight: bold; line-height: 6.5mm; font-size: 10pt; }
+.note { background: #fff8e5; border: 1px solid #f0d48a; border-radius: 3mm; padding: 2.5mm 4mm; margin: 3mm 0; break-inside: avoid; }
+.ok { background: #eef6ee; border: 1px solid #9fd29f; border-radius: 3mm; padding: 2.5mm 4mm; margin: 3mm 0; break-inside: avoid; }
+code, .key { font-family: "Noto Sans Mono CJK JP", monospace; background: #eef1f4; border-radius: 1.5mm; padding: 0 1.5mm; }
+b.ui { color: #0a58ca; }
+.figure { display: flex; gap: 6mm; align-items: flex-start; margin: 3mm 0; break-inside: avoid; }
+.phone { width: 62mm; border: 2.2mm solid #2b2d31; border-radius: 7mm; padding: 4mm 3mm; background: #fff; font-size: 8.5pt; }
+.phone .title { font-weight: bold; text-align: center; margin-bottom: 2mm; }
+.action { border: 1px solid #c9d1d9; border-radius: 2.5mm; padding: 2mm 2.5mm; margin-bottom: 2mm; background: #f6f8fa; }
+.action .name { font-weight: bold; color: #0a58ca; }
+.caption { flex: 1; }
+table { border-collapse: collapse; width: 100%; margin: 2mm 0; }
+th, td { border: 1px solid #d0d7de; padding: 1.5mm 2.5mm; text-align: left; vertical-align: top; }
+th { background: #f6f8fa; width: 34%; }
+.page-break { break-before: page; }
+.footer { color: #57606a; font-size: 8.5pt; margin-top: 8mm; }
+</style>
+</head>
+<body>
+
+<h1>iPhone のショートカット「音楽ソフトへ送る」の作り方</h1>
+<p class="sub">Music Software P1 ／ ボイスメモの録音を、共有ボタンから PC のアプリへ送るための手順（作るのは一度だけ）</p>
+
+<div class="ok"><b>できるようになること：</b>iPhone の「ボイスメモ」で録音を選び、<b class="ui">「共有」→「音楽ソフトへ送る」</b>を押すだけで、同じ Wi-Fi の PC のアプリに録音が届きます。届いた録音は、既定では「録音・エフェクト」の録音一覧に入ります（取り込み先はアプリの <b class="ui">ツール → 設定 → スマホから取り込み</b> で変えられます）。</div>
+
+<h2>準備（PC 側）</h2>
+<ol class="steps">
+  <li>PC と iPhone を<b>同じ Wi-Fi</b> につなぎます。</li>
+  <li>アプリのメニュー <b class="ui">ツール → スマホから取り込み…</b> を開きます。初めてのときは Windows のファイアウォールの確認が出るので、<b>「プライベート ネットワーク」</b>で許可します。</li>
+  <li>画面の<b>「ショートカット用の URL（PC 名）」</b>を使います。iPhone で受け取りページ（QR コードを読むと開くページ）を開くと、同じ URL がページの下にあり<b class="ui">「URL をコピー」</b>で iPhone にコピーできます。<br>例：<code>http://desktop-abc.local:48321/upload?k=（32文字の合言葉）</code></li>
+</ol>
+<div class="note">URL の中の合言葉は、他の人に教えないでください。知っている人は同じ Wi-Fi から録音を送れます。心配なときは受け取り画面の<b class="ui">「合言葉を作り直す」</b>で変えられます（その後はショートカットの URL を貼り直します）。</div>
+
+<h2>ショートカットを作る（iPhone 側、一度だけ）</h2>
+<ol class="steps">
+  <li>iPhone の「ショートカット」アプリを開き、右上の「＋」を押す。上の名前を「音楽ソフトへ送る」にする。</li>
+  <li>下の「ⓘ」（詳細）を押し、「共有シートに表示」をオンにして「完了」を押す。</li>
+  <li>上に出る「共有シートから〇〇を入力として受け取る」の〇〇を押し、「ファイル」と「メディア」だけを選ぶ。</li>
+  <li>下の検索で「URLの内容を取得」を探して追加し、「URL」の所に PC の受け取り画面の「ショートカット用の URL」を貼り付ける。</li>
+  <li>「URLの内容を取得」の「＞」を押し、「方法」を「POST」、「本文を要求」を「フォーム」にする。</li>
+  <li>「新規フィールドを追加」→「ファイル」を選び、キーに <code>file</code>（半角小文字）と入れ、値には「ショートカットの入力」を選ぶ。</li>
+  <li>検索で「結果を表示」を追加する（送った結果が iPhone に表示されます）。右上の「完了」で保存する。</li>
+</ol>
+
+<div class="figure">
+  <div class="phone">
+    <div class="title">音楽ソフトへ送る</div>
+    <div class="action">共有シートから <b>ファイル、メディア</b> を入力として受け取る</div>
+    <div class="action"><span class="name">URLの内容を取得</span><br>
+      URL：http://〇〇.local:48321/upload?k=…<br>
+      方法：<b>POST</b><br>
+      本文を要求：<b>フォーム</b><br>
+      ファイル　<code>file</code>：ショートカットの入力</div>
+    <div class="action"><span class="name">結果を表示</span><br>URLの内容</div>
+  </div>
+  <div class="caption">
+    <p><b>完成したショートカットの形（模式図）</b></p>
+    <p>上から順に「入力を受け取る」「URLの内容を取得」「結果を表示」の3つが並んでいれば完成です。</p>
+    <p>iOS の版によって、ボタンや項目の名前・場所が少し違うことがあります。そのときは同じ意味の項目を選んでください。</p>
+  </div>
+</div>
+
+<h2>使い方（毎回）</h2>
+<ol class="steps">
+  <li>PC で「ツール → スマホから取り込み」を開く（設定で「常に受け付ける」をオンにしていれば不要）。</li>
+  <li>ボイスメモで録音を選び、「…」→「共有」→「音楽ソフトへ送る」を押す。</li>
+  <li>初回だけ「ローカルネットワーク上のデバイスの検索および接続」や「〇〇への接続を許可」が出るので「許可」を押す。</li>
+</ol>
+<div class="ok">送ると、iPhone に「○ 新規録音.m4a：録音・エフェクト（録音一覧）に入れました」のような結果が表示されます。PC の受け取り画面の「受け取ったもの」とステータスバーにも出ます。m4a は WAV に変換して入ります。</div>
+
+<table>
+  <tr><th>受け付ける形式</th><td>m4a・wav・mp3・aac（1ファイル 500MB まで、複数可）</td></tr>
+  <tr><th>受け取ったファイルの置き場所</th><td><code>ミュージック\MusicSoftwareP1\スマホから\</code>（取り込み先が「録音・エフェクト」のときは録音フォルダへ移します）</td></tr>
+  <tr><th>受け付ける時間</th><td>受け取り画面を開いてから10分（画面を閉じると止まります）。設定の「アプリの起動中は、受け取り画面を開いていなくても受け付ける」をオンにすると、起動中はいつでも受け付けます</td></tr>
+  <tr><th>ブラウザから送る方法</th><td>受け取り画面の QR コードを iPhone のカメラで読み、開いたページの「録音ファイルを選んで送る」から送れます（ボイスメモの録音は、先に「"ファイル"に保存」してから選びます）</td></tr>
+</table>
+
+<h2>届かないとき</h2>
+<ol class="steps">
+  <li>iPhone と PC が同じ Wi-Fi につながっているか確認する。</li>
+  <li>PC の受け取り画面が「受け付け中」になっているか確認する。</li>
+  <li>PC 名の URL（〇〇.local）で届かないときは、IP アドレスの URL に貼り替える（PC の IP アドレスが変わったら貼り直しが必要）。</li>
+  <li>PC で初めて受け付けたとき Windows のファイアウォールの確認が出たら、「プライベート ネットワーク」で許可する。</li>
+  <li>合言葉を作り直した後は、ショートカットの URL を新しいものに貼り直す。</li>
+</ol>
+<table>
+  <tr><th>iPhone に出る結果</th><th style="width:auto">意味と対処</th></tr>
+  <tr><td>合言葉が違います</td><td>URL が古い。PC の受け取り画面の URL を貼り直す</td></tr>
+  <tr><td>この形式は受け付けません</td><td>m4a・wav・mp3・aac 以外のファイル</td></tr>
+  <tr><td>ファイルが大きすぎます</td><td>1ファイル 500MB を超えている</td></tr>
+  <tr><td>（つながらない・時間切れ）</td><td>Wi-Fi が違う、受け付けが止まっている、ファイアウォールで許可していない</td></tr>
+</table>
+
+<p class="footer">AirDrop は Apple 製品どうしの機能のため、Windows のアプリでは受け取れません。この手順はその代わりに、iPhone 標準の「ショートカット」アプリを使って送る方法です。</p>
+</body>
+</html>

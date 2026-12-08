@@ -20,7 +20,7 @@ public partial class MainWindow : Window
     private readonly ShellViewModel _shell;
     private readonly AppServices _services;
     private readonly DispatcherTimer _statusTimer;
-    private bool _closingConfirmed;
+    private readonly WindowCloseGuard _closeGuard = new();
 
     /// <summary>作成する。</summary>
     public MainWindow(ShellViewModel shell, IReadOnlyList<IModeViewFactory> factories, AppServices services)
@@ -53,22 +53,55 @@ public partial class MainWindow : Window
     protected override async void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
-        if (_closingConfirmed)
+        CloseRequestAction action = _closeGuard.OnCloseRequested();
+        if (action == CloseRequestAction.Allow)
         {
             return;
         }
 
-        // 未保存のデータがあるモードに確認してから閉じる
+        // 未保存のデータがあるモードに確認してから閉じる（確認中に重ねて押された場合は止めるだけ）
         e.Cancel = true;
-        if (!await _shell.CanCloseAsync())
+        if (action == CloseRequestAction.CancelOnly)
+        {
+            return;
+        }
+
+        bool canClose;
+        try
+        {
+            canClose = await _shell.CanCloseAsync();
+        }
+        catch
+        {
+            // 確認中の状態のままだと二度と閉じられなくなるため、未確認に戻してから例外を伝える
+            _closeGuard.CompleteCheck(false);
+            throw;
+        }
+
+        if (!_closeGuard.CompleteCheck(canClose))
         {
             return;
         }
 
         _statusTimer.Stop();
         _shell.Shutdown(CapturePlacement());
-        _closingConfirmed = true;
-        Close();
+
+        // 確認がすぐ終わるとここはまだ Closing の処理中で、Close() を呼ぶと例外になる（Sentry MUSIC-SOFTWARE-P1-1）。
+        // Closing が終わってから呼び直す。その間に閉じていれば（Windows の終了など）呼ばない。
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
+        {
+            if (_closeGuard.ShouldInvokeClose)
+            {
+                Close();
+            }
+        }));
+    }
+
+    /// <inheritdoc />
+    protected override void OnClosed(EventArgs e)
+    {
+        _closeGuard.MarkClosed();
+        base.OnClosed(e);
     }
 
     private void BuildTabs(IReadOnlyList<IModeViewFactory> factories)

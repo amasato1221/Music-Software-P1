@@ -11,6 +11,7 @@ using MusicSoftware.Sequencer.Engine;
 using MusicSoftware.Sequencer.Harmony;
 using MusicSoftware.Sequencer.IO;
 using MusicSoftware.Sequencer.Model;
+using MusicSoftware.Sequencer.Notation;
 using MusicSoftware.Sequencer.Recording;
 
 namespace MusicSoftware.Sequencer.ViewModels;
@@ -50,6 +51,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     private string _progressionText = "C | Am | F | G7";
     private string? _progressionError;
     private bool _disposed;
+    private SequencerDisplay _display = SequencerDisplay.PianoRoll;
 
     /// <summary>作成する。</summary>
     public SequencerViewModel(ModeContext context)
@@ -69,6 +71,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         PianoRoll.Chord = ChordSymbol.Parse(_chordText);
         _selectedGrid = Quantizer.Grids[Math.Clamp(_settings.GridIndex, 0, Quantizer.Grids.Count - 1)];
         PianoRoll.GridTicks = _selectedGrid.Ticks;
+        Score = new ScoreViewModel(Document, PianoRoll) { IsNoteAllowed = IsNoteAllowed };
+        Score.PreviewRequested += (_, e) => PreviewNote(e);
+        Score.StatusMessage += (_, message) => _context.Status.Report(message);
         if (_settings.ExportBits is not (16 or 24))
         {
             _settings.ExportBits = 16;
@@ -101,6 +106,11 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         AddTrackCommand = new RelayCommand(() => AddTrack(), () => Document.Project.Tracks.Count < SequencerProject.MaxTracks);
         RemoveTrackCommand = new RelayCommand(() => RemoveTrack(), () => Document.Project.Tracks.Count > 1);
         InputProgressionCommand = new RelayCommand(() => InputProgression());
+        InsertChordDiagramCommand = new RelayCommand(() => Score.InsertChordDiagram(PianoRoll.Selection.Count > 0 ? PianoRoll.Selection.Min(n => n.StartTick) : PositionTick));
+        StringUpCommand = new RelayCommand(() => Score.ChangeString(-1));
+        StringDownCommand = new RelayCommand(() => Score.ChangeString(1));
+        ResetStringsCommand = new RelayCommand(() => Score.ResetStrings());
+        ApplyLengthCommand = new RelayCommand(() => Score.ApplyInputDurationToSelection());
 
         _sourceHandle = context.AudioOutput.AddSource(Player, "シーケンサー");
         OnProjectReplaced();
@@ -109,6 +119,59 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>編集中のデータ</summary>
     public SequencerDocument Document { get; } = new();
+
+    /// <summary>楽譜・TAB譜</summary>
+    public ScoreViewModel Score { get; }
+
+    /// <summary>右側の表示の選択肢</summary>
+    public IReadOnlyList<KeyValuePair<SequencerDisplay, string>> Displays { get; } = new[]
+    {
+        new KeyValuePair<SequencerDisplay, string>(SequencerDisplay.PianoRoll, "ピアノロール"),
+        new KeyValuePair<SequencerDisplay, string>(SequencerDisplay.Score, "楽譜"),
+        new KeyValuePair<SequencerDisplay, string>(SequencerDisplay.Tab, "TAB譜"),
+        new KeyValuePair<SequencerDisplay, string>(SequencerDisplay.ScoreAndTab, "楽譜＋TAB"),
+    };
+
+    /// <summary>右側の表示（ピアノロール／楽譜／TAB譜／楽譜＋TAB）</summary>
+    public SequencerDisplay Display
+    {
+        get => _display;
+        set
+        {
+            if (SetProperty(ref _display, value))
+            {
+                Score.View = value switch
+                {
+                    SequencerDisplay.Tab => ScoreView.Tab,
+                    SequencerDisplay.ScoreAndTab => ScoreView.ScoreAndTab,
+                    _ => ScoreView.Score,
+                };
+                OnPropertyChanged(nameof(IsPianoRollVisible));
+                OnPropertyChanged(nameof(IsScoreVisible));
+            }
+        }
+    }
+
+    /// <summary>ピアノロールを表示しているか</summary>
+    public bool IsPianoRollVisible => _display == SequencerDisplay.PianoRoll;
+
+    /// <summary>楽譜・TAB譜を表示しているか</summary>
+    public bool IsScoreVisible => _display != SequencerDisplay.PianoRoll;
+
+    /// <summary>コードダイアグラムを挿入する（選択中の最初の音、なければ再生位置）</summary>
+    public RelayCommand InsertChordDiagramCommand { get; }
+
+    /// <summary>選択中の音を1つ高い弦へ</summary>
+    public RelayCommand StringUpCommand { get; }
+
+    /// <summary>選択中の音を1つ低い弦へ</summary>
+    public RelayCommand StringDownCommand { get; }
+
+    /// <summary>選択中の音の弦を自動に戻す</summary>
+    public RelayCommand ResetStringsCommand { get; }
+
+    /// <summary>選択中の音の長さを、入力する長さにする</summary>
+    public RelayCommand ApplyLengthCommand { get; }
 
     /// <summary>ピアノロール</summary>
     public PianoRollViewModel PianoRoll { get; }

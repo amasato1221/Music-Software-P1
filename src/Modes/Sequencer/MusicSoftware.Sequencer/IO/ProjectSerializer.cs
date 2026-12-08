@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MusicSoftware.Sequencer.Harmony;
 using MusicSoftware.Sequencer.Model;
+using MusicSoftware.Sequencer.Notation;
 
 namespace MusicSoftware.Sequencer.IO;
 
@@ -104,7 +105,35 @@ public static class ProjectSerializer
             foreach (NoteEvent note in track.Notes)
             {
                 note.Velocity = Math.Clamp(note.Velocity, 1, 127);
+                if (note.TabString is < 1 or > TabTunings.MaxStrings)
+                {
+                    note.TabString = null;
+                }
             }
+
+            NormalizeNotation(track);
         }
+    }
+
+    /// <summary>楽譜・TAB譜の設定の範囲外の値を直す（古いファイルには設定がないので既定値にする）。</summary>
+    private static void NormalizeNotation(SequencerTrack track)
+    {
+        track.Notation ??= new TrackNotation();
+        TrackNotation n = track.Notation;
+        if (!Enum.IsDefined(n.Clef))
+        {
+            n.Clef = ClefMode.Auto;
+        }
+
+        if (!TabTunings.IsValid(n.TuningNotes))
+        {
+            n.TuningNotes = TabTunings.GuitarStandard.OpenNotes.ToList();
+            n.TuningName = TabTunings.GuitarStandard.Name;
+        }
+
+        n.TuningName ??= TabTunings.FindByNotes(n.TuningNotes)?.Name ?? TabTunings.CustomName;
+        n.ChordDiagrams = (n.ChordDiagrams ?? new List<ChordDiagramMark>())
+            .Where(d => d is not null && d.Tick >= 0 && !string.IsNullOrWhiteSpace(d.ChordName) && d.Frets is not null)
+            .ToList();
     }
 }

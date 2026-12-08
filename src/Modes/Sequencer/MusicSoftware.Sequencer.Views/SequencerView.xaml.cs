@@ -40,12 +40,32 @@ public partial class SequencerView : UserControl
         if (ViewModel.IsPlaying)
         {
             Roll.FollowPlayhead(ViewModel.PositionTick);
+            FollowScore(ViewModel.PositionTick);
         }
         else if (wasPlaying)
         {
             Roll.InvalidateVisual();
+            ScoreCanvas.Playhead = null;
         }
     }
+
+    // 再生中は、再生位置の段が見えるように縦にスクロールする
+    private void FollowScore(long tick)
+    {
+        if (!ViewModel.IsScoreVisible)
+        {
+            return;
+        }
+
+        ScoreCanvas.Playhead = tick;
+        if (ScoreCanvas.SystemBoundsAt(tick) is (double top, double height)
+            && (top < ScoreScroll.VerticalOffset || top + height > ScoreScroll.VerticalOffset + ScoreScroll.ViewportHeight))
+        {
+            ScoreScroll.ScrollToVerticalOffset(top);
+        }
+    }
+
+    private void OnPrintScore(object sender, RoutedEventArgs e) => ScorePrinter.Print(ViewModel);
 
     private void UpdateScrollBars()
     {

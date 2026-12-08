@@ -1,3 +1,4 @@
+using MusicSoftware.Recorder.Effects.Plugins;
 using NAudio.Wave;
 
 namespace MusicSoftware.Recorder.Effects;
@@ -5,6 +6,7 @@ namespace MusicSoftware.Recorder.Effects;
 /// <summary>
 /// エフェクトを順番に並べたもの。並びの変更は UI スレッド、音の処理は音声スレッドで行われるため、
 /// 並びは「変更のたびに配列を作り直す」方式にしてロックなしで読めるようにしている。
+/// 並びから外れた IDisposable のエフェクト（VST3 プラグイン）は閉じる。
 /// </summary>
 public sealed class EffectChain
 {
@@ -65,6 +67,33 @@ public sealed class EffectChain
         Update([.. effects]);
     }
 
+    /// <summary>
+    /// VST3 プラグインを指定のサンプリング周波数で読み込む（UI スレッド）。
+    /// 読み込めなかったものの「名前: 理由」の一覧を返す（すべて読み込めたら空）。
+    /// </summary>
+    public IReadOnlyList<string> LoadPlugins(int sampleRate)
+    {
+        var failures = new List<string>();
+        foreach (Vst3Effect plugin in _effects.OfType<Vst3Effect>())
+        {
+            if (!plugin.EnsureLoaded(sampleRate))
+            {
+                failures.Add($"{plugin.Name}: {plugin.LastError}");
+            }
+        }
+
+        return failures;
+    }
+
+    /// <summary>並びはそのままにして、IDisposable のエフェクト（VST3 プラグイン）を閉じる（終了時）。</summary>
+    public void DisposeEffects()
+    {
+        foreach (IDisposable effect in _effects.OfType<IDisposable>())
+        {
+            effect.Dispose();
+        }
+    }
+
     /// <summary>全エフェクトの内部状態（残響など）を消す。</summary>
     public void Reset()
     {
@@ -93,7 +122,16 @@ public sealed class EffectChain
 
     private void Update(IEffect[] effects)
     {
+        IEffect[] old = _effects;
         _effects = effects;
+        foreach (IEffect removed in old)
+        {
+            if (removed is IDisposable disposable && Array.IndexOf(effects, removed) < 0)
+            {
+                disposable.Dispose();
+            }
+        }
+
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

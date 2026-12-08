@@ -1,3 +1,5 @@
+using MusicSoftware.Core.PhoneImport;
+
 namespace MusicSoftware.Core.Settings;
 
 /// <summary>アプリ全体の設定（区画 "app"）。</summary>
@@ -32,6 +34,15 @@ public sealed class AppSettings
 
     /// <summary>MIDI コマンドの割り当て（コマンドID → "CC:0:20" など）</summary>
     public Dictionary<string, string>? MidiBindings { get; set; }
+
+    /// <summary>スマホから受け取った録音を入れる先</summary>
+    public PhoneImportDestination PhoneImportDestination { get; set; } = PhoneImportDestination.Recorder;
+
+    /// <summary>アプリの起動中は、受け取り画面を開いていなくてもスマホから受け付けるか</summary>
+    public bool PhoneImportAlwaysOn { get; set; }
+
+    /// <summary>スマホから送るときの合言葉（初回に自動で作る）</summary>
+    public string? PhoneImportKey { get; set; }
 
     /// <summary>バッファの選択肢（ミリ秒）</summary>
     public static IReadOnlyList<int> BufferChoices { get; } = new[] { 20, 30, 50, 80, 100, 150, 200 };

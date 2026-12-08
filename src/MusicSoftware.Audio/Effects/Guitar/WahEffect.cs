@@ -36,8 +36,8 @@ public sealed class WahEffect : EffectBase
                 Key = "mode", Name = "モード", Min = 0, Max = 2, Default = 0, Labels = ModeNames.ToArray(),
             },
             new EffectParameter { Key = "pedal", Name = "ペダル", Min = 0, Max = 100, Default = 50, Unit = "%" },
-            new EffectParameter { Key = "sensitivity", Name = "感度", Min = 0, Max = 100, Default = 50, Unit = "%" },
-            new EffectParameter { Key = "rate", Name = "速さ", Min = 0.1f, Max = 8, Default = 1.5f, Unit = "Hz" },
+            new EffectParameter { Key = "sensitivity", Name = "感度（オート）", Min = 0, Max = 100, Default = 50, Unit = "%" },
+            new EffectParameter { Key = "rate", Name = "速さ（ゆらし）", Min = 0.1f, Max = 8, Default = 1.5f, Unit = "Hz" },
             new EffectParameter { Key = "resonance", Name = "クセの強さ", Min = 1, Max = 10, Default = 4 },
             new EffectParameter { Key = "mix", Name = "ミックス", Min = 0, Max = 100, Default = 100, Unit = "%" })
     {

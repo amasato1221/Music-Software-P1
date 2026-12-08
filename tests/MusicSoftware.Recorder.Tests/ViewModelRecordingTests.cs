@@ -30,7 +30,7 @@ public class ViewModelRecordingTests : ViewModelTestBase
         Assert.Equal(Env.RecordingFolder, vm.RecordingFolder);
         Assert.Equal(new[] { "ノイズゲート", "リバーブ", "ディレイ" }, vm.Effects.Select(e => e.Name));
         Assert.Same(vm.Chain.Effects[0], vm.Effects[0].Effect);
-        Assert.Empty(vm.Presets);
+        Assert.Equal(BuiltInPresets.Names, vm.Presets);
         Assert.False(vm.IsMonitorOn);
         Assert.Equal("モニター OFF", vm.MonitorText);
         Assert.Equal(RecordingState.Stopped, vm.State);
@@ -39,7 +39,7 @@ public class ViewModelRecordingTests : ViewModelTestBase
         Assert.Equal(new[] { 44100, 48000 }, vm.SampleRates);
         Assert.Equal(new[] { 16, 24 }, vm.BitDepths);
         Assert.Equal(new[] { 1, 2 }, vm.ChannelOptions.Select(c => c.Channels));
-        Assert.Equal(6, vm.EffectTypes.Count);
+        Assert.Equal(EffectFactory.Types.Count, vm.EffectTypes.Count);
         Assert.True(vm.IsMp3Available);
         Assert.False(vm.IsInputRunning);
         Assert.Null(vm.CurrentFilePath);

@@ -57,7 +57,7 @@ public class ViewModelLibraryTests : ViewModelTestBase
         using RecorderViewModel vm = Create();
         vm.PresetName = " ボーカル ";
         vm.SavePresetCommand.Execute(null);
-        Assert.Equal(new[] { "ボーカル" }, vm.Presets);
+        Assert.Equal(BuiltInPresets.Names.Append("ボーカル"), vm.Presets);
         Assert.Equal("ボーカル", vm.SelectedPreset);
         Assert.Contains("保存しました", Env.Status.Messages[^1]);
 
@@ -146,7 +146,7 @@ public class ViewModelLibraryTests : ViewModelTestBase
         vm.SavePresetCommand.Execute(null);
         Env.Dialogs.ConfirmAnswers.Enqueue(false);
         vm.DeletePresetCommand.Execute(null);
-        Assert.Single(vm.Presets);
+        Assert.Equal(BuiltInPresets.Names.Count + 1, vm.Presets.Count);
 
         Env.Files.DeleteError = new IOException("消せない");
         Env.Dialogs.ConfirmAnswers.Enqueue(true);
@@ -156,7 +156,7 @@ public class ViewModelLibraryTests : ViewModelTestBase
         Env.Files.DeleteError = null;
         Env.Dialogs.ConfirmAnswers.Enqueue(true);
         vm.DeletePresetCommand.Execute(null);
-        Assert.Empty(vm.Presets);
+        Assert.Equal(BuiltInPresets.Names, vm.Presets);
         Assert.Null(vm.SelectedPreset);
     }
 
@@ -166,7 +166,7 @@ public class ViewModelLibraryTests : ViewModelTestBase
         Directory.CreateDirectory(Env.PresetFolder);
         Env.Files.EnumerateError = new UnauthorizedAccessException("拒否");
         using RecorderViewModel vm = Create();
-        Assert.Empty(vm.Presets);
+        Assert.Equal(BuiltInPresets.Names, vm.Presets);
         Assert.Contains(Env.Logger.Messages, m => m.StartsWith("WARN プリセットの一覧"));
     }
 

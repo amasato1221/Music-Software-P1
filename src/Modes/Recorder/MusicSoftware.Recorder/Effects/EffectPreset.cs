@@ -35,19 +35,18 @@ public static class EffectChainSerializer
     public static List<EffectState> ToStates(EffectChain chain)
     {
         ArgumentNullException.ThrowIfNull(chain);
-        return ToStates(chain.Effects);
+        return StatesOf(chain.Effects);
     }
 
     /// <summary>エフェクトの並びを保存内容にする。ペダルボードは中のペダルも保存する。</summary>
-    public static List<EffectState> ToStates(IEnumerable<IEffect> effects)
+    private static List<EffectState> StatesOf(IEnumerable<IEffect> effects)
     {
-        ArgumentNullException.ThrowIfNull(effects);
         return effects.Select(e => new EffectState
         {
             Type = e.TypeId,
             Enabled = e.Enabled,
             Values = e.Parameters.ToDictionary(p => p.Key, p => p.Value),
-            Branches = e is PedalboardEffect board ? board.Branches.Select(b => ToStates(b.Pedals)).ToList() : null,
+            Branches = e is PedalboardEffect board ? board.Branches.Select(b => StatesOf(b.Pedals)).ToList() : null,
         }).ToList();
     }
 

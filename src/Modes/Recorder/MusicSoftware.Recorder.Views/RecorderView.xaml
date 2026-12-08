@@ -90,13 +90,13 @@
                     <c:LevelMeterView Grid.Row="2" Grid.Column="1" Level="{Binding RightLevel}" />
                     <TextBlock Grid.Column="2" Grid.RowSpan="3" Text="{Binding LevelText}" Width="150" Margin="8,0" VerticalAlignment="Center" />
                 </Grid>
-                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <WrapPanel Margin="0,8,0,0">
                     <Button Content="⏺ 録音" Width="80" Command="{Binding RecordCommand}" Foreground="Firebrick" FontWeight="Bold" />
                     <Button Content="⏸ 一時停止" Width="80" Margin="4,0" Command="{Binding PauseCommand}" />
                     <Button Content="⏹ 停止" Width="80" Command="{Binding StopCommand}" />
                     <TextBlock Text="{Binding ElapsedText}" FontSize="20" FontFamily="Consolas" Margin="16,0,8,0" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding StateText}" VerticalAlignment="Center" Foreground="Gray" />
-                </StackPanel>
+                </WrapPanel>
             </StackPanel>
 
             <!-- 下段：左にエフェクトチェーン、右に録音一覧 -->
@@ -109,19 +109,19 @@
 
                 <GroupBox Header="エフェクトチェーン（上から順にかかります）" Padding="6">
                     <DockPanel>
-                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                             <ComboBox Width="140" ItemsSource="{Binding EffectTypes}" SelectedItem="{Binding SelectedEffectType}" DisplayMemberPath="Name" />
                             <Button Content="＋追加" Margin="4,0" Padding="6,0" Command="{Binding AddEffectCommand}" />
-                        </StackPanel>
-                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+                        </WrapPanel>
+                        <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                             <TextBlock Text="プリセット" VerticalAlignment="Center" Margin="0,0,4,0" />
                             <ComboBox Width="130" ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" />
                             <Button Content="読込" Margin="4,0" Padding="6,0" Command="{Binding LoadPresetCommand}" />
                             <Button Content="削除" Padding="6,0" Command="{Binding DeletePresetCommand}" />
                             <TextBox Width="110" Margin="8,0,4,0" Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}" ToolTip="保存するプリセットの名前" />
                             <Button Content="保存" Padding="6,0" Command="{Binding SavePresetCommand}" />
-                        </StackPanel>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        </WrapPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <ItemsControl ItemsSource="{Binding Effects}" ItemTemplate="{StaticResource EffectTemplate}" />
                         </ScrollViewer>
                     </DockPanel>
@@ -144,20 +144,20 @@
                                 <Button Content="MP3 に変換" Padding="6,2" Margin="4,0" Command="{Binding ConvertToMp3Command}"
                                         IsEnabled="{Binding IsMp3Available}" />
                             </WrapPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <WrapPanel Margin="0,4,0,0">
                                 <TextBox Width="220" Text="{Binding RenameText, UpdateSourceTrigger=PropertyChanged}" ToolTip="新しい名前（拡張子なし）" />
                                 <Button Content="名前変更" Padding="6,2" Margin="4,0" Command="{Binding RenameRecordingCommand}" />
-                            </StackPanel>
+                            </WrapPanel>
                             <WrapPanel Margin="0,4,0,0">
                                 <Button Content="ファイルにエフェクトをかける…" Padding="6,2" Command="{Binding ApplyEffectsToFileCommand}" />
                                 <Button Content="フォルダの変更…" Padding="6,2" Margin="4,0" Command="{Binding ChangeFolderCommand}" />
                                 <Button Content="一覧の更新" Padding="6,2" Command="{Binding RefreshRecordingsCommand}" />
                             </WrapPanel>
                         </StackPanel>
-                        <ListView ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}">
+                        <ListView ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}" c:ListViewColumnFit.IsEnabled="True">
                             <ListView.View>
                                 <GridView>
-                                    <GridViewColumn Header="ファイル名" Width="220" DisplayMemberBinding="{Binding FileName}" />
+                                    <GridViewColumn Header="ファイル名" Width="220" c:ListViewColumnFit.Weight="1" DisplayMemberBinding="{Binding FileName}" />
                                     <GridViewColumn Header="長さ" Width="60" DisplayMemberBinding="{Binding DurationText}" />
                                     <GridViewColumn Header="大きさ" Width="70" DisplayMemberBinding="{Binding SizeText}" />
                                     <GridViewColumn Header="更新日時" Width="120" DisplayMemberBinding="{Binding ModifiedText}" />

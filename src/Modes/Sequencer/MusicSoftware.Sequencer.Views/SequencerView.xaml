@@ -113,12 +113,13 @@
 
                 <!-- トラック一覧 -->
                 <DockPanel Grid.Column="0">
-                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
+                    <WrapPanel DockPanel.Dock="Bottom">
                         <Button Content="＋トラック" Command="{Binding AddTrackCommand}" />
                         <Button Content="－削除" Command="{Binding RemoveTrackCommand}" />
-                    </StackPanel>
+                    </WrapPanel>
                     <ListBox x:Name="TrackList" ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}"
-                             HorizontalContentAlignment="Stretch" MouseDoubleClick="OnTrackDoubleClick"
+                             HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             MouseDoubleClick="OnTrackDoubleClick"
                              ToolTip="ダブルクリックでトラック設定">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -149,7 +150,7 @@
 
                 <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" />
 
-                <!-- ピアノロール -->
+                <!-- ピアノロール（時間軸の横スクロールバーは編集操作のため残す。2026-12-08 利用者が決定） -->
                 <Grid Grid.Column="2">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />

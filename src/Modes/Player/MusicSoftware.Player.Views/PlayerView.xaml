@@ -88,8 +88,8 @@
                 <ToggleButton Padding="6,3" Margin="2" IsChecked="{Binding IsMuted}" Content="🔇" ToolTip="ミュート（M）" Focusable="False" />
             </WrapPanel>
 
-            <!-- スリープタイマー -->
-            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+            <!-- スリープタイマー（横幅に収まらないときは折り返す） -->
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                 <TextBlock Text="スリープタイマー：" VerticalAlignment="Center" />
                 <ItemsControl ItemsSource="{Binding SleepTimerChoices}">
                     <ItemsControl.ItemsPanel>
@@ -105,7 +105,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <Button Content="取消" Command="{Binding CancelSleepTimerCommand}" />
-            </StackPanel>
+            </WrapPanel>
 
             <!-- コード -->
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
@@ -118,8 +118,8 @@
                 <TextBlock Text="{Binding ChordStatusText}" Foreground="Gray" VerticalAlignment="Center" />
             </DockPanel>
 
-            <!-- キーと速度 -->
-            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+            <!-- キーと速度（横幅に収まらないときは折り返す） -->
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                 <TextBlock Text="キー：" VerticalAlignment="Center" />
                 <Slider Width="140" Minimum="-12" Maximum="12" Value="{Binding PitchSemitones}"
                         TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
@@ -132,17 +132,17 @@
                         VerticalAlignment="Center" Focusable="False" ToolTip="0.5～2.0倍（キーは変わりません）" />
                 <TextBlock Text="{Binding SpeedText}" Width="52" Margin="4,0" VerticalAlignment="Center" />
                 <Button Content="元に戻す" Command="{Binding ResetSpeedCommand}" />
-            </StackPanel>
+            </WrapPanel>
 
             <!-- イコライザー -->
             <GroupBox DockPanel.Dock="Bottom" Header="イコライザー" Padding="6" Margin="0,6,0,0">
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <CheckBox Content="使う" IsChecked="{Binding EqualizerEnabled}" VerticalAlignment="Center" Margin="0,0,12,0" Focusable="False" />
                         <TextBlock Text="プリセット：" VerticalAlignment="Center" />
                         <ComboBox Width="140" ItemsSource="{Binding EqualizerPresetNames}" SelectedItem="{Binding EqualizerPreset}" Focusable="False" />
                         <TextBlock Text="{Binding EqualizerPreset}" Foreground="Gray" Margin="8,0" VerticalAlignment="Center" />
-                    </StackPanel>
+                    </WrapPanel>
                     <ItemsControl ItemsSource="{Binding EqualizerBands}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -182,7 +182,7 @@
 
         <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" />
 
-        <!-- 右側：プレイリスト -->
+        <!-- 右側：プレイリスト（列幅は一覧の横幅に合わせ、横スクロールは出さない） -->
         <DockPanel Grid.Column="2">
             <WrapPanel DockPanel.Dock="Top">
                 <Button Content="＋ 曲" Command="{Binding AddFilesCommand}" ToolTip="ファイルを追加（Ctrl+O）" />
@@ -198,16 +198,16 @@
                 <TextBlock DockPanel.Dock="Left" Text="検索：" VerticalAlignment="Center" />
                 <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="タイトル・アーティスト・アルバム・ファイル名で絞り込み" />
             </DockPanel>
-            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="2,0,2,4">
+            <WrapPanel DockPanel.Dock="Top" Margin="2,0,2,4">
                 <TextBlock Text="並べ替え：" VerticalAlignment="Center" />
                 <Button Content="タイトル" Command="{Binding SortCommand}" CommandParameter="Title" />
                 <Button Content="アーティスト" Command="{Binding SortCommand}" CommandParameter="Artist" />
                 <Button Content="長さ" Command="{Binding SortCommand}" CommandParameter="Duration" />
-            </StackPanel>
+            </WrapPanel>
             <TextBlock DockPanel.Dock="Bottom" Foreground="Gray" Margin="2,4" TextWrapping="Wrap"
                        Text="ファイルやフォルダ、M3U をここへドラッグ＆ドロップで追加できます。曲はドラッグで並べ替えできます。" />
             <ListView x:Name="TrackList" ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}"
-                      SelectionMode="Single" AllowDrop="True"
+                      SelectionMode="Single" AllowDrop="True" controls:ListViewColumnFit.IsEnabled="True"
                       PreviewMouseLeftButtonDown="OnListMouseDown" PreviewMouseMove="OnListMouseMove"
                       MouseDoubleClick="OnListDoubleClick">
                 <ListView.ItemContainerStyle>
@@ -229,8 +229,8 @@
                                 </DataTemplate>
                             </GridViewColumn.CellTemplate>
                         </GridViewColumn>
-                        <GridViewColumn Header="タイトル" Width="180" DisplayMemberBinding="{Binding Title}" />
-                        <GridViewColumn Header="アーティスト" Width="120" DisplayMemberBinding="{Binding Artist}" />
+                        <GridViewColumn Header="タイトル" Width="180" controls:ListViewColumnFit.Weight="3" DisplayMemberBinding="{Binding Title}" />
+                        <GridViewColumn Header="アーティスト" Width="120" controls:ListViewColumnFit.Weight="2" DisplayMemberBinding="{Binding Artist}" />
                         <GridViewColumn Header="長さ" Width="56" DisplayMemberBinding="{Binding DurationText}" />
                     </GridView>
                 </ListView.View>

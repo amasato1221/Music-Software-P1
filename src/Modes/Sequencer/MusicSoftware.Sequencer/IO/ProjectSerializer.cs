@@ -2,6 +2,7 @@ using System.Text.Json;
 using MusicSoftware.Sequencer.Accompaniment;
 using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Harmony;
+using MusicSoftware.Sequencer.Mixing;
 using MusicSoftware.Sequencer.Model;
 
 namespace MusicSoftware.Sequencer.IO;
@@ -123,6 +124,8 @@ public static class ProjectSerializer
 
             NormalizeAutomation(track);
         }
+
+        MixerEditing.Normalize(project);
     }
 
     /// <summary>

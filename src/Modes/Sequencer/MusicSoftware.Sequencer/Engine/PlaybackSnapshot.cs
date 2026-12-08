@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Sequencer.Automation;
+using MusicSoftware.Sequencer.Mixing;
 using MusicSoftware.Sequencer.Model;
 
 namespace MusicSoftware.Sequencer.Engine;
@@ -43,9 +44,10 @@ public readonly record struct ScheduledEvent(long Tick, int Track, int Note, flo
 /// </summary>
 public sealed class PlaybackSnapshot
 {
-    private PlaybackSnapshot(PlaybackTrack[] tracks, ScheduledEvent[] events, long endTick, bool loopActive, long loopStart, long loopEnd)
+    private PlaybackSnapshot(PlaybackTrack[] tracks, ScheduledEvent[] events, long endTick, bool loopActive, long loopStart, long loopEnd, MixerSnapshot mixer)
     {
         Tracks = tracks;
+        Mixer = mixer;
         Events = events;
         EndTick = endTick;
         LoopActive = loopActive;
@@ -57,10 +59,13 @@ public sealed class PlaybackSnapshot
     public bool HasAutomation => Tracks.Any(t => t.HasAutomation);
 
     /// <summary>空の写し</summary>
-    public static PlaybackSnapshot Empty { get; } = new(Array.Empty<PlaybackTrack>(), Array.Empty<ScheduledEvent>(), 0, false, 0, 0);
+    public static PlaybackSnapshot Empty { get; } = new(Array.Empty<PlaybackTrack>(), Array.Empty<ScheduledEvent>(), 0, false, 0, 0, MixerSnapshot.Empty);
 
     /// <summary>トラック</summary>
     public IReadOnlyList<PlaybackTrack> Tracks { get; }
+
+    /// <summary>ミキサーの設定（トラックと同じ順のチャンネル、バス、マスター）</summary>
+    public MixerSnapshot Mixer { get; }
 
     /// <summary>位置順のイベント（同じ位置ではノートオフが先）</summary>
     public IReadOnlyList<ScheduledEvent> Events { get; }
@@ -122,7 +127,8 @@ public sealed class PlaybackSnapshot
 
         LoopRange loop = project.Loop;
         bool loopActive = !ignoreLoop && loop.IsActive;
-        return new PlaybackSnapshot(tracks, events.ToArray(), project.EndTick, loopActive, loop.StartTick, loop.EndTick);
+        MixerSnapshot mixer = MixerSnapshot.Build(project, tracks.Select(t => t.Audible).ToArray());
+        return new PlaybackSnapshot(tracks, events.ToArray(), project.EndTick, loopActive, loop.StartTick, loop.EndTick, mixer);
     }
 
     /// <summary>トラック1つ分を作る。点のないレーンと記録中のレーンは使わない。</summary>

@@ -42,11 +42,13 @@ public partial class SequencerView : UserControl
         {
             Roll.FollowPlayhead(ViewModel.PositionTick);
             FollowScore(ViewModel.PositionTick);
+            Lanes.InvalidateVisual();
         }
         else if (wasPlaying)
         {
             Roll.InvalidateVisual();
             ScoreCanvas.Playhead = null;
+            Lanes.InvalidateVisual();
         }
     }
 

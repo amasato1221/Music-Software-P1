@@ -1,5 +1,7 @@
 using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Audio.Effects;
 using MusicSoftware.Sequencer.Automation;
+using MusicSoftware.Sequencer.Mixing;
 using NAudio.Wave;
 
 namespace MusicSoftware.Sequencer.Engine;
@@ -8,9 +10,10 @@ namespace MusicSoftware.Sequencer.Engine;
 /// シーケンスの再生エンジン（ISampleProvider）。サンプル単位で時刻を進め、
 /// ノートの開始・終了を各トラックの ISynthesizer に送り、楽器の音とメトロノームを混ぜて返す。
 /// 止まっている間も楽器の音（試し弾き・余韻）は出し続ける。
+/// トラックの音は <see cref="MixerEngine"/>（インサート・音量・パン・送り・バス・マスター）で混ぜる。
 /// 操作（再生・停止・移動・データの差し替え）は UI スレッドから、Read は音声スレッドから呼ばれるため、ロックで守る。
 /// </summary>
-public sealed class SequencePlayer : ISampleProvider
+public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget
 {
     /// <summary>自動で止まるまでの、最後のノートの後の余白（ティック、2拍）</summary>
     public const long EndMarginTicks = 960;
@@ -21,6 +24,8 @@ public sealed class SequencePlayer : ISampleProvider
     private readonly object _lock = new();
     private readonly TransportClock _clock;
     private readonly MetronomeClick _click;
+    private readonly MixerEngine _mixer;
+    private readonly MixerEngine.ReadTrack _readTrack;
     private float[] _temp = new float[4096];
     private PlaybackSnapshot _snapshot = PlaybackSnapshot.Empty;
     private double _position;
@@ -31,10 +36,14 @@ public sealed class SequencePlayer : ISampleProvider
     private volatile bool _playing;
 
     /// <summary>作成する（ステレオ・float、サンプリング周波数は clock に合わせる）。</summary>
-    public SequencePlayer(TransportClock clock)
+    /// <param name="clock">時刻の計算</param>
+    /// <param name="createEffect">インサートのエフェクトを作る（null なら内蔵エフェクト）</param>
+    public SequencePlayer(TransportClock clock, Func<string, IEffect?>? createEffect = null)
     {
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _click = new MetronomeClick(clock.SampleRate);
+        _mixer = new MixerEngine(clock.SampleRate, createEffect);
+        _readTrack = (i, buffer) => _snapshot.Tracks[i].Synth.Read(buffer);
         WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(clock.SampleRate, 2);
     }
 
@@ -94,7 +103,44 @@ public sealed class SequencePlayer : ISampleProvider
             }
 
             _snapshot = snapshot;
+            _mixer.Apply(snapshot.Mixer);
             _eventIndex = snapshot.FindFirstIndex(_position);
+        }
+    }
+
+    /// <summary>前回読んでからのミキサーのピークを返す（メーター表示用、UI スレッドから呼ぶ）。</summary>
+    public MixerMeters TakeMeters()
+    {
+        lock (_lock)
+        {
+            return _mixer.TakeMeters();
+        }
+    }
+
+    /// <summary>インサートのエフェクトを探す（画面でつまみを表示するため）。なければ null。</summary>
+    public IEffect? FindInsertEffect(string insertId)
+    {
+        lock (_lock)
+        {
+            return _mixer.FindEffect(insertId);
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<AutomatableParameter> GetAutomatableParameters(int trackIndex)
+    {
+        lock (_lock)
+        {
+            return _mixer.GetAutomatableParameters(trackIndex);
+        }
+    }
+
+    /// <inheritdoc />
+    public bool SetNormalized(int trackIndex, string parameterId, double normalized)
+    {
+        lock (_lock)
+        {
+            return _mixer.SetNormalized(trackIndex, parameterId, normalized);
         }
     }
 
@@ -236,7 +282,7 @@ public sealed class SequencePlayer : ISampleProvider
         return (int)Math.Clamp(frames, 1, int.MaxValue);
     }
 
-    /// <summary>各トラックの楽器の音とメトロノームを混ぜる。</summary>
+    /// <summary>各トラックの楽器の音をミキサーで混ぜ、メトロノームを足す。</summary>
     private void Render(Span<float> output)
     {
         if (_temp.Length < output.Length)
@@ -244,37 +290,33 @@ public sealed class SequencePlayer : ISampleProvider
             _temp = new float[output.Length];
         }
 
-        Span<float> temp = _temp.AsSpan(0, output.Length);
         int frames = output.Length / 2;
         double startTick = _position;
         double endTick = _position + (frames * _clock.TicksPerSample);
         for (int t = 0; t < _snapshot.Tracks.Count; t++)
         {
-            PlaybackTrack track = _snapshot.Tracks[t];
-            temp.Clear();
-            int read = track.Synth.Read(temp);
-
             // 再生中はオートメーションの値を使う。区間の始めと終わりの値の間を直線でつなぎ、音のぷつぷつを防ぐ
-            bool automate = _playing && track.HasAutomation;
-            (float left0, float right0) = Gains(LaneValue(track.VolumeLane, startTick, automate, track.Volume), LaneValue(track.PanLane, startTick, automate, track.Pan));
-            (float left1, float right1) = Gains(LaneValue(track.VolumeLane, endTick, automate, track.Volume), LaneValue(track.PanLane, endTick, automate, track.Pan));
-            int readFrames = read / 2;
-            for (int f = 0; f < readFrames; f++)
+            PlaybackTrack track = _snapshot.Tracks[t];
+            if (!_playing || !track.HasAutomation)
             {
-                float k = frames > 1 ? (float)f / frames : 0f;
-                output[f * 2] += temp[f * 2] * (left0 + ((left1 - left0) * k));
-                output[(f * 2) + 1] += temp[(f * 2) + 1] * (right0 + ((right1 - right0) * k));
+                _mixer.ClearGainRamp(t);
+                continue;
             }
 
-            if (automate && ParameterSink is { } sink)
+            (float left0, float right0) = Gains(LaneValue(track.VolumeLane, startTick, true, track.Volume), LaneValue(track.PanLane, startTick, true, track.Pan));
+            (float left1, float right1) = Gains(LaneValue(track.VolumeLane, endTick, true, track.Volume), LaneValue(track.PanLane, endTick, true, track.Pan));
+            _mixer.SetGainRamp(t, left0, right0, left1, right1);
+
+            // 音量・パン以外（ミキサーの送り・インサートのつまみ）はミキサーに渡す
+            foreach (PlaybackLane lane in track.OtherLanes)
             {
-                foreach (PlaybackLane lane in track.OtherLanes)
-                {
-                    sink(t, lane.ParameterId, AutomationCurve.ValueAt(lane.Points, startTick)!.Value);
-                }
+                double value = AutomationCurve.ValueAt(lane.Points, startTick)!.Value;
+                _mixer.SetNormalized(t, lane.ParameterId, value);
+                ParameterSink?.Invoke(t, lane.ParameterId, value);
             }
         }
 
+        _mixer.Render(output, _readTrack, _temp);
         _click.MixInto(output);
     }
 

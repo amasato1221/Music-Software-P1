@@ -1,12 +1,13 @@
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Sequencer.ViewModels;
 
 namespace MusicSoftware.Sequencer;
 
 /// <summary>シーケンサーモードの窓口（IModeModule）。</summary>
-public sealed class SequencerModule : IModeModule
+public sealed class SequencerModule : IModeModule, IUndoableMode
 {
     private readonly ModeContext _context;
     private bool _active;
@@ -39,6 +40,9 @@ public sealed class SequencerModule : IModeModule
 
     /// <summary>画面の状態</summary>
     public SequencerViewModel Sequencer { get; }
+
+    /// <inheritdoc />
+    public UndoHistory History => Sequencer.Document.History;
 
     /// <summary>表示中か</summary>
     public bool IsActive => _active;

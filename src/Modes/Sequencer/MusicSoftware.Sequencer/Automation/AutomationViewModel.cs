@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.Editing;
 using MusicSoftware.Sequencer.Model;

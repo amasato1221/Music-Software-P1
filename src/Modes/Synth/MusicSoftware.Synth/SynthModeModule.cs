@@ -1,6 +1,7 @@
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Synth.Engine;
 using MusicSoftware.Synth.Presets;
@@ -12,7 +13,7 @@ namespace MusicSoftware.Synth;
 /// シンセサイザーモード本体。<see cref="ISynthesizerFactory"/> も実装しているため、
 /// App がシーケンサー用の楽器の作成元として自動でつなぐ（詳細設計 2.6）。
 /// </summary>
-public sealed class SynthModeModule : IModeModule, ISynthesizerFactory
+public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFactory
 {
     private readonly ModeContext _context;
     private readonly PresetRepository _presets;
@@ -71,6 +72,9 @@ public sealed class SynthModeModule : IModeModule, ISynthesizerFactory
 
     /// <summary>画面の ViewModel</summary>
     public SynthViewModel SynthViewModel { get; }
+
+    /// <inheritdoc />
+    public UndoHistory History => SynthViewModel.History;
 
     /// <summary>この画面で鳴らす音源（確認用）</summary>
     internal SynthEngine Engine => _engine;

@@ -1,6 +1,7 @@
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Sampler.Engine;
 using MusicSoftware.Sampler.IO;
@@ -13,7 +14,7 @@ namespace MusicSoftware.Sampler;
 /// サンプラーモード本体。<see cref="ISynthesizerFactory"/> も実装しているため、
 /// App がシーケンサー用の楽器の作成元としてつなぐ（保存したキットを「サンプラー: 名前 (パッド)」などの音色で選べる）。
 /// </summary>
-public sealed class SamplerModeModule : IModeModule, ISynthesizerFactory
+public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizerFactory
 {
     private readonly ModeContext _context;
     private readonly KitRepository _kits;
@@ -71,6 +72,9 @@ public sealed class SamplerModeModule : IModeModule, ISynthesizerFactory
 
     /// <summary>画面の ViewModel</summary>
     public SamplerViewModel SamplerViewModel { get; }
+
+    /// <inheritdoc />
+    public UndoHistory History => SamplerViewModel.History;
 
     /// <summary>この画面で鳴らす音源（確認用）</summary>
     internal SamplerEngine Engine => _engine;

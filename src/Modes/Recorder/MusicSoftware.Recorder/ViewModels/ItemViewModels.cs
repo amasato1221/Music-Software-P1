@@ -1,4 +1,5 @@
 using System.Globalization;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Recorder.Effects;
 using MusicSoftware.Recorder.Effects.Plugins;
@@ -19,10 +20,18 @@ public sealed record ChannelOption(int Channels, string Name);
 /// <summary>エフェクトのパラメーター1つ分の表示。</summary>
 public sealed class EffectParameterViewModel : ObservableObject
 {
+    private readonly UndoHistory? _history;
+    private readonly string _effectName;
+
     /// <summary>作成する。</summary>
-    public EffectParameterViewModel(EffectParameter parameter)
+    /// <param name="parameter">パラメーター</param>
+    /// <param name="history">値の変更を積む履歴（null なら積まない）</param>
+    /// <param name="effectName">履歴に出すエフェクト名</param>
+    public EffectParameterViewModel(EffectParameter parameter, UndoHistory? history = null, string effectName = "")
     {
         Parameter = parameter ?? throw new ArgumentNullException(nameof(parameter));
+        _history = history;
+        _effectName = effectName ?? string.Empty;
     }
 
     /// <summary>元のパラメーター</summary>
@@ -52,8 +61,19 @@ public sealed class EffectParameterViewModel : ObservableObject
             {
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ValueText));
+
+                // つまみのドラッグで続けて変えた値は1つの操作にまとめる（元に戻すときはパラメーターへ直接書き戻す）
+                EffectParameter parameter = Parameter;
+                _history?.RecordChange($"{_effectName} {Name}の変更".TrimStart(), old, Parameter.Value, v => parameter.Value = v, parameter);
             }
         }
+    }
+
+    /// <summary>値の表示を更新する（元に戻したときなど）。</summary>
+    public void Refresh()
+    {
+        OnPropertyChanged(nameof(Value));
+        OnPropertyChanged(nameof(ValueText));
     }
 
     /// <summary>ホイール1回で動く量（範囲に対する割合）。選択肢があるときは1つ分、ないときは 10%。</summary>
@@ -81,11 +101,16 @@ public sealed class EffectParameterViewModel : ObservableObject
 /// <summary>エフェクト1つ分の表示。</summary>
 public sealed class EffectViewModel : ObservableObject
 {
+    private readonly UndoHistory? _history;
+
     /// <summary>作成する。</summary>
-    public EffectViewModel(IEffect effect)
+    /// <param name="effect">エフェクト</param>
+    /// <param name="history">ON/OFF・つまみの変更を積む履歴（null なら積まない）</param>
+    public EffectViewModel(IEffect effect, UndoHistory? history = null)
     {
         Effect = effect ?? throw new ArgumentNullException(nameof(effect));
-        Parameters = effect.Parameters.Select(p => new EffectParameterViewModel(p)).ToList();
+        _history = history;
+        Parameters = effect.Parameters.Select(p => new EffectParameterViewModel(p, history, effect.Name)).ToList();
     }
 
     /// <summary>元のエフェクト</summary>
@@ -104,12 +129,24 @@ public sealed class EffectViewModel : ObservableObject
             {
                 Effect.Enabled = value;
                 OnPropertyChanged();
+                IEffect effect = Effect;
+                _history?.RecordChange($"{Name}を{(value ? "オン" : "オフ")}", !value, value, v => effect.Enabled = v);
             }
         }
     }
 
     /// <summary>パラメーター</summary>
     public IReadOnlyList<EffectParameterViewModel> Parameters { get; }
+
+    /// <summary>ON/OFF とつまみの表示を更新する（元に戻したときなど）。</summary>
+    public void Refresh()
+    {
+        OnPropertyChanged(nameof(Enabled));
+        foreach (EffectParameterViewModel parameter in Parameters)
+        {
+            parameter.Refresh();
+        }
+    }
 
     /// <summary>VST3 プラグインか（「プラグイン画面」ボタンを出す）</summary>
     public bool IsPlugin => Effect is Vst3Effect;

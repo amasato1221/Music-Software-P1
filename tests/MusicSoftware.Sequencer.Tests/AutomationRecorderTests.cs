@@ -1,3 +1,4 @@
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Editing;
 using MusicSoftware.Sequencer.Model;
@@ -173,7 +174,7 @@ public class AutomationRecorderTests
         var track = new SequencerTrack();
         var vol = new AutomationLane("track.volume");
         var pan = new AutomationLane("track.pan");
-        var history = new UndoRedoStack();
+        var history = new UndoHistory();
         history.Execute(new AddAutomationLaneCommand(track, vol));
         history.Execute(new AddAutomationLaneCommand(track, pan));
         Assert.Equal("オートメーションの追加", history.UndoName);

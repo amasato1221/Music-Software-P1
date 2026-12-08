@@ -9,6 +9,10 @@
     <ProjectReference Include="..\..\..\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- 内蔵ドラムの音（CC0）。アプリと同じフォルダの Drums に置く（出どころは Assets/Drums/CREDITS.md） -->
+    <Content Include="Assets\Drums\**\*" Link="Drums\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="MusicSoftware.Sequencer.Tests" />
   </ItemGroup>
 </Project>

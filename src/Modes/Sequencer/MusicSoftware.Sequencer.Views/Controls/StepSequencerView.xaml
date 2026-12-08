@@ -1,0 +1,115 @@
+<UserControl x:Class="MusicSoftware.Sequencer.Views.Controls.StepSequencerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:MusicSoftware.Sequencer.Views.Controls">
+    <!-- ステップ入力（1行＝1トラック）。DataContext は SequencerViewModel。横スクロールは使わず、ステップの幅を画面に合わせる -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <!-- ステップのボタン：オン＝強調色、オフ＝拍ごとに明るさを変えた灰色 -->
+        <Style x:Key="StepButton" TargetType="Button">
+            <Setter Property="Margin" Value="1" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" CornerRadius="2" Background="#E4E4E8" BorderBrush="#B8B8C0" BorderThickness="1" />
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsShaded}" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="#CFCFD6" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsOn}" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{x:Static SystemColors.HighlightBrush}" />
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{x:Static SystemColors.HighlightBrush}" />
+                            </DataTrigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="BorderBrush" Value="#505060" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <!-- 操作の行（狭いときは折り返す） -->
+        <WrapPanel DockPanel.Dock="Top" Margin="4,0,4,4">
+            <Button x:Name="AddRowButton" Content="＋ 行を追加 ▾" Margin="2" Padding="8,3" Click="OnAddRowClick"
+                    ToolTip="内蔵ドラム・WAV ファイル・サンプラーのキットから、音を1行（1トラック）追加する" />
+            <TextBlock Text="表示" VerticalAlignment="Center" Margin="10,0,3,0" />
+            <ComboBox ItemsSource="{Binding Steps.BarChoices}" SelectedItem="{Binding Steps.BarsShown}" Width="46" VerticalAlignment="Center" />
+            <TextBlock Text="小節" VerticalAlignment="Center" Margin="3,0,8,0" />
+            <Button Content="◀" Command="{Binding Steps.PreviousPageCommand}" Margin="2" Padding="8,3" ToolTip="前の小節へ" />
+            <TextBlock Text="{Binding Steps.PageText}" VerticalAlignment="Center" MinWidth="80" TextAlignment="Center" />
+            <Button Content="▶" Command="{Binding Steps.NextPageCommand}" Margin="2" Padding="8,3" ToolTip="次の小節へ" />
+            <TextBlock Text="マス目をクリックでオン・オフ。名前をクリックでピアノロールを開く（右クリックで削除）" Foreground="Gray"
+                       VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
+        </WrapPanel>
+
+        <Grid>
+            <ScrollViewer x:Name="RowScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Steps.Rows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Height="30" Margin="0,1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="{x:Static c:StepSequencerView.HeaderWidthLength}" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <!-- 行の頭：ミュート・ソロ・音量・パン・名前 -->
+                                <DockPanel Grid.Column="0" Margin="0,0,4,0">
+                                    <ToggleButton DockPanel.Dock="Left" Content="M" Width="22" IsChecked="{Binding Track.Mute}" ToolTip="ミュート" Margin="0,2" />
+                                    <ToggleButton DockPanel.Dock="Left" Content="S" Width="22" IsChecked="{Binding Track.Solo}" ToolTip="ソロ" Margin="2,2" />
+                                    <Slider DockPanel.Dock="Left" Minimum="0" Maximum="1" Value="{Binding Track.Volume}" Width="52" VerticalAlignment="Center"
+                                            ToolTip="音量" />
+                                    <Slider DockPanel.Dock="Left" Minimum="0" Maximum="1" Value="{Binding Track.Pan}" Width="38" VerticalAlignment="Center"
+                                            Margin="4,0" ToolTip="パン（左～右）" />
+                                    <Button Click="OnRowNameClick" HorizontalContentAlignment="Left" Padding="4,0" ToolTip="{Binding SoundText}">
+                                        <Button.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="ピアノロールで開く" Click="OnRowNameClick" />
+                                                <MenuItem Header="この行（トラック）を削除" Click="OnRemoveRowClick" />
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                        <TextBlock Text="{Binding Track.Name}" TextTrimming="CharacterEllipsis" />
+                                    </Button>
+                                </DockPanel>
+                                <!-- ステップ（ステップ入力の行）またはノートの縮小表示 -->
+                                <ItemsControl Grid.Column="1" ItemsSource="{Binding Cells}"
+                                              Visibility="{Binding IsStepRow, Converter={StaticResource BoolToVisibility}}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Rows="1" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource StepButton}" Command="{Binding ToggleCommand}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <c:MiniNotesControl Grid.Column="1" Notes="{Binding MiniNotes}" Margin="1,2" Cursor="Hand"
+                                                    MouseLeftButtonUp="OnMiniNotesClick" ToolTip="クリックでピアノロールを開く">
+                                    <c:MiniNotesControl.Style>
+                                        <Style TargetType="c:MiniNotesControl">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsStepRow}" Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </c:MiniNotesControl.Style>
+                                </c:MiniNotesControl>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+            <!-- 再生位置（再生中だけ表示） -->
+            <Canvas IsHitTestVisible="False">
+                <Rectangle x:Name="Playhead" Width="2" Fill="#C04040" Visibility="Collapsed" />
+            </Canvas>
+        </Grid>
+    </DockPanel>
+</UserControl>

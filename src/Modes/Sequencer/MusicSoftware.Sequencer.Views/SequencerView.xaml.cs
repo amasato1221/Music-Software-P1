@@ -38,6 +38,7 @@ public partial class SequencerView : UserControl
     {
         bool wasPlaying = ViewModel.IsPlaying;
         ViewModel.RefreshPosition();
+        StepsView.UpdatePlayhead();
         if (ViewModel.IsPlaying)
         {
             Roll.FollowPlayhead(ViewModel.PositionTick);

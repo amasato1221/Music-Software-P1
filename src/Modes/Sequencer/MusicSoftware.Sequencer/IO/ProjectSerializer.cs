@@ -98,6 +98,11 @@ public static class ProjectSerializer
             track.Name ??= "トラック";
             track.Volume = Math.Clamp(track.Volume, 0f, 1f);
             track.Pan = Math.Clamp(track.Pan, 0f, 1f);
+            if (track.StepNote is < 0 or > 127)
+            {
+                track.StepNote = null;
+            }
+
             track.Notes = (track.Notes ?? new List<NoteEvent>())
                 .Where(n => n is not null && n.StartTick >= 0 && n.LengthTicks > 0 && n.Note >= 0 && n.Note <= 127)
                 .ToList();

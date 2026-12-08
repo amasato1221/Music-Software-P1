@@ -104,5 +104,7 @@ public sealed class SettingsViewModel : ObservableObject
         AutoUpdate = AutoUpdate,
         LastSeenVersion = _original.LastSeenVersion,
         SendCrashReports = SendCrashReports,
+        KeyBindings = _original.KeyBindings,
+        MidiBindings = _original.MidiBindings,
     };
 }

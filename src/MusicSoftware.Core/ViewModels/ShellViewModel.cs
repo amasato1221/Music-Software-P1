@@ -5,6 +5,7 @@ using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Settings;
+using MusicSoftware.Core.Shortcuts;
 using MusicSoftware.Core.Update;
 
 namespace MusicSoftware.Core.ViewModels;
@@ -31,6 +32,8 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     private string _updateStatus = string.Empty;
     private bool _canApplyUpdate;
     private bool _hasReleaseNotes;
+    private ShortcutBindings _shortcuts;
+    private volatile ShortcutRouter _router;
     private UndoHistory? _observedHistory;
 
     /// <summary>作成する。</summary>
@@ -57,6 +60,12 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         _time = time ?? TimeProvider.System;
         AppVersion = appVersion;
 
+        // キー割り当て。読み込むまでは初期値で動かす
+        ShortcutCatalog = ShortcutCatalog.Create(Modes.Select(m => (m.Id, m.DisplayName)).ToList());
+        _shortcuts = new ShortcutBindings(ShortcutCatalog);
+        _router = new ShortcutRouter(_shortcuts);
+        MidiShortcuts = new MidiShortcutFilter(() => CurrentModeId, () => _router, id => _dispatcher.Post(() => ExecuteShortcut(id)));
+
         _updater.StateChanged += (_, _) => _dispatcher.Post(RefreshUpdateStatus);
 
         ApplyUpdateCommand = new RelayCommand(() => _updater.ApplyNow(), () => CanApplyUpdate);
@@ -67,9 +76,16 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         ShowChangelogCommand = new RelayCommand(() => ChangelogRequested?.Invoke(this, EventArgs.Empty));
         ExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty));
         SwitchModeCommand = new RelayCommand(p => SwitchTo(p as string ?? string.Empty), _ => true);
+        OpenKeyAssignCommand = new RelayCommand(() => KeyAssignRequested?.Invoke(this, EventArgs.Empty));
         UndoCommand = new RelayCommand(() => Undo(), () => CurrentHistory?.CanUndo == true);
         RedoCommand = new RelayCommand(() => Redo(), () => CurrentHistory?.CanRedo == true);
     }
+
+    /// <summary>キー割り当て画面を開く要求</summary>
+    public event EventHandler? KeyAssignRequested;
+
+    /// <summary>キー割り当てが変わった（メニューの表示を作り直すため）</summary>
+    public event EventHandler? ShortcutsChanged;
 
     /// <summary>設定画面を開く要求</summary>
     public event EventHandler? SettingsRequested;
@@ -121,6 +137,18 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
 
     /// <summary>更新履歴（新しい版が先頭）。<see cref="LoadChangelog"/> で読み込む。</summary>
     public IReadOnlyList<ChangelogEntry> Changelog { get; private set; } = Array.Empty<ChangelogEntry>();
+
+    /// <summary>キー割り当て画面を開く</summary>
+    public RelayCommand OpenKeyAssignCommand { get; }
+
+    /// <summary>割り当てられるコマンドの一覧</summary>
+    public ShortcutCatalog ShortcutCatalog { get; }
+
+    /// <summary>今のキー・MIDI の割り当て（変えるときは複製して <see cref="ApplyShortcuts"/> で戻す）</summary>
+    public ShortcutBindings Shortcuts => _shortcuts;
+
+    /// <summary>MIDI コマンドの判定（MIDI 入力の受け口から呼ぶ）</summary>
+    public MidiShortcutFilter MidiShortcuts { get; }
 
     /// <summary>モードIDを引数にしてタブを切り替える（メニュー用）</summary>
     public RelayCommand SwitchModeCommand { get; }
@@ -228,6 +256,14 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     public void Initialize()
     {
         _appSettings = _settings.Load<AppSettings>(ModeIds.App);
+        var bindings = new ShortcutBindings(ShortcutCatalog);
+        int invalid = bindings.Load(_appSettings.KeyBindings, _appSettings.MidiBindings);
+        if (invalid > 0)
+        {
+            _logger.Warn($"キー割り当ての保存値を {invalid} 件読めなかったため、初期値を使います");
+        }
+
+        SetShortcuts(bindings);
         int index = 0;
         for (int i = 0; i < Modes.Count; i++)
         {
@@ -275,51 +311,126 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     }
 
     /// <summary>
-    /// キー入力を振り分ける。まず表示中のモードへ渡し、処理されなければシェルのショートカットを処理する。
+    /// キー入力を振り分ける（詳細設計書 2.9）。キー割り当てに従い、表示中のモードのコマンドなら「元のキー」に
+    /// 読み替えてモードへ渡す。アプリ全体のコマンドは、まずモードへ渡し、処理されなければシェルで実行する。
+    /// 付け替えて使われなくなった初期値のキーはどこへも渡さない。
     /// </summary>
     /// <returns>処理した場合 true</returns>
     public bool HandleKey(KeyInput key)
     {
         ArgumentNullException.ThrowIfNull(key);
-
-        // 元に戻す・やり直しは、PC キーボードを鍵盤に使うモードでも効くよう、モードより先に処理する
-        if (HandleUndoKey(key))
+        KeyRoute route = _router.Resolve(key, CurrentModeId);
+        switch (route.Kind)
         {
-            return true;
-        }
+            case KeyRouteKind.AppCommand when IsEditCommand(route.CommandId!):
+                // 元に戻す・やり直しは、PC キーボードを鍵盤に使うモードでも効くよう、モードより先に処理する（詳細設計書 2.8.3）。
+                // 戻すものがなくてもキーはモードへ渡さない。対応していないモードと離したときはモードへそのまま渡す
+                if (key.IsDown && CurrentHistory is not null)
+                {
+                    ExecuteAppCommand(route.CommandId!);
+                    return true;
+                }
 
-        if (SelectedMode.HandleKey(key))
-        {
-            return true;
+                return SelectedMode.HandleKey(key);
+            case KeyRouteKind.AppCommand:
+                // これまでどおり先にモードへ渡し、処理されなければ押したときだけ動かす（押しっぱなしの繰り返しでも動く）
+                return SelectedMode.HandleKey(key) || (key.IsDown && ExecuteAppCommand(route.CommandId!));
+            case KeyRouteKind.Blocked:
+                return false;
+            default:
+                return SelectedMode.HandleKey(route.Key!);
         }
+    }
 
-        // シェルのショートカットは「Ctrl を押し、Alt は押していない」状態で、押したときだけ
-        if (!key.IsDown || !key.Ctrl || key.Alt)
+    /// <summary>
+    /// コマンドを実行する（MIDI コマンド用。画面スレッドで呼ぶ）。モードのコマンドは「元のキー」を押して離したことにして
+    /// 表示中のモードへ渡す。表示中でないモードのコマンドは何もしない。
+    /// </summary>
+    /// <returns>実行した場合 true</returns>
+    public bool ExecuteShortcut(string commandId)
+    {
+        ShortcutCommand? command = ShortcutCatalog.Find(commandId);
+        if (command is null)
         {
             return false;
         }
 
-        int digit = ParseDigit(key.Key);
-        if (digit >= 1 && digit <= Modes.Count)
+        if (command.Scope == ModeIds.App)
         {
-            SelectedIndex = digit - 1;
-            return true;
+            return ExecuteAppCommand(command.Id);
         }
 
-        if (key.Key == "Tab")
+        // 「元のキー」のないモードのコマンドは振り分けで除いているので、ここへは来ない
+        if (command.Scope != CurrentModeId)
         {
-            int step = key.Shift ? -1 : 1;
-            SelectedIndex = (SelectedIndex + step + Modes.Count) % Modes.Count;
-            return true;
+            return false;
         }
 
-        if (key.Key == "OemComma")
-        {
-            SettingsRequested?.Invoke(this, EventArgs.Empty);
-            return true;
-        }
+        KeyChord original = command.DefaultKeys[0];
+        bool handled = SelectedMode.HandleKey(original.ToInput(isDown: true, isRepeat: false));
+        SelectedMode.HandleKey(original.ToInput(isDown: false, isRepeat: false));
+        return handled;
+    }
 
-        return false;
+    /// <summary>キー割り当て画面で OK が押されたときに呼ぶ。保存して、すぐに使えるようにする。</summary>
+    public void ApplyShortcuts(ShortcutBindings bindings)
+    {
+        ArgumentNullException.ThrowIfNull(bindings);
+        SetShortcuts(bindings);
+        _appSettings.KeyBindings = bindings.ExportKeys();
+        _appSettings.MidiBindings = bindings.ExportMidi();
+        _settings.Save(ModeIds.App, _appSettings);
+        _settings.Flush();
+        Report("キー割り当てを保存しました");
+    }
+
+    /// <summary>メニューに出すキーの表記（先頭のキー。なしは空文字）。</summary>
+    public string KeyTextOf(string commandId)
+    {
+        IReadOnlyList<KeyChord> keys = _shortcuts.KeysOf(commandId);
+        return keys.Count == 0 ? string.Empty : keys[0].DisplayText;
+    }
+
+    private void SetShortcuts(ShortcutBindings bindings)
+    {
+        _shortcuts = bindings;
+        _router = new ShortcutRouter(bindings);
+        ShortcutsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static bool IsEditCommand(string commandId) => commandId is "Edit.Undo" or "Edit.Redo";
+
+    /// <summary>アプリ全体のコマンドを実行する。知らないIDなら false。</summary>
+    internal bool ExecuteAppCommand(string commandId)
+    {
+        const string modePrefix = "App.Mode.";
+        switch (commandId)
+        {
+            case "App.NextMode":
+                SelectedIndex = (SelectedIndex + 1) % Modes.Count;
+                return true;
+            case "App.PreviousMode":
+                SelectedIndex = (SelectedIndex - 1 + Modes.Count) % Modes.Count;
+                return true;
+            case "App.Settings":
+                SettingsRequested?.Invoke(this, EventArgs.Empty);
+                return true;
+            case "Edit.Undo":
+                return Undo();
+            case "Edit.Redo":
+                return Redo();
+            case "App.KeyAssign":
+                KeyAssignRequested?.Invoke(this, EventArgs.Empty);
+                return true;
+            default:
+                if (commandId.StartsWith(modePrefix, StringComparison.Ordinal))
+                {
+                    SwitchTo(commandId[modePrefix.Length..]);
+                    return true;
+                }
+
+                return false;
+        }
     }
 
     /// <summary>表示中のモードで元に戻す。戻したらステータスバーに操作名を出す。</summary>
@@ -508,29 +619,6 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         OnPropertyChanged(nameof(ReleaseNotes));
     }
 
-    /// <summary>Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z を処理する。元に戻す・やり直しに対応していないモードでは処理しない。</summary>
-    private bool HandleUndoKey(KeyInput key)
-    {
-        if (!key.IsDown || !key.Ctrl || key.Alt || CurrentHistory is null)
-        {
-            return false;
-        }
-
-        bool undo = key.Key == "Z" && !key.Shift;
-        bool redo = (key.Key == "Y" && !key.Shift) || (key.Key == "Z" && key.Shift);
-        if (undo)
-        {
-            Undo();
-        }
-        else if (redo)
-        {
-            Redo();
-        }
-
-        // 戻すものがなくても、キーはモード（鍵盤など）へ渡さない
-        return undo || redo;
-    }
-
     /// <summary>表示中のモードの履歴の変化を、メニューの文言と押せるかに反映する。</summary>
     private void ObserveHistory()
     {
@@ -559,14 +647,5 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         OnPropertyChanged(nameof(RedoText));
         UndoCommand.RaiseCanExecuteChanged();
         RedoCommand.RaiseCanExecuteChanged();
-    }
-
-    /// <summary>"D1"・"NumPad1" などのキー名から数字を取り出す。数字キーでなければ -1。</summary>
-    internal static int ParseDigit(string key)
-    {
-        string? digit = key.StartsWith("NumPad", StringComparison.Ordinal) ? key[6..]
-            : key.Length == 2 && key[0] == 'D' ? key[1..]
-            : null;
-        return digit is { Length: 1 } && char.IsAsciiDigit(digit[0]) ? digit[0] - '0' : -1;
     }
 }

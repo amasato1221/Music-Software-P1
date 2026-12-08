@@ -27,6 +27,12 @@ public sealed class AppSettings
     /// <summary>不具合の情報を作成者へ送るか（null はまだ聞いていない）</summary>
     public bool? SendCrashReports { get; set; }
 
+    /// <summary>キー割り当て（初期値から変えたものだけ。コマンドID → "Ctrl+Z|Ctrl+Y"、空文字は「なし」）</summary>
+    public Dictionary<string, string>? KeyBindings { get; set; }
+
+    /// <summary>MIDI コマンドの割り当て（コマンドID → "CC:0:20" など）</summary>
+    public Dictionary<string, string>? MidiBindings { get; set; }
+
     /// <summary>バッファの選択肢（ミリ秒）</summary>
     public static IReadOnlyList<int> BufferChoices { get; } = new[] { 20, 30, 50, 80, 100, 150, 200 };
 }

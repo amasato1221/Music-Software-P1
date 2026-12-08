@@ -1,0 +1,78 @@
+<Window x:Class="MusicSoftware.App.Views.KeyAssignWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf"
+        Title="キー割り当て" Width="760" Height="640" MinWidth="560" MinHeight="480"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <!-- 横スクロールは使わない（行は WrapPanel で折り返し、一覧は列幅を合わせる） -->
+    <DockPanel Margin="12">
+        <!-- 絞り込み -->
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <TextBlock Text="検索" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <TextBox Width="220" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,16,2"
+                     ToolTip="操作の名前・場所・キー・MIDI で探せます" />
+            <TextBlock Text="場所" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <ComboBox Width="180" ItemsSource="{Binding ScopeChoices}" SelectedItem="{Binding SelectedScope}"
+                      DisplayMemberPath="Name" Margin="0,2" />
+        </WrapPanel>
+
+        <!-- OK・キャンセル -->
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <Button Content="すべて初期値に戻す" Command="{Binding ResetAllCommand}" DockPanel.Dock="Left" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="OK" IsDefault="True" Click="OnOk" MinWidth="80" Margin="0,0,8,0" />
+                <Button Content="キャンセル" IsCancel="True" MinWidth="80" />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- 選んだ操作の割り当て -->
+        <GroupBox DockPanel.Dock="Bottom" Header="選んだ操作" Padding="8" Margin="0,8,0,0">
+            <StackPanel>
+                <TextBlock Text="{Binding SelectionHint}" Foreground="Gray" />
+                <StackPanel Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock FontWeight="Bold" TextWrapping="Wrap">
+                        <Run Text="{Binding SelectedRow.Name, Mode=OneWay}" /><Run Text="（" /><Run Text="{Binding SelectedRow.ScopeName, Mode=OneWay}" /><Run Text="）" />
+                    </TextBlock>
+                    <WrapPanel Margin="0,6,0,0">
+                        <TextBlock Text="キー：" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding SelectedRow.KeyText}" VerticalAlignment="Center" MinWidth="160" Margin="0,0,8,0" TextWrapping="Wrap" />
+                        <Button Content="キーを登録" Command="{Binding CaptureKeyCommand}" Margin="0,2,4,2" ToolTip="今のキーを置き換えます" />
+                        <Button Content="キーを追加" Command="{Binding AddKeyCommand}" Margin="0,2,4,2" ToolTip="今のキーに加えます" />
+                        <Button Content="キーなし" Command="{Binding ClearKeysCommand}" Margin="0,2,4,2" />
+                    </WrapPanel>
+                    <WrapPanel Margin="0,4,0,0">
+                        <TextBlock Text="MIDI：" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding SelectedRow.MidiText}" VerticalAlignment="Center" MinWidth="160" Margin="0,0,8,0" TextWrapping="Wrap" />
+                        <Button Content="MIDI で登録" Command="{Binding LearnMidiCommand}" Margin="0,2,4,2" />
+                        <Button Content="MIDI なし" Command="{Binding ClearMidiCommand}" Margin="0,2,4,2" />
+                    </WrapPanel>
+                    <WrapPanel Margin="0,4,0,0">
+                        <Button Content="この操作を初期値に戻す" Command="{Binding ResetRowCommand}" Margin="0,2,4,2" />
+                        <Button Content="待つのをやめる" Command="{Binding CancelInputCommand}" Margin="0,2,4,2" />
+                    </WrapPanel>
+                </StackPanel>
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="DarkBlue" />
+                <WrapPanel Visibility="{Binding HasPendingConflict, Converter={StaticResource BoolToVisibility}}" Margin="0,4,0,0">
+                    <Button Content="付け替える" Command="{Binding ConfirmConflictCommand}" Margin="0,2,4,2" />
+                    <Button Content="やめる" Command="{Binding CancelConflictCommand}" Margin="0,2,4,2" />
+                </WrapPanel>
+                <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,6,0,0"
+                           Text="MIDI のノートを操作に割り当てると、その音は演奏に使えなくなります。鍵盤（A～P、Z・X）とパッドのキーは変えられません。" />
+            </StackPanel>
+        </GroupBox>
+
+        <!-- 操作の一覧 -->
+        <ListView ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Single"
+                  c:ListViewColumnFit.IsEnabled="True">
+            <ListView.View>
+                <GridView>
+                    <GridViewColumn Header="場所" Width="110" DisplayMemberBinding="{Binding ScopeName}" />
+                    <GridViewColumn Header="操作" Width="200" c:ListViewColumnFit.Weight="2" DisplayMemberBinding="{Binding Name}" />
+                    <GridViewColumn Header="キー" Width="150" c:ListViewColumnFit.Weight="1" DisplayMemberBinding="{Binding KeyText}" />
+                    <GridViewColumn Header="MIDI" Width="130" c:ListViewColumnFit.Weight="1" DisplayMemberBinding="{Binding MidiText}" />
+                    <GridViewColumn Header="変更" Width="44" DisplayMemberBinding="{Binding ChangedMark}" />
+                </GridView>
+            </ListView.View>
+        </ListView>
+    </DockPanel>
+</Window>

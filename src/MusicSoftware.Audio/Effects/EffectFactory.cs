@@ -16,6 +16,12 @@ public static class EffectFactory
         (DistortionEffect.Id, "ディストーション", () => new DistortionEffect()),
         (CompressorEffect.Id, "コンプレッサー", () => new CompressorEffect()),
         (NoiseGateEffect.Id, "ノイズゲート", () => new NoiseGateEffect()),
+        (EqEffect.Id, "EQ", () => new EqEffect()),
+        (FilterEffect.Id, "フィルター", () => new FilterEffect()),
+        (SaturationEffect.Id, "サチュレーション", () => new SaturationEffect()),
+        (FlangerEffect.Id, "フランジャー", () => new FlangerEffect()),
+        (PhaserEffect.Id, "フェイザー", () => new PhaserEffect()),
+        (TremoloEffect.Id, "トレモロ", () => new TremoloEffect()),
     };
 
     /// <summary>追加できる種類の一覧（メニューに表示する順）</summary>

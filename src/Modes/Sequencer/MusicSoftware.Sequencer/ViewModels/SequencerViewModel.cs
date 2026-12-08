@@ -117,6 +117,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         RemoveTrackCommand = new RelayCommand(() => RemoveTrack(), () => Document.Project.Tracks.Count > 1);
         InputProgressionCommand = new RelayCommand(() => InputProgression());
         AddSoundFileRowsCommand = new RelayCommand(() => AddSoundFileRows());
+        Accompaniment = new AccompanimentViewModel(Document, m => _context.Status.Report(m), () => PositionTick, () => ProgressionText);
 
         _sourceHandle = context.AudioOutput.AddSource(Player, "シーケンサー");
         OnProjectReplaced();
@@ -157,6 +158,8 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>WAV ファイルを選んでステップ入力の行を追加する</summary>
     public RelayCommand AddSoundFileRowsCommand { get; }
+    /// <summary>コードトラックと自動伴奏</summary>
+    public AccompanimentViewModel Accompaniment { get; }
 
     /// <summary>テンポと時間の換算</summary>
     public TransportClock Clock { get; }

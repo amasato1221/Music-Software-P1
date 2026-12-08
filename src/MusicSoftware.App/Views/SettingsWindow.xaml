@@ -59,7 +59,7 @@
             <StackPanel>
                 <CheckBox Content="不具合やクラッシュの情報を作成者に送る" IsChecked="{Binding SendCrashReports}" />
                 <TextBlock Foreground="Gray" Margin="0,4,0,0" TextWrapping="Wrap" MaxWidth="420"
-                           Text="ユーザー名、PC 名、IP アドレス、ファイルの名前と場所は送りません。" />
+                           Text="ユーザー名、PC 名、IP アドレス、ファイルの名前と場所は送りません。YouTube の取り込みに失敗したときは、そのリンクと取り込みの記録も送ります。" />
             </StackPanel>
         </GroupBox>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">

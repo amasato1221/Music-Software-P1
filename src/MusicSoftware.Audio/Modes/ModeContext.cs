@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
+using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Settings;
@@ -43,4 +44,7 @@ public sealed class ModeContext
 
     /// <summary>プレイヤーのプレイリストへの追加</summary>
     public required IPlaylistSink PlaylistSink { get; init; }
+
+    /// <summary>失敗の報告（不具合の送信。指定しなければ何も送らない）</summary>
+    public IProblemReporter ProblemReporter { get; init; } = NullProblemReporter.Instance;
 }

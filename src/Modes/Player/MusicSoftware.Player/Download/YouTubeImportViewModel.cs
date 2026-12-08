@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.ViewModels;
 
 namespace MusicSoftware.Player.Download;
@@ -22,6 +23,9 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
 
     /// <summary>失敗したときに添える助言</summary>
     public const string FailureHint = "YouTube 側の変更が原因のことがあります。「yt-dlp を更新」を押してからもう一度試してください。";
+
+    /// <summary>失敗の報告の種類（Sentry のタグ category）</summary>
+    public const string ReportCategory = "youtube-import";
 
     private const string DialogTitle = "URLから取り込み";
 
@@ -216,6 +220,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
         {
             if (!await PrepareAsync(token))
             {
+                ReportFailure(videoId, url, format, StatusText, null);
                 return;
             }
 
@@ -228,7 +233,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
             StatusText = "ダウンロードしています…";
             YtDlpDownloadResult result = await _service.DownloadAsync(
                 url, format, folder, line => _context.Dispatcher.Post(() => OnLine(line)), token);
-            Finish(result, format);
+            Finish(result, videoId, url, format);
         }
         catch (OperationCanceledException)
         {
@@ -239,6 +244,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
         {
             _context.Logger.Error("YouTube の取り込みに失敗しました", ex);
             StatusText = $"yt-dlp を動かせませんでした: {ex.Message}";
+            ReportFailure(videoId, url, format, ex.Message, null);
             _context.Dialogs.ShowError(DialogTitle, StatusText);
         }
         finally
@@ -388,16 +394,37 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>終わった後の処理。</summary>
-    private void Finish(YtDlpDownloadResult result, DownloadFormat format)
+    /// <summary>
+    /// 失敗を作成者へ報告し（送るかどうかは不具合の送信の同意で決まる）、入力欄を空にする。
+    /// 中止のときは呼ばない（同じリンクでやり直せるよう残す）。
+    /// </summary>
+    private void ReportFailure(string videoId, string url, DownloadFormat format, string? error, IReadOnlyList<string>? output)
+    {
+        var details = new Dictionary<string, string?>
+        {
+            ["url"] = url,
+            ["format"] = format.ToString(),
+            ["ytdlp_version"] = _service.CurrentVersion,
+            ["error"] = error,
+            ["ytdlp_output"] = output is null ? null : string.Join('\n', output),
+        };
+        _context.ProblemReporter.Report(new ProblemReport(
+            ReportCategory, "YouTube取り込みの失敗: " + DownloadRules.ReportSummary(error, videoId), details));
+        Url = string.Empty;
+    }
+
+    /// <summary>終わった後の処理。成功しても失敗しても入力欄は空にする。</summary>
+    private void Finish(YtDlpDownloadResult result, string videoId, string url, DownloadFormat format)
     {
         if (!result.Success)
         {
             StatusText = $"ダウンロードできませんでした。{result.Error ?? "原因は分かりませんでした。"}\n{FailureHint}";
+            ReportFailure(videoId, url, format, result.Error, result.OutputTail);
             _context.Dialogs.ShowError(DialogTitle, StatusText);
             return;
         }
 
+        Url = string.Empty;
         ProgressPercent = 100;
         LastSavedPath = result.SavedPath;
         if (result.SavedPath is null)

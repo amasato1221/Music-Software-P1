@@ -349,7 +349,10 @@ public sealed class PlayerFixture
         MidiInput = null!,
         SynthesizerFactory = null!,
         PlaylistSink = null!,
+        ProblemReporter = Problems,
     };
+
+    public RecordingProblemReporter Problems { get; } = new();
 
     public PlayerDependencies Deps => new()
     {
@@ -457,4 +460,12 @@ public sealed class RampSource : ISampleProvider
 
         return frames * channels;
     }
+}
+
+/// <summary>送った失敗の報告を記録する。</summary>
+public sealed class RecordingProblemReporter : MusicSoftware.Core.Diagnostics.IProblemReporter
+{
+    public List<MusicSoftware.Core.Diagnostics.ProblemReport> Reports { get; } = new();
+
+    public void Report(MusicSoftware.Core.Diagnostics.ProblemReport report) => Reports.Add(report);
 }

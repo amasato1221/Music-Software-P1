@@ -1,3 +1,5 @@
+using MusicSoftware.Audio.Effects.Guitar;
+
 namespace MusicSoftware.Recorder.Effects;
 
 /// <summary>エフェクト1つ分の保存内容。</summary>
@@ -11,6 +13,9 @@ public sealed class EffectState
 
     /// <summary>パラメーターの値（キー → 値）</summary>
     public Dictionary<string, float> Values { get; set; } = new();
+
+    /// <summary>ペダルボードの系統（A, B の順に、並び順のペダル）。ペダルボード以外は null。</summary>
+    public List<List<EffectState>>? Branches { get; set; }
 }
 
 /// <summary>エフェクトチェーンのプリセット（%APPDATA%\MusicSoftwareP1\presets\effects\名前.json）。</summary>
@@ -30,11 +35,19 @@ public static class EffectChainSerializer
     public static List<EffectState> ToStates(EffectChain chain)
     {
         ArgumentNullException.ThrowIfNull(chain);
-        return chain.Effects.Select(e => new EffectState
+        return ToStates(chain.Effects);
+    }
+
+    /// <summary>エフェクトの並びを保存内容にする。ペダルボードは中のペダルも保存する。</summary>
+    public static List<EffectState> ToStates(IEnumerable<IEffect> effects)
+    {
+        ArgumentNullException.ThrowIfNull(effects);
+        return effects.Select(e => new EffectState
         {
             Type = e.TypeId,
             Enabled = e.Enabled,
             Values = e.Parameters.ToDictionary(p => p.Key, p => p.Value),
+            Branches = e is PedalboardEffect board ? board.Branches.Select(b => ToStates(b.Pedals)).ToList() : null,
         }).ToList();
     }
 
@@ -56,6 +69,16 @@ public static class EffectChainSerializer
                 if (state.Values is not null && state.Values.TryGetValue(p.Key, out float value))
                 {
                     p.Value = value;
+                }
+            }
+
+            if (effect is PedalboardEffect board && state.Branches is not null)
+            {
+                int count = Math.Min(board.Branches.Count, state.Branches.Count);
+                for (int b = 0; b < count; b++)
+                {
+                    // ペダルボードの入れ子は ReplaceAll が飛ばす
+                    board.Branches[b].ReplaceAll(CreateEffects(state.Branches[b]));
                 }
             }
 

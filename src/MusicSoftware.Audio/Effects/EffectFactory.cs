@@ -1,3 +1,5 @@
+using MusicSoftware.Audio.Effects.Guitar;
+
 namespace MusicSoftware.Audio.Effects;
 
 /// <summary>追加できるエフェクトの種類。</summary>
@@ -16,6 +18,11 @@ public static class EffectFactory
         (DistortionEffect.Id, "ディストーション", () => new DistortionEffect()),
         (CompressorEffect.Id, "コンプレッサー", () => new CompressorEffect()),
         (NoiseGateEffect.Id, "ノイズゲート", () => new NoiseGateEffect()),
+        (AmpEffect.GuitarId, "ギターアンプ", () => new AmpEffect(bass: false)),
+        (AmpEffect.BassId, "ベースアンプ", () => new AmpEffect(bass: true)),
+        (CabinetEffect.Id, "キャビネット", () => new CabinetEffect()),
+        (WahEffect.Id, "ワウ", () => new WahEffect()),
+        (PedalboardEffect.Id, "ペダルボード", () => new PedalboardEffect()),
     };
 
     /// <summary>追加できる種類の一覧（メニューに表示する順）</summary>

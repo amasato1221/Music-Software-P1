@@ -348,6 +348,26 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         Report("設定を保存しました");
     }
 
+    /// <summary>
+    /// 出力デバイスだけを変えて保存する（ステータスバーからの切り替え用）。
+    /// 今と同じデバイスなら何もしない。
+    /// </summary>
+    /// <param name="deviceId">新しい出力デバイスID（null は既定のデバイス）</param>
+    /// <returns>変更した（出力を開き直す必要がある）場合 true</returns>
+    public bool ChangeOutputDevice(string? deviceId)
+    {
+        if (deviceId == _appSettings.OutputDeviceId)
+        {
+            return false;
+        }
+
+        _appSettings.OutputDeviceId = deviceId;
+        _settings.Save(ModeIds.App, _appSettings);
+        _settings.Flush();
+        Report("出力デバイスを切り替えました");
+        return true;
+    }
+
     /// <summary>すべてのモードに終了してよいかを確認する。</summary>
     public async Task<bool> CanCloseAsync()
     {

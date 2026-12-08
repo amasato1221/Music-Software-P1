@@ -205,6 +205,46 @@ public partial class MainWindow : Window
         _shell.ApplySettings(updated);
     }
 
+    private void OnOutputDeviceClick(object sender, RoutedEventArgs e)
+    {
+        // 抜き差ししたデバイスも出るように、開くたびに一覧を取り直す
+        var devices = new List<DeviceChoice>();
+        try
+        {
+            devices.AddRange(WasapiAudioOutput.GetDevices().Select(d => new DeviceChoice(d.Id, d.Name)));
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("出力デバイスの一覧を取得できませんでした", ex);
+        }
+
+        var menu = new ContextMenu { PlacementTarget = OutputDeviceButton, Placement = PlacementMode.Top };
+        foreach (OutputDeviceMenuItem item in OutputDeviceMenu.Build(devices, _shell.AppSettings.OutputDeviceId))
+        {
+            var menuItem = new MenuItem { Header = item.Name, IsCheckable = true, IsChecked = item.IsSelected };
+            string? id = item.Id;
+            menuItem.Click += (_, _) => ChangeOutputDevice(id);
+            menu.Items.Add(menuItem);
+        }
+
+        menu.IsOpen = true;
+    }
+
+    private void ChangeOutputDevice(string? deviceId)
+    {
+        // 同じ項目を選んだ場合も開き直す（抜いたデバイスを挿し直したときに既定のデバイスから戻すため）。保存は変わったときだけ
+        _shell.ChangeOutputDevice(deviceId);
+        try
+        {
+            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs);
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
+            MessageBox.Show(this, $"出力デバイスを開けませんでした。\n{ex.Message}", "出力デバイス", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void RestorePlacement(WindowPlacement? saved)
     {
         WindowPlacement? placement = WindowPlacementValidator.Validate(

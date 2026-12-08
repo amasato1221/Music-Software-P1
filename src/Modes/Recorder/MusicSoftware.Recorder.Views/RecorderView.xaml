@@ -11,7 +11,7 @@
         <DataTemplate x:Key="ParameterTemplate" DataType="{x:Type vm:EffectParameterViewModel}">
             <StackPanel Width="78" Margin="2">
                 <c:KnobControl Minimum="{Binding Min}" Maximum="{Binding Max}" DefaultValue="{Binding Default}"
-                               Value="{Binding Value, Mode=TwoWay}" SmallChange="0.1" HorizontalAlignment="Center"
+                               Value="{Binding Value, Mode=TwoWay}" SmallChange="{Binding SmallChange}" HorizontalAlignment="Center"
                                ToolTip="上下にドラッグ／ホイールで変更、ダブルクリックで初期値" />
                 <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" FontSize="11" />
                 <TextBlock Text="{Binding ValueText}" HorizontalAlignment="Center" FontSize="11" Foreground="Gray" />

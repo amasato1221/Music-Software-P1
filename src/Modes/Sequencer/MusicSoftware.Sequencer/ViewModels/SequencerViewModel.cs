@@ -76,6 +76,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
         Document.Changed += (_, _) => OnDocumentChanged();
         Document.ProjectReplaced += (_, _) => OnProjectReplaced();
+        Document.History.Applied += (_, _) => RefreshSettingProperties();
         Document.SelectedTrackChanged += (_, _) => SyncSelectedTrack();
 
         NewCommand = new RelayCommand(() => New());
@@ -169,10 +170,11 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         set
         {
             double tempo = SequencerProject.ClampTempo(Math.Round(value, 2));
-            if (Math.Abs(tempo - Document.Project.Tempo) > 1e-9)
+            double before = Document.Project.Tempo;
+            if (Math.Abs(tempo - before) > 1e-9)
             {
                 Document.Project.Tempo = tempo;
-                Document.MarkSettingsChanged();
+                RecordSetting("テンポの変更", before, tempo, v => Document.Project.Tempo = v, nameof(Tempo));
             }
 
             // 範囲外の値を入力された場合も、丸めた値を表示し直す
@@ -187,10 +189,11 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         set
         {
             int n = Math.Clamp(value, 1, 32);
-            if (n != Document.Project.Numerator)
+            int before = Document.Project.Numerator;
+            if (n != before)
             {
                 Document.Project.Numerator = n;
-                Document.MarkSettingsChanged();
+                RecordSetting("拍子の変更", before, n, v => Document.Project.Numerator = v, nameof(Numerator));
             }
 
             OnPropertyChanged();
@@ -203,10 +206,11 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         get => Document.Project.Denominator;
         set
         {
-            if (SequencerProject.IsValidDenominator(value) && value != Document.Project.Denominator)
+            int before = Document.Project.Denominator;
+            if (SequencerProject.IsValidDenominator(value) && value != before)
             {
                 Document.Project.Denominator = value;
-                Document.MarkSettingsChanged();
+                RecordSetting("拍子の変更", before, value, v => Document.Project.Denominator = v, nameof(Denominator));
             }
 
             OnPropertyChanged();
@@ -242,10 +246,11 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         get => Document.Project.Loop.Enabled;
         set
         {
-            if (value != Document.Project.Loop.Enabled)
+            bool before = Document.Project.Loop.Enabled;
+            if (value != before)
             {
                 Document.Project.Loop.Enabled = value;
-                Document.MarkSettingsChanged();
+                RecordSetting(value ? "ループをオン" : "ループをオフ", before, value, v => Document.Project.Loop.Enabled = v);
             }
 
             OnPropertyChanged();
@@ -348,7 +353,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     public int KeyRoot
     {
         get => Document.Project.KeyRoot;
-        set => UpdatePlacement(Scales.Mod12(value) != Document.Project.KeyRoot, () => Document.Project.KeyRoot = Scales.Mod12(value));
+        set => UpdatePlacement("キーの変更", Document.Project.KeyRoot, Scales.Mod12(value), v => Document.Project.KeyRoot = v);
     }
 
     /// <summary>選べるスケール</summary>
@@ -358,7 +363,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     public ScaleType SelectedScale
     {
         get => Scales.Find(Document.Project.ScaleName) ?? Scales.Major;
-        set => UpdatePlacement(value is not null && value.Name != Document.Project.ScaleName, () => Document.Project.ScaleName = value!.Name);
+        set => UpdatePlacement("スケールの変更", Document.Project.ScaleName, value?.Name ?? Document.Project.ScaleName, v => Document.Project.ScaleName = v);
     }
 
     /// <summary>選べる置ける音の制限</summary>
@@ -368,7 +373,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     public PlacementLimit PlacementLimit
     {
         get => Document.Project.PlacementLimit;
-        set => UpdatePlacement(value != Document.Project.PlacementLimit, () => Document.Project.PlacementLimit = value);
+        set => UpdatePlacement("置ける音の制限の変更", Document.Project.PlacementLimit, value, v => Document.Project.PlacementLimit = v);
     }
 
     /// <summary>キー・コード・制限から、その音を手で置けるか。</summary>
@@ -756,19 +761,11 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     {
         ArgumentNullException.ThrowIfNull(track);
         SequencerTrack model = track.Model;
-        model.Name = string.IsNullOrWhiteSpace(name) ? model.Name : name.Trim();
-        model.IsDrum = isDrum;
-        if (preset != model.InstrumentPreset)
-        {
-            model.InstrumentPreset = preset;
-            if (preset is not null && _synths.TryGetValue(model, out ISynthesizer? synth))
-            {
-                synth.LoadPreset(preset);
-            }
-        }
-
+        var before = new TrackSettings(model.Name, model.InstrumentPreset, model.IsDrum);
+        var after = new TrackSettings(string.IsNullOrWhiteSpace(name) ? model.Name : name.Trim(), preset, isDrum);
+        ApplyTrackSettings(model, after);
         track.Refresh();
-        Document.MarkSettingsChanged();
+        Document.History.RecordChange("トラック設定の変更", before, after, v => ApplyTrackSettings(model, v));
     }
 
     /// <summary>トラックの楽器で選べる音色。</summary>
@@ -789,10 +786,10 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
 
         LoopRange loop = Document.Project.Loop;
-        loop.StartTick = start;
-        loop.EndTick = end;
-        loop.Enabled = true;
-        Document.MarkSettingsChanged();
+        var before = (loop.StartTick, loop.EndTick, loop.Enabled);
+        var after = (start, end, true);
+        ApplyLoop(after);
+        Document.History.RecordChange("ループ範囲の設定", before, after, ApplyLoop);
         OnPropertyChanged(nameof(LoopEnabled));
     }
 
@@ -917,6 +914,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 break;
         }
     }
+
+    /// <summary>トラック設定（名前・音色・ドラム）</summary>
+    private readonly record struct TrackSettings(string Name, string? Preset, bool IsDrum);
 
     /// <summary>キー入力。処理したら true。</summary>
     public bool HandleKey(KeyInput key)
@@ -1062,16 +1062,63 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void UpdatePlacement(bool changed, Action apply, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    private void UpdatePlacement<T>(string operation, T before, T after, Action<T> apply, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
     {
-        if (changed)
+        if (!EqualityComparer<T>.Default.Equals(before, after))
         {
-            apply();
-            Document.MarkSettingsChanged();
+            apply(after);
+            RecordSetting(operation, before, after, apply, name);
             PianoRoll.Invalidate();
         }
 
         OnPropertyChanged(name);
+    }
+
+    /// <summary>
+    /// ソング全体の設定（テンポ・拍子・ループ・キーなど）の変更を履歴に積む。値の反映は済ませてから呼ぶ。
+    /// 同じ設定を続けて変えた場合（テンポの数値をスピンで連続して変えたなど）は1つの操作にまとめる。
+    /// </summary>
+    private void RecordSetting<T>(string operation, T before, T after, Action<T> apply, string? mergeKey = null) =>
+        Document.History.RecordChange(operation, before, after, apply, mergeKey is null ? null : (this, mergeKey));
+
+    private void ApplyLoop((long Start, long End, bool Enabled) value)
+    {
+        LoopRange loop = Document.Project.Loop;
+        loop.StartTick = value.Start;
+        loop.EndTick = value.End;
+        loop.Enabled = value.Enabled;
+    }
+
+    private void ApplyTrackSettings(SequencerTrack model, TrackSettings value)
+    {
+        model.Name = value.Name;
+        model.IsDrum = value.IsDrum;
+        if (value.Preset != model.InstrumentPreset)
+        {
+            model.InstrumentPreset = value.Preset;
+            if (value.Preset is not null && _synths.TryGetValue(model, out ISynthesizer? synth))
+            {
+                synth.LoadPreset(value.Preset);
+            }
+        }
+    }
+
+    /// <summary>元に戻す・やり直しで変わった設定を画面へ反映する。</summary>
+    private void RefreshSettingProperties()
+    {
+        OnPropertyChanged(nameof(Tempo));
+        OnPropertyChanged(nameof(Numerator));
+        OnPropertyChanged(nameof(Denominator));
+        OnPropertyChanged(nameof(LoopEnabled));
+        OnPropertyChanged(nameof(KeyRoot));
+        OnPropertyChanged(nameof(SelectedScale));
+        OnPropertyChanged(nameof(PlacementLimit));
+        foreach (TrackViewModel track in Tracks)
+        {
+            track.Refresh();
+        }
+
+        PianoRoll.Invalidate();
     }
 
     private void SetToolIf(bool value, EditTool tool)
@@ -1206,7 +1253,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             Tracks.Clear();
             for (int i = 0; i < tracks.Count; i++)
             {
-                Tracks.Add(new TrackViewModel(tracks[i], i + 1, _ => Document.MarkSettingsChanged()));
+                Tracks.Add(new TrackViewModel(tracks[i], i + 1, Document.History));
             }
         }
 

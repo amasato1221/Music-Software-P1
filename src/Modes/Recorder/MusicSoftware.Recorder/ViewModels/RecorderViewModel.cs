@@ -3,6 +3,7 @@ using System.Globalization;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Recorder.Effects;
@@ -89,6 +90,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         _tuner.ReadingAvailable += OnTunerReading;
 
         _chain.Changed += (_, _) => RebuildEffects();
+        History.Applied += (_, _) => RefreshEffectValues();
         _chain.ReplaceAll(EffectChainSerializer.CreateEffects(_settings.Effects ?? EffectChainSerializer.DefaultStates()));
 
         _context.AudioInput.DataAvailable += OnInputData;
@@ -100,7 +102,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         ToggleMonitorCommand = new RelayCommand(ToggleMonitor);
         RefreshDevicesCommand = new RelayCommand(RefreshDevices);
         AddEffectCommand = new RelayCommand(AddEffect, () => _selectedEffectType is not null);
-        RemoveEffectCommand = new RelayCommand(p => _chain.Remove(((EffectViewModel)p!).Effect), p => p is EffectViewModel);
+        RemoveEffectCommand = new RelayCommand(p => RemoveEffect((EffectViewModel)p!), p => p is EffectViewModel);
         MoveEffectUpCommand = new RelayCommand(p => MoveEffect((EffectViewModel)p!, -1), p => p is EffectViewModel);
         MoveEffectDownCommand = new RelayCommand(p => MoveEffect((EffectViewModel)p!, +1), p => p is EffectViewModel);
         SavePresetCommand = new RelayCommand(SavePreset);
@@ -336,6 +338,12 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
 
     /// <summary>並び順のエフェクト</summary>
     public ObservableCollection<EffectViewModel> Effects { get; } = new();
+
+    /// <summary>
+    /// エフェクトチェーンの変更履歴（追加・削除・並べ替え・ON/OFF・つまみ・プリセットの読み込み）。
+    /// 録音そのもの、録音ファイルの名前変更・削除（ごみ箱へ）、プリセットのファイル保存・削除は積まない。
+    /// </summary>
+    public UndoHistory History { get; } = new();
 
     /// <summary>選んでいるエフェクト</summary>
     public EffectViewModel? SelectedEffect
@@ -896,7 +904,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         Effects.Clear();
         foreach (IEffect effect in _chain.Effects)
         {
-            Effects.Add(new EffectViewModel(effect));
+            Effects.Add(new EffectViewModel(effect, History));
         }
 
         SelectedEffect = Effects.FirstOrDefault(e => ReferenceEquals(e.Effect, selected));
@@ -905,16 +913,47 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private void AddEffect()
     {
         IEffect effect = EffectFactory.Create(_selectedEffectType!.TypeId);
-        _chain.Add(effect);
+        ChangeChain($"エフェクトの追加：{effect.Name}", () => _chain.Add(effect));
         SelectedEffect = Effects.Last();
     }
+
+    private void RemoveEffect(EffectViewModel effect) =>
+        ChangeChain($"エフェクトの削除：{effect.Name}", () => _chain.Remove(effect.Effect));
 
     private void MoveEffect(EffectViewModel effect, int delta)
     {
         int index = Effects.IndexOf(effect);
-        if (_chain.Move(index, index + delta))
+        if (ChangeChain("エフェクトの並べ替え", () => _chain.Move(index, index + delta)))
         {
             SelectedEffect = Effects[index + delta];
+        }
+    }
+
+    /// <summary>
+    /// チェーンの並びを変える操作を行い、並びが変わったら履歴に積む（前後の並びをまるごと覚える）。
+    /// エフェクトそのもの（つまみの値）は同じものを使い回すので、元に戻してもつまみの値は保たれる。
+    /// </summary>
+    /// <returns>並びが変わったら true</returns>
+    private bool ChangeChain(string name, Action change)
+    {
+        IEffect[] before = [.. _chain.Effects];
+        change();
+        IEffect[] after = [.. _chain.Effects];
+        if (before.SequenceEqual(after))
+        {
+            return false;
+        }
+
+        History.Record(new DelegateEditCommand(name, () => _chain.ReplaceAll(after), () => _chain.ReplaceAll(before)));
+        return true;
+    }
+
+    /// <summary>元に戻す・やり直しで変わった ON/OFF とつまみの表示を合わせ直す。</summary>
+    private void RefreshEffectValues()
+    {
+        foreach (EffectViewModel effect in Effects)
+        {
+            effect.Refresh();
         }
     }
 
@@ -991,7 +1030,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _chain.ReplaceAll(EffectChainSerializer.CreateEffects(preset.Effects));
+        ChangeChain($"プリセットの読み込み：{preset.Name}", () => _chain.ReplaceAll(EffectChainSerializer.CreateEffects(preset.Effects)));
         _context.Status.Report($"プリセット「{preset.Name}」を読み込みました。");
     }
 

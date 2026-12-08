@@ -1,3 +1,4 @@
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Sequencer.Editing;
 using MusicSoftware.Sequencer.Model;
 
@@ -22,7 +23,7 @@ public sealed class SequencerDocument
     public SequencerProject Project { get; private set; }
 
     /// <summary>元に戻す履歴</summary>
-    public UndoRedoStack History { get; } = new();
+    public UndoHistory History { get; } = new();
 
     /// <summary>保存先（未保存なら null）</summary>
     public string? FilePath { get; private set; }

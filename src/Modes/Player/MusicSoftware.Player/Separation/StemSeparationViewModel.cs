@@ -225,7 +225,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     /// </summary>
     public async Task SeparateAsync()
     {
-        if (!CanSeparate)
+        if (!CanSeparate || !EnsureRuntime())
         {
             return;
         }
@@ -281,7 +281,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     /// <summary>モデルを取得する（確認あり）。取得できたら true。</summary>
     public async Task<bool> DownloadModelAsync()
     {
-        if (_isBusy || !_context.Dialogs.Confirm(DialogTitle, StemModelInfo.DownloadConfirmMessage))
+        if (_isBusy || !EnsureRuntime() || !_context.Dialogs.Confirm(DialogTitle, StemModelInfo.DownloadConfirmMessage))
         {
             return false;
         }
@@ -412,6 +412,23 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     }
 
     private void Cancel() => _cancel?.Cancel();
+
+    /// <summary>
+    /// AI を動かせるか確かめる（古い Visual C++ ランタイムのまま AI を読み込むとアプリごと落ちるため）。動かせなければ知らせて false。
+    /// </summary>
+    private bool EnsureRuntime()
+    {
+        string? problem = _deps.CheckRuntime();
+        if (problem is null)
+        {
+            return true;
+        }
+
+        _context.Logger.Warn("パート分離の AI を動かせません: " + problem);
+        StatusText = "Visual C++ ランタイムの更新が必要です。";
+        _context.Dialogs.ShowError(DialogTitle, problem);
+        return false;
+    }
 
     private void ChangeFolder()
     {

@@ -65,8 +65,12 @@
                 <TextBlock Text="{Binding PositionText}" FontFamily="Consolas" FontSize="16" Margin="12,0,0,0" />
             </WrapPanel>
 
-            <!-- 3段目：ツールとグリッド -->
+            <!-- 3段目：表示の切り替え・ツールとグリッド -->
             <WrapPanel DockPanel.Dock="Top" Margin="4,0,4,4">
+                <TextBlock Text="表示" />
+                <RadioButton Content="ピアノロール" IsChecked="{Binding IsPianoRollView}" GroupName="View" VerticalAlignment="Center" Margin="4,0" />
+                <RadioButton Content="ステップ入力" IsChecked="{Binding IsStepView}" GroupName="View" VerticalAlignment="Center" Margin="4,0,12,0"
+                             ToolTip="ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
                 <TextBlock Text="ツール" />
                 <RadioButton Content="選択" IsChecked="{Binding IsSelectTool}" GroupName="Tool" VerticalAlignment="Center" Margin="4,0" />
                 <RadioButton Content="鉛筆" IsChecked="{Binding IsPencilTool}" GroupName="Tool" VerticalAlignment="Center" Margin="4,0" />
@@ -104,65 +108,117 @@
                 <ComboBox ItemsSource="{Binding ScaleTypes}" SelectedItem="{Binding SelectedScale}" Width="150" Margin="4,0" VerticalAlignment="Center" />
             </WrapPanel>
 
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="220" MinWidth="160" />
-                    <ColumnDefinition Width="4" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <!-- トラック一覧 -->
-                <DockPanel Grid.Column="0">
-                    <WrapPanel DockPanel.Dock="Bottom">
-                        <Button Content="＋トラック" Command="{Binding AddTrackCommand}" />
-                        <Button Content="－削除" Command="{Binding RemoveTrackCommand}" />
+            <!-- 5段目：コードトラックと自動伴奏（バーチャル演奏者）。開閉できる -->
+            <Expander DockPanel.Dock="Top" Header="コードトラック・自動伴奏" Margin="4,0,4,4" IsExpanded="True"
+                      DataContext="{Binding Accompaniment}">
+                <StackPanel>
+                    <WrapPanel>
+                        <TextBlock Text="コードトラック" FontWeight="SemiBold" />
+                        <Button Content="コード進行から作る" Command="{Binding ProgressionToChordTrackCommand}"
+                                ToolTip="上の「コード進行」の文字を、再生位置の小節からコードトラックに入れる（その範囲は上書き）" />
+                        <Button Content="MIDIから検出" Command="{Binding DetectCommand}"
+                                ToolTip="選択中のトラックのノートからコードを割り出してコードトラックに入れる（精度は目安）" />
+                        <ComboBox ItemsSource="{Binding Resolutions}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                                  SelectedValue="{Binding DetectResolution}" Width="96" Margin="2" VerticalAlignment="Center"
+                                  ToolTip="検出の細かさ" />
+                        <TextBlock Text="選んだコード" Margin="12,0,3,0" />
+                        <TextBox Text="{Binding SelectedChordText, UpdateSourceTrigger=PropertyChanged}" Width="72" VerticalAlignment="Center"
+                                 ToolTip="コード帯でクリックしたコード。書き換えて「変更」" />
+                        <Button Content="変更" Command="{Binding ApplyChordCommand}" />
+                        <Button Content="削除" Command="{Binding DeleteChordCommand}" />
+                        <Button Content="すべて消す" Command="{Binding ClearChordTrackCommand}" />
+                        <TextBlock Text="{Binding ChordError}" Foreground="Firebrick" />
                     </WrapPanel>
-                    <ListBox x:Name="TrackList" ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}"
-                             HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             MouseDoubleClick="OnTrackDoubleClick"
-                             ToolTip="ダブルクリックでトラック設定">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,2">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition />
-                                        <RowDefinition />
-                                    </Grid.RowDefinitions>
-                                    <DockPanel>
-                                        <ToggleButton DockPanel.Dock="Right" Content="S" Width="22" IsChecked="{Binding Solo}" ToolTip="ソロ" />
-                                        <ToggleButton DockPanel.Dock="Right" Content="M" Width="22" IsChecked="{Binding Mute}" ToolTip="ミュート" Margin="0,0,2,0" />
-                                        <TextBlock Margin="0">
-                                            <Run Text="{Binding Number, Mode=OneWay}" />
-                                            <Run Text="{Binding Name, Mode=OneWay}" />
-                                        </TextBlock>
-                                    </DockPanel>
-                                    <DockPanel Grid.Row="1">
-                                        <TextBlock Text="音量" Margin="0,0,2,0" FontSize="10" />
-                                        <Slider Minimum="0" Maximum="1" Value="{Binding Volume}" Width="64" />
-                                        <TextBlock Text="パン" Margin="4,0,2,0" FontSize="10" />
-                                        <Slider Minimum="0" Maximum="1" Value="{Binding Pan}" />
-                                    </DockPanel>
-                                </Grid>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </DockPanel>
+                    <WrapPanel>
+                        <TextBlock Text="自動伴奏" FontWeight="SemiBold" />
+                        <ComboBox ItemsSource="{Binding Parts}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                                  SelectedValue="{Binding Part}" Width="72" Margin="2" VerticalAlignment="Center" ToolTip="演奏者" />
+                        <ComboBox ItemsSource="{Binding Genres}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                                  SelectedValue="{Binding Genre}" Width="84" Margin="2" VerticalAlignment="Center" ToolTip="ジャンル" />
+                        <ComboBox ItemsSource="{Binding Styles}" SelectedIndex="{Binding Style}" Width="150" Margin="2" VerticalAlignment="Center"
+                                  ToolTip="スタイル" />
+                        <TextBlock Text="激しさ" ToolTip="左：シンプル　右：手数多め" />
+                        <Slider Minimum="0" Maximum="1" Value="{Binding Intensity}" Width="90" VerticalAlignment="Center"
+                                ToolTip="左：シンプル　右：手数多め（フィルやゴーストノートが増える）" />
+                        <TextBlock Text="強さ" />
+                        <Slider Minimum="0" Maximum="1" Value="{Binding Loudness}" Width="90" VerticalAlignment="Center"
+                                ToolTip="左：小さめ　右：大きめ" />
+                        <Button Content="{Binding GenerateText}" Command="{Binding GenerateCommand}"
+                                ToolTip="コードトラックに合わせて演奏をMIDIで作る。選択中が同じ演奏者の伴奏トラックなら作り直す" />
+                        <Button Content="別パターン" Command="{Binding VariationCommand}" ToolTip="同じ設定で少し違う演奏にする" />
+                        <Button Content="すべての伴奏をコードに合わせる" Command="{Binding RegenerateAllCommand}"
+                                ToolTip="コードトラックを変えた後に、伴奏トラックをまとめて作り直す" />
+                    </WrapPanel>
+                </StackPanel>
+            </Expander>
 
-                <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" />
+            <!-- ステップ入力（表示の切り替えで、トラック一覧とピアノロールの代わりに出す） -->
+            <Grid>
+                <c:StepSequencerView x:Name="StepsView"
+                                     Visibility="{Binding IsStepView, Converter={StaticResource BoolToVisibility}}" />
 
-                <!-- ピアノロール（時間軸の横スクロールバーは編集操作のため残す。2026-12-08 利用者が決定） -->
-                <Grid Grid.Column="2">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                <Grid Visibility="{Binding IsPianoRollView, Converter={StaticResource BoolToVisibility}}">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220" MinWidth="160" />
+                        <ColumnDefinition Width="4" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <c:PianoRollControl x:Name="Roll" />
-                    <ScrollBar x:Name="VerticalBar" Grid.Column="1" Orientation="Vertical" Scroll="OnVerticalScroll" />
-                    <ScrollBar x:Name="HorizontalBar" Grid.Row="1" Orientation="Horizontal" Scroll="OnHorizontalScroll" />
+
+                    <!-- トラック一覧 -->
+                    <DockPanel Grid.Column="0">
+                        <WrapPanel DockPanel.Dock="Bottom">
+                            <Button Content="＋トラック" Command="{Binding AddTrackCommand}" />
+                            <Button Content="－削除" Command="{Binding RemoveTrackCommand}" />
+                        </WrapPanel>
+                        <ListBox x:Name="TrackList" ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}"
+                                 HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 MouseDoubleClick="OnTrackDoubleClick"
+                                 ToolTip="ダブルクリックでトラック設定">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition />
+                                            <RowDefinition />
+                                        </Grid.RowDefinitions>
+                                        <DockPanel>
+                                            <ToggleButton DockPanel.Dock="Right" Content="S" Width="22" IsChecked="{Binding Solo}" ToolTip="ソロ" />
+                                            <ToggleButton DockPanel.Dock="Right" Content="M" Width="22" IsChecked="{Binding Mute}" ToolTip="ミュート" Margin="0,0,2,0" />
+                                            <TextBlock Margin="0">
+                                                <Run Text="{Binding Number, Mode=OneWay}" />
+                                                <Run Text="{Binding Name, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </DockPanel>
+                                        <DockPanel Grid.Row="1">
+                                            <TextBlock Text="音量" Margin="0,0,2,0" FontSize="10" />
+                                            <Slider Minimum="0" Maximum="1" Value="{Binding Volume}" Width="64" />
+                                            <TextBlock Text="パン" Margin="4,0,2,0" FontSize="10" />
+                                            <Slider Minimum="0" Maximum="1" Value="{Binding Pan}" />
+                                        </DockPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+
+                    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" />
+
+                    <!-- ピアノロール（時間軸の横スクロールバーは編集操作のため残す。2026-12-08 利用者が決定） -->
+                    <Grid Grid.Column="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <c:ChordLaneControl x:Name="ChordLane" />
+                        <c:PianoRollControl x:Name="Roll" Grid.Row="1" />
+                        <ScrollBar x:Name="VerticalBar" Grid.Row="1" Grid.Column="1" Orientation="Vertical" Scroll="OnVerticalScroll" />
+                        <ScrollBar x:Name="HorizontalBar" Grid.Row="2" Orientation="Horizontal" Scroll="OnHorizontalScroll" />
+                    </Grid>
                 </Grid>
             </Grid>
         </DockPanel>

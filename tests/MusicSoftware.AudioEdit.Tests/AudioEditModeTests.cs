@@ -1,0 +1,103 @@
+using MusicSoftware.AudioEdit.Audio;
+using MusicSoftware.AudioEdit.Pages;
+using MusicSoftware.AudioEdit.Tests.Fakes;
+using MusicSoftware.AudioEdit.ViewModels;
+using MusicSoftware.Core.Modes;
+
+namespace MusicSoftware.AudioEdit.Tests;
+
+/// <summary>AudioEditMode（入口）と AudioEditModeModule（モード本体）、準備中ページのテスト。</summary>
+public sealed class AudioEditModeTests
+{
+    private readonly FakeServices _s = new();
+
+    [Fact]
+    public void 入口_IDと名前と並び順_標準のページ()
+    {
+        using var m = (AudioEditModeModule)AudioEditMode.Create(_s.CreateContext());
+        Assert.Equal("audioedit", m.Id);
+        Assert.Equal("オーディオ編集", m.DisplayName);
+        Assert.Equal(AudioEditMode.Description, m.Description);
+        Assert.Equal(60, m.Order);
+        Assert.True(m.IsAvailable);
+        Assert.Same(m.AudioEditViewModel, m.ViewModel);
+        Assert.Equal(new[] { "タイミング", "音程" }, m.AudioEditViewModel.Pages.Select(p => p.Title));
+        Assert.Throws<ArgumentNullException>(() => AudioEditMode.Create(null!));
+    }
+
+    [Fact]
+    public void 入口_読み込みとページを渡せる()
+    {
+        var page = new FakePage();
+        using var m = (AudioEditModeModule)AudioEditMode.Create(_s.CreateContext(), new FakeDecoder(), new IAudioEditPage[] { page });
+        Assert.Same(page, m.AudioEditViewModel.SelectedPage);
+    }
+
+    [Fact]
+    public void 本体_引数がnullなら例外()
+    {
+        var pages = AudioEditMode.CreateDefaultPages();
+        Assert.Throws<ArgumentNullException>(() => new AudioEditModeModule(null!, new FakeDecoder(), pages));
+        Assert.Throws<ArgumentNullException>(() => new AudioEditModeModule(_s.CreateContext(), null!, pages));
+        Assert.Throws<ArgumentNullException>(() => new AudioEditModeModule(_s.CreateContext(), new FakeDecoder(), null!));
+    }
+
+    [Fact]
+    public void 再生器を共通ミキサーへつなぎ_破棄で外す_二重破棄は何もしない()
+    {
+        var m = (AudioEditModeModule)AudioEditMode.Create(_s.CreateContext());
+        Assert.Same(m.Player, Assert.Single(_s.AudioOutput.Sources));
+        m.Dispose();
+        Assert.Empty(_s.AudioOutput.Sources);
+        m.Dispose();
+        Assert.Equal(1, _s.AudioOutput.Removed);
+    }
+
+    [Fact]
+    public void 出力につなげなくても使える()
+    {
+        _s.AudioOutput.Fail = true;
+        using var m = (AudioEditModeModule)AudioEditMode.Create(_s.CreateContext());
+        Assert.Contains("オーディオ編集の音を出力へつなげませんでした", _s.Status.Messages);
+        Assert.Contains(_s.Logger.Messages, x => x.StartsWith("E:", StringComparison.Ordinal));
+        m.Dispose();
+    }
+
+    [Fact]
+    public async Task 切替で試聴を止め_キーと終了確認と保存は画面へ任せる()
+    {
+        var decoder = new FakeDecoder();
+        decoder.Clips["a.wav"] = TestClips.Constant(1000, 0.5f);
+        var page = new FakePage();
+        using var m = (AudioEditModeModule)AudioEditMode.Create(_s.CreateContext(), decoder, new IAudioEditPage[] { page });
+        AudioEditViewModel vm = m.AudioEditViewModel;
+        await vm.OpenFileAsync("a.wav");
+        m.OnActivated();
+        Assert.True(m.HandleKey(new KeyInput("Space", true, false, false, false, false)));
+        Assert.True(vm.IsPlaying);
+        m.OnDeactivated();
+        Assert.False(vm.IsPlaying);
+
+        Assert.True(await m.CanCloseAsync());
+        page.HasPendingEdits = true;
+        Assert.False(await m.CanCloseAsync());
+        m.SaveState();
+        Assert.Empty(_s.Settings.Values);
+    }
+
+    [Fact]
+    public void 準備中ページは音をそのまま通す()
+    {
+        var page = new PlaceholderEditPage("T", "説明");
+        Assert.Equal("T", page.Title);
+        Assert.Equal("説明", page.Message);
+        Assert.False(page.HasPendingEdits);
+        AudioClip clip = AudioClip.Silence(3);
+        page.Load(clip);
+        page.Load(null);
+        Assert.Same(clip, page.CreateRenderer()(clip));
+        Assert.Same(clip, page.CreateRenderer()(clip));
+        Assert.Throws<ArgumentNullException>(() => new PlaceholderEditPage(null!, "x"));
+        Assert.Throws<ArgumentNullException>(() => new PlaceholderEditPage("x", null!));
+    }
+}

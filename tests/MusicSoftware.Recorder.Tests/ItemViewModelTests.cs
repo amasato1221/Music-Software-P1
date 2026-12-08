@@ -49,6 +49,20 @@ public class ItemViewModelTests
         Assert.Equal(expected, new EffectParameterViewModel(p).ValueText);
     }
 
+    // 選択肢の有無と数（ラベル表示・ホイール1回の量）の判定条件網羅
+    [Theory]
+    [InlineData(null, 0.1, "1")]                       // 選択肢なし → 10%、数値表示
+    [InlineData(new[] { "A" }, 0.1, "A")]              // 選択肢1つ → 10%、ラベル表示
+    [InlineData(new[] { "A", "B", "C" }, 0.5, "B")]    // 選択肢3つ → 1つ分、ラベル表示
+    public void パラメーター_選択肢があるとラベル表示とホイールは1つ分(string[]? labels, double smallChange, string text)
+    {
+        var p = new EffectParameter { Key = "k", Name = "n", Min = 0, Max = labels is null ? 10 : labels.Length - 1, Default = 0, Labels = labels };
+        p.Value = labels is null ? 1 : labels.Length - 1 > 0 ? 1 : 0;
+        var vm = new EffectParameterViewModel(p);
+        Assert.Equal(smallChange, vm.SmallChange, 5);
+        Assert.Equal(text, vm.ValueText);
+    }
+
     [Fact]
     public void エフェクト_ONOFFを変えると通知_同じ値は通知しない()
     {

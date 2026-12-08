@@ -1,4 +1,4 @@
-namespace MusicSoftware.Recorder.Effects;
+namespace MusicSoftware.Audio.Effects;
 
 /// <summary>ディストーション（音を歪ませる）。tanh によるソフトクリップ。</summary>
 public sealed class DistortionEffect : EffectBase

@@ -1,4 +1,4 @@
-namespace MusicSoftware.Recorder.Effects;
+namespace MusicSoftware.Audio.Effects;
 
 /// <summary>コンプレッサー（大きい音を抑えて音量をそろえる）。全チャンネルの最大値で同じだけ抑える。</summary>
 public sealed class CompressorEffect : EffectBase

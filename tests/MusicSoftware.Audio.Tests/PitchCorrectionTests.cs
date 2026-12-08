@@ -1,7 +1,7 @@
-using MusicSoftware.Recorder.Effects;
-using MusicSoftware.Recorder.Tuning;
+using MusicSoftware.Audio.Dsp;
+using MusicSoftware.Audio.Effects;
 
-namespace MusicSoftware.Recorder.Tests;
+namespace MusicSoftware.Audio.Tests;
 
 /// <summary>自動ピッチ補正（ScaleQuantizer / PitchCorrectionEffect）のテスト。</summary>
 public class PitchCorrectionTests
@@ -146,6 +146,12 @@ public class PitchCorrectionTests
         Assert.Equal(new[] { 0f, 1f, 100f, 50f }, e.Parameters.Select(p => p.Value));
         Assert.Equal(0, e.Key);
         Assert.Equal(PitchCorrectionScale.Major, e.Scale);
+        Assert.Equal("C", e.FindParameter("key")!.Label);          // キーとスケールは名前で表示する
+        Assert.Equal("メジャー", e.FindParameter("scale")!.Label);
+        e.FindParameter("key")!.Value = 6.4f;                       // 選択肢は整数に丸める
+        Assert.Equal("F#", e.FindParameter("key")!.Label);
+        Assert.Equal(6, e.Key);
+        e.FindParameter("key")!.Value = 0;
         Assert.Equal(0, e.TailSeconds);                // 準備前
         e.Prepare(Rate, 1);
         Assert.Equal(4096.0 / Rate, e.TailSeconds, 9);  // 準備後は FFT 2 つ分

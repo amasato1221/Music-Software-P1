@@ -145,6 +145,15 @@ public class ViewModelPreviewEffectsTests : ViewModelTestBase
         effect.Enabled = enabled;
         if (key is not null)
         {
+            // EQ の周波数・Q は、その帯域の増減が 0dB だと音が変わらない（正しい動作）ので、先に増減を上げておく
+            string? gainKey = key.EndsWith(".freq", StringComparison.Ordinal) || key.EndsWith(".q", StringComparison.Ordinal)
+                ? key[..key.IndexOf('.')] + ".gain"
+                : null;
+            if (typeId == EqEffect.Id && gainKey is not null)
+            {
+                effect.Parameters.Single(p => p.Parameter.Key == gainKey).Value = 12;
+            }
+
             effect.Parameters.Single(p => p.Parameter.Key == key).Value = value;   // つまみを回したのと同じ
         }
 

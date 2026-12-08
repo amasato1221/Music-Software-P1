@@ -1,7 +1,7 @@
-using MusicSoftware.Recorder.Tuning;
+using MusicSoftware.Audio.Dsp;
 using NAudio.Dsp;
 
-namespace MusicSoftware.Recorder.Effects;
+namespace MusicSoftware.Audio.Effects;
 
 /// <summary>自動ピッチ補正で使うスケール。</summary>
 public enum PitchCorrectionScale
@@ -120,8 +120,8 @@ public sealed class PitchCorrectionEffect : EffectBase
     /// <summary>作成する。初期値：キー C、メジャー、強さ 100%、速さ 50ms。</summary>
     public PitchCorrectionEffect()
         : base(Id, "自動ピッチ補正",
-            new EffectParameter { Key = "key", Name = "キー", Min = 0, Max = 11, Default = 0 },
-            new EffectParameter { Key = "scale", Name = "スケール", Min = 0, Max = 2, Default = 1 },
+            new EffectParameter { Key = "key", Name = "キー", Min = 0, Max = 11, Default = 0, Labels = ScaleQuantizer.KeyNames },
+            new EffectParameter { Key = "scale", Name = "スケール", Min = 0, Max = 2, Default = 1, Labels = ScaleQuantizer.ScaleNames },
             new EffectParameter { Key = "strength", Name = "強さ", Min = 0, Max = 100, Default = 100, Unit = "%" },
             new EffectParameter { Key = "speed", Name = "寄せる速さ", Min = 0, Max = 500, Default = 50, Unit = "ms" })
     {

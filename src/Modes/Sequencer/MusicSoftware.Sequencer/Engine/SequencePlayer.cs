@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Sequencer.Automation;
 using NAudio.Wave;
 
 namespace MusicSoftware.Sequencer.Engine;
@@ -13,6 +14,9 @@ public sealed class SequencePlayer : ISampleProvider
 {
     /// <summary>自動で止まるまでの、最後のノートの後の余白（ティック、2拍）</summary>
     public const long EndMarginTicks = 960;
+
+    /// <summary>オートメーションがあるとき、値を計算し直す間隔の最大（フレーム）。音量・パンは間を直線で補う</summary>
+    public const int AutomationBlockFrames = 128;
 
     private readonly object _lock = new();
     private readonly TransportClock _clock;
@@ -52,6 +56,12 @@ public sealed class SequencePlayer : ISampleProvider
         get => _click.Volume;
         set => _click.Volume = Math.Clamp(value, 0f, 1f);
     }
+
+    /// <summary>
+    /// 音量・パン以外のオートメーションの値を渡す先（トラック番号、パラメーターの ID、0～1 の値）。
+    /// 再生中に音声スレッドから呼ぶため、渡す先は軽く・ロックを長く持たない処理にすること。ミキサーがつなぐ。
+    /// </summary>
+    public Action<int, string, double>? ParameterSink { get; set; }
 
     /// <summary>最後のノートを過ぎたら自動で止めるか（録音中は false にする）</summary>
     public bool StopAtEnd { get; set; } = true;
@@ -142,6 +152,10 @@ public sealed class SequencePlayer : ISampleProvider
                 if (_playing)
                 {
                     chunk = Math.Min(chunk, Advance());
+                    if (_playing && _snapshot.HasAutomation)
+                    {
+                        chunk = Math.Min(chunk, AutomationBlockFrames);
+                    }
                 }
 
                 Render(buffer.Slice(done * 2, chunk * 2));
@@ -231,21 +245,46 @@ public sealed class SequencePlayer : ISampleProvider
         }
 
         Span<float> temp = _temp.AsSpan(0, output.Length);
-        foreach (PlaybackTrack track in _snapshot.Tracks)
+        int frames = output.Length / 2;
+        double startTick = _position;
+        double endTick = _position + (frames * _clock.TicksPerSample);
+        for (int t = 0; t < _snapshot.Tracks.Count; t++)
         {
+            PlaybackTrack track = _snapshot.Tracks[t];
             temp.Clear();
             int read = track.Synth.Read(temp);
-            float left = track.Volume * Math.Min(1f, 2f * (1f - track.Pan));
-            float right = track.Volume * Math.Min(1f, 2f * track.Pan);
-            for (int i = 0; i + 1 < read; i += 2)
+
+            // 再生中はオートメーションの値を使う。区間の始めと終わりの値の間を直線でつなぎ、音のぷつぷつを防ぐ
+            bool automate = _playing && track.HasAutomation;
+            (float left0, float right0) = Gains(LaneValue(track.VolumeLane, startTick, automate, track.Volume), LaneValue(track.PanLane, startTick, automate, track.Pan));
+            (float left1, float right1) = Gains(LaneValue(track.VolumeLane, endTick, automate, track.Volume), LaneValue(track.PanLane, endTick, automate, track.Pan));
+            int readFrames = read / 2;
+            for (int f = 0; f < readFrames; f++)
             {
-                output[i] += temp[i] * left;
-                output[i + 1] += temp[i + 1] * right;
+                float k = frames > 1 ? (float)f / frames : 0f;
+                output[f * 2] += temp[f * 2] * (left0 + ((left1 - left0) * k));
+                output[(f * 2) + 1] += temp[(f * 2) + 1] * (right0 + ((right1 - right0) * k));
+            }
+
+            if (automate && ParameterSink is { } sink)
+            {
+                foreach (PlaybackLane lane in track.OtherLanes)
+                {
+                    sink(t, lane.ParameterId, AutomationCurve.ValueAt(lane.Points, startTick)!.Value);
+                }
             }
         }
 
         _click.MixInto(output);
     }
+
+    /// <summary>音量とパンから左右の音量を求める（パンは中央で左右とも等倍、端で片側0）。</summary>
+    internal static (float Left, float Right) Gains(float volume, float pan) =>
+        (volume * Math.Min(1f, 2f * (1f - pan)), volume * Math.Min(1f, 2f * pan));
+
+    /// <summary>オートメーションを使うならその位置の値、使わない（レーンがない・止まっている）ならつまみの値。</summary>
+    internal static float LaneValue(AutomationPoint[]? lane, double tick, bool automate, float knob) =>
+        automate && lane is not null ? (float)AutomationCurve.ValueAt(lane, tick)!.Value : knob;
 
     private void MoveTo(double tick)
     {

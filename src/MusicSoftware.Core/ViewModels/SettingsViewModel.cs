@@ -1,3 +1,4 @@
+using MusicSoftware.Core.PhoneImport;
 using MusicSoftware.Core.Settings;
 
 namespace MusicSoftware.Core.ViewModels;
@@ -20,6 +21,8 @@ public sealed class SettingsViewModel : ObservableObject
     private int _bufferMs;
     private bool _autoUpdate;
     private bool _sendCrashReports;
+    private PhoneImportDestinationChoice _phoneImportDestination;
+    private bool _phoneImportAlwaysOn;
 
     /// <summary>作成する。</summary>
     /// <param name="current">現在の設定</param>
@@ -41,6 +44,8 @@ public sealed class SettingsViewModel : ObservableObject
         _bufferMs = AppSettings.BufferChoices.Contains(current.BufferMs) ? current.BufferMs : 50;
         _autoUpdate = current.AutoUpdate;
         _sendCrashReports = current.SendCrashReports == true;
+        _phoneImportDestination = PhoneImportDestinationChoice.Find(current.PhoneImportDestination);
+        _phoneImportAlwaysOn = current.PhoneImportAlwaysOn;
     }
 
     /// <summary>出力デバイスの選択肢</summary>
@@ -87,6 +92,23 @@ public sealed class SettingsViewModel : ObservableObject
         set => SetProperty(ref _sendCrashReports, value);
     }
 
+    /// <summary>スマホからの取り込み先の選択肢</summary>
+    public IReadOnlyList<PhoneImportDestinationChoice> PhoneImportDestinations => PhoneImportDestinationChoice.All;
+
+    /// <summary>スマホからの取り込み先</summary>
+    public PhoneImportDestinationChoice PhoneImportDestination
+    {
+        get => _phoneImportDestination;
+        set => SetProperty(ref _phoneImportDestination, value ?? PhoneImportDestinationChoice.All[0]);
+    }
+
+    /// <summary>アプリの起動中は常にスマホから受け付けるか</summary>
+    public bool PhoneImportAlwaysOn
+    {
+        get => _phoneImportAlwaysOn;
+        set => SetProperty(ref _phoneImportAlwaysOn, value);
+    }
+
     /// <summary>音声出力の設定が変わったか（変わった場合は出力デバイスを開き直す）</summary>
     public bool AudioChanged => SelectedOutput.Id != _original.OutputDeviceId || BufferMs != _original.BufferMs;
 
@@ -106,5 +128,8 @@ public sealed class SettingsViewModel : ObservableObject
         SendCrashReports = SendCrashReports,
         KeyBindings = _original.KeyBindings,
         MidiBindings = _original.MidiBindings,
+        PhoneImportDestination = PhoneImportDestination.Value,
+        PhoneImportAlwaysOn = PhoneImportAlwaysOn,
+        PhoneImportKey = _original.PhoneImportKey,
     };
 }

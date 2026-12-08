@@ -33,6 +33,25 @@
                 <ComboBox Grid.Column="1" ItemsSource="{Binding MidiDevices}" SelectedItem="{Binding SelectedMidi}" />
             </Grid>
         </GroupBox>
+        <GroupBox Header="スマホから取り込み" Padding="8" Margin="0,8,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="取り込み先" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding PhoneImportDestinations}" SelectedItem="{Binding PhoneImportDestination}" Margin="0,2" />
+                <CheckBox Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" IsChecked="{Binding PhoneImportAlwaysOn}"
+                          Content="アプリの起動中は、受け取り画面を開いていなくても受け付ける" />
+                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Foreground="Gray" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="オンにすると、ボイスメモのショートカットからいつでも送れます。同じ Wi-Fi の中で、合言葉を知っている機器からだけ受け付けます。" />
+            </Grid>
+        </GroupBox>
         <GroupBox Header="自動更新" Padding="8" Margin="0,8,0,0">
             <CheckBox Content="起動時に新しいバージョンを確認して自動で更新する" IsChecked="{Binding AutoUpdate}" />
         </GroupBox>

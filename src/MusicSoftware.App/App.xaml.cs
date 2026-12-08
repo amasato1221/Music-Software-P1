@@ -38,6 +38,7 @@ public partial class App : Application
     private WasapiAudioInput? _audioInput;
     private NAudioMidiInput? _midiInput;
     private MusicSoftware.Audio.Midi.FilteringMidiInput? _modeMidiInput;
+    private MusicSoftware.App.PhoneImport.PhoneImportComponents? _phoneImport;
 
     /// <summary>%APPDATA%\MusicSoftwareP1</summary>
     public static string RoamingDataFolder =>
@@ -160,7 +161,22 @@ public partial class App : Application
         shell.Initialize();
         _shell = shell;
         shell.LoadChangelog(ReadEmbeddedChangelog());
-        var services = new AppServices(_audioOutput, _audioInput, _midiInput, _logger);
+        // スマホからの取り込み（設定で「常に受け付ける」なら起動時に受け付けを始める）
+        _phoneImport = MusicSoftware.App.PhoneImport.PhoneImportComponents.Create(
+            () => shell.AppSettings,
+            () =>
+            {
+                settings.Save(ModeIds.App, shell.AppSettings);
+                settings.Flush();
+            },
+            factories.Select(f => f.Module),
+            playlistSink,
+            dispatcher,
+            bridge,
+            _logger);
+        _phoneImport.Coordinator.OnStartup();
+
+        var services = new AppServices(_audioOutput, _audioInput, _midiInput, _logger, _phoneImport);
         mainWindow = new MainWindow(shell, factories, services);
         MainWindow = mainWindow;
         mainWindow.Show();
@@ -260,6 +276,7 @@ public partial class App : Application
     /// <inheritdoc />
     protected override void OnExit(ExitEventArgs e)
     {
+        _phoneImport?.Dispose();
         _modeMidiInput?.Dispose();
         _midiInput?.Dispose();
         _audioInput?.Dispose();
@@ -300,4 +317,9 @@ public partial class App : Application
 /// <param name="AudioInput">入力</param>
 /// <param name="MidiInput">MIDI 入力</param>
 /// <param name="Logger">ログ</param>
-public sealed record AppServices(WasapiAudioOutput AudioOutput, WasapiAudioInput AudioInput, NAudioMidiInput MidiInput, IAppLogger Logger);
+public sealed record AppServices(
+    WasapiAudioOutput AudioOutput,
+    WasapiAudioInput AudioInput,
+    NAudioMidiInput MidiInput,
+    IAppLogger Logger,
+    MusicSoftware.App.PhoneImport.PhoneImportComponents PhoneImport);

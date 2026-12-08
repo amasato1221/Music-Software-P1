@@ -1,13 +1,14 @@
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Recorder.Platform;
 using MusicSoftware.Recorder.ViewModels;
 
 namespace MusicSoftware.Recorder;
 
 /// <summary>録音・エフェクトモード（IModeModule の実装）。中身は RecorderViewModel に任せる。</summary>
-public sealed class RecorderModule : IModeModule, IUndoableMode
+public sealed class RecorderModule : IModeModule, IUndoableMode, IAudioImportTarget
 {
     private readonly RecorderViewModel _viewModel;
 
@@ -52,6 +53,9 @@ public sealed class RecorderModule : IModeModule, IUndoableMode
 
     /// <inheritdoc />
     public void SaveState() => _viewModel.SaveState();
+
+    /// <inheritdoc />
+    public void ImportAudioFiles(IReadOnlyList<string> filePaths) => _viewModel.ImportFiles(filePaths);
 
     /// <inheritdoc />
     public void Dispose() => _viewModel.Dispose();

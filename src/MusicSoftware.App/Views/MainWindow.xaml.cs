@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private readonly AppServices _services;
     private readonly DispatcherTimer _statusTimer;
     private readonly WindowCloseGuard _closeGuard = new();
+    private PhoneImportWindow? _phoneImportWindow;
 
     /// <summary>作成する。</summary>
     public MainWindow(ShellViewModel shell, IReadOnlyList<IModeViewFactory> factories, AppServices services)
@@ -218,6 +219,27 @@ public partial class MainWindow : Window
         return _shell.HandleKey(input);
     }
 
+    /// <summary>「スマホから取り込み」画面を開く（開いていれば前に出す）。</summary>
+    private void OnPhoneImportClick(object sender, RoutedEventArgs e)
+    {
+        if (_phoneImportWindow is not null)
+        {
+            _phoneImportWindow.Activate();
+            return;
+        }
+
+        var vm = new PhoneImportViewModel(
+            _services.PhoneImport.Service,
+            _services.PhoneImport.Coordinator,
+            new WpfUiDispatcher(Dispatcher),
+            TimeProvider.System,
+            (title, message) => MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes,
+            text => Clipboard.SetText(text));
+        _phoneImportWindow = new PhoneImportWindow(vm) { Owner = this };
+        _phoneImportWindow.Closed += (_, _) => _phoneImportWindow = null;
+        _phoneImportWindow.Show();
+    }
+
     private void OpenSettings()
     {
         var devices = new List<DeviceChoice>();
@@ -258,6 +280,7 @@ public partial class MainWindow : Window
         }
 
         _shell.ApplySettings(updated);
+        _services.PhoneImport.Coordinator.OnSettingsChanged();
     }
 
     private void OnOutputDeviceClick(object sender, RoutedEventArgs e)

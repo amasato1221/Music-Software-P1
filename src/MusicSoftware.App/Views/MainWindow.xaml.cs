@@ -9,6 +9,7 @@ using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Shared.Wpf.Audio;
 using MusicSoftware.Shared.Wpf.Modes;
+using MusicSoftware.Shared.Wpf.Services;
 
 namespace MusicSoftware.App.Views;
 
@@ -35,6 +36,9 @@ public partial class MainWindow : Window
         RestorePlacement(shell.AppSettings.Window);
 
         shell.SettingsRequested += (_, _) => OpenSettings();
+        shell.KeyAssignRequested += (_, _) => OpenKeyAssign();
+        shell.ShortcutsChanged += (_, _) => UpdateMenuGestures();
+        UpdateMenuGestures();
         shell.AboutRequested += (_, _) => new AboutWindow(shell) { Owner = this }.ShowDialog();
         shell.ReleaseNotesRequested += (_, _) => new ReleaseNotesWindow(shell) { Owner = this }.ShowDialog();
         shell.ChangelogRequested += (_, _) => new ChangelogWindow("更新履歴", shell.Changelog) { Owner = this }.ShowDialog();
@@ -138,8 +142,29 @@ public partial class MainWindow : Window
                 Header = module.DisplayName,
                 Command = _shell.SwitchModeCommand,
                 CommandParameter = module.Id,
-                InputGestureText = i < 9 ? $"Ctrl+{i + 1}" : string.Empty,
+                Tag = $"App.Mode.{module.Id}",
             });
+        }
+    }
+
+    /// <summary>メニューに出すキーを、今のキー割り当てに合わせる。</summary>
+    private void UpdateMenuGestures()
+    {
+        foreach (MenuItem item in ViewMenu.Items.OfType<MenuItem>())
+        {
+            item.InputGestureText = _shell.KeyTextOf((string)item.Tag);
+        }
+
+        SettingsMenuItem.InputGestureText = _shell.KeyTextOf("App.Settings");
+        KeyAssignMenuItem.InputGestureText = _shell.KeyTextOf("App.KeyAssign");
+    }
+
+    private void OpenKeyAssign()
+    {
+        var vm = new ShortcutSettingsViewModel(_shell.Shortcuts, _shell.MidiShortcuts, new WpfUiDispatcher(Dispatcher));
+        if (new KeyAssignWindow(vm) { Owner = this }.ShowDialog() == true)
+        {
+            _shell.ApplyShortcuts(vm.Bindings);
         }
     }
 

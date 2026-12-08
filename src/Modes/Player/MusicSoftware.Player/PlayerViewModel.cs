@@ -4,6 +4,7 @@ using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Player.Chords;
+using MusicSoftware.Player.Download;
 using MusicSoftware.Player.Features;
 using MusicSoftware.Player.Models;
 using MusicSoftware.Player.Playback;
@@ -122,6 +123,11 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         _engine.SpectrumSamples += OnEngineSamples;
         Playlist.CurrentChanged += (_, _) => OnPropertyChanged(nameof(CurrentTrack));
 
+        if (deps.YouTube is not null)
+        {
+            YouTubeImport = new YouTubeImportViewModel(context, deps.YouTube, paths => AddFiles(paths, playNow: false));
+        }
+
         RestoreSettings();
     }
 
@@ -129,6 +135,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     /// <summary>プレイリスト</summary>
     public PlaylistManager Playlist { get; }
+
+    /// <summary>YouTube からの取り込み（使えないときは null）</summary>
+    public YouTubeImportViewModel? YouTubeImport { get; }
 
     /// <summary>曲の一覧</summary>
     public ObservableCollection<Track> Tracks => Playlist.Tracks;
@@ -855,6 +864,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             Playlist = Tracks.Select(t => t.Path).ToList(),
         };
         _context.Settings.Save(SettingsSection, settings);
+        YouTubeImport?.SaveState();
     }
 
     /// <inheritdoc />
@@ -866,6 +876,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        YouTubeImport?.Dispose();
         _waveformCancel?.Cancel();
         _waveformCancel?.Dispose();
         _waveformCancel = null;

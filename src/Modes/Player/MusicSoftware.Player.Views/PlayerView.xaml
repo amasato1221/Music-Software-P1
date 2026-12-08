@@ -187,6 +187,7 @@
             <WrapPanel DockPanel.Dock="Top">
                 <Button Content="＋ 曲" Command="{Binding AddFilesCommand}" ToolTip="ファイルを追加（Ctrl+O）" />
                 <Button Content="＋ フォルダ" Command="{Binding AddFolderCommand}" />
+                <Button x:Name="YouTubeButton" Content="＋ URL" Click="OnOpenYouTubeImport" ToolTip="YouTube のリンクから音声・動画を取り込む" />
                 <Button Content="削除" Command="{Binding RemoveSelectedCommand}" ToolTip="選択中の曲を削除（Delete）" />
                 <Button Content="全削除" Command="{Binding ClearCommand}" />
                 <Button Content="↑" Command="{Binding MoveUpCommand}" ToolTip="上へ" />

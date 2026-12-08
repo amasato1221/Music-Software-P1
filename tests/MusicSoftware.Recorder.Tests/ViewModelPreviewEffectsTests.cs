@@ -95,6 +95,15 @@ public class ViewModelPreviewEffectsTests : ViewModelTestBase
 
     // ── 各エフェクトのつまみがモニターの音に効くか（実際の画面と同じ経路で、最小と最大の出力を比べる） ──
 
+    /// <summary>既定のモードでは効かないつまみ（ワウのオート／ゆらし用、空のペダルボードのつなぎ方・Bの割合）</summary>
+    private static readonly HashSet<(string, string)> ModeOnlyParameters =
+    [
+        ("wah", "sensitivity"),
+        ("wah", "rate"),
+        ("pedalboard", "mode"),
+        ("pedalboard", "balance"),
+    ];
+
     public static TheoryData<string, string> AllParameters()
     {
         var data = new TheoryData<string, string>();
@@ -102,7 +111,11 @@ public class ViewModelPreviewEffectsTests : ViewModelTestBase
         {
             foreach (EffectParameter p in EffectFactory.Create(type.TypeId).Parameters)
             {
-                data.Add(type.TypeId, p.Key);
+                // 特定のモードでだけ効くつまみは、既定のモードでは音が変わらないので除く（GuitarEffectTests で個別に確かめる）
+                if (!ModeOnlyParameters.Contains((type.TypeId, p.Key)))
+                {
+                    data.Add(type.TypeId, p.Key);
+                }
             }
         }
 

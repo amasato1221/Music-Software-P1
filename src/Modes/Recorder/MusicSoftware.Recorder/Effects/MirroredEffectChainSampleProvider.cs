@@ -1,3 +1,4 @@
+using MusicSoftware.Audio.Effects.Guitar;
 using NAudio.Wave;
 
 namespace MusicSoftware.Recorder.Effects;
@@ -94,6 +95,12 @@ public sealed class MirroredEffectChainSampleProvider(EffectChain chain, ISample
             for (int i = 0; i < count; i++)
             {
                 copy.Parameters[i].Value = original.Parameters[i].Value;
+            }
+
+            // ペダルボードは中のペダルの並び・値も写す
+            if (copy is PedalboardEffect copyBoard && original is PedalboardEffect originalBoard)
+            {
+                copyBoard.MirrorFrom(originalBoard);
             }
         }
 

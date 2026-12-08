@@ -138,7 +138,7 @@ public class ChainTests
         Assert.Null(EffectFactory.TryCreate("unknown"));
         Assert.Null(EffectFactory.TryCreate(null));
         Assert.Throws<ArgumentException>(() => EffectFactory.Create("unknown"));
-        Assert.Equal(12, EffectFactory.Types.Count);
+        Assert.Equal(17, EffectFactory.Types.Count);
     }
 
     // ── EffectChainSerializer ──

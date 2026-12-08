@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using MusicSoftware.Audio.Effects.Guitar;
 using MusicSoftware.Recorder.Effects.Plugins;
 
 namespace MusicSoftware.Recorder.Effects;
@@ -30,6 +31,10 @@ public sealed class EffectState
     /// <summary>VST3 プラグインの設定（選んだ音色など。Base64。VST3 のときだけ）</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PluginState { get; set; }
+
+    /// <summary>ペダルボードの系統（A, B の順に、並び順のペダル）。ペダルボード以外は null。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<List<EffectState>>? Branches { get; set; }
 }
 
 /// <summary>エフェクトチェーンのプリセット（%APPDATA%\MusicSoftwareP1\presets\effects\名前.json）。</summary>
@@ -89,6 +94,16 @@ public static class EffectChainSerializer
                 }
             }
 
+            if (effect is PedalboardEffect board && state.Branches is not null)
+            {
+                int count = Math.Min(board.Branches.Count, state.Branches.Count);
+                for (int b = 0; b < count; b++)
+                {
+                    // ペダルボードの入れ子は ReplaceAll が飛ばす。VST3 はペダルにしない
+                    board.Branches[b].ReplaceAll(CreateEffects(state.Branches[b]).Where(e => e is not Vst3Effect));
+                }
+            }
+
             result.Add(effect);
         }
 
@@ -102,6 +117,7 @@ public static class EffectChainSerializer
             Type = effect.TypeId,
             Enabled = effect.Enabled,
             Values = effect.Parameters.ToDictionary(p => p.Key, p => p.Value),
+            Branches = effect is PedalboardEffect board ? board.Branches.Select(br => br.Pedals.Select(ToState).ToList()).ToList() : null,
         };
         if (effect is Vst3Effect plugin)
         {

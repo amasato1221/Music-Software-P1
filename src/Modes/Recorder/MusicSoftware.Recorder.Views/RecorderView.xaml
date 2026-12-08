@@ -28,6 +28,65 @@
             </StackPanel>
         </DataTemplate>
 
+        <!-- ペダルボードの中のペダル1つ（ON/OFF、名前、並べ替え・取り外し、つまみ） -->
+        <DataTemplate x:Key="PedalTemplate" DataType="{x:Type vm:PedalViewModel}">
+            <Border BorderBrush="#40808080" BorderThickness="1" CornerRadius="3" Padding="4" Margin="0,0,0,4">
+                <StackPanel>
+                    <DockPanel>
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                            <Button Content="↑" Width="24" ToolTip="前へ（入力側）" Command="{Binding MoveUpCommand}" />
+                            <Button Content="↓" Width="24" Margin="2,0" ToolTip="後ろへ（出力側）" Command="{Binding MoveDownCommand}" />
+                            <Button Content="×" Width="24" ToolTip="取り外す" Command="{Binding RemoveCommand}" />
+                        </StackPanel>
+                        <CheckBox IsChecked="{Binding Effect.Enabled}" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Effect.Name}" FontWeight="Bold" />
+                        </CheckBox>
+                    </DockPanel>
+                    <ItemsControl ItemsSource="{Binding Effect.Parameters}" ItemTemplate="{StaticResource ParameterTemplate}" Margin="0,2,0,0"
+                                  IsEnabled="{Binding Effect.Enabled}">
+                        <ItemsControl.Style>
+                            <Style TargetType="ItemsControl">
+                                <Style.Triggers>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter Property="Opacity" Value="0.4" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ItemsControl.Style>
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <!-- ペダルボードの系統1つ（ペダルの追加と並び） -->
+        <DataTemplate x:Key="BranchTemplate" DataType="{x:Type vm:PedalBranchViewModel}">
+            <StackPanel Margin="0,6,0,0">
+                <WrapPanel Margin="0,0,0,4">
+                    <TextBlock Text="{Binding Title}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <ComboBox Width="130" ItemsSource="{Binding PedalTypes}" SelectedItem="{Binding SelectedPedalType}" DisplayMemberPath="Name" />
+                    <Button Content="＋ペダル" Margin="4,0" Padding="6,0" Command="{Binding AddPedalCommand}" />
+                </WrapPanel>
+                <TextBlock Text="（ペダルなし：そのまま通します）" Foreground="Gray" FontSize="11">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Pedals.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <ItemsControl ItemsSource="{Binding Pedals}" ItemTemplate="{StaticResource PedalTemplate}" Margin="12,0,0,0" />
+            </StackPanel>
+        </DataTemplate>
+
         <!-- エフェクト1つ（ON/OFF、名前、並べ替え・削除、パラメーター） -->
         <DataTemplate x:Key="EffectTemplate" DataType="{x:Type vm:EffectViewModel}">
             <Border BorderBrush="#40808080" BorderThickness="1" CornerRadius="3" Padding="6" Margin="0,0,0,6">
@@ -87,6 +146,10 @@
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                     </ItemsControl>
+                    <!-- ペダルボードのときだけ：系統 A・B のペダル（縦に並べて横スクロールを出さない） -->
+                    <ItemsControl ItemsSource="{Binding Branches}" ItemTemplate="{StaticResource BranchTemplate}"
+                                  Visibility="{Binding IsPedalboard, Converter={StaticResource BoolToVisibility}}"
+                                  IsEnabled="{Binding Enabled}" />
                 </StackPanel>
             </Border>
         </DataTemplate>

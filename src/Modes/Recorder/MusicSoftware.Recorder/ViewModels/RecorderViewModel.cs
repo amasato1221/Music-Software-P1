@@ -115,7 +115,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         OpenPluginEditorCommand = new RelayCommand(p => OpenPluginEditor((EffectViewModel)p!), p => p is EffectViewModel { IsPlugin: true });
         SavePresetCommand = new RelayCommand(SavePreset);
         LoadPresetCommand = new RelayCommand(LoadPreset, () => _selectedPreset is not null);
-        DeletePresetCommand = new RelayCommand(DeletePreset, () => _selectedPreset is not null);
+        DeletePresetCommand = new RelayCommand(DeletePreset, () => _selectedPreset is not null && !BuiltInPresets.IsBuiltIn(_selectedPreset));
         ChangeFolderCommand = new RelayCommand(ChangeFolder, () => _state == RecordingState.Stopped && !TakeComp.IsLoopRecording);
         RefreshRecordingsCommand = new RelayCommand(RefreshRecordings);
         PlayRecordingCommand = new RelayCommand(TogglePreview, () => IsPreviewPlaying || _selectedRecording is not null);
@@ -981,6 +981,11 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private void RebuildEffects()
     {
         IEffect? selected = _selectedEffect?.Effect;
+        foreach (EffectViewModel old in Effects)
+        {
+            old.Detach();
+        }
+
         Effects.Clear();
         foreach (IEffect effect in _chain.Effects)
         {
@@ -1145,6 +1150,11 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     {
         string? selected = _selectedPreset;
         Presets.Clear();
+        foreach (string builtIn in BuiltInPresets.Names)
+        {
+            Presets.Add(builtIn);
+        }
+
         try
         {
             foreach (string name in _presets.List())
@@ -1166,7 +1176,9 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private void SavePreset()
     {
         string name = _presetName.Trim();
-        string? error = EffectPresetStore.ValidateName(name);
+        string? error = BuiltInPresets.IsBuiltIn(name)
+            ? $"「{BuiltInPresets.Prefix}」で始まる名前は内蔵プリセット用のため使えません。"
+            : EffectPresetStore.ValidateName(name);
         if (error is not null)
         {
             _context.Dialogs.ShowError("プリセットの保存", error);
@@ -1198,7 +1210,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         EffectPreset? preset;
         try
         {
-            preset = _presets.Load(name);
+            preset = BuiltInPresets.Find(name) ?? _presets.Load(name);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -16,6 +16,7 @@ public static class EffectFactory
         (DistortionEffect.Id, "ディストーション", () => new DistortionEffect()),
         (CompressorEffect.Id, "コンプレッサー", () => new CompressorEffect()),
         (NoiseGateEffect.Id, "ノイズゲート", () => new NoiseGateEffect()),
+        (PitchCorrectionEffect.Id, "自動ピッチ補正", () => new PitchCorrectionEffect()),
     };
 
     /// <summary>追加できる種類の一覧（メニューに表示する順）</summary>

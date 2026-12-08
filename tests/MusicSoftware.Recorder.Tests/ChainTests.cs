@@ -119,6 +119,7 @@ public class ChainTests
     [InlineData("distortion", typeof(DistortionEffect))]
     [InlineData("compressor", typeof(CompressorEffect))]
     [InlineData("noisegate", typeof(NoiseGateEffect))]
+    [InlineData("pitchcorrection", typeof(PitchCorrectionEffect))]
     public void 種類_IDから作れる_一覧の名前と一致する(string id, Type type)
     {
         IEffect effect = EffectFactory.Create(id);
@@ -132,7 +133,7 @@ public class ChainTests
         Assert.Null(EffectFactory.TryCreate("unknown"));
         Assert.Null(EffectFactory.TryCreate(null));
         Assert.Throws<ArgumentException>(() => EffectFactory.Create("unknown"));
-        Assert.Equal(6, EffectFactory.Types.Count);
+        Assert.Equal(7, EffectFactory.Types.Count);
     }
 
     // ── EffectChainSerializer ──

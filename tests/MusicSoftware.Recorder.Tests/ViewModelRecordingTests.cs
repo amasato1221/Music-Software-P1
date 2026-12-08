@@ -39,7 +39,7 @@ public class ViewModelRecordingTests : ViewModelTestBase
         Assert.Equal(new[] { 44100, 48000 }, vm.SampleRates);
         Assert.Equal(new[] { 16, 24 }, vm.BitDepths);
         Assert.Equal(new[] { 1, 2 }, vm.ChannelOptions.Select(c => c.Channels));
-        Assert.Equal(6, vm.EffectTypes.Count);
+        Assert.Equal(7, vm.EffectTypes.Count);
         Assert.True(vm.IsMp3Available);
         Assert.False(vm.IsInputRunning);
         Assert.Null(vm.CurrentFilePath);

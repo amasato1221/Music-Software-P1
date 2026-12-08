@@ -42,7 +42,7 @@ public sealed class AudioExporterTests : IDisposable
         return data;
     }
 
-    private string[] LeftoverFiles() => Directory.GetFiles(_dir.Path).Where(f => f.EndsWith(".tmp", StringComparison.Ordinal) || Path.GetFileName(f).StartsWith("msseq_", StringComparison.Ordinal)).ToArray();
+    private string[] LeftoverFiles() => Directory.GetFiles(_dir.Path).Where(f => f.Contains(".tmp", StringComparison.Ordinal) || Path.GetFileName(f).StartsWith("msseq_", StringComparison.Ordinal)).ToArray();
 
     [Fact]
     public void 作成_nullは例外()
@@ -127,10 +127,30 @@ public sealed class AudioExporterTests : IDisposable
         Exporter().ExportMix(Song(), path, Options(AudioFormat.Mp3, dither), null, default);
         Assert.True(File.Exists(path));
         (string wav, string mp3, int bitrate, int bits) = Assert.Single(_mp3.Calls);
-        Assert.Equal(path + ".tmp", mp3);
+        Assert.Equal(path + ".tmp.mp3", mp3);
+        Assert.Equal(".mp3", Path.GetExtension(mp3));
         Assert.Equal(256, bitrate);
         Assert.Equal(16, bits);
         Assert.False(File.Exists(wav));
+        Assert.Empty(LeftoverFiles());
+    }
+
+    [Theory]
+    [InlineData("曲.mp3", "曲.mp3.tmp.mp3")]
+    [InlineData("曲.wav", "曲.wav.tmp.wav")]
+    [InlineData("曲.aiff", "曲.aiff.tmp.aiff")]
+    public void 作業用のファイル名は本来の拡張子で終わる(string path, string expected)
+    {
+        // Media Foundation は拡張子で MP3 かどうかを決めるため、.tmp で終わると変換に失敗する
+        Assert.Equal(expected, AudioExporter.TempPathFor(path));
+        Assert.Equal(Path.GetExtension(path), Path.GetExtension(AudioExporter.TempPathFor(path)));
+    }
+
+    [Fact]
+    public void ステム_MP3の変換先も本来の拡張子で終わる()
+    {
+        Exporter().ExportStems(Song(), _dir.Path, "曲", Options(AudioFormat.Mp3), null, default);
+        Assert.Equal(".mp3", Path.GetExtension(Assert.Single(_mp3.Calls).Mp3));
         Assert.Empty(LeftoverFiles());
     }
 

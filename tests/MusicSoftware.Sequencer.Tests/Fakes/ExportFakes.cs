@@ -118,6 +118,13 @@ public sealed class FakeMp3Encoder : IMp3Encoder
         }
 
         Calls.Add((wavPath, mp3Path, bitrateKbps, bits));
+
+        // 本物（Media Foundation）と同じく、拡張子が .mp3 でなければ失敗する
+        if (!string.Equals(Path.GetExtension(mp3Path), ".mp3", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("この拡張子用のシンク ライターを作成できません。");
+        }
+
         if (Fail)
         {
             throw new IOException("変換に失敗");

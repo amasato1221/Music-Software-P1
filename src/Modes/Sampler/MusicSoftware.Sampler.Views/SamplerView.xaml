@@ -45,8 +45,8 @@
             <RowDefinition Height="120" />
         </Grid.RowDefinitions>
 
-        <!-- 上段：キットの新規・保存・開く・削除 -->
-        <DockPanel Grid.Row="0" Margin="8,6" LastChildFill="False">
+        <!-- 上段：キットの新規・保存・開く・削除（横幅に収まらないときは折り返す） -->
+        <WrapPanel Grid.Row="0" Margin="8,6">
             <Button Content="新規" Command="{Binding NewKitCommand}" Padding="10,2" ToolTip="空のキットにする" />
             <TextBlock Text="キット名" Style="{StaticResource Label}" Margin="12,0,6,0" />
             <TextBox Text="{Binding KitName, UpdateSourceTrigger=PropertyChanged}" Width="160" VerticalContentAlignment="Center" />
@@ -58,7 +58,7 @@
             <ComboBox ItemsSource="{Binding KitNames}" SelectedItem="{Binding SelectedKitName}" Width="160" />
             <Button Content="開く" Command="{Binding LoadKitCommand}" Margin="4,0,0,0" Padding="10,2" />
             <Button Content="削除" Command="{Binding DeleteKitCommand}" Margin="4,0,0,0" Padding="10,2" />
-        </DockPanel>
+        </WrapPanel>
 
         <!-- 中段：左にパッド、右に選んだパッドの編集 -->
         <Grid Grid.Row="1" Margin="8,0">
@@ -92,7 +92,7 @@
 
             <DockPanel Grid.Column="1" Margin="12,0,0,0">
                 <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedDescription}" FontWeight="Bold" Margin="0,0,0,4" />
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
+                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                     <Button Content="ファイルを読み込む…" Command="{Binding LoadFileCommand}" Padding="10,2" />
                     <Button Command="{Binding RecordCommand}" Margin="4,0,0,0" Padding="10,2">
                         <Button.Style>
@@ -111,7 +111,7 @@
                                Visibility="{Binding IsRecording, Converter={StaticResource BoolToVisibility}}" />
                     <Button Content="空にする" Command="{Binding ClearPadCommand}" Margin="12,0,0,0" Padding="10,2" />
                     <Button Content="範囲を全体に戻す" Command="{Binding ResetRegionCommand}" Margin="4,0,0,0" Padding="10,2" />
-                </StackPanel>
+                </WrapPanel>
 
                 <Grid DockPanel.Dock="Bottom" Margin="0,6,0,0">
                     <Grid.ColumnDefinitions>
@@ -126,11 +126,11 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <StackPanel Grid.Row="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,0,0,4">
+                    <WrapPanel Grid.Row="0" Grid.ColumnSpan="3" Margin="0,0,0,4">
                         <CheckBox Content="ループ" IsChecked="{Binding LoopEnabled}" ToolTip="緑のつまみの間をくり返します（離すと止まります）" />
                         <CheckBox Content="離したら止める" IsChecked="{Binding IsGate}" Margin="16,0,0,0"
                                   ToolTip="オフにすると、押した長さに関係なく最後まで鳴ります" />
-                    </StackPanel>
+                    </WrapPanel>
                     <TextBlock Grid.Row="1" Text="音量" Style="{StaticResource Label}" />
                     <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" />
                     <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding Volume, StringFormat={}{0:P0}}" Style="{StaticResource ValueText}" />
@@ -153,8 +153,8 @@
             </DockPanel>
         </Grid>
 
-        <!-- 鳴らし方とオクターブ -->
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="8,6,8,2">
+        <!-- 鳴らし方とオクターブ（横幅に収まらないときは折り返す） -->
+        <WrapPanel Grid.Row="2" Margin="8,6,8,2">
             <TextBlock Text="鳴らし方" Style="{StaticResource Label}" />
             <RadioButton x:Name="PadStyleRadio" Content="パッド（1234 / QWER / ASDF / ZXCV）" VerticalAlignment="Center"
                          Checked="OnPadStyleChecked" />
@@ -164,7 +164,7 @@
             <Button Content="−" Command="{Binding OctaveDownCommand}" Width="24" ToolTip="オクターブを下げる（鍵盤のとき Z）" />
             <TextBlock Text="{Binding Octave}" VerticalAlignment="Center" Width="20" TextAlignment="Center" />
             <Button Content="＋" Command="{Binding OctaveUpCommand}" Width="24" ToolTip="オクターブを上げる（鍵盤のとき X）" />
-        </StackPanel>
+        </WrapPanel>
 
         <c:PianoKeyboardView x:Name="Keyboard" Grid.Row="3" Margin="8,4,8,8"
                              LowestNote="{Binding KeyboardLowestNote}" OctaveCount="3"

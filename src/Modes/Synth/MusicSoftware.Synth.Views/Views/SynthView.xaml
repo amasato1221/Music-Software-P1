@@ -37,8 +37,8 @@
             <RowDefinition Height="130" />
         </Grid.RowDefinitions>
 
-        <!-- 上段：プリセット・オクターブ・MIDI -->
-        <DockPanel Grid.Row="0" Margin="8,6" LastChildFill="False">
+        <!-- 上段：プリセット・オクターブ・コード演奏・MIDI（横幅に収まらないときは次の行へ折り返す） -->
+        <WrapPanel Grid.Row="0" Margin="8,6">
             <TextBlock Text="プリセット" VerticalAlignment="Center" Margin="0,0,6,0" />
             <ComboBox ItemsSource="{Binding PresetNames}" SelectedItem="{Binding SelectedPreset}" Width="180" />
             <TextBlock Text="＊編集中" Foreground="DarkOrange" VerticalAlignment="Center" Margin="6,0,0,0">
@@ -66,21 +66,12 @@
             <ComboBox ItemsSource="{x:Static vm:SynthViewModel.ChordInversions}" DisplayMemberPath="Label" SelectedValuePath="Value"
                       SelectedValue="{Binding ChordInversion}" Width="90" Margin="4,0,0,0" IsEnabled="{Binding ChordEnabled}" />
             <TextBlock Text="{Binding CurrentChordName}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" Margin="8,0,0,0" MinWidth="60" />
-            <TextBlock Text="{Binding MidiStatus}" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="DimGray" />
-        </DockPanel>
+            <TextBlock Text="{Binding MidiStatus}" VerticalAlignment="Center" Foreground="DimGray" Margin="24,0,0,0" />
+        </WrapPanel>
 
-        <!-- 中段：音作りのパラメーター -->
-        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Focusable="False">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-        <GroupBox Header="オシレーター" Grid.Column="0" Margin="4">
+        <!-- 中段：音作りのパラメーター（横幅に収まらないときは切替ボタンでページを切り替える。横スクロールはしない） -->
+        <c:SectionPager Grid.Row="1">
+        <GroupBox Header="オシレーター" Margin="4">
             <StackPanel>
                 <TextBlock Text="OSC1 波形" Style="{StaticResource ComboLabel}" />
                 <ComboBox ItemsSource="{x:Static vm:SynthViewModel.OscWaveforms}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Osc1Waveform}" Margin="0,0,0,4" />
@@ -105,7 +96,7 @@
                 </WrapPanel>
             </StackPanel>
         </GroupBox>
-        <GroupBox Header="フィルター" Grid.Column="1" Margin="4">
+        <GroupBox Header="フィルター" Margin="4">
             <StackPanel>
                 <TextBlock Text="種類" Style="{StaticResource ComboLabel}" />
                 <ComboBox ItemsSource="{x:Static vm:SynthViewModel.FilterModes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding FilterMode}" Margin="0,0,0,4" />
@@ -151,7 +142,7 @@
                 </WrapPanel>
             </StackPanel>
         </GroupBox>
-        <GroupBox Header="音量 ADSR・発音" Grid.Column="2" Margin="4">
+        <GroupBox Header="音量 ADSR・発音" Margin="4">
             <StackPanel>
                 <WrapPanel>
                     <StackPanel Style="{StaticResource KnobBox}">
@@ -191,7 +182,7 @@
                 </WrapPanel>
             </StackPanel>
         </GroupBox>
-        <GroupBox Header="LFO" Grid.Column="3" Margin="4">
+        <GroupBox Header="LFO" Margin="4">
             <StackPanel>
                 <TextBlock Text="波形" Style="{StaticResource ComboLabel}" />
                 <ComboBox ItemsSource="{x:Static vm:SynthViewModel.LfoWaveforms}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding LfoWaveform}" Margin="0,0,0,4" />
@@ -211,7 +202,7 @@
                 </WrapPanel>
             </StackPanel>
         </GroupBox>
-        <GroupBox Header="アルペジエーター" Grid.Column="4" Margin="4">
+        <GroupBox Header="アルペジエーター" Margin="4">
             <StackPanel>
                 <CheckBox Content="アルペジエーターを使う" IsChecked="{Binding ArpEnabled}" Margin="0,0,0,4" />
                 <TextBlock Text="並び順" Style="{StaticResource ComboLabel}" />
@@ -237,7 +228,7 @@
                 </WrapPanel>
             </StackPanel>
         </GroupBox>
-        <GroupBox Header="マスター" Grid.Column="5" Margin="4">
+        <GroupBox Header="マスター" Margin="4">
             <StackPanel>
                 <WrapPanel>
                     <StackPanel Style="{StaticResource KnobBox}">
@@ -250,8 +241,7 @@
                 <sc:ScopeView Samples="{Binding ScopeSamples}" Height="90" MinWidth="160" />
             </StackPanel>
         </GroupBox>
-            </Grid>
-        </ScrollViewer>
+        </c:SectionPager>
 
         <!-- 下段：画面の鍵盤（3オクターブ） -->
         <c:PianoKeyboardView x:Name="Keyboard" Grid.Row="2" Margin="8,4,8,8"

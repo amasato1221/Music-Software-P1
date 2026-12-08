@@ -37,6 +37,9 @@ public class ScreenPreviewTests
     /// <summary>描画の待ち時間の上限。超えたら（確認ダイアログなどで止まったら）失敗にする。</summary>
     private static readonly TimeSpan CaptureTimeout = TimeSpan.FromMinutes(5);
 
+    /// <summary>今どこまで進んだか（止まったときに失敗のメッセージに出す）。</summary>
+    private static volatile string _step = "開始前";
+
     [Fact]
     public void 全モードの画面を画像にする()
     {
@@ -57,7 +60,7 @@ public class ScreenPreviewTests
         if (!thread.Join(CaptureTimeout))
         {
             // CI では画面を操作できないため、止まったまま待ち続けないようにする
-            throw new TimeoutException($"画面の描画が {CaptureTimeout.TotalMinutes} 分で終わりませんでした（ダイアログで止まっている可能性があります）。");
+            throw new TimeoutException($"画面の描画が {CaptureTimeout.TotalMinutes} 分で終わりませんでした。止まった所: {_step}");
         }
 
         if (error is not null)
@@ -88,6 +91,7 @@ public class ScreenPreviewTests
 
     private static void Capture()
     {
+        _step = "App の作成";
         UseAppAsResourceAssembly();
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.InitializeComponent(); // App.xaml のリソース（ダークテーマ）を読み込む
@@ -120,6 +124,7 @@ public class ScreenPreviewTests
             PlaylistSink = playlistSink,
         };
 
+        _step = "モードの作成";
         IReadOnlyList<IModeViewFactory> factories = ModeCatalog.CreateAll(context, logger);
         foreach (IModeModule module in factories.Select(f => f.Module))
         {
@@ -139,10 +144,12 @@ public class ScreenPreviewTests
             OutputDeviceName = "スピーカー（プレビュー）",
         };
         bridge.Shell = shell;
+        _step = "ShellViewModel.Initialize";
         shell.Initialize();
         // スマホから取り込み（受け付けは始めない）
         var phoneImport = MusicSoftware.App.PhoneImport.PhoneImportComponents.Create(
             () => shell.AppSettings, () => { }, factories.Select(f => f.Module), playlistSink, dispatcher, bridge, logger);
+        _step = "MainWindow の作成";
         window = new MainWindow(shell, factories, new AppServices(output, input, midi, logger, phoneImport))
         {
             Width = 1400,
@@ -152,12 +159,15 @@ public class ScreenPreviewTests
             Left = 0,
             Top = 0,
         };
+        _step = "MainWindow.Show";
         window.Show();
         Pump();
 
+        _step = "シーケンサーの準備";
         PrepareSequencer(factories);
         for (int i = 0; i < shell.Modes.Count; i++)
         {
+            _step = $"モード {i + 1}（{shell.Modes[i].DisplayName}）の表示";
             shell.SelectedIndex = i;
             Pump();
             Save(window, $"{i + 1:00}_{Safe(shell.Modes[i].DisplayName)}.png");
@@ -167,18 +177,22 @@ public class ScreenPreviewTests
         int seq = shell.Modes.ToList().FindIndex(m => m.Id == ModeIds.Sequencer);
         if (seq >= 0 && shell.Modes[seq].ViewModel is SequencerViewModel vm)
         {
+            _step = "ミキサーの表示";
             shell.SelectedIndex = seq;
             vm.IsMixerView = true;
             Pump();
             Save(window, "08_シーケンサー_ミキサー.png");
+            _step = "ステップ入力の表示";
             vm.IsStepView = true;
             Pump();
             Save(window, "09_シーケンサー_ステップ入力.png");
         }
 
+        _step = "終了処理";
         window.Close();
         phoneImport.Dispose();
         app.Shutdown();
+        _step = "完了";
     }
 
     // シーケンサーにトラックとノートを入れて、トラックの色が分かるようにする
@@ -215,13 +229,23 @@ public class ScreenPreviewTests
         vm.SelectedTrack = vm.Tracks[Math.Min(2, vm.Tracks.Count - 1)];
     }
 
+    /// <summary>
+    /// 画面の処理を進める。暇になったら（ContextIdle）、または 300ms たったら抜ける。
+    /// </summary>
+    /// <remarks>
+    /// メーターや時計のタイマーが動き続けると ContextIdle まで下がらないことがあるため、時間でも抜ける。
+    /// </remarks>
     private static void Pump()
     {
         for (int i = 0; i < 10; i++)
         {
             var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(300) };
+            timer.Tick += (_, _) => frame.Continue = false;
+            timer.Start();
             Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => frame.Continue = false));
             Dispatcher.PushFrame(frame);
+            timer.Stop();
             Thread.Sleep(30);
         }
     }

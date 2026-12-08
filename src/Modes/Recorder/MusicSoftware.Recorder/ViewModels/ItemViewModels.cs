@@ -1,6 +1,7 @@
 using System.Globalization;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Recorder.Effects;
+using MusicSoftware.Recorder.Effects.Plugins;
 using MusicSoftware.Recorder.Library;
 
 namespace MusicSoftware.Recorder.ViewModels;
@@ -101,6 +102,22 @@ public sealed class EffectViewModel : ObservableObject
 
     /// <summary>パラメーター</summary>
     public IReadOnlyList<EffectParameterViewModel> Parameters { get; }
+
+    /// <summary>VST3 プラグインか（「プラグイン画面」ボタンを出す）</summary>
+    public bool IsPlugin => Effect is Vst3Effect;
+
+    /// <summary>プラグインの問題の表示（問題がなければ空）</summary>
+    public string StatusText => (Effect as Vst3Effect)?.LastError ?? "";
+
+    /// <summary>問題の表示があるか</summary>
+    public bool HasStatus => StatusText.Length > 0;
+
+    /// <summary>プラグインの問題の表示を更新する（読み込んだあとに呼ぶ）。</summary>
+    public void RefreshStatus()
+    {
+        OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(HasStatus));
+    }
 }
 
 /// <summary>録音一覧の1行の表示。</summary>

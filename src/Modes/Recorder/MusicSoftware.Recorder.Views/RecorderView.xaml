@@ -34,10 +34,16 @@
                                     Command="{Binding DataContext.RemoveEffectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}" />
                         </StackPanel>
+                        <Button Content="プラグイン画面" Padding="6,0" Margin="0,0,4,0" DockPanel.Dock="Right"
+                                Visibility="{Binding IsPlugin, Converter={StaticResource BoolToVisibility}}"
+                                Command="{Binding DataContext.OpenPluginEditorCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}" ToolTip="VST3 プラグインの画面を開く（音色の選択など）" />
                         <CheckBox IsChecked="{Binding Enabled}" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Name}" FontWeight="Bold" />
                         </CheckBox>
                     </DockPanel>
+                    <TextBlock Text="{Binding StatusText}" Foreground="Firebrick" TextWrapping="Wrap" Margin="0,4,0,0"
+                               Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
                     <ItemsControl ItemsSource="{Binding Parameters}" ItemTemplate="{StaticResource ParameterTemplate}" Margin="0,4,0,0">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -112,6 +118,16 @@
                         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                             <ComboBox Width="140" ItemsSource="{Binding EffectTypes}" SelectedItem="{Binding SelectedEffectType}" DisplayMemberPath="Name" />
                             <Button Content="＋追加" Margin="4,0" Padding="6,0" Command="{Binding AddEffectCommand}" />
+                        </WrapPanel>
+                        <!-- VST3 プラグイン（TONE3000 など）。Windows で使えるときだけ表示する -->
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6"
+                                   Visibility="{Binding IsVst3Available, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="VST3" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <ComboBox Width="140" ItemsSource="{Binding Vst3Plugins}" SelectedItem="{Binding SelectedVst3Plugin}" DisplayMemberPath="Name"
+                                      ToolTip="インストールされている VST3 プラグイン" />
+                            <Button Content="＋追加" Margin="4,0" Padding="6,0" Command="{Binding AddVst3Command}" />
+                            <Button Content="探し直す" Padding="6,0" Command="{Binding RescanVst3Command}"
+                                    ToolTip="プラグインをインストールしたあとに押す" />
                         </WrapPanel>
                         <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                             <TextBlock Text="プリセット" VerticalAlignment="Center" Margin="0,0,4,0" />

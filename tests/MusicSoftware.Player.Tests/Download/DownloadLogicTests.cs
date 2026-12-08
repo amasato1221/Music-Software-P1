@@ -217,4 +217,32 @@ public class DownloadLogicTests
     {
         Assert.False(DownloadRules.IsLeftover("曲 [].m4a.part", string.Empty));
     }
+
+    // ───────────── 失敗の報告の要約 ─────────────
+
+    [Theory]
+    [InlineData(null, "原因不明")]
+    [InlineData("", "原因不明")]
+    [InlineData("  ", "原因不明")]
+    [InlineData("[youtube] dQw4w9WgXcQ: Video unavailable", "[youtube] （動画ID）: Video unavailable")]
+    [InlineData(" Sign in\r\n2行目", "Sign in")]          // 1行目だけ（\r\n）
+    [InlineData("Sign in\n2行目", "Sign in")]               // 1行目だけ（\n）
+    public void 報告の要約(string? error, string expected)
+    {
+        Assert.Equal(expected, DownloadRules.ReportSummary(error, "dQw4w9WgXcQ"));
+    }
+
+    [Fact]
+    public void 報告の要約_動画IDが空なら置き換えない()
+    {
+        Assert.Equal("a dQw4w9WgXcQ", DownloadRules.ReportSummary("a dQw4w9WgXcQ", string.Empty));
+    }
+
+    [Theory]
+    [InlineData(DownloadRules.ReportSummaryMaxLength, DownloadRules.ReportSummaryMaxLength)]       // ちょうど上限：そのまま
+    [InlineData(DownloadRules.ReportSummaryMaxLength + 1, DownloadRules.ReportSummaryMaxLength)]   // 超えたら切る
+    public void 報告の要約_長さの上限(int length, int expected)
+    {
+        Assert.Equal(expected, DownloadRules.ReportSummary(new string('x', length), "dQw4w9WgXcQ").Length);
+    }
 }

@@ -11,13 +11,17 @@ public sealed record YtDlpUpdateResult(bool Success, string Message);
 /// <param name="Success">yt-dlp が正常に終わった</param>
 /// <param name="SavedPath">保存したファイル（分からなかったときは null）</param>
 /// <param name="Error">yt-dlp が出した最後のエラー</param>
-public sealed record YtDlpDownloadResult(bool Success, string? SavedPath, string? Error);
+/// <param name="OutputTail">yt-dlp の出力の最後の部分（進み具合の行を除く。失敗の報告に添える）</param>
+public sealed record YtDlpDownloadResult(bool Success, string? SavedPath, string? Error, IReadOnlyList<string>? OutputTail = null);
 
 /// <summary>
 /// yt-dlp を動かす。同梱ツールの確認、更新できる場所への写し、更新、ダウンロード、中止後の後片付けを受け持つ。
 /// </summary>
 public sealed class YtDlpService
 {
+    /// <summary>失敗の報告に添える yt-dlp の出力の行数</summary>
+    public const int OutputTailLines = 50;
+
     private readonly YouTubeImportDependencies _deps;
     private readonly IAppLogger _logger;
     private bool _prepared;
@@ -112,11 +116,21 @@ public sealed class YtDlpService
         _deps.CreateDirectory(folder);
         string? saved = null;
         string? error = null;
+        var tail = new Queue<string>();
         int exitCode = await _deps.Runner.RunAsync(
             new ProcessRequest(ExecutablePath, YtDlpCommand.Download(url, format, folder, _deps.Tools)),
             raw =>
             {
                 YtDlpLine line = YtDlpOutput.Parse(raw);
+                if (line is not YtDlpProgressLine)
+                {
+                    tail.Enqueue(raw);
+                    if (tail.Count > OutputTailLines)
+                    {
+                        tail.Dequeue();
+                    }
+                }
+
                 switch (line)
                 {
                     case YtDlpFileLine file:
@@ -136,7 +150,7 @@ public sealed class YtDlpService
             _logger.Warn($"yt-dlp が失敗しました（終了コード {exitCode}）: {error}");
         }
 
-        return new YtDlpDownloadResult(exitCode == 0, saved, error);
+        return new YtDlpDownloadResult(exitCode == 0, saved, error, tail.ToList());
     }
 
     /// <summary>中止したときに残った作りかけのファイルを消す。消せないものは残す。</summary>

@@ -186,6 +186,10 @@ public class YouTubeImportViewModelTests
         Assert.Contains("Deno", vm.StatusText, StringComparison.Ordinal);
         Assert.Empty(_f.Runner.DownloadCalls);
         Assert.False(vm.IsBusy);
+        MusicSoftware.Core.Diagnostics.ProblemReport report = Assert.Single(_f.Player.Problems.Reports);
+        Assert.Equal(vm.StatusText, report.Details["error"]);
+        Assert.Null(report.Details["ytdlp_output"]);
+        Assert.Equal(string.Empty, vm.Url);
     }
 
     [Fact]
@@ -216,6 +220,9 @@ public class YouTubeImportViewModelTests
         Assert.Empty(_f.Runner.UpdateCalls);   // 今日は確かめ済み
         Assert.Equal("yt-dlp 2025.11.12", vm.VersionText);
         Assert.Contains("--audio-format", _f.Runner.DownloadCalls.Single().Arguments);
+        Assert.Equal(string.Empty, vm.Url);          // 成功したら入力欄を空にする
+        Assert.False(vm.CanDownload);
+        Assert.Empty(_f.Player.Problems.Reports);    // 成功は報告しない
     }
 
     [Fact]
@@ -230,6 +237,7 @@ public class YouTubeImportViewModelTests
         Assert.Empty(_f.AddedToPlaylist);
         Assert.Equal(["X:/v.mp4"], _f.Opened);
         Assert.Equal("保存しました: v.mp4", vm.StatusText);
+        Assert.Equal(string.Empty, vm.Url);
     }
 
     [Fact]
@@ -242,6 +250,8 @@ public class YouTubeImportViewModelTests
         Assert.Empty(_f.AddedToPlaylist);
         Assert.Null(vm.LastSavedPath);
         Assert.StartsWith("終わりましたが", vm.StatusText, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, vm.Url);          // ダウンロード自体は成功なので空にする
+        Assert.Empty(_f.Player.Problems.Reports);
     }
 
     [Theory]
@@ -258,6 +268,31 @@ public class YouTubeImportViewModelTests
         Assert.Equal($"ダウンロードできませんでした。{reason}\n{YouTubeImportViewModel.FailureHint}", vm.StatusText);
         Assert.Equal([vm.StatusText], Dialogs.Errors);
         Assert.Empty(_f.AddedToPlaylist);
+        Assert.Equal(string.Empty, vm.Url);          // 失敗したら報告して空にする
+        Assert.Single(_f.Player.Problems.Reports);
+    }
+
+    [Theory]
+    [InlineData(new[] { "MSP-PROGRESS 1 4 NA", "[youtube] dQw4w9WgXcQ: x", "ERROR: [youtube] dQw4w9WgXcQ: Sign in" },
+        "YouTube取り込みの失敗: [youtube] （動画ID）: Sign in", "[youtube] dQw4w9WgXcQ: Sign in", "[youtube] dQw4w9WgXcQ: x\nERROR: [youtube] dQw4w9WgXcQ: Sign in")]
+    [InlineData(new string[0], "YouTube取り込みの失敗: 原因不明", null, "")]
+    public async Task 取り込み_失敗_報告の中身(string[] lines, string summary, string? error, string output)
+    {
+        YouTubeImportViewModel vm = _f.CreateReady("https://youtu.be/dQw4w9WgXcQ?si=abc");
+        vm.Format = DownloadFormat.AudioMp3;
+        _f.Runner.DownloadLines = lines;
+        _f.Runner.DownloadExit = 1;
+
+        await vm.DownloadAsync();
+
+        MusicSoftware.Core.Diagnostics.ProblemReport report = Assert.Single(_f.Player.Problems.Reports);
+        Assert.Equal(YouTubeImportViewModel.ReportCategory, report.Category);
+        Assert.Equal(summary, report.Summary);
+        Assert.Equal(YouTubeFixture.VideoUrl, report.Details["url"]);   // 整えたリンク（余分な引数は付けない）
+        Assert.Equal("AudioMp3", report.Details["format"]);
+        Assert.Equal("2025.11.12", report.Details["ytdlp_version"]);
+        Assert.Equal(error, report.Details["error"]);
+        Assert.Equal(output, report.Details["ytdlp_output"]);
     }
 
     [Fact]
@@ -272,6 +307,10 @@ public class YouTubeImportViewModelTests
         Assert.Single(Dialogs.Errors);
         Assert.Contains(_f.Player.Logger.Messages, m => m.StartsWith("ERROR", StringComparison.Ordinal));
         Assert.False(vm.IsBusy);
+        MusicSoftware.Core.Diagnostics.ProblemReport report = Assert.Single(_f.Player.Problems.Reports);
+        Assert.Equal("起動失敗", report.Details["error"]);
+        Assert.Equal("YouTube取り込みの失敗: 起動失敗", report.Summary);
+        Assert.Equal(string.Empty, vm.Url);
     }
 
     [Theory]
@@ -297,6 +336,8 @@ public class YouTubeImportViewModelTests
         Assert.Equal(status, vm.StatusText);
         Assert.Equal(hasLeftover ? [part] : [], _f.Deleted);
         Assert.False(vm.IsBusy);
+        Assert.Equal(YouTubeFixture.VideoUrl, vm.Url);   // 中止ではリンクを残す
+        Assert.Empty(_f.Player.Problems.Reports);        // 中止は報告しない
     }
 
     [Fact]

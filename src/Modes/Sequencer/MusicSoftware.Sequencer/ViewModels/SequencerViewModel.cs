@@ -7,6 +7,7 @@ using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.Automation;
+using MusicSoftware.Sequencer.Drums;
 using MusicSoftware.Sequencer.Editing;
 using MusicSoftware.Sequencer.Engine;
 using MusicSoftware.Sequencer.Harmony;
@@ -33,8 +34,15 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     private const string DialogTitle = "シーケンサー";
 
+    // サンプラーの音色名の決まり（サンプラーのモードの KitRepository と同じ。モード同士は参照しないため写している）
+    private const string SamplerPresetPrefix = "サンプラー: ";
+    private const string SamplerPadsSuffix = " (パッド)";
+    private const int SamplerFirstPadNote = 36;
+    private const int SamplerPadCount = 16;
+
     private readonly ModeContext _context;
     private readonly Dictionary<SequencerTrack, ISynthesizer> _synths = new();
+    private readonly SequencerInstrumentFactory _instruments;
     private readonly IDisposable _sourceHandle;
     private readonly SequencerSettings _settings;
     private GridValue _selectedGrid;
@@ -50,12 +58,19 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     private string _chordText = "C";
     private string _progressionText = "C | Am | F | G7";
     private string? _progressionError;
+    private bool _isStepView;
     private bool _disposed;
 
     /// <summary>作成する。</summary>
-    public SequencerViewModel(ModeContext context)
+    /// <param name="context">共通サービス</param>
+    /// <param name="drums">ドラムの音の置き場所（null なら <see cref="SequencerMode"/> の既定の場所）</param>
+    public SequencerViewModel(ModeContext context, DrumLibrary? drums = null)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
+        Drums = drums ?? new DrumLibrary(SequencerMode.BuiltInDrumDirectory, SequencerMode.UserDrumDirectory, context.Logger);
+        _instruments = new SequencerInstrumentFactory(context.SynthesizerFactory, Drums);
+        Steps = new StepSequencerViewModel(Document, () => Tracks);
+        Steps.StepTurnedOn += (_, e) => PreviewStep(e.Track, e.Note);
         _settings = context.Settings.Load<SequencerSettings>(ModeIds.Sequencer);
         Clock = new TransportClock();
         Player = new SequencePlayer(Clock)
@@ -103,6 +118,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         AddTrackCommand = new RelayCommand(() => AddTrack(), () => Document.Project.Tracks.Count < SequencerProject.MaxTracks);
         RemoveTrackCommand = new RelayCommand(() => RemoveTrack(), () => Document.Project.Tracks.Count > 1);
         InputProgressionCommand = new RelayCommand(() => InputProgression());
+        AddSoundFileRowsCommand = new RelayCommand(() => AddSoundFileRows());
 
         _sourceHandle = context.AudioOutput.AddSource(Player, "シーケンサー");
         OnProjectReplaced();
@@ -117,6 +133,35 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>オートメーション（選択中のトラックのレーン）</summary>
     public AutomationViewModel Automation { get; }
+
+    /// <summary>ステップ入力</summary>
+    public StepSequencerViewModel Steps { get; }
+
+    /// <summary>ドラムの音の置き場所</summary>
+    public DrumLibrary Drums { get; }
+
+    /// <summary>ステップ入力の画面を表示しているか（false ならピアノロール）</summary>
+    public bool IsStepView
+    {
+        get => _isStepView;
+        set
+        {
+            if (SetProperty(ref _isStepView, value))
+            {
+                OnPropertyChanged(nameof(IsPianoRollView));
+            }
+        }
+    }
+
+    /// <summary>ピアノロールを表示しているか</summary>
+    public bool IsPianoRollView
+    {
+        get => !_isStepView;
+        set => IsStepView = !value;
+    }
+
+    /// <summary>WAV ファイルを選んでステップ入力の行を追加する</summary>
+    public RelayCommand AddSoundFileRowsCommand { get; }
 
     /// <summary>テンポと時間の換算</summary>
     public TransportClock Clock { get; }
@@ -654,7 +699,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         var progress = new DispatcherProgress(_context, p => ExportProgress = p);
         try
         {
-            await Task.Run(() => WavExporter.ExportToFile(copy, _context.SynthesizerFactory, path, bits, progress, cts.Token)).ConfigureAwait(true);
+            await Task.Run(() => WavExporter.ExportToFile(copy, _instruments, path, bits, progress, cts.Token)).ConfigureAwait(true);
             ExportProgress = 1;
             _context.Status.Report($"WAV に書き出しました：{Path.GetFileName(path)}");
             if (_context.Dialogs.Confirm(DialogTitle, "書き出しが終わりました。プレイヤーで開きますか？"))
@@ -762,13 +807,30 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         ArgumentNullException.ThrowIfNull(track);
         SequencerTrack model = track.Model;
         model.Name = string.IsNullOrWhiteSpace(name) ? model.Name : name.Trim();
+
+        // ドラムにしたとき音色を選んでいなければ（既定のままなら）、内蔵のドラムキットにする
+        if (isDrum && !model.IsDrum && preset is null)
+        {
+            preset = DrumLibrary.DefaultKitPreset;
+        }
+
         model.IsDrum = isDrum;
         if (preset != model.InstrumentPreset)
         {
             model.InstrumentPreset = preset;
             if (preset is not null && _synths.TryGetValue(model, out ISynthesizer? synth))
             {
-                synth.LoadPreset(preset);
+                if (SequencerInstrumentFactory.IsSameKind(synth, preset))
+                {
+                    synth.LoadPreset(preset);
+                }
+                else
+                {
+                    // ドラムとそれ以外を切り替えたときは楽器を作り直す（下の再構築で新しく作る）
+                    _synths.Remove(model);
+                    RebuildPlayback();
+                    synth.Dispose();
+                }
             }
         }
 
@@ -776,11 +838,130 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         Document.MarkSettingsChanged();
     }
 
+    /// <summary>
+    /// 内蔵ドラムの音1つをステップ入力の行（新しいトラック）として追加し、選択する（元に戻せる）。
+    /// </summary>
+    /// <param name="kitPreset">内蔵キットの音色名（「ドラム: スタンダード」など）</param>
+    /// <param name="sound">音</param>
+    public bool AddDrumRow(string kitPreset, DrumSoundInfo sound)
+    {
+        ArgumentNullException.ThrowIfNull(kitPreset);
+        ArgumentNullException.ThrowIfNull(sound);
+        string kitName = kitPreset.StartsWith(DrumLibrary.KitPrefix, StringComparison.Ordinal) ? kitPreset[DrumLibrary.KitPrefix.Length..] : kitPreset;
+        return AddStepRow(new SequencerTrack
+        {
+            Name = kitPreset == DrumLibrary.DefaultKitPreset ? sound.Name : $"{sound.Name}（{kitName}）",
+            IsDrum = true,
+            InstrumentPreset = kitPreset,
+            StepNote = sound.Note,
+        });
+    }
+
+    /// <summary>サンプラーのキットのパッド1つをステップ入力の行として追加する（元に戻せる）。</summary>
+    /// <param name="samplerPreset">サンプラーの音色名（「サンプラー: 名前 (パッド)」）</param>
+    /// <param name="padIndex">パッドの番号（0～15）</param>
+    public bool AddSamplerPadRow(string samplerPreset, int padIndex)
+    {
+        ArgumentNullException.ThrowIfNull(samplerPreset);
+        if (padIndex is < 0 or >= SamplerPadCount)
+        {
+            return false;
+        }
+
+        string kit = samplerPreset.StartsWith(SamplerPresetPrefix, StringComparison.Ordinal) && samplerPreset.EndsWith(SamplerPadsSuffix, StringComparison.Ordinal)
+            ? samplerPreset[SamplerPresetPrefix.Length..^SamplerPadsSuffix.Length]
+            : samplerPreset;
+        return AddStepRow(new SequencerTrack
+        {
+            Name = $"{kit} パッド{padIndex + 1}",
+            IsDrum = true,
+            InstrumentPreset = samplerPreset,
+            StepNote = SamplerFirstPadNote + padIndex,
+        });
+    }
+
+    /// <summary>
+    /// WAV ファイルを選んで取り込み、1ファイルを1行（新しいトラック）として追加する。
+    /// 取り込めないファイルは飛ばしてステータスバーに知らせる。追加した行の数を返す。
+    /// </summary>
+    public int AddSoundFileRows()
+    {
+        IReadOnlyList<string> files = _context.Dialogs.OpenFiles("ドラムの音（WAV）を選ぶ", WavFilter, true);
+        int added = 0;
+        var failed = new List<string>();
+        foreach (string file in files)
+        {
+            if (Document.Project.Tracks.Count >= SequencerProject.MaxTracks)
+            {
+                _context.Status.Report($"トラックは {SequencerProject.MaxTracks} 個までです。");
+                break;
+            }
+
+            string? preset = Drums.Import(file, out _);
+            if (preset is null)
+            {
+                failed.Add(Path.GetFileName(file));
+                continue;
+            }
+
+            if (AddStepRow(new SequencerTrack
+            {
+                Name = Path.GetFileNameWithoutExtension(file),
+                IsDrum = true,
+                InstrumentPreset = preset,
+                StepNote = DrumMap.Sounds[0].Note,
+            }))
+            {
+                added++;
+            }
+        }
+
+        if (failed.Count > 0)
+        {
+            _context.Status.Report("WAV ファイルとして読めませんでした：" + string.Join("、", failed));
+        }
+
+        return added;
+    }
+
+    /// <summary>前に取り込んだ音（「ドラム音: ファイル名」）をステップ入力の行として追加する（元に戻せる）。</summary>
+    /// <param name="fileName">取り込んだ音のファイル名</param>
+    public bool AddImportedSoundRow(string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        return AddStepRow(new SequencerTrack
+        {
+            Name = Path.GetFileNameWithoutExtension(fileName),
+            IsDrum = true,
+            InstrumentPreset = DrumLibrary.SoundPrefix + fileName,
+            StepNote = DrumMap.Sounds[0].Note,
+        });
+    }
+
+    /// <summary>ステップ入力の行に使えるサンプラーのキット（パッドの鳴らし方の音色名）。</summary>
+    public IReadOnlyList<string> GetSamplerPadPresets() =>
+        _instruments.InnerPresetNames()
+            .Where(n => n.StartsWith(SamplerPresetPrefix, StringComparison.Ordinal) && n.EndsWith(SamplerPadsSuffix, StringComparison.Ordinal))
+            .ToArray();
+
+    /// <summary>トラックを選んでピアノロールに切り替える。</summary>
+    public void OpenInPianoRoll(TrackViewModel track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        int index = Tracks.IndexOf(track);
+        if (index >= 0)
+        {
+            Document.SelectedTrackIndex = index;
+        }
+
+        IsStepView = false;
+    }
+
     /// <summary>トラックの楽器で選べる音色。</summary>
     public IReadOnlyList<string> GetPresetNames(TrackViewModel track)
     {
         ArgumentNullException.ThrowIfNull(track);
-        return _synths.TryGetValue(track.Model, out ISynthesizer? synth) ? synth.PresetNames : Array.Empty<string>();
+        return _synths.ContainsKey(track.Model) ? _instruments.PresetNames() : Array.Empty<string>();
     }
 
     /// <summary>ループ範囲を設定してループを有効にする（グリッドに丸める）。</summary>
@@ -1108,6 +1289,31 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>ステップをオンにしたとき、その音を1回鳴らす（再生中は鳴らさない）。</summary>
+    private void PreviewStep(SequencerTrack track, int note)
+    {
+        if (!IsPlaying && _synths.TryGetValue(track, out ISynthesizer? synth))
+        {
+            synth.NoteOn(note, StepSequencerViewModel.DefaultVelocity / 127f);
+            synth.NoteOff(note);
+        }
+    }
+
+    /// <summary>ステップ入力の行（トラック）を追加して選択する。</summary>
+    private bool AddStepRow(SequencerTrack track)
+    {
+        SequencerProject project = Document.Project;
+        if (project.Tracks.Count >= SequencerProject.MaxTracks)
+        {
+            _context.Status.Report($"トラックは {SequencerProject.MaxTracks} 個までです。");
+            return false;
+        }
+
+        Document.History.Execute(new Editing.AddTrackCommand(project, track, project.Tracks.Count));
+        Document.SelectedTrackIndex = project.Tracks.Count - 1;
+        return true;
+    }
+
     private void NoteInputPreview(NotePreviewEventArgs e)
     {
         if (SelectedSynth() is { } synth)
@@ -1176,6 +1382,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     {
         RebuildPlayback();
         SyncTracks();
+        Steps.Refresh();
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(UndoText));
         OnPropertyChanged(nameof(RedoText));
@@ -1195,7 +1402,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         {
             if (!_synths.ContainsKey(track))
             {
-                _synths[track] = _context.SynthesizerFactory.Create(track.InstrumentPreset);
+                _synths[track] = _instruments.Create(track.InstrumentPreset);
             }
         }
 

@@ -24,4 +24,11 @@ public static class SequencerMode
         ArgumentNullException.ThrowIfNull(context);
         return new SequencerModule(context);
     }
+
+    /// <summary>内蔵ドラムの音の置き場所（アプリと同じフォルダの Drums。インストール時に一緒に入る）</summary>
+    public static string BuiltInDrumDirectory => Path.Combine(AppContext.BaseDirectory, "Drums");
+
+    /// <summary>取り込んだドラムの音の置き場所（%APPDATA%\MusicSoftwareP1\drums）</summary>
+    public static string UserDrumDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MusicSoftwareP1", "drums");
 }

@@ -1,4 +1,5 @@
 using MusicSoftware.Recorder.Effects;
+using MusicSoftware.Recorder.Effects.Plugins;
 using MusicSoftware.Recorder.Platform;
 using NAudio.Wave;
 
@@ -11,12 +12,17 @@ public sealed class FileEffectProcessor
 
     private readonly IAudioFileOpener _opener;
     private readonly IRecorderFileSystem _files;
+    private readonly IVst3Host _vst3Host;
 
     /// <summary>作成する。</summary>
-    public FileEffectProcessor(IAudioFileOpener opener, IRecorderFileSystem files)
+    /// <param name="opener">音声ファイルを開く</param>
+    /// <param name="files">ファイル操作</param>
+    /// <param name="vst3Host">VST3 プラグインのホスト（null は使えない環境）</param>
+    public FileEffectProcessor(IAudioFileOpener opener, IRecorderFileSystem files, IVst3Host? vst3Host = null)
     {
         _opener = opener ?? throw new ArgumentNullException(nameof(opener));
         _files = files ?? throw new ArgumentNullException(nameof(files));
+        _vst3Host = vst3Host ?? UnsupportedVst3Host.Instance;
     }
 
     /// <summary>裏のスレッドで処理する。</summary>
@@ -26,6 +32,7 @@ public sealed class FileEffectProcessor
     /// <summary>
     /// 処理する。エフェクトは effects から新しく作る（モニター中のエフェクトとは別）。
     /// 残響などが消えるまでの分（最大10秒）を末尾に足す。失敗・中止したときは作りかけのファイルを消す。
+    /// VST3 プラグインはファイルのサンプリング周波数で読み込み、読み込めなければ InvalidOperationException。
     /// </summary>
     /// <param name="progress">0～1 の進み具合</param>
     public void Process(string sourcePath, string destinationPath, IReadOnlyList<EffectState> effects, int bitDepth, IProgress<double>? progress, CancellationToken cancellationToken)
@@ -47,7 +54,25 @@ public sealed class FileEffectProcessor
         using IAudioFile file = _opener.Open(sourcePath);
         WaveFormat format = file.Samples.WaveFormat;
         var chain = new EffectChain();
-        chain.ReplaceAll(EffectChainSerializer.CreateEffects(effects));
+        chain.ReplaceAll(EffectChainSerializer.CreateEffects(effects, _vst3Host));
+        try
+        {
+            IReadOnlyList<string> failures = chain.LoadPlugins(format.SampleRate);
+            if (failures.Count > 0)
+            {
+                throw new InvalidOperationException("VST3 プラグインを読み込めませんでした。\n" + string.Join("\n", failures));
+            }
+
+            Write(file, format, chain, destinationPath, bitDepth, progress, cancellationToken);
+        }
+        finally
+        {
+            chain.DisposeEffects();
+        }
+    }
+
+    private void Write(IAudioFile file, WaveFormat format, EffectChain chain, string destinationPath, int bitDepth, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
         long sourceFrames = (long)(file.TotalTime.TotalSeconds * format.SampleRate);
         long tailFrames = (long)(Math.Min(10, chain.TailSeconds) * format.SampleRate);
         long totalFrames = Math.Max(1, sourceFrames + tailFrames);

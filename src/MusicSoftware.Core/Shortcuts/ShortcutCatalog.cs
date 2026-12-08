@@ -12,6 +12,9 @@ public sealed class ShortcutCatalog
     /// <summary>サンプラーのモードID（ModeIds に定数がないため）</summary>
     public const string SamplerScope = "sampler";
 
+    /// <summary>オーディオ編集のモードID（ModeIds に定数がないため）</summary>
+    public const string AudioEditScope = "audioedit";
+
     // 鍵盤として使うキー（シンセ・シーケンサー・サンプラーの鍵盤）
     private static readonly string[] PianoKeys = { "A", "W", "S", "E", "D", "F", "T", "G", "Y", "H", "U", "J", "K", "O", "L", "P", "Z", "X" };
 
@@ -97,6 +100,8 @@ public sealed class ShortcutCatalog
         list.Add(Cmd(s, "Sequencer.NudgeLeft", "選んだ音を左へずらす", K("Left")));
         list.Add(Cmd(s, "Sequencer.NudgeRight", "選んだ音を右へずらす", K("Right")));
         list.Add(Cmd(s, "Sequencer.ClearSelection", "選択を解除", K("Escape")));
+
+        list.Add(Cmd(AudioEditScope, "AudioEdit.PlayStop", "試聴／停止", K("Space")));
 
         var reserved = new List<ReservedKeys>
         {

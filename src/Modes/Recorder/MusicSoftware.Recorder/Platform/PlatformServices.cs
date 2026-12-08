@@ -1,3 +1,4 @@
+using MusicSoftware.Recorder.Effects.Plugins;
 using NAudio.Wave;
 
 namespace MusicSoftware.Recorder.Platform;
@@ -128,6 +129,9 @@ public sealed class RecorderPlatform
 
     /// <summary>エフェクトのプリセットの保存先（%APPDATA%\MusicSoftwareP1\presets\effects）</summary>
     public required string PresetFolder { get; init; }
+
+    /// <summary>VST3 プラグインのホスト（既定は「使えない」。Windows では画面側が差し替える）</summary>
+    public IVst3Host Vst3Host { get; init; } = UnsupportedVst3Host.Instance;
 
     /// <summary>チューナーの解析を実行する場所（null はスレッドプール。テストでは同期実行にする）</summary>
     public Action<Action>? TunerScheduler { get; init; }

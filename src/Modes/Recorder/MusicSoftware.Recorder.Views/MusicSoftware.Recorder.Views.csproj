@@ -7,6 +7,10 @@
     <RootNamespace>MusicSoftware.Recorder.Views</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- VST3 プラグイン（TONE3000 など）を読み込む。Windows のみ動く -->
+    <PackageReference Include="NAudio.Vst3" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\MusicSoftware.Recorder\MusicSoftware.Recorder.csproj" />
     <ProjectReference Include="..\..\..\MusicSoftware.Shared.Wpf\MusicSoftware.Shared.Wpf.csproj" />
   </ItemGroup>

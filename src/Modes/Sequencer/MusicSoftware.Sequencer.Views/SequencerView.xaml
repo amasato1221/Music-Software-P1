@@ -65,8 +65,12 @@
                 <TextBlock Text="{Binding PositionText}" FontFamily="Consolas" FontSize="16" Margin="12,0,0,0" />
             </WrapPanel>
 
-            <!-- 3段目：ツールとグリッド -->
+            <!-- 3段目：表示の切り替え・ツールとグリッド -->
             <WrapPanel DockPanel.Dock="Top" Margin="4,0,4,4">
+                <TextBlock Text="表示" />
+                <RadioButton Content="ピアノロール" IsChecked="{Binding IsPianoRollView}" GroupName="View" VerticalAlignment="Center" Margin="4,0" />
+                <RadioButton Content="ステップ入力" IsChecked="{Binding IsStepView}" GroupName="View" VerticalAlignment="Center" Margin="4,0,12,0"
+                             ToolTip="ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
                 <TextBlock Text="ツール" />
                 <RadioButton Content="選択" IsChecked="{Binding IsSelectTool}" GroupName="Tool" VerticalAlignment="Center" Margin="4,0" />
                 <RadioButton Content="鉛筆" IsChecked="{Binding IsPencilTool}" GroupName="Tool" VerticalAlignment="Center" Margin="4,0" />
@@ -104,65 +108,71 @@
                 <ComboBox ItemsSource="{Binding ScaleTypes}" SelectedItem="{Binding SelectedScale}" Width="150" Margin="4,0" VerticalAlignment="Center" />
             </WrapPanel>
 
+            <!-- ステップ入力（表示の切り替えで、トラック一覧とピアノロールの代わりに出す） -->
             <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="220" MinWidth="160" />
-                    <ColumnDefinition Width="4" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+                <c:StepSequencerView x:Name="StepsView"
+                                     Visibility="{Binding IsStepView, Converter={StaticResource BoolToVisibility}}" />
 
-                <!-- トラック一覧 -->
-                <DockPanel Grid.Column="0">
-                    <WrapPanel DockPanel.Dock="Bottom">
-                        <Button Content="＋トラック" Command="{Binding AddTrackCommand}" />
-                        <Button Content="－削除" Command="{Binding RemoveTrackCommand}" />
-                    </WrapPanel>
-                    <ListBox x:Name="TrackList" ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}"
-                             HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             MouseDoubleClick="OnTrackDoubleClick"
-                             ToolTip="ダブルクリックでトラック設定">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,2">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition />
-                                        <RowDefinition />
-                                    </Grid.RowDefinitions>
-                                    <DockPanel>
-                                        <ToggleButton DockPanel.Dock="Right" Content="S" Width="22" IsChecked="{Binding Solo}" ToolTip="ソロ" />
-                                        <ToggleButton DockPanel.Dock="Right" Content="M" Width="22" IsChecked="{Binding Mute}" ToolTip="ミュート" Margin="0,0,2,0" />
-                                        <TextBlock Margin="0">
-                                            <Run Text="{Binding Number, Mode=OneWay}" />
-                                            <Run Text="{Binding Name, Mode=OneWay}" />
-                                        </TextBlock>
-                                    </DockPanel>
-                                    <DockPanel Grid.Row="1">
-                                        <TextBlock Text="音量" Margin="0,0,2,0" FontSize="10" />
-                                        <Slider Minimum="0" Maximum="1" Value="{Binding Volume}" Width="64" />
-                                        <TextBlock Text="パン" Margin="4,0,2,0" FontSize="10" />
-                                        <Slider Minimum="0" Maximum="1" Value="{Binding Pan}" />
-                                    </DockPanel>
-                                </Grid>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </DockPanel>
-
-                <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" />
-
-                <!-- ピアノロール（時間軸の横スクロールバーは編集操作のため残す。2026-12-08 利用者が決定） -->
-                <Grid Grid.Column="2">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                <Grid Visibility="{Binding IsPianoRollView, Converter={StaticResource BoolToVisibility}}">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220" MinWidth="160" />
+                        <ColumnDefinition Width="4" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <c:PianoRollControl x:Name="Roll" />
-                    <ScrollBar x:Name="VerticalBar" Grid.Column="1" Orientation="Vertical" Scroll="OnVerticalScroll" />
-                    <ScrollBar x:Name="HorizontalBar" Grid.Row="1" Orientation="Horizontal" Scroll="OnHorizontalScroll" />
+
+                    <!-- トラック一覧 -->
+                    <DockPanel Grid.Column="0">
+                        <WrapPanel DockPanel.Dock="Bottom">
+                            <Button Content="＋トラック" Command="{Binding AddTrackCommand}" />
+                            <Button Content="－削除" Command="{Binding RemoveTrackCommand}" />
+                        </WrapPanel>
+                        <ListBox x:Name="TrackList" ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}"
+                                 HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 MouseDoubleClick="OnTrackDoubleClick"
+                                 ToolTip="ダブルクリックでトラック設定">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition />
+                                            <RowDefinition />
+                                        </Grid.RowDefinitions>
+                                        <DockPanel>
+                                            <ToggleButton DockPanel.Dock="Right" Content="S" Width="22" IsChecked="{Binding Solo}" ToolTip="ソロ" />
+                                            <ToggleButton DockPanel.Dock="Right" Content="M" Width="22" IsChecked="{Binding Mute}" ToolTip="ミュート" Margin="0,0,2,0" />
+                                            <TextBlock Margin="0">
+                                                <Run Text="{Binding Number, Mode=OneWay}" />
+                                                <Run Text="{Binding Name, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </DockPanel>
+                                        <DockPanel Grid.Row="1">
+                                            <TextBlock Text="音量" Margin="0,0,2,0" FontSize="10" />
+                                            <Slider Minimum="0" Maximum="1" Value="{Binding Volume}" Width="64" />
+                                            <TextBlock Text="パン" Margin="4,0,2,0" FontSize="10" />
+                                            <Slider Minimum="0" Maximum="1" Value="{Binding Pan}" />
+                                        </DockPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+
+                    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" />
+
+                    <!-- ピアノロール（時間軸の横スクロールバーは編集操作のため残す。2026-12-08 利用者が決定） -->
+                    <Grid Grid.Column="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <c:PianoRollControl x:Name="Roll" />
+                        <ScrollBar x:Name="VerticalBar" Grid.Column="1" Orientation="Vertical" Scroll="OnVerticalScroll" />
+                        <ScrollBar x:Name="HorizontalBar" Grid.Row="1" Orientation="Horizontal" Scroll="OnHorizontalScroll" />
+                    </Grid>
                 </Grid>
             </Grid>
         </DockPanel>

@@ -68,6 +68,12 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
 
         _updater.StateChanged += (_, _) => _dispatcher.Post(RefreshUpdateStatus);
 
+        // 全画面表示に対応したモードの切り替えを受け取る（表示中のモードのものだけ画面に反映する）
+        foreach (IFullScreenMode fullScreen in Modes.OfType<IFullScreenMode>())
+        {
+            fullScreen.FullScreenChanged += OnModeFullScreenChanged;
+        }
+
         ApplyUpdateCommand = new RelayCommand(() => _updater.ApplyNow(), () => CanApplyUpdate);
         CheckUpdateCommand = new RelayCommand(() => _ = CheckForUpdateAsync(manual: true));
         ShowReleaseNotesCommand = new RelayCommand(() => ReleaseNotesRequested?.Invoke(this, EventArgs.Empty), () => HasReleaseNotes);
@@ -181,14 +187,40 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
             }
 
             IModeModule? previous = _selectedIndex >= 0 ? Modes[_selectedIndex] : null;
+
+            // 全画面のまま別のモードへ移らないように、前のモードの全画面を先に終える
+            if (previous is IFullScreenMode { IsFullScreen: true } fullScreen)
+            {
+                fullScreen.ExitFullScreen();
+            }
+
             _selectedIndex = index;
             previous?.OnDeactivated();
             Modes[index].OnActivated();
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedMode));
             OnPropertyChanged(nameof(CurrentModeId));
+            OnPropertyChanged(nameof(IsFullScreen));
             ObserveHistory();
         }
+    }
+
+    /// <summary>表示中のモードが全画面表示を求めているか（ウィンドウはこれに合わせてメニュー・タブ・ステータスバーを隠す）</summary>
+    public bool IsFullScreen => _selectedIndex >= 0 && SelectedMode is IFullScreenMode { IsFullScreen: true };
+
+    /// <summary>
+    /// 表示中のモードの全画面表示を終える（終了の前に呼び、ウィンドウの位置を元の状態で保存するため）。
+    /// </summary>
+    /// <returns>全画面を終えたら true、全画面でなければ false</returns>
+    public bool ExitFullScreen()
+    {
+        if (!IsFullScreen)
+        {
+            return false;
+        }
+
+        ((IFullScreenMode)SelectedMode).ExitFullScreen();
+        return true;
     }
 
     /// <summary>選択中のモード</summary>
@@ -617,6 +649,15 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         HasReleaseNotes = CanApplyUpdate && !string.IsNullOrWhiteSpace(ReleaseNotes);
         OnPropertyChanged(nameof(AvailableVersion));
         OnPropertyChanged(nameof(ReleaseNotes));
+    }
+
+    // 表示中のモードの全画面の切り替えだけを伝える（裏のモードの変化では画面を変えない）
+    private void OnModeFullScreenChanged(object? sender, EventArgs e)
+    {
+        if (_selectedIndex >= 0 && ReferenceEquals(sender, SelectedMode))
+        {
+            OnPropertyChanged(nameof(IsFullScreen));
+        }
     }
 
     /// <summary>表示中のモードの履歴の変化を、メニューの文言と押せるかに反映する。</summary>

@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Settings;
@@ -27,6 +28,12 @@ public partial class MainWindow : Window
     private readonly WindowCloseGuard _closeGuard = new();
     private PhoneImportWindow? _phoneImportWindow;
 
+    // 全画面表示の前のウィンドウの状態（全画面を終えたときに戻す）
+    private bool _isFullScreen;
+    private WindowState _savedState;
+    private WindowStyle _savedStyle;
+    private ResizeMode _savedResizeMode;
+
     /// <summary>作成する。</summary>
     public MainWindow(ShellViewModel shell, IReadOnlyList<IModeViewFactory> factories, AppServices services)
     {
@@ -47,6 +54,13 @@ public partial class MainWindow : Window
         shell.ReleaseNotesRequested += (_, _) => new ReleaseNotesWindow(shell) { Owner = this }.ShowDialog();
         shell.ChangelogRequested += (_, _) => new ChangelogWindow("更新履歴", shell.Changelog) { Owner = this }.ShowDialog();
         shell.ExitRequested += (_, _) => Close();
+        shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.IsFullScreen))
+            {
+                ApplyFullScreen(_shell.IsFullScreen);
+            }
+        };
 
         // ステータスメッセージを一定時間で消すためのタイマー
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -92,6 +106,9 @@ public partial class MainWindow : Window
         }
 
         _statusTimer.Stop();
+
+        // 全画面のままだと位置が「画面いっぱい」で保存されるため、先に元の状態へ戻す
+        _shell.ExitFullScreen();
         _shell.Shutdown(CapturePlacement());
 
         // 確認がすぐ終わるとここはまだ Closing の処理中で、Close() を呼ぶと例外になる（Sentry MUSIC-SOFTWARE-P1-1）。
@@ -321,6 +338,74 @@ public partial class MainWindow : Window
             _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
             MessageBox.Show(this, $"出力デバイスを開けませんでした。\n{ex.Message}", "出力デバイス", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    /// <summary>
+    /// 全画面表示にする・やめる。全画面中はメニュー・タブの帯・ステータスバーを隠し、
+    /// 枠なしで最大化してタスクバーも隠す。やめるときは前のウィンドウの状態に戻す。
+    /// </summary>
+    private void ApplyFullScreen(bool fullScreen)
+    {
+        if (fullScreen == _isFullScreen)
+        {
+            return;
+        }
+
+        _isFullScreen = fullScreen;
+        Visibility chrome = fullScreen ? Visibility.Collapsed : Visibility.Visible;
+        MainMenu.Visibility = chrome;
+        MainStatusBar.Visibility = chrome;
+        if (FindTabHeaderBand() is { } band)
+        {
+            band.Visibility = chrome;
+        }
+
+        if (fullScreen)
+        {
+            _savedState = WindowState;
+            _savedStyle = WindowStyle;
+            _savedResizeMode = ResizeMode;
+
+            // 最大化したまま枠を消してもタスクバーが残るため、いったん通常に戻してから枠を消して最大化する
+            WindowState = WindowState.Normal;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Maximized;
+        }
+        else
+        {
+            WindowState = WindowState.Normal;
+            WindowStyle = _savedStyle;
+            ResizeMode = _savedResizeMode;
+            WindowState = _savedState;
+        }
+    }
+
+    // モードのタブの帯（Theme.ModeTabControl のテンプレートで TabPanel を囲む枠）を探す
+    private FrameworkElement? FindTabHeaderBand()
+    {
+        TabPanel? panel = FindChild<TabPanel>(ModeTabs);
+        return panel?.Parent as FrameworkElement ?? panel;
+    }
+
+    private static T? FindChild<T>(DependencyObject parent)
+        where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T found)
+            {
+                return found;
+            }
+
+            if (FindChild<T>(child) is { } nested)
+            {
+                return nested;
+            }
+        }
+
+        return null;
     }
 
     private void RestorePlacement(WindowPlacement? saved)

@@ -25,8 +25,32 @@
 
     <Grid>
         <DockPanel>
+            <!-- 全画面表示中だけ出す細い帯（再生・再生位置・トラック・ツール・グリッドと、全画面の終了） -->
+            <Border x:Name="FullScreenBar" DockPanel.Dock="Top" Style="{StaticResource Theme.ToolbarBand}"
+                    Visibility="{Binding IsFullScreen, Converter={StaticResource BoolToVisibility}}">
+                <WrapPanel Margin="0,2">
+                    <Button Style="{StaticResource Theme.TransportButton}" Content="⏮" Command="{Binding RewindCommand}" ToolTip="先頭へ（Home）" />
+                    <Button Style="{StaticResource Theme.TransportButton}" Content="▶ / ⏸" Command="{Binding PlayCommand}" ToolTip="再生・停止（Space）" />
+                    <Button Style="{StaticResource Theme.TransportButton}" Content="⏹" Command="{Binding StopCommand}" ToolTip="停止" />
+                    <Border Style="{StaticResource Theme.Lcd}">
+                        <TextBlock Text="{Binding PositionText}" Style="{StaticResource Theme.LcdText}" />
+                    </Border>
+                    <TextBlock Text="トラック" Margin="10,0,3,0" />
+                    <ComboBox ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}" DisplayMemberPath="Name" Width="140"
+                              VerticalAlignment="Center" ToolTip="打ち込むトラック（全画面中はトラック一覧を隠すため、ここで選ぶ）" />
+                    <TextBlock Text="ツール" Margin="10,0,4,0" />
+                    <RadioButton Content="選択" IsChecked="{Binding IsSelectTool}" GroupName="FullScreenTool" Style="{StaticResource Theme.SegmentRadio}" />
+                    <RadioButton Content="鉛筆" IsChecked="{Binding IsPencilTool}" GroupName="FullScreenTool" Style="{StaticResource Theme.SegmentRadio}" />
+                    <RadioButton Content="消しゴム" IsChecked="{Binding IsEraserTool}" GroupName="FullScreenTool" Style="{StaticResource Theme.SegmentRadio}" />
+                    <RadioButton Content="コード" IsChecked="{Binding IsChordTool}" GroupName="FullScreenTool" Style="{StaticResource Theme.SegmentRadio}" />
+                    <TextBlock Text="グリッド" Margin="10,0,3,0" />
+                    <ComboBox ItemsSource="{Binding Grids}" SelectedItem="{Binding SelectedGrid}" Width="86" VerticalAlignment="Center" />
+                    <Button Content="全画面を終了" Command="{Binding ExitFullScreenCommand}" Margin="12,2,2,2" ToolTip="元の表示に戻る（F11／Esc）" />
+                </WrapPanel>
+            </Border>
+
             <!-- 1・2段目：上部のツールバーの帯（DAW 風） -->
-            <Border DockPanel.Dock="Top" Style="{StaticResource Theme.ToolbarBand}">
+            <Border x:Name="MainToolbar" DockPanel.Dock="Top" Style="{StaticResource Theme.ToolbarBand}">
             <StackPanel>
             <!-- 1段目：ファイルと編集 -->
             <WrapPanel Margin="0,2,0,0">
@@ -75,7 +99,7 @@
             </Border>
 
             <!-- 3段目：表示の切り替え・ツールとグリッド -->
-            <WrapPanel DockPanel.Dock="Top" Margin="4,4,4,4">
+            <WrapPanel x:Name="ViewBar" DockPanel.Dock="Top" Margin="4,4,4,4">
                 <TextBlock Text="表示" />
                 <RadioButton Content="ピアノロール" IsChecked="{Binding IsPianoRollView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}" Margin="4,2,0,2" />
                 <ComboBox ItemsSource="{Binding Displays}" DisplayMemberPath="Value" SelectedValuePath="Key"
@@ -84,8 +108,10 @@
                           ToolTip="ピアノロールの欄を、楽譜（五線譜）・TAB譜で表示する" />
                 <RadioButton Content="ステップ入力" IsChecked="{Binding IsStepView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}"
                              ToolTip="ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
-                <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}" Margin="0,2,12,2"
+                <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}" Margin="0,2,6,2"
                              ToolTip="全トラックの音量・パン・エフェクト・送り・グループをまとめて調整する" />
+                <Button Content="⛶ 全画面" Command="{Binding ToggleFullScreenCommand}" Margin="0,2,12,2"
+                        ToolTip="打ち込み欄（ピアノロール・楽譜・ステップ入力）を画面いっぱいに表示する（F11。Esc でも戻る）" />
                 <TextBlock Text="ツール" Margin="0,0,4,0" />
                 <RadioButton Content="選択" IsChecked="{Binding IsSelectTool}" GroupName="Tool" Style="{StaticResource Theme.SegmentRadio}" />
                 <RadioButton Content="鉛筆" IsChecked="{Binding IsPencilTool}" GroupName="Tool" Style="{StaticResource Theme.SegmentRadio}" />
@@ -101,7 +127,7 @@
             </WrapPanel>
 
             <!-- 4段目：コードとキー（置ける音の制限） -->
-            <WrapPanel DockPanel.Dock="Top" Margin="4,0,4,4">
+            <WrapPanel x:Name="ChordBar" DockPanel.Dock="Top" Margin="4,0,4,4">
                 <TextBlock Text="コード" />
                 <TextBox Text="{Binding ChordText, UpdateSourceTrigger=PropertyChanged}" Width="80" VerticalAlignment="Center"
                          ToolTip="例 C、Am7、F#m7-5、B♭maj7、C/E" />
@@ -113,6 +139,13 @@
                          ToolTip="「|」で小節を区切る。1小節に2つ書くと半分ずつ。- は休み、% は前のコード。再生位置の小節から入力" />
                 <Button Content="入力" Command="{Binding InputProgressionCommand}" />
                 <TextBlock Text="{Binding ProgressionError}" Foreground="{x:Static t:ThemeBrushes.Error}" Margin="2,0,8,0" />
+                <TextBlock Text="番号で入力" />
+                <TextBox Text="{Binding NoteNumberText, UpdateSourceTrigger=PropertyChanged}" Width="150" VerticalAlignment="Center"
+                         ToolTip="MIDI ノート番号（0～127、C4＝60）を空白で区切る。再生位置から1グリッドずつ順に置く。60+64+67 は和音、- は休み" />
+                <Button Content="入力" Command="{Binding InputNoteNumbersCommand}" ToolTip="選択中のトラックに置き、置いた分だけ再生位置を進める" />
+                <TextBlock Text="{Binding NoteNumberError}" Foreground="{x:Static t:ThemeBrushes.Error}" Margin="2,0,8,0" />
+                <CheckBox Content="ノート番号" IsChecked="{Binding ShowNoteNumbers}" VerticalAlignment="Center" Margin="4,0,8,0"
+                          ToolTip="ピアノロールの鍵盤と音に MIDI ノート番号を表示する（C4＝60）" />
                 <TextBlock Text="置ける音" Margin="12,0,3,0" />
                 <ComboBox ItemsSource="{Binding PlacementLimits}" DisplayMemberPath="Value" SelectedValuePath="Key"
                           SelectedValue="{Binding PlacementLimit}" Width="112" VerticalAlignment="Center"
@@ -124,7 +157,7 @@
             </WrapPanel>
 
             <!-- 5段目：コードトラックと自動伴奏（バーチャル演奏者）。開閉できる -->
-            <Expander DockPanel.Dock="Top" Header="コードトラック・自動伴奏" Margin="4,0,4,4" IsExpanded="True"
+            <Expander x:Name="AccompanimentPanel" DockPanel.Dock="Top" Header="コードトラック・自動伴奏" Margin="4,0,4,4" IsExpanded="True"
                       DataContext="{Binding Accompaniment}">
                 <StackPanel>
                     <WrapPanel>
@@ -176,13 +209,13 @@
 
                 <Grid Visibility="{Binding IsPianoRollView, Converter={StaticResource BoolToVisibility}}">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="220" MinWidth="160" />
-                        <ColumnDefinition Width="4" />
+                        <ColumnDefinition x:Name="TrackColumn" Width="220" MinWidth="160" />
+                        <ColumnDefinition x:Name="SplitterColumn" Width="4" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
                     <!-- トラック一覧 -->
-                    <DockPanel Grid.Column="0">
+                    <DockPanel x:Name="TrackPanel" Grid.Column="0">
                         <WrapPanel DockPanel.Dock="Bottom">
                             <Button Content="＋トラック" Command="{Binding AddTrackCommand}" />
                             <Button Content="－削除" Command="{Binding RemoveTrackCommand}" />
@@ -225,7 +258,7 @@
                         </ListBox>
                     </DockPanel>
 
-                    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" />
+                    <GridSplitter x:Name="TrackSplitter" Grid.Column="1" HorizontalAlignment="Stretch" />
 
                     <!-- ピアノロール（時間軸の横スクロールバーは編集操作のため残す。2026-12-08 利用者が決定） -->
                     <Grid Grid.Column="2" Visibility="{Binding IsPianoRollVisible, Converter={StaticResource BoolToVisibility}}">

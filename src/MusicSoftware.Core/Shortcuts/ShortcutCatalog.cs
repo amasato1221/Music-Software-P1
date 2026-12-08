@@ -99,7 +99,8 @@ public sealed class ShortcutCatalog
         list.Add(Cmd(s, "Sequencer.OctaveDown", "1オクターブ下げる", new KeyChord("Down", Shift: true)));
         list.Add(Cmd(s, "Sequencer.NudgeLeft", "選んだ音を左へずらす", K("Left")));
         list.Add(Cmd(s, "Sequencer.NudgeRight", "選んだ音を右へずらす", K("Right")));
-        list.Add(Cmd(s, "Sequencer.ClearSelection", "選択を解除", K("Escape")));
+        list.Add(Cmd(s, "Sequencer.ClearSelection", "選択を解除（全画面中で選んだ音がなければ全画面を終える）", K("Escape")));
+        list.Add(Cmd(s, "Sequencer.FullScreen", "打ち込み欄の全画面表示の切り替え", K("F11")));
 
         list.Add(Cmd(AudioEditScope, "AudioEdit.PlayStop", "試聴／停止", K("Space")));
 

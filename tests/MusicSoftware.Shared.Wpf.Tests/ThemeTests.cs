@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Media;
 using MusicSoftware.Core.Theme;
 using MusicSoftware.Shared.Wpf.Theme;
@@ -126,6 +127,79 @@ public class ThemeTests
             Assert.NotNull(list.ItemContainerGenerator.ContainerFromIndex(0));
             Assert.NotNull(grid.ItemContainerGenerator.ContainerFromIndex(0));
         });
+
+    // ---- モード切替タブの文字色（選ばれたタブの暗い文字色が画面の中身に引き継がれない） ----
+    [Theory]
+    [InlineData(0)] // 1つ目のタブが選ばれている
+    [InlineData(1)] // 2つ目のタブが選ばれている
+    public void モード切替タブ_見出しだけ暗い文字で中身は明るい文字(int selected)
+        => Sta.Run(() =>
+        {
+            var panel = new StackPanel { Resources = LoadTheme() };
+            TextElement.SetForeground(panel, ThemeBrushes.Text); // ウィンドウと同じく明るい文字色を付ける
+            var tabs = new TabControl { Style = (Style)panel.Resources["Theme.ModeTabControl"] };
+            var contents = new[] { new TextBlock { Text = "曲名" }, new TextBlock { Text = "音色" } };
+            tabs.Items.Add(new TabItem { Header = "プレイヤー", Content = contents[0] });
+            tabs.Items.Add(new TabItem { Header = "シンセ", Content = contents[1] });
+            tabs.SelectedIndex = selected;
+            panel.Children.Add(tabs);
+            Layout(panel);
+
+            // 画面の中身（選ばれたタブの内容）は明るい文字色
+            Assert.Same(ThemeBrushes.Text, contents[selected].Foreground);
+
+            // 見出し：選ばれたタブは水色の地に暗い文字、選ばれていないタブは明るい文字
+            for (int i = 0; i < tabs.Items.Count; i++)
+            {
+                var item = (TabItem)tabs.Items[i];
+                Assert.Same(i == selected ? ThemeBrushes.TextOnLight : ThemeBrushes.Text, HeaderText(item).Foreground);
+                Assert.Same(ThemeBrushes.Text, item.Foreground);
+            }
+        });
+
+    [Fact]
+    public void 通常のタブ_選ばれたタブの中身は明るい文字()
+        => Sta.Run(() =>
+        {
+            var panel = new StackPanel { Resources = LoadTheme() };
+            TextElement.SetForeground(panel, ThemeBrushes.Text);
+            var tabs = new TabControl();
+            var content = new TextBlock { Text = "設定" };
+            tabs.Items.Add(new TabItem { Header = "全般", Content = content });
+            tabs.SelectedIndex = 0;
+            panel.Children.Add(tabs);
+            Layout(panel);
+            Assert.Same(ThemeBrushes.Text, content.Foreground);
+        });
+
+    private static void Layout(FrameworkElement element)
+    {
+        element.Measure(new Size(800, 600));
+        element.Arrange(new Rect(0, 0, 800, 600));
+        element.UpdateLayout();
+    }
+
+    // タブの見出しを表示している TextBlock（テンプレートの中）を探す
+    private static TextBlock HeaderText(TabItem item)
+    {
+        var stack = new Stack<DependencyObject>();
+        stack.Push(item);
+        while (stack.Count > 0)
+        {
+            DependencyObject current = stack.Pop();
+            if (current is TextBlock text && Equals(text.Text, item.Header))
+            {
+                return text;
+            }
+
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(current); i++)
+            {
+                stack.Push(VisualTreeHelper.GetChild(current, i));
+            }
+        }
+
+        throw new InvalidOperationException("見出しの TextBlock が見つかりません。");
+    }
 
     // ---- ThemeBrushes ----
     [Fact]

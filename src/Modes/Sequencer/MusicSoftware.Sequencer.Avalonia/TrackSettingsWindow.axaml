@@ -1,0 +1,18 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MusicSoftware.Sequencer.Avalonia.TrackSettingsWindow"
+        Title="トラック設定" SizeToContent="WidthAndHeight" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <!-- D-06 トラック設定：トラック名、音色、ドラム指定（WPF 版と同じ） -->
+  <Grid Margin="16" ColumnDefinitions="Auto,220" RowDefinitions="Auto,Auto,Auto,Auto">
+    <TextBlock Text="トラック名" VerticalAlignment="Center" Margin="0,0,8,6" />
+    <TextBox x:Name="NameBox" Grid.Column="1" Margin="0,0,0,6" />
+    <TextBlock Grid.Row="1" Text="音色" VerticalAlignment="Center" Margin="0,0,8,6" />
+    <ComboBox x:Name="PresetBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6" HorizontalAlignment="Stretch" />
+    <CheckBox x:Name="DrumBox" Grid.Row="2" Grid.Column="1" Content="ドラムトラック（MIDI のチャンネル10）" Margin="0,0,0,12" />
+    <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button x:Name="OkButton" Content="OK" Width="80" IsDefault="True" Click="OnOk" Margin="0,0,6,0" HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Content="キャンセル" Width="80" IsCancel="True" Click="OnCancel" HorizontalContentAlignment="Center" />
+    </StackPanel>
+  </Grid>
+</Window>

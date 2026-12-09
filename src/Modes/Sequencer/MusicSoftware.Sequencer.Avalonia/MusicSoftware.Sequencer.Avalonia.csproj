@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    シーケンサー モードの Avalonia 版の画面（Windows・Mac 共通、Mac対応設計書 段階3）。
+    ロジック（ViewModel）は MusicSoftware.Sequencer をそのまま使う。WPF 版（MusicSoftware.Sequencer.Views）は段階5で消すまで残す。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MusicSoftware.Sequencer.Avalonia</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MusicSoftware.Sequencer\MusicSoftware.Sequencer.csproj" />
+    <ProjectReference Include="..\..\..\MusicSoftware.Shared.Avalonia\MusicSoftware.Shared.Avalonia.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MusicSoftware.Sequencer.Avalonia.Tests" />
+  </ItemGroup>
+</Project>

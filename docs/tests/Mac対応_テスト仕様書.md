@@ -3,7 +3,7 @@
 | 項目 | 内容 |
 |---|---|
 | 対象 | Mac対応設計書（DOC-07）の段階2。`MusicSoftware.Core/Platform`（`OsInfo`・`AppPaths`・`IDesktopShell`）、`MusicSoftware.Audio/Platform`（`IAudioFileReaders`・`BasicAudioFileReaders`・`AudioFileStreams`・`IMp3FileEncoder`・`PlatformServices`）、`ModeContext` の追加項目、各モードの `Platform*` 部品、`MusicSoftware.Platform.Windows`、`MusicSoftware.Platform.Mac` |
-| 版数 | 1.3（6章 段階3 PR 1（1a 共通部品は 1.1、1b シェルは 1.3）、9章 段階3 PR 4 は 1.2） |
+| 版数 | 1.4（6.7節 段階3 PR 1b を追加。7章 段階3 PR 5a は 1.3、9章 段階3 PR 4 は 1.2、6章 段階3 PR 1a は 1.1） |
 | 実施日 | 2026-12-09 |
 | 実行環境 | .NET SDK 10.0.115（Linux）/ xUnit / coverlet。Windows 用の部品は Windows の CI、Mac の機能を実際に使うテストは macOS の CI（Intel：macos-15-intel、Apple シリコン：macos-latest）で実行 |
 | 実行コマンド | `dotnet test MusicSoftware.slnx --collect:"XPlat Code Coverage"` |
@@ -324,6 +324,107 @@ Ctrl の表記（Windows は Ctrl、Mac は ⌘）は `修飾キーをOSに合�
 | `DockLayoutBuilder`（パネル・モード画面の読み込み） | `登録されたモード && まだ置いていない` | 未登録の ID／重複した ID／正しい ID（`足りないモード画面とパネルを足す`・`保存した配置を同じ形で読み戻す`） |
 | `DockLayoutBuilder.Restore` | `修復で初期配置にする \|\| 組み立て結果なし` | モード画面が読めない／中身が空／読めた（`モード画面が読めなければ初期配置にしてログに残す`・`中身が空なら初期配置`・`保存した配置を同じ形で読み戻す`） |
 | `AppHost.ConnectModes` | `楽器の作成元がある && 音源を読めた` | 作成元なし／音源なし／両方（`楽器の作成元がなければ音源があっても足さない`・`楽器の作成元が一つで音源がなければそのまま使う`・`楽器の作成元と音源があればまとめる`） |
+
+## 7. 段階3 PR 5a：シーケンサーの画面（基本画面、`MusicSoftware.Sequencer.Avalonia`）
+
+| 項目 | 内容 |
+|---|---|
+| 対象 | `src/Modes/Sequencer/MusicSoftware.Sequencer.Avalonia`（シーケンサー画面の本体：上の帯・表示の切り替え・コードとキー・コードトラックと自動伴奏・トラック一覧・全画面、ピアノロール、コードトラックの帯、ステップ入力、トラック設定、モードの作成） |
+| 範囲外（次の PR） | 5b：ミキサー・オートメーション・音声トラックの波形。5c：楽譜・TAB譜（印刷は PDF に書き出す）・書き出しダイアログ（Mac は MP3 なし）・マスタリング試聴。それまでは画面に「Mac 版では準備中です」と出し、書き出しボタンは押しても何もしない |
+| Mac で外すもの | VST3 楽器の画面を開く「楽器」ボタン（トラック一覧）は置かない（Mac対応設計書 4 章） |
+| 実施日 | 2026-12-09 |
+| 実行環境 | .NET SDK 10.0.115（Linux）/ xUnit v2 / Avalonia.Headless 12.2.1（Skia で実際に描く）/ coverlet。環境変数 `AVALONIA_TELEMETRY_OPTOUT=1` |
+| 実行コマンド | `dotnet test tests/MusicSoftware.Sequencer.Avalonia.Tests --collect:"XPlat Code Coverage"` |
+| 偽物 | シーケンサーのロジックのテストの `Fakes.cs`（楽器・音の出口・ダイアログなど）と `tests/Shared/TestAudioFiles.cs` をリンクして使う |
+
+### 7.1 結果の概要
+
+| テストクラス | 件数 | 成功 | 失敗 |
+|---|---:|---:|---:|
+| `PianoRollLayoutTests`（欄の判定・ホイール・カーソル・縦線の間隔・小節番号の間隔・ループの帯・グリッド合わせ・色の番号） | 61 | 61 | 0 |
+| `PianoRollControlTests`（全部の欄を描く・ルーラーで再生位置とループ範囲・鍵盤で音を出す・鉛筆と右ドラッグの消しゴム・強さの欄・つかみが外れたとき・カーソル・ホイール・Mac の ⌘・再生位置への追従） | 12 | 12 | 0 |
+| `SmallControlTests`（コードトラックの帯を描きクリックで選ぶ・ノートの縮小表示） | 15 | 15 | 0 |
+| `StepSequencerViewTests`（再生位置の線・「行を追加」のメニュー・行の操作・最後の1行は消せない知らせ） | 14 | 14 | 0 |
+| `TrackSettingsWindowTests`（音色の選択肢・初めの値・OK／キャンセル） | 9 | 9 | 0 |
+| `SequencerViewTests`（スクロールバーの範囲・表示の切り替え・全画面・音声トラックの欄・タイマー・トラック設定・モードの作成） | 10 | 10 | 0 |
+| 合計 | 121 | 121 | 0 |
+
+- 行（C0）・分岐（C1）は自作のコードすべてで 100%。カバレッジの表で 100% にならないのは、Avalonia が `.axaml` から自動で作る読み込み用のコード（分岐 50%）だけ。
+- WPF 版（`MusicSoftware.Sequencer.Views`）とロジック（`MusicSoftware.Sequencer`）は変えていない。
+
+### 7.2 ピアノロールの欄の判定（`PianoRollLayout.AreaAt`、ノートの欄の下端＝24＋ノートの欄の高さ）
+
+| Y＜24 | X≥56 | 24≤Y＜下端 | Y≥下端 | 欄 | テスト（`欄を判定する`） |
+|---|---|---|---|---|---|
+| 真 | 真 | ― | ― | ルーラー | (100,10)・(56,0) |
+| 真 | 偽 | ― | ― | なし（左上の角） | (10,10)・(-5,-5) |
+| 偽 | 偽 | 真 | 偽 | 鍵盤 | (10,100)・(55,24) |
+| 偽 | 偽 | 偽 | 真 | なし（「強さ」の文字） | (10,350) |
+| 偽 | 真 | 偽 | 真 | 強さの欄 | (100,350)・(56,328) |
+| 偽 | 真 | 真 | 偽 | ノートの欄 | (100,100)・(56,24) |
+
+### 7.3 ホイールの操作（`PianoRollLayout.ClassifyWheel`）
+
+| Ctrl（Mac は ⌘） | Shift | 横の量 | 縦の量 | 操作 |
+|---|---|---|---|---|
+| 真 | 真／偽 | 0 | ≠0 | 拡大・縮小 |
+| 真 | 真／偽 | 0／≠0 | 0 | なし（Ctrl は横の動きを使わない） |
+| 偽 | 真 | 0 | ≠0 | 横スクロール（縦の量） |
+| 偽 | 真 | ≠0 | 0 | 横スクロール（横の量） |
+| 偽 | 真 | 0 | 0 | なし |
+| 偽 | 偽 | 横の大きさ＞縦の大きさ | ― | 横スクロール（Mac のトラックパッドの横スワイプ） |
+| 偽 | 偽 | 横の大きさ≤縦の大きさ | ≠0 | 縦スクロール（3 段ずつ） |
+| 偽 | 偽 | 0 | 0 | なし |
+
+Mac では Ctrl＋ホイールは拡大せず縦スクロールになり、⌘＋ホイールで拡大することを `MacではCommandで拡大しCtrlでは拡大しない` で確かめた。
+
+### 7.4 カーソルの形（`PianoRollLayout.CursorFor`）
+
+| ノートの欄 | 消しゴム | ノートの上 | 端 | 形 |
+|---|---|---|---|---|
+| 偽 | ― | ― | ― | 矢印 |
+| 真 | 真 | ― | ― | 十字 |
+| 真 | 偽 | 真 | 真 | 左右の矢印 |
+| 真 | 偽 | 真 | 偽 | 四方向の矢印 |
+| 真 | 偽 | 偽 | ― | 鉛筆・コードは手、選択は矢印 |
+
+### 7.5 その他の複合条件
+
+| 場所 | 条件 | 通した組み合わせ |
+|---|---|---|
+| `PianoRollLayout.CanDraw` | `幅 > 56 && 高さ > 96` | 真真／偽真／真偽 |
+| `PianoRollLayout.ShowsLoop` | `終わり > 始まり && (ルーラー \|\| 有効)` | 終わり＝始まり／終わり＜始まり／ルーラー／有効／どちらでもない |
+| `PianoRollLayout.WheelAmount` | 横スクロールで `Shift && 縦≠0` | 真真（縦）／真偽（横）／偽（横）／横スクロール以外（縦） |
+| `PianoRollLayout.LineStep` | グリッドが 5px 以上 → 拍が 5px 以上 → 小節 | グリッド／拍／小節（グリッド 0 は 1 とみなす） |
+| `PianoRollControl` の音の描画 | 右端＜0 \|\| 左端＞幅 \|\| 下端＜0 \|\| 上端＞高さ（見えない音は描かない） | 左・右・上・下の外の音と見える音 |
+| `PianoRollControl` の番号 | 段の高さ＜9 \|\| 見えない \|\| 文字が入りきらない | 低い段／外の音／短い音／入る音 |
+| `PianoRollControl` のルーラー | 押したボタンが左 | 左（再生位置を移す）／右（何もしない） |
+| `PianoRollControl` のルーラーを離す | `Shift` | Shift あり（ループ範囲）／なし（再生位置） |
+| `ChordLaneControl.IsSelected` | `選択あり && 開始位置が同じ` | 選択なし／違う位置／同じ位置 |
+| `ChordLaneControl.IsInView` | `右端 >= 0 && 左端 <= 幅` | 偽真／境目（右端 0）／境目（左端＝幅）／真偽 |
+| `ChordLaneControl` のクリック | `ViewModel あり && 左ボタン && X ≥ 56` | ViewModel なし／右ボタン／鍵盤の幅の中／すべて真 |
+| `MiniNotesControl.NoteRects` | `ノートなし \|\| 幅 ≤ 0 \|\| 高さ ≤ 4` | null／空／幅 0／高さ 4／すべて偽 |
+| `StepSequencerView.PlayheadX` | `再生中 && 見えている && 始まり ≤ 位置 < 終わり && ステップの欄の幅 > 0` | 各条件を 1 つずつ偽にした 5 通り＋すべて真（境目の 0 を含む） |
+| `StepRowMenu.Build` | 取り込んだ音・サンプラーのキットがあるか | どちらもない（選べない）／どちらもある（選べる、パッド 1～16） |
+| `TrackSettingsWindow.InitialPreset` | `指定あり && 選択肢にある` | 真真／指定あり・ない音色／指定なし |
+| `TrackSettingsWindow.ToPreset` | `文字 && 既定でない` | 音色名／「（既定）」／null／文字でない |
+| `SequencerView.OnTick` | 再生中か → 直前まで再生していたか | 再生中／止まっている／自分で止まった直後 |
+| `SequencerView.ApplyFullScreen` | 今と同じ状態か → 全画面にするか | 同じ（何もしない）／全画面にする／戻す（幅を戻す） |
+| `SequencerModeViewFactory.CreateView` | ViewModel の種類 | シーケンサー／準備中／それ以外（例外） |
+
+### 7.6 手動テスト（Mac 実機、外枠 PR 1b のあとで実施）
+
+| No | 内容 | 期待 | 結果 |
+|---|---|---|---|
+| MS-01 | シーケンサーを開き、鉛筆でノートを置く・動かす・長さを変える・右ドラッグで消す | Windows 版と同じに動く | 未実施 |
+| MS-02 | ⌘＋ホイール・Shift＋ホイール・トラックパッドの横スワイプ | 拡大・横スクロールになる | 未実施 |
+| MS-03 | ルーラーを押す・Shift＋ドラッグ | 再生位置が移る・ループ範囲が決まる | 未実施 |
+| MS-04 | 再生・停止、メトロノーム、PC キーボードと MIDI キーボードで録音 | 音が出て録音できる | 未実施 |
+| MS-05 | ステップ入力で内蔵ドラムの行を追加してマス目を押す | 鳴る、再生位置の線が動く | 未実施 |
+| MS-06 | コード進行からコードトラックを作り、伴奏を作る | 帯にコードが並び、伴奏トラックができる | 未実施 |
+| MS-07 | 全画面（F11）と戻す | 上の帯とトラック一覧が隠れ、戻すと元の幅に戻る | 未実施 |
+| MS-08 | トラック一覧のダブルクリック | トラック設定が開き、名前・音色を変えられる | 未実施 |
+| MS-09 | .msproj を保存して Windows 版で開く（とその逆） | 同じ内容で開ける | 未実施 |
 
 ## 9. 段階3 PR 4：録音・エフェクトとオーディオ編集の画面（`MusicSoftware.Recorder.Avalonia`・`MusicSoftware.AudioEdit.Avalonia`）
 

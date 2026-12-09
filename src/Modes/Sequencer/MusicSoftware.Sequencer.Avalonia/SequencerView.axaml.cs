@@ -2,8 +2,13 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using MusicSoftware.Core.Platform;
+using MusicSoftware.Core.Services;
+using MusicSoftware.Sequencer.Avalonia.Controls;
 using MusicSoftware.Sequencer.ViewModels;
+using MusicSoftware.Shared.Avalonia.Services;
 
 namespace MusicSoftware.Sequencer.Avalonia;
 
@@ -51,6 +56,10 @@ public partial class SequencerView : UserControl
         DataContext = viewModel;
         ViewModel = viewModel;
         ShowTrackSettings = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
+        ShowExport = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
+
+        // D-08 書き出し（ロジックは同期で結果を待つので、ダイアログが閉じるまで画面の処理を回して待つ）
+        viewModel.ExportDialogHandler = dialog => ModalRunner.Run(() => ShowExport(new ExportWindow(dialog, viewModel.Mp3Encoder.IsAvailable)));
 
         // 再生位置の表示を 1秒に30回更新する
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(33), DispatcherPriority.Render, (_, _) => OnTick());
@@ -79,6 +88,15 @@ public partial class SequencerView : UserControl
 
     /// <summary>トラック設定を出して OK かどうかを返す処理（テストでは画面を出さないものに替える）。</summary>
     internal Func<TrackSettingsWindow, Task<bool>> ShowTrackSettings { get; set; } = _ => Task.FromResult(false);
+
+    /// <summary>書き出しダイアログを出して OK かどうかを返す処理（テストでは画面を出さないものに替える）。</summary>
+    internal Func<ExportWindow, Task<bool>> ShowExport { get; set; } = _ => Task.FromResult(false);
+
+    /// <summary>ファイルの保存先を選ぶ・知らせを出すダイアログ（楽譜の PDF の書き出しで使う。モードの作成時に入れる）</summary>
+    public IDialogService? Dialogs { get; set; }
+
+    /// <summary>書き出した PDF の場所を開くための OS の部品</summary>
+    public IDesktopShell Shell { get; set; } = UnsupportedDesktopShell.Instance;
 
     /// <summary>再生位置のタイマーが動いているか（テスト用）</summary>
     internal bool IsTimerRunning => _timer.IsEnabled;
@@ -134,15 +152,74 @@ public partial class SequencerView : UserControl
         if (ViewModel.IsPlaying)
         {
             Roll.FollowPlayhead(ViewModel.PositionTick);
+            FollowScore(ViewModel.PositionTick);
             Lanes.InvalidateVisual();
             AudioLane.InvalidateVisual();
         }
         else if (wasPlaying)
         {
             Roll.InvalidateVisual();
-            Lanes.InvalidateVisual();
             AudioLane.InvalidateVisual();
+            ScoreCanvas.Playhead = null;
+            Lanes.InvalidateVisual();
         }
+    }
+
+    /// <summary>
+    /// 再生位置の段が見えるようにする縦スクロールの位置。段が見えている範囲からはみ出すなら段の上端、見えている（または段がない）なら null。
+    /// </summary>
+    public static double? ScoreScrollTarget((double Top, double Height)? system, double offset, double viewportHeight) =>
+        system is (double top, double height) && (top < offset || top + height > offset + viewportHeight) ? top : null;
+
+    /// <summary>楽譜の PDF の題名（曲名とトラック名。トラックがなければ曲名だけ）。</summary>
+    public static string PdfHeading(string title, TrackViewModel? track) => ScorePdfExporter.TitleOf(title, track?.Name);
+
+    /// <summary>楽譜の PDF の既定のファイル名（題名の「*」を除く）。</summary>
+    public static string PdfFileName(string title) => title.TrimEnd(' ', '*') + ".pdf";
+
+    /// <summary>
+    /// 楽譜を PDF に書き出す（保存先を選ぶ → 書き出す → 場所を開くか聞く）。書き出したら true。
+    /// ダイアログがない・選ばなかった・書き出す譜面がない・書けなかったときは false。
+    /// </summary>
+    internal bool ExportScorePdf()
+    {
+        if (Dialogs is not { } dialogs)
+        {
+            return false;
+        }
+
+        const string Title = "楽譜を PDF に書き出す";
+        string heading = PdfHeading(ViewModel.Title, ViewModel.SelectedTrack);
+        if (ScorePdfExporter.CreatePages(ViewModel.Score, heading, ScorePdfExporter.A4) is null)
+        {
+            dialogs.ShowError(Title, "書き出す譜面がありません。音のあるトラックを選んでください。");
+            return false;
+        }
+
+        string? path = dialogs.SaveFile(Title, ScorePdfExporter.Filter, PdfFileName(ViewModel.Title));
+        if (path is null)
+        {
+            return false;
+        }
+
+        int pages;
+        try
+        {
+            using FileStream stream = File.Create(path);
+            pages = ScorePdfExporter.Export(ViewModel.Score, heading, stream, ScorePdfExporter.A4);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            dialogs.ShowError(Title, $"PDF に書き出せませんでした。\n\n{ex.Message}");
+            return false;
+        }
+
+        if (dialogs.Confirm(Title, $"PDF に書き出しました（{pages} ページ）。印刷は PDF を開いて行ってください。\n\nファイルの場所を開きますか？"))
+        {
+            Shell.Reveal(path);
+        }
+
+        return true;
     }
 
     /// <summary>スクロールバーの範囲をピアノロールに合わせる。</summary>
@@ -186,6 +263,23 @@ public partial class SequencerView : UserControl
             ViewModel.PianoRoll.TopNote = TopNoteFromScroll(value);
         }
     }
+
+    // 再生中は、再生位置の段が見えるように縦にスクロールする
+    private void FollowScore(long tick)
+    {
+        if (!ViewModel.IsScoreVisible)
+        {
+            return;
+        }
+
+        ScoreCanvas.Playhead = tick;
+        if (ScoreScrollTarget(ScoreCanvas.SystemBoundsAt(tick), ScoreScroll.Offset.Y, ScoreScroll.Viewport.Height) is double top)
+        {
+            ScoreScroll.Offset = new Vector(ScoreScroll.Offset.X, top);
+        }
+    }
+
+    private void OnExportPdf(object? sender, RoutedEventArgs e) => ExportScorePdf();
 
     // 音声トラックのときは波形の欄を出す。ピアノロールは横スクロールバーの計算に大きさを使うので、畳まずに見えなくする
     private void ApplyAudioLane(bool audio)

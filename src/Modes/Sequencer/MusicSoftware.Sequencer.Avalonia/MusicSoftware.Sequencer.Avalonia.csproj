@@ -11,6 +11,13 @@
   <ItemGroup>
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
+    <!-- 楽譜の PDF の書き出しに SkiaSharp（Avalonia の描画ライブラリ、MIT）を使う。新しいライブラリは増やさない -->
+    <PackageReference Include="Avalonia.Skia" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 楽譜の記号のフォント Bravura（SIL OFL 1.1）。WPF 版と同じファイルを参照し、ライセンス文を一緒に配布する -->
+    <AvaloniaResource Include="..\MusicSoftware.Sequencer.Views\Fonts\Bravura.otf" Link="Fonts\Bravura.otf" />
+    <None Include="..\MusicSoftware.Sequencer.Views\Fonts\Bravura-OFL.txt" Link="licenses\Bravura-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MusicSoftware.Sequencer\MusicSoftware.Sequencer.csproj" />

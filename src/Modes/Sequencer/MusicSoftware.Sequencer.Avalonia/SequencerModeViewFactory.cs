@@ -26,6 +26,7 @@ public sealed class SequencerModeViewFactory : IModeViewFactory
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(context);
         Module = module;
+        _context = context;
         if (Module.ViewModel is SequencerViewModel vm)
         {
             // MP3 の書き出し（Mac は作れないので「使えない」扱いになる）と、音声トラックの読み込みは OS ごとの部品を使う
@@ -34,13 +35,15 @@ public sealed class SequencerModeViewFactory : IModeViewFactory
         }
     }
 
+    private readonly ModeContext _context;
+
     /// <inheritdoc />
     public IModeModule Module { get; }
 
     /// <inheritdoc />
     public Control CreateView() => Module.ViewModel switch
     {
-        SequencerViewModel vm => new SequencerView(vm),
+        SequencerViewModel vm => new SequencerView(vm) { Dialogs = _context.Dialogs, Shell = _context.DesktopShell },
         PlaceholderViewModel placeholder => new PlaceholderView(placeholder),
         _ => throw new InvalidOperationException("シーケンサーの画面がありません。"),
     };

@@ -10,14 +10,17 @@ namespace MusicSoftware.App.Avalonia.Tests;
 public class ModeCatalogTests
 {
     [Fact]
-    public void 全モードを準備中で作る()
+    public void 全モードを作る_画面がまだのモードは準備中()
     {
         var rig = new TestRig();
         using AppHost host = AppHost.Start(rig.Options());
         IReadOnlyList<IModeViewFactory> modes = host.Factories;
         Assert.Equal(new[] { "player", "synth", "sequencer", "recorder", "sampler", "audioedit", "browser" }, modes.Select(m => m.Module.Id));
         Assert.Equal(new[] { 10, 20, 30, 40, 50, 60, 70 }, modes.Select(m => m.Module.Order));
-        Assert.All(modes, m => Assert.Equal(ModeCatalog.PreparingMessage, m.Module.Description));
+        // 画面ができたモードはその画面、まだのモードは「準備中」
+        Assert.IsType<MusicSoftware.Recorder.Avalonia.RecorderModeViewFactory>(modes.Single(m => m.Module.Id == "recorder"));
+        Assert.IsType<MusicSoftware.AudioEdit.Avalonia.AudioEditModeViewFactory>(modes.Single(m => m.Module.Id == "audioedit"));
+        Assert.All(modes.Where(m => m is PlaceholderModeViewFactory or PreparingPanelViewFactory), m => Assert.Equal(ModeCatalog.PreparingMessage, m.Module.Description));
         Assert.True(host.Shell.IsPanel("browser"));
     }
 

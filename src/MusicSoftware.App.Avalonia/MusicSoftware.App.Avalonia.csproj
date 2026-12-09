@@ -49,13 +49,16 @@
     <ProjectReference Include="..\MusicSoftware.Shared.Avalonia\MusicSoftware.Shared.Avalonia.csproj" />
     <!-- 各モードのロジック側（名前・並び順・利用上の注意の文、スマホからの取り込み先など） -->
     <ProjectReference Include="..\Modes\Player\MusicSoftware.Player\MusicSoftware.Player.csproj" />
+    <ProjectReference Include="..\Modes\Player\MusicSoftware.Player.Avalonia\MusicSoftware.Player.Avalonia.csproj" />
     <ProjectReference Include="..\Modes\Synth\MusicSoftware.Synth\MusicSoftware.Synth.csproj" />
     <ProjectReference Include="..\Modes\Sequencer\MusicSoftware.Sequencer\MusicSoftware.Sequencer.csproj" />
-    <ProjectReference Include="..\Modes\Recorder\MusicSoftware.Recorder\MusicSoftware.Recorder.csproj" />
+    <ProjectReference Include="..\Modes\Recorder\MusicSoftware.Recorder.Avalonia\MusicSoftware.Recorder.Avalonia.csproj" />
     <ProjectReference Include="..\Modes\Sampler\MusicSoftware.Sampler\MusicSoftware.Sampler.csproj" />
-    <ProjectReference Include="..\Modes\AudioEdit\MusicSoftware.AudioEdit\MusicSoftware.AudioEdit.csproj" />
+    <ProjectReference Include="..\Modes\AudioEdit\MusicSoftware.AudioEdit.Avalonia\MusicSoftware.AudioEdit.Avalonia.csproj" />
     <ProjectReference Include="..\Modes\Browser\MusicSoftware.Browser\MusicSoftware.Browser.csproj" />
     <!-- 各モードの画面（Avalonia 版） -->
+    <ProjectReference Include="..\Modes\Sequencer\MusicSoftware.Sequencer.Avalonia\MusicSoftware.Sequencer.Avalonia.csproj" />
+    <ProjectReference Include="..\Modes\Browser\MusicSoftware.Browser.Avalonia\MusicSoftware.Browser.Avalonia.csproj" />
     <ProjectReference Include="..\Modes\Synth\MusicSoftware.Synth.Avalonia\MusicSoftware.Synth.Avalonia.csproj" />
     <ProjectReference Include="..\Modes\Sampler\MusicSoftware.Sampler.Avalonia\MusicSoftware.Sampler.Avalonia.csproj" />
   </ItemGroup>

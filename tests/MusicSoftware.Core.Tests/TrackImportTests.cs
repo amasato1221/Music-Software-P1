@@ -39,6 +39,8 @@ public sealed class TrackImportTests
         var track = new NoteTrackImport("a", "p", true, notes);
         Assert.Equal(track, new NoteTrackImport("a", "p", true, notes));
         Assert.NotEqual(track, track with { IsDrum = false });
+        Assert.Null(track.Volume);
+        Assert.Equal(0.5, (track with { Volume = 0.5 }).Volume);
         Assert.Contains("a", track.ToString());
 
         var audio = new AudioTrackImport("b", "b.wav", 2);

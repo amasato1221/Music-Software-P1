@@ -91,8 +91,11 @@ public sealed class StemToTracksViewModel : ObservableObject, IDisposable
     private readonly ModeContext _context;
     private readonly StemTrackConversionOptions _options;
     private readonly Dictionary<(StemConversionRequest Request, string ConverterId), ImportedTrack> _cache = new();
+    private readonly Dictionary<string, double> _levels = new();
     private CancellationTokenSource? _cancel;
     private double _tempo = TempoEstimator.DefaultTempo;
+    private double _firstBeatSeconds;
+    private bool _includeOriginal;
     private GridOption _grid;
     private bool _isBusy;
     private double _progressPercent;
@@ -108,6 +111,8 @@ public sealed class StemToTracksViewModel : ObservableObject, IDisposable
         _grid = GridOption.All.FirstOrDefault(g => g.Beats == options.Settings.TrackGridBeats) ?? GridOption.Default;
 
         ITrackImportSink sink = context.TrackImportSink;
+        CanIncludeOriginal = sink.CanImport(TrackImportKind.Audio);
+        _includeOriginal = CanIncludeOriginal && options.Settings.TrackIncludeOriginal;
         foreach ((StemKind kind, string path) in options.Stems)
         {
             IReadOnlyList<IStemTrackConverter> available = options.Registry.ForStem(kind, sink.CanImport);
@@ -141,6 +146,30 @@ public sealed class StemToTracksViewModel : ObservableObject, IDisposable
             SetProperty(ref _tempo, Math.Clamp(Math.Round(value, 2), 20, 300));
             OnPropertyChanged();
         }
+    }
+
+    /// <summary>曲の頭からいちばん近い拍の頭の位置（秒、0 以上。グリッドをこの位置に合わせる）</summary>
+    public double FirstBeatSeconds
+    {
+        get => _firstBeatSeconds;
+        set
+        {
+            SetProperty(ref _firstBeatSeconds, Math.Max(0, Math.Round(value, 3)));
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>曲の頭の前に足す拍数（すべてのトラックで同じ。曲の拍の頭が整数の拍になる）</summary>
+    public double LeadInBeats => BeatGrid.LeadInBeats(Tempo, FirstBeatSeconds);
+
+    /// <summary>元のパートを音声トラックで重ねられるか（受け取り先が音声トラックを受け取れるとき）</summary>
+    public bool CanIncludeOriginal { get; }
+
+    /// <summary>シーケンサーへ送るとき、MIDI にしたパートの元の音も音声トラックで重ねるか（聞き比べ用）</summary>
+    public bool IncludeOriginal
+    {
+        get => _includeOriginal;
+        set => SetProperty(ref _includeOriginal, value && CanIncludeOriginal);
     }
 
     /// <summary>グリッドの選択肢</summary>
@@ -204,8 +233,8 @@ public sealed class StemToTracksViewModel : ObservableObject, IDisposable
         }
 
         StemTrackRowViewModel row = Rows.FirstOrDefault(r => r.Kind == StemKind.Drums) ?? Rows[0];
-        CancellationToken token = Begin("テンポを推定しています…");
-        double tempo = 0;
+        CancellationToken token = Begin("テンポと拍の位置を推定しています…");
+        BeatGrid? grid = null;
         try
         {
             await _options.RunInBackground(() =>
@@ -213,7 +242,9 @@ public sealed class StemToTracksViewModel : ObservableObject, IDisposable
                 float[] audio = _options.Services.ReadMono(row.Path, TempoSampleRate, token);
                 var detector = new OnsetDetector(TempoSampleRate);
                 float[] energy = detector.BandEnergies(audio, [(30, 11000)], token)[0];
-                tempo = TempoEstimator.Estimate(OnsetDetector.Rise(energy), detector.FrameSeconds);
+                float[] rise = OnsetDetector.Rise(energy);
+                double rough = TempoEstimator.Estimate(rise, detector.FrameSeconds);
+                grid = BeatGridEstimator.Fit(rise, detector.FrameSeconds, detector.FrameToSeconds(0), rough, token);
             }).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -228,8 +259,9 @@ public sealed class StemToTracksViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        Tempo = tempo;
-        End($"テンポを {tempo:0.##} と推定しました（違っていたら直してください）。");
+        Tempo = grid!.Tempo;
+        FirstBeatSeconds = grid.FirstBeatSeconds;
+        End($"テンポを {Tempo:0.##}、最初の拍を {FirstBeatSeconds:0.###} 秒と推定しました（違っていたら直してください）。");
         return true;
     }
 
@@ -248,6 +280,16 @@ public sealed class StemToTracksViewModel : ObservableObject, IDisposable
         if (tracks is null)
         {
             return false;
+        }
+
+        if (IncludeOriginal)
+        {
+            // 聞き比べ用に、MIDI にしたパートの元の音も同じ位置に重ねる
+            tracks = tracks
+                .Concat(rows
+                    .Where(r => r.SelectedConverter!.OutputKind == TrackImportKind.Notes)
+                    .Select(r => new AudioTrackImport($"{r.Name}（原曲）", r.Path, LeadInBeats)))
+                .ToList();
         }
 
         TrackImportResult result = _context.TrackImportSink.Import(new TrackImportRequest(SongName, Tempo, tracks));
@@ -320,6 +362,7 @@ public sealed class StemToTracksViewModel : ObservableObject, IDisposable
     public void SaveChoices()
     {
         _options.Settings.TrackGridBeats = Grid.Beats;
+        _options.Settings.TrackIncludeOriginal = IncludeOriginal;
         foreach (StemTrackRowViewModel row in Rows.Where(r => r.SelectedConverter is not null))
         {
             _options.Settings.TrackConverters[row.Kind.ToString()] = row.SelectedConverter!.Id;
@@ -372,8 +415,10 @@ public sealed class StemToTracksViewModel : ObservableObject, IDisposable
     /// <summary>順に変換する（同じ条件で一度変換したものは使い回す）。失敗・中止なら知らせて null。</summary>
     private async Task<IReadOnlyList<ImportedTrack>?> ConvertAsync(IReadOnlyList<StemTrackRowViewModel> rows)
     {
-        var jobs = rows.Select(r => (Row: r, Converter: r.SelectedConverter!, Request: new StemConversionRequest(r.Kind, r.Path, Tempo, Grid.Beats))).ToList();
+        double leadIn = LeadInBeats;
+        var jobs = rows.Select(r => (Row: r, Converter: r.SelectedConverter!, Request: new StemConversionRequest(r.Kind, r.Path, Tempo, Grid.Beats, leadIn))).ToList();
         var results = new ImportedTrack[jobs.Count];
+        var levels = new double[jobs.Count];
         CancellationToken token = Begin("変換しています…");
         try
         {
@@ -382,6 +427,7 @@ public sealed class StemToTracksViewModel : ObservableObject, IDisposable
                 for (int i = 0; i < jobs.Count; i++)
                 {
                     token.ThrowIfCancellationRequested();
+                    levels[i] = Level(jobs[i].Row.Path, token);
                     var key = (jobs[i].Request, jobs[i].Converter.Id);
                     if (TryGetCached(key, out ImportedTrack? cached))
                     {
@@ -414,8 +460,38 @@ public sealed class StemToTracksViewModel : ObservableObject, IDisposable
             return null;
         }
 
+        // 原曲のパートの大きさの比を、MIDI にしたトラックの音量にする
+        IReadOnlyList<double?> volumes = TrackLevels.Volumes(levels, results.Select(r => r is NoteTrackImport).ToList());
+        for (int i = 0; i < results.Length; i++)
+        {
+            if (results[i] is NoteTrackImport notes)
+            {
+                results[i] = notes with { Volume = volumes[i] };
+            }
+        }
+
         End("変換しました。");
         return results;
+    }
+
+    /// <summary>パートの大きさ（実効値。同じパートは一度だけ測る）</summary>
+    private double Level(string path, CancellationToken token)
+    {
+        lock (_levels)
+        {
+            if (_levels.TryGetValue(path, out double cached))
+            {
+                return cached;
+            }
+        }
+
+        double level = TrackLevels.Rms(_options.Services.ReadMono(path, TrackLevels.SampleRate, token));
+        lock (_levels)
+        {
+            _levels[path] = level;
+        }
+
+        return level;
     }
 
     private bool TryGetCached((StemConversionRequest, string) key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ImportedTrack? track)

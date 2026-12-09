@@ -243,4 +243,13 @@ public class DockableViewHostTests
         Assert.Same(view, second.Content);
         window.Close();
     });
+
+    [Fact]
+    public void テンプレートは中身のある部品だけに当たり_nullや別の型には当たらない() => Ui.Run(() =>
+    {
+        // 型だけの指定だと null にも当たり、モード画面の中の空の表示枠で落ちていた
+        Assert.True(DockableViewHost.ViewTemplate.Match(new QuietDockable(new TextBlock())));
+        Assert.False(DockableViewHost.ViewTemplate.Match(null));
+        Assert.False(DockableViewHost.ViewTemplate.Match("文字"));
+    });
 }

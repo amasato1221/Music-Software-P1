@@ -6,6 +6,7 @@ namespace MusicSoftware.Player.Separation.Transcription;
 /// <summary>
 /// MIDI ノートのトラックを標準 MIDI ファイル（フォーマット1）に書き出す。
 /// 1つ目のトラックにテンポと拍子（4/4）、2つ目以降に各トラック。ドラムは10チャンネル、それ以外は1チャンネルから順に使う。
+/// ドラム以外は、音色名から求めた GM の音色番号（<see cref="PitchedProfile.GmProgramFor"/>）を最初に書く（求まらなければ書かない）。
 /// </summary>
 public static class StandardMidiWriter
 {
@@ -64,6 +65,11 @@ public static class StandardMidiWriter
         bytes.AddRange([0x00, 0xFF, 0x03]);
         bytes.AddRange(VariableLength(name.Length));
         bytes.AddRange(name);
+
+        if (!track.IsDrum && PitchedProfile.GmProgramFor(track.InstrumentPreset) is { } program)
+        {
+            bytes.AddRange([0x00, (byte)(0xC0 | channel), (byte)program]);
+        }
 
         // （ティック, 0=オフ 1=オン, ノート, 強さ）。同じティックではオフを先にする
         var events = new List<(long Tick, int On, int Note, int Velocity)>();

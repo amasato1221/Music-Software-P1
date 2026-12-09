@@ -55,6 +55,12 @@ public class OwnerActivationTests
             child.Activate();
             Flush();
 
+            // 前提：子の窓が読み込み済み（Loaded で閉じるときの処理が付く）、親が表示中、モーダルでない
+            Assert.True(child.IsLoaded);
+            Assert.True(owner.IsVisible);
+            Assert.NotEqual(WindowState.Minimized, owner.WindowState);
+            Assert.False(System.Windows.Interop.ComponentDispatcher.IsThreadModal);
+
             child.Close();
             Flush();
 
@@ -121,6 +127,36 @@ public class OwnerActivationTests
             Flush();
 
             Assert.False(window.IsVisible);
+            Assert.Empty(activated);
+        }));
+
+    [Theory]
+    [InlineData(false, false)] // 取り消しなし → 呼ぶ
+    [InlineData(false, true)]  // 取り消しあり → 呼ばない
+    [InlineData(true, false)]  // 親なし → 呼ばない
+    public void 閉じるときの処理を直接呼ぶ_条件どおりに親を前に出す(bool noOwner, bool cancel)
+        => Sta.Run(() => WithRecorder(activated =>
+        {
+            Window owner = NewWindow("親");
+            owner.Show();
+            Flush();
+            Window child = NewWindow("子");
+            if (!noOwner)
+            {
+                child.Owner = owner;
+            }
+
+            WindowTheme.OnWindowClosing(child, new System.ComponentModel.CancelEventArgs(cancel));
+
+            Assert.Equal(!noOwner && !cancel ? new[] { owner } : Array.Empty<Window>(), activated);
+            owner.Close();
+        }));
+
+    [Fact]
+    public void 閉じるときの処理_窓でないものから呼ばれたら何もしない()
+        => Sta.Run(() => WithRecorder(activated =>
+        {
+            WindowTheme.OnWindowClosing(new object(), new System.ComponentModel.CancelEventArgs());
             Assert.Empty(activated);
         }));
 }

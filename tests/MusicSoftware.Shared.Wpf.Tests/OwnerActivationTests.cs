@@ -60,11 +60,14 @@ public class OwnerActivationTests
             Assert.True(owner.IsVisible);
             Assert.NotEqual(WindowState.Minimized, owner.WindowState);
             Assert.False(System.Windows.Interop.ComponentDispatcher.IsThreadModal);
+            Assert.Same(ThemeBrushes.Background, child.Background); // Loaded のクラスハンドラーが動いた
 
+            string state = string.Empty;
+            child.Closing += (_, e) => state = $"cancel={e.Cancel} ownerVisible={owner.IsVisible} ownerState={owner.WindowState} modal={System.Windows.Interop.ComponentDispatcher.IsThreadModal} hasOwner={child.Owner is not null}";
             child.Close();
             Flush();
 
-            Assert.Equal(new[] { owner }, activated);
+            Assert.True(activated.Count == 1 && ReferenceEquals(activated[0], owner), "親を前に出す処理が呼ばれていない: " + state);
             owner.Close();
         }));
 

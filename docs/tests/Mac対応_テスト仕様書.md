@@ -3,7 +3,7 @@
 | 項目 | 内容 |
 |---|---|
 | 対象 | Mac対応設計書（DOC-07）の段階2。`MusicSoftware.Core/Platform`（`OsInfo`・`AppPaths`・`IDesktopShell`）、`MusicSoftware.Audio/Platform`（`IAudioFileReaders`・`BasicAudioFileReaders`・`AudioFileStreams`・`IMp3FileEncoder`・`PlatformServices`）、`ModeContext` の追加項目、各モードの `Platform*` 部品、`MusicSoftware.Platform.Windows`、`MusicSoftware.Platform.Mac` |
-| 版数 | 1.2（6章 段階3 PR 1a、7章 段階3 PR 1b を追加） |
+| 版数 | 1.2（6章 段階3 PR 1（1a 共通部品・1b シェル）を追加） |
 | 実施日 | 2026-12-09 |
 | 実行環境 | .NET SDK 10.0.115（Linux）/ xUnit / coverlet。Windows 用の部品は Windows の CI、Mac の機能を実際に使うテストは macOS の CI（Intel：macos-15-intel、Apple シリコン：macos-latest）で実行 |
 | 実行コマンド | `dotnet test MusicSoftware.slnx --collect:"XPlat Code Coverage"` |
@@ -229,7 +229,7 @@ IOException・UnauthorizedAccessException・FormatException・InvalidDataExcepti
 | `SectionPager` の切替ボタン | `更新中でない && 押されたボタン` | 更新中・押されていない・押された（`収まらないときはページに分けボタンで切り替える`） |
 | `SectionPager` の最初のセクション | `ページ番号 < ページ数 && そのページが空でない` | ページあり／セクションなし（`セクションがないときも動く`） |
 
-## 7. 段階3 PR 1b：Avalonia 版のシェル（`MusicSoftware.App.Avalonia`）
+### 6.7 段階3 PR 1b：Avalonia 版のシェル（`MusicSoftware.App.Avalonia`）
 
 | 項目 | 内容 |
 |---|---|
@@ -239,7 +239,7 @@ IOException・UnauthorizedAccessException・FormatException・InvalidDataExcepti
 | 実行コマンド | `dotnet test tests/MusicSoftware.App.Avalonia.Tests --collect:"XPlat Code Coverage"` |
 | 設計 | Mac対応設計書 3.13 |
 
-### 7.1 結果の概要
+#### 6.7.1 結果の概要
 
 | テストクラス | 件数 | 成功 | 失敗 |
 |---|---:|---:|---:|
@@ -260,7 +260,7 @@ IOException・UnauthorizedAccessException・FormatException・InvalidDataExcepti
 - `dotnet build MusicSoftware.slnx --no-incremental -warnaserror` で警告 0。全体（Linux）：Core 1,013件・Audio 530件・Player 899件・Synth 236件・Sequencer 1,285件・Recorder 622件・Sampler 194件・AudioEdit 160件・Browser 168件・Platform.Mac 63件・Shared.Avalonia 124件・App.Avalonia 105件、すべて成功。
 - ヘッドレスでは画面の切り替え（非アクティブ化）が起きないため、テストではウィンドウの非アクティブ化の通知を直接呼んで確かめた。
 
-### 7.2 MenuGesture.From（`キーなし || Avalonia のキー名でない || 数字だけの名前` なら表記しない）
+#### 6.7.2 MenuGesture.From（`キーなし || Avalonia のキー名でない || 数字だけの名前` なら表記しない）
 
 | キーあり | キー名を読める | 数字だけ | 結果 | テスト |
 |---|---|---|---|---|
@@ -271,7 +271,7 @@ IOException・UnauthorizedAccessException・FormatException・InvalidDataExcepti
 
 Ctrl の表記（Windows は Ctrl、Mac は ⌘）は `修飾キーをOSに合わせる` で Ctrl の有無 × OS の 4 通りを通した。
 
-### 7.3 キーの振り分け（`MainWindow.RouteKey`・`FocusedPanelId`）
+#### 6.7.3 キーの振り分け（`MainWindow.RouteKey`・`FocusedPanelId`）
 
 フォーカスのある部品が文字入力欄ならシェルへ渡さない。それ以外は、`パネルのモード && (パネルの画面そのもの || 画面の中の部品)` に当たるパネルがあればそのパネルへ、なければ今のモードへ渡す。
 
@@ -286,7 +286,7 @@ Ctrl の表記（Windows は Ctrl、Mac は ⌘）は `修飾キーをOSに合�
 
 切り離したウィンドウのキーは、メイン画面があれば渡し（`切り離したウィンドウのキーもメイン画面へ渡す`）、メイン画面が閉じていれば何もしない（`新しいメイン画面があれば古い画面を閉じてもそちらへキーを渡す`）。
 
-### 7.4 中身の入れ物（`DockableViewHost.ShowView`：`ほかの入れ物が持っている && その入れ物が自分でない` なら外してから持つ）
+#### 6.7.4 中身の入れ物（`DockableViewHost.ShowView`：`ほかの入れ物が持っている && その入れ物が自分でない` なら外してから持つ）
 
 | 画面の親が入れ物 | 自分でない | 動き | テスト |
 |---|---|---|---|
@@ -294,7 +294,7 @@ Ctrl の表記（Windows は Ctrl、Mac は ⌘）は `修飾キーをOSに合�
 | 真 | 偽（自分） | そのまま持つ | `パネルを隠して戻せる`（画面に戻ったとき） |
 | 真 | 真 | 前の入れ物から外して持つ | `ほかの入れ物が持っている中身は外してから持ち_外された入れ物は画面から外れても何もしない` |
 
-### 7.5 スマホから取り込みの QR コード（`PhoneImportWindow.CreateQr`：`アドレスがある && 受け付け中`）
+#### 6.7.5 スマホから取り込みの QR コード（`PhoneImportWindow.CreateQr`：`アドレスがある && 受け付け中`）
 
 | アドレスがある | 受け付け中 | QR コード | テスト |
 |---|---|---|---|
@@ -302,7 +302,7 @@ Ctrl の表記（Windows は Ctrl、Mac は ⌘）は `修飾キーをOSに合�
 | 真 | 偽 | なし | 同上 |
 | 真 | 真 | あり | 同上 |
 
-### 7.6 その他の複合条件
+#### 6.7.6 その他の複合条件
 
 2 つの条件を `&&`・`||` でつないだ判定は、短絡評価で実行される組み合わせが「1 つ目が決める」「1 つ目が決めず 2 つ目が真」「同じく偽」の 3 通りだけなので、各条件の真偽（分岐カバレッジ 100%）を通せば複数条件網羅になる。
 

@@ -3,7 +3,7 @@
 | 項目 | 内容 |
 |---|---|
 | 文書番号 | DOC-07 |
-| 版数 | 1.1 |
+| 版数 | 1.2 |
 | 作成日 | 2026-12-09 |
 | 対象 | Mac 版の追加（Windows・Mac の両方のインストーラーを用意する） |
 | 関連文書 | [01_基本設計書](01_基本設計書.md) / [02_詳細設計書](02_詳細設計書.md) / [リリース手順](リリース手順.md) / [インストール手順](インストール手順.md) |
@@ -110,8 +110,8 @@ OS ごとに違う部品の「約束事（インターフェース）」は、�
 
 | プロジェクト | 対象フレームワーク | 中身 |
 |---|---|---|
-| `MusicSoftware.Shared.Avalonia` | `net10.0` | Avalonia 用の共通部品（テーマ・つまみ・ダイアログ等） |
-| `MusicSoftware.App.Avalonia` | `net10.0` | Avalonia 版のシェル（起動・メイン画面・ドッキング・自動更新）。起動時に `OsInfo.Current` で `WindowsPlatform` か `MacPlatform` を選ぶ |
+| `MusicSoftware.Shared.Avalonia` | `net10.0` | Avalonia 用の共通部品（3.12）。段階3の PR 1a で作成 |
+| `MusicSoftware.App.Avalonia` | `net10.0`・`net10.0-windows` | Avalonia 版のシェル（起動・メイン画面・ドッキング・自動更新）。`net10.0-windows` のビルドは `WindowsPlatform`、`net10.0` のビルドは `MacPlatform` を使う。段階3の PR 1b で作成 |
 | 各モードの `MusicSoftware.<モード>.Avalonia` | `net10.0` | 各モードの Avalonia 画面（`src/Modes/<モード>/` に置く） |
 
 段階5で WPF 版（`MusicSoftware.App`・`Shared.Wpf`・各 `*.Views`）を削除し、Avalonia 版の名前を元の名前に戻すかは段階5の時点で決める。
@@ -161,6 +161,39 @@ CoreMIDI を直接呼ぶ（追加の同梱物なし）。届いたパケット�
 ### 3.9 マイクの許可（Mac）
 
 macOS は録音の前にマイクの使用許可を利用者に求める。アプリの Info.plist に `NSMicrophoneUsageDescription`（使う理由の文）がないと許可を求められず録音できないため、段階4のパッケージ作成で入れる。
+
+### 3.12 Avalonia 版の共通部品（`MusicSoftware.Shared.Avalonia`）
+
+各モードの Avalonia 画面は次の部品を使う。名前と使い方は WPF 版（`MusicSoftware.Shared.Wpf`）に合わせた。
+
+| 部品 | 中身 |
+|---|---|
+| `Theme/ThemeBrushes` | 配色（`DawPalette`）のブラシ。WPF 版と同じ名前 |
+| `Theme/TrackColorConverter` | トラック番号 → トラック色（濃さ `Shade`、`OneBased`） |
+| `Theme/DarkTheme.axaml` | Fluent テーマの色を DawPalette に置き換えたもの。App で `StyleInclude` する |
+| `Controls` | `KnobControl`・`LevelMeterView`・`SpectrumView`・`WaveformView`・`PianoKeyboardView`・`SectionPager`（WPF 版と同じプロパティ・イベント） |
+| `Modes/IModeViewFactory` | モードの画面を作る約束事（`Control CreateView()`）。`PlaceholderView`・`PlaceholderModeViewFactory` |
+| `Services/AvaloniaDialogService` | `IDialogService` の実装（OS 標準のファイル選択と自前のメッセージボックス `MessageWindow`）。約束事が同期のため、`ModalRunner` で画面の処理を回しながら閉じるまで待つ |
+| `Services/AvaloniaUiDispatcher` | `IUiDispatcher` の実装 |
+| `Input/KeyMapping` | キー名を WPF と同じ名前にし（保存したキー割り当てをそのまま使う）、Mac では ⌘ を Ctrl として扱う（3.10）。メニューの表記は Mac では ⌘・⇧・⌥ にする |
+
+WPF 版の名前付きスタイルは、`DarkTheme.axaml` の Classes に置き換える。
+
+| WPF 版 | Avalonia 版 |
+|---|---|
+| `Theme.Button` | 指定なし（すべてのボタン） |
+| `Theme.TransportButton` | `Classes="transport"` |
+| `Theme.RecordToggle` | `Classes="transport record"` |
+| `Theme.MuteToggle`・`Theme.SoloToggle` | `Classes="small mute"`・`Classes="small solo"` |
+| `Theme.SegmentRadio` | `Classes="segment"` |
+| `Theme.ToolbarBand`・`Theme.Panel`・`Theme.Lcd` | Border の `Classes="toolbarBand"`・`"panel"`・`"lcd"` |
+| `Theme.LcdText`・`Theme.HeaderText`・`Theme.DimText`・`Theme.ErrorText` | TextBlock の `Classes="lcdText"`・`"header"`・`"dim"`・`"error"` |
+| `Theme.VerticalSeparator` | Separator の `Classes="vertical"` |
+| `BoolToVisibility` | 使わない（`IsVisible` に直接バインドする） |
+
+GroupBox は Avalonia 12 に標準で入っているものを使う。
+
+Avalonia はビルドのときに匿名の利用統計を送る仕組みを持つため、CI では環境変数 `AVALONIA_TELEMETRY_OPTOUT=1` で止める（手元でビルドするときも同じ設定にする）。
 
 ### 3.11 AI の実行（ONNX Runtime、Intel Mac）
 
@@ -266,3 +299,4 @@ Velopack は Mac の未署名パッケージの扱い（.pkg が作れるか、�
 |---|---|---|
 | 1.0 | 2026-12-09 | 初版 |
 | 1.1 | 2026-12-09 | 段階2の実装に合わせて更新（1.4 利用者の Mac は Intel、3.3 約束事の置き場所、3.4 afconvert の使い方、3.8 MIDI、3.9 マイクの許可、3.11 Intel Mac の ONNX Runtime、7章 macOS の CI、U-01・U-02 解決） |
+| 1.2 | 2026-12-09 | 段階3の PR 1a（共通部品）に合わせて更新（3.3 App.Avalonia の対象フレームワーク、3.12 共通部品とスタイルの対応） |

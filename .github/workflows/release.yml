@@ -27,6 +27,8 @@ env:
   VPK_VERSION: 1.2.161
   # 同梱する FFmpeg のリリース系列（BtbN/FFmpeg-Builds の配布から消えたら新しい系列に変える）
   FFMPEG_BRANCH: '9.1'
+  # Avalonia（Mac 版の画面）のビルド時の利用統計を送らない（Mac対応設計書 3.1）
+  AVALONIA_TELEMETRY_OPTOUT: "1"
 
 jobs:
   release:

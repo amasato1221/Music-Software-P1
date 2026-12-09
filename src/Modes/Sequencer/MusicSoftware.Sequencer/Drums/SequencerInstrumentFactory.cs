@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Plugins;
+using MusicSoftware.Sequencer.AudioTracks;
 using MusicSoftware.Sequencer.Model;
 
 namespace MusicSoftware.Sequencer.Drums;
@@ -47,6 +48,11 @@ public sealed class SequencerInstrumentFactory : ISynthesizerFactory
     public ISynthesizer CreateFor(SequencerTrack track)
     {
         ArgumentNullException.ThrowIfNull(track);
+        if (track.IsAudio)
+        {
+            return new SilentSynthesizer();
+        }
+
         if (track.InstrumentPlugin is { IsValid: true } plugin)
         {
             var instrument = new Vst3Instrument(Vst3Host, plugin);
@@ -64,7 +70,12 @@ public sealed class SequencerInstrumentFactory : ISynthesizerFactory
     {
         ArgumentNullException.ThrowIfNull(factory);
         ArgumentNullException.ThrowIfNull(track);
-        return factory is SequencerInstrumentFactory instruments ? instruments.CreateFor(track) : factory.Create(track.InstrumentPreset);
+        if (factory is SequencerInstrumentFactory instruments)
+        {
+            return instruments.CreateFor(track);
+        }
+
+        return track.IsAudio ? new SilentSynthesizer() : factory.Create(track.InstrumentPreset);
     }
 
     /// <summary>作成元が持つ VST3 ホスト（シーケンサーの作成元でなければ null）。</summary>

@@ -8,8 +8,8 @@ namespace MusicSoftware.Sequencer.Model;
 /// <summary>シーケンサーのソングデータ（.msproj に保存する内容）。</summary>
 public sealed class SequencerProject
 {
-    /// <summary>ファイル形式の版数</summary>
-    public const int CurrentVersion = 1;
+    /// <summary>ファイル形式の版数（2：音声トラックを追加）</summary>
+    public const int CurrentVersion = 2;
 
     /// <summary>4分音符あたりのティック数（固定）</summary>
     public const int Ppq = 480;
@@ -65,8 +65,20 @@ public sealed class SequencerProject
     /// <summary>1小節のティック数</summary>
     public long TicksPerBar => TicksPerBeat * Numerator;
 
-    /// <summary>最後のノートの終わりのティック（ノートがなければ 0）</summary>
-    public long EndTick => Tracks.SelectMany(t => t.Notes).Select(n => n.EndTick).DefaultIfEmpty(0).Max();
+    /// <summary>最後のノート・音声クリップの終わりのティック（どちらもなければ 0）</summary>
+    public long EndTick => Math.Max(
+        Tracks.SelectMany(t => t.Notes).Select(n => n.EndTick).DefaultIfEmpty(0).Max(),
+        Tracks.SelectMany(t => t.Clips).Select(ClipEndTick).DefaultIfEmpty(0).Max());
+
+    /// <summary>秒をいまのテンポのティックにする（音声クリップはテンポで伸び縮みしないため、長さのティックはテンポで変わる）。</summary>
+    public double SecondsToTicks(double seconds) => seconds * ClampTempo(Tempo) / 60.0 * TicksPerQuarter;
+
+    /// <summary>音声クリップの終わりのティック（切り上げ）。</summary>
+    public long ClipEndTick(AudioClipRegion clip)
+    {
+        ArgumentNullException.ThrowIfNull(clip);
+        return clip.StartTick + (long)Math.Ceiling(SecondsToTicks(Math.Max(0, clip.DurationSeconds)));
+    }
 
     /// <summary>トラック1つの新しいプロジェクトを作る。</summary>
     public static SequencerProject CreateDefault()
@@ -97,6 +109,16 @@ public sealed class SequencerTrack
 
     /// <summary>VST3 の楽器で鳴らすときの場所・設定（内蔵の音色なら null）</summary>
     public Vst3PluginReference? InstrumentPlugin { get; set; }
+
+    /// <summary>トラックの種類（MIDI か音声か）。旧ファイルでは MIDI</summary>
+    public TrackKind Kind { get; set; } = TrackKind.Midi;
+
+    /// <summary>音声トラックか</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsAudio => Kind == TrackKind.Audio;
+
+    /// <summary>音声クリップ（音声トラックだけが持つ。MIDI トラックでは空）</summary>
+    public List<AudioClipRegion> Clips { get; set; } = new();
 
     /// <summary>ドラムトラックか（MIDI のチャンネル10）</summary>
     public bool IsDrum { get; set; }

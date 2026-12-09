@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Sequencer.AudioTracks;
 using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Mixing;
 using MusicSoftware.Sequencer.Model;
@@ -21,9 +22,17 @@ public sealed record PlaybackTrack(ISynthesizer Synth, bool Audible, float Volum
     /// <summary>音量・パン以外のオートメーション（ミキサーへ渡す）</summary>
     public IReadOnlyList<PlaybackLane> OtherLanes { get; init; } = Array.Empty<PlaybackLane>();
 
+    /// <summary>音声クリップ（音声トラックで、読み込めたものだけ。MIDI トラックは空）</summary>
+    public IReadOnlyList<PlaybackClip> Clips { get; init; } = Array.Empty<PlaybackClip>();
+
     /// <summary>オートメーションがあるか</summary>
     public bool HasAutomation => VolumeLane is not null || PanLane is not null || OtherLanes.Count > 0;
 }
+
+/// <summary>再生用の音声クリップ1つ（作成後は変更しない）。</summary>
+/// <param name="StartTick">置いた位置（ティック）</param>
+/// <param name="Data">音声</param>
+public sealed record PlaybackClip(long StartTick, AudioClipData Data);
 
 /// <summary>再生用のオートメーション1本（作成後は変更しない）。</summary>
 /// <param name="ParameterId">パラメーターの ID</param>
@@ -93,7 +102,8 @@ public sealed class PlaybackSnapshot
     /// <param name="synths">トラックと同じ順の楽器</param>
     /// <param name="ignoreLoop">ループを無視するか（WAV 書き出し用）</param>
     /// <param name="isTouched">つまみの動きを記録中のパラメーターか（そのレーンは使わず、つまみの値で鳴らす）</param>
-    public static PlaybackSnapshot Build(SequencerProject project, IReadOnlyList<ISynthesizer> synths, bool ignoreLoop = false, Func<SequencerTrack, string, bool>? isTouched = null)
+    /// <param name="clipData">音声クリップのファイルの音を返す（読めなければ null。null を渡すと音声クリップは鳴らさない）</param>
+    public static PlaybackSnapshot Build(SequencerProject project, IReadOnlyList<ISynthesizer> synths, bool ignoreLoop = false, Func<SequencerTrack, string, bool>? isTouched = null, Func<string, AudioClipData?>? clipData = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(synths);
@@ -108,7 +118,7 @@ public sealed class PlaybackSnapshot
         for (int i = 0; i < tracks.Length; i++)
         {
             SequencerTrack track = project.Tracks[i];
-            tracks[i] = BuildTrack(track, synths[i], IsAudible(track.Mute, anySolo, track.Solo), isTouched);
+            tracks[i] = BuildTrack(track, synths[i], IsAudible(track.Mute, anySolo, track.Solo), isTouched) with { Clips = BuildClips(track, clipData) };
             foreach (NoteEvent note in track.Notes)
             {
                 if (note.LengthTicks <= 0 || note.StartTick < 0 || note.Note < 0 || note.Note > 127)
@@ -129,6 +139,26 @@ public sealed class PlaybackSnapshot
         bool loopActive = !ignoreLoop && loop.IsActive;
         MixerSnapshot mixer = MixerSnapshot.Build(project, tracks.Select(t => t.Audible).ToArray());
         return new PlaybackSnapshot(tracks, events.ToArray(), project.EndTick, loopActive, loop.StartTick, loop.EndTick, mixer);
+    }
+
+    /// <summary>音声トラックのクリップのうち、読み込めたものを位置の順に並べる（MIDI トラック・読み込み手段がなければ空）。</summary>
+    private static PlaybackClip[] BuildClips(SequencerTrack track, Func<string, AudioClipData?>? clipData)
+    {
+        if (!track.IsAudio || clipData is null)
+        {
+            return Array.Empty<PlaybackClip>();
+        }
+
+        var clips = new List<PlaybackClip>();
+        foreach (AudioClipRegion clip in track.Clips)
+        {
+            if (clipData(clip.FilePath) is { } data)
+            {
+                clips.Add(new PlaybackClip(clip.StartTick, data));
+            }
+        }
+
+        return clips.OrderBy(c => c.StartTick).ToArray();
     }
 
     /// <summary>トラック1つ分を作る。点のないレーンと記録中のレーンは使わない。</summary>

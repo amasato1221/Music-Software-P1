@@ -45,7 +45,7 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _click = new MetronomeClick(clock.SampleRate);
         _mixer = new MixerEngine(clock.SampleRate, createEffect, vst3Host);
-        _readTrack = (i, buffer) => _snapshot.Tracks[i].Synth.Read(buffer);
+        _readTrack = ReadTrack;
         WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(clock.SampleRate, 2);
     }
 
@@ -329,6 +329,35 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
 
         _mixer.Render(output, _readTrack, _temp);
         _click.MixInto(output);
+    }
+
+    /// <summary>
+    /// トラック1つの音を書く。音声クリップのあるトラックは、再生中だけ今の位置のクリップの音を書く
+    /// （止まっている間は無音。クリップはテンポで伸び縮みしないので、位置は秒で求める）。
+    /// </summary>
+    private int ReadTrack(int index, Span<float> buffer)
+    {
+        PlaybackTrack track = _snapshot.Tracks[index];
+        if (track.Clips.Count == 0)
+        {
+            return track.Synth.Read(buffer);
+        }
+
+        buffer.Clear();
+        if (_playing)
+        {
+            double bufferSeconds = (double)(buffer.Length / 2) / _clock.SampleRate;
+            foreach (PlaybackClip clip in track.Clips)
+            {
+                double offset = _clock.TicksToSeconds(_position - clip.StartTick);
+                if (offset < clip.Data.DurationSeconds && offset + bufferSeconds > 0)
+                {
+                    clip.Data.MixInto(buffer, offset, _clock.SampleRate);
+                }
+            }
+        }
+
+        return buffer.Length;
     }
 
     /// <summary>音量とパンから左右の音量を求める（パンは中央で左右とも等倍、端で片側0）。</summary>

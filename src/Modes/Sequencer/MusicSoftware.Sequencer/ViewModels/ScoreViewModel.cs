@@ -208,7 +208,7 @@ public sealed class ScoreViewModel : ObservableObject
     public IReadOnlyList<int> CurrentTuning =>
         Track is { } t && TabTunings.IsValid(t.Notation.TuningNotes) ? t.Notation.TuningNotes : TabTunings.GuitarStandard.OpenNotes;
 
-    private SequencerTrack? Track => _doc.SelectedTrack;
+    private SequencerTrack? Track => _doc.SelectedNoteTrack;
 
     /// <summary>表示の幅を設定する（変わったら配置し直す）。</summary>
     public void SetWidth(double width)

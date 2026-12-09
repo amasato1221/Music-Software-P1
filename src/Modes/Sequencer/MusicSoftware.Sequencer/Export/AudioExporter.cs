@@ -198,41 +198,71 @@ public sealed class AudioExporter
     }
 
     /// <summary>
+    /// 試聴用・書き出し用：曲を回して作業用ファイルに書きながら解析する（マスタリングの準備の前半）。
+    /// 返したものを Dispose すると作業用ファイルを消す。
+    /// </summary>
+    public RenderedMix RenderForMastering(SequencerProject project, IProgress<double>? progress, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        string raw = NewTempPath();
+        try
+        {
+            var meter = new LoudnessMeter(SampleRate);
+            using (var writer = new WaveFileWriter(raw, WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, 2)))
+            {
+                Render(project, null, Tee(meter, block => writer.WriteSamples(block.ToArray(), 0, block.Length)), progress, token);
+            }
+
+            return new RenderedMix(raw, meter.GetResult());
+        }
+        catch
+        {
+            File.Delete(raw);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// 試聴用：解析済みの音から調整内容を決め、EQ・コンプの後の音量を測って音量合わせを決める（マスタリングの準備の後半）。
+    /// 書き出しと同じ計算なので、同じ曲・同じ設定なら書き出しと同じ値になる。
+    /// </summary>
+    public static MasteringSettings PlanMastering(RenderedMix mix, MasteringOptions options, IProgress<double>? progress, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(mix);
+        ArgumentNullException.ThrowIfNull(options);
+        MasteringPlan plan = MasteringPlanner.Plan(mix.Analysis, options);
+        var chain = new MasteringChain(SampleRate, plan);
+        var middle = new LoudnessMeter(SampleRate);
+        Stream(mix.Path, block =>
+        {
+            chain.Shape(block);
+            middle.Add(block);
+        }, progress, token);
+        return new MasteringSettings(plan, MasteringPlanner.MakeupGainDb(plan.GoalLufs, middle.GetResult().IntegratedLufs));
+    }
+
+    /// <summary>
     /// マスタリング補助：①曲を回して解析しながら作業用ファイルへ、②EQ・コンプをかけて音量を測る、
     /// ③目標に合わせて音量を変え、リミッターで上限を守って書き出す。
     /// </summary>
     private MixExportResult Master(SequencerProject project, string output, ExportOptions options, MasteringOptions mastering, IProgress<double>? progress, CancellationToken token)
     {
-        string raw = NewTempPath();
         string shaped = NewTempPath();
         try
         {
             // ① 書き出しと解析（0～50%）
-            var before = new LoudnessMeter(SampleRate);
-            using (var writer = new WaveFileWriter(raw, WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, 2)))
-            {
-                Render(project, null, Tee(before, block => writer.WriteSamples(block.ToArray(), 0, block.Length)), Scale(progress, 0, 0.5), token);
-            }
-
-            AudioAnalysis analysis = before.GetResult();
+            using RenderedMix raw = RenderForMastering(project, Scale(progress, 0, 0.5), token);
+            AudioAnalysis analysis = raw.Analysis;
             MasteringPlan plan = MasteringPlanner.Plan(analysis, mastering);
 
             // ② EQ・コンプ（50～75%）
-            var low = new[] { Biquad.LowShelf(SampleRate, MasteringPlanner.LowShelfHz, plan.LowShelfDb), Biquad.LowShelf(SampleRate, MasteringPlanner.LowShelfHz, plan.LowShelfDb) };
-            var high = new[] { Biquad.HighShelf(SampleRate, MasteringPlanner.HighShelfHz, plan.HighShelfDb), Biquad.HighShelf(SampleRate, MasteringPlanner.HighShelfHz, plan.HighShelfDb) };
-            var compressor = new Compressor(SampleRate, plan.CompThresholdDb, plan.CompRatio);
+            var chain = new MasteringChain(SampleRate, plan);
             var middle = new LoudnessMeter(SampleRate);
             using (var writer = new WaveFileWriter(shaped, WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, 2)))
             {
-                Stream(raw, block =>
+                Stream(raw.Path, block =>
                 {
-                    for (int i = 0; i + 1 < block.Length; i += 2)
-                    {
-                        block[i] = (float)high[0].Process(low[0].Process(block[i]));
-                        block[i + 1] = (float)high[1].Process(low[1].Process(block[i + 1]));
-                    }
-
-                    compressor.Process(block);
+                    chain.Shape(block);
                     middle.Add(block);
                     writer.WriteSamples(block.ToArray(), 0, block.Length);
                 }, Scale(progress, 0.5, 0.75), token);
@@ -240,20 +270,14 @@ public sealed class AudioExporter
 
             // ③ 音量合わせとリミッター（75～100%）
             double makeup = MasteringPlanner.MakeupGainDb(plan.GoalLufs, middle.GetResult().IntegratedLufs);
-            float gain = (float)Math.Pow(10, makeup / 20);
-            var limiter = new Limiter(SampleRate, plan.CeilingDb);
+            chain.MakeupGainDb = makeup;
             var after = new LoudnessMeter(SampleRate);
             long frames = WriteTo(output, options, sink =>
             {
-                int skip = limiter.Latency;
+                int skip = chain.Latency;
                 long count = Stream(shaped, block =>
                 {
-                    for (int i = 0; i < block.Length; i++)
-                    {
-                        block[i] *= gain;
-                    }
-
-                    limiter.Process(block);
+                    chain.Finish(block);
 
                     // 先読みで遅れた分は頭を捨てて、最後に Flush で足す
                     int drop = Math.Min(skip, block.Length / 2);
@@ -262,17 +286,16 @@ public sealed class AudioExporter
                     after.Add(rest);
                     sink(rest);
                 }, Scale(progress, 0.75, 1), token);
-                float[] tail = limiter.Flush();
+                float[] tail = chain.Flush();
                 after.Add(tail);
                 sink(tail);
                 return count;
             });
 
-            return new MixExportResult(output, frames, analysis, after.GetResult(), plan, makeup, compressor.MaxReductionDb, limiter.MaxReductionDb);
+            return new MixExportResult(output, frames, analysis, after.GetResult(), plan, makeup, chain.CompReductionDb, chain.LimiterReductionDb);
         }
         finally
         {
-            File.Delete(raw);
             File.Delete(shaped);
         }
     }
@@ -381,4 +404,26 @@ public sealed class AudioExporter
     {
         public void Report(double value) => inner.Report(from + ((to - from) * value));
     }
+}
+
+/// <summary>マスタリングの準備で曲を鳴らした結果（作業用ファイルと解析）。Dispose で作業用ファイルを消す。</summary>
+public sealed class RenderedMix : IDisposable
+{
+    /// <summary>作成する。</summary>
+    /// <param name="path">作業用ファイル（32bit 浮動小数のステレオ WAV）</param>
+    /// <param name="analysis">解析の結果</param>
+    public RenderedMix(string path, AudioAnalysis analysis)
+    {
+        Path = path ?? throw new ArgumentNullException(nameof(path));
+        Analysis = analysis ?? throw new ArgumentNullException(nameof(analysis));
+    }
+
+    /// <summary>作業用ファイル</summary>
+    public string Path { get; }
+
+    /// <summary>解析の結果（マスタリング前）</summary>
+    public AudioAnalysis Analysis { get; }
+
+    /// <inheritdoc />
+    public void Dispose() => File.Delete(Path);
 }

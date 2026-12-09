@@ -95,6 +95,15 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         {
             Plugins = new MixerPluginSupport(context.Vst3Host, Player.FindInsertEffect, context.Status.Report),
         };
+        MasteringPreview = new MasteringPreviewViewModel(
+            _settings,
+            PreviewProjectKey,
+            RenderForPreview,
+            (mix, options, token) => RunInBackground(() => AudioExporter.PlanMastering(mix, options, null, token)),
+            settings => Player.Mastering = settings is null ? null : MasteringChain.From(Clock.SampleRate, settings),
+            report => new DispatcherProgress(context, report),
+            ex => context.Logger.Warn("マスタリング試聴の解析に失敗", ex));
+        Mixer.MasteringPreview = MasteringPreview;
         PianoRoll = new PianoRollViewModel(Document);
         PianoRoll.PreviewRequested += (_, e) => PreviewNote(e);
         PianoRoll.PlacementRejected += (_, message) => _context.Status.Report(message);
@@ -251,6 +260,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>ミキサー</summary>
     public MixerViewModel Mixer { get; }
+
+    /// <summary>マスタリングの試聴（ミキサー画面の上の行に出す）</summary>
+    public MasteringPreviewViewModel MasteringPreview { get; }
 
     /// <summary>表示中の画面（ピアノロール・ステップ入力・ミキサー）</summary>
     public SequencerViewKind View
@@ -965,6 +977,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
 
         dialog.SaveTo(_settings);
+        MasteringPreview.ReloadSettings();
         ExportOptions options = dialog.ToOptions();
         string? target = options.Scope == ExportScope.Mix
             ? _context.Dialogs.SaveFile("音声ファイルに書き出す", ExportOptions.FilterOf(options.Format), DefaultFileName(ExportOptions.ExtensionOf(options.Format)))
@@ -1558,6 +1571,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
         else if (OutputDeviceCheck.EnsureReady(_context))
         {
+            MasteringPreview.OnPlaybackStarting();
             Player.StopAtEnd = true;
             Player.Start(PositionTick);
             RefreshPosition();
@@ -1613,6 +1627,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             Player.Stop();
         }
 
+        MasteringPreview.OnPlaybackStarting();
         Recorder.Start();
         Player.StopAtEnd = false;
         Player.Start(PositionTick, CountInEnabled ? Clock.TicksPerBar : 0);
@@ -1736,6 +1751,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         _exportCancel?.Cancel();
+        MasteringPreview.Dispose();
         Player.Stop();
         _sourceHandle.Dispose();
         Player.Dispose();
@@ -2282,6 +2298,56 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             _selectedTrack = selected;
             OnPropertyChanged(nameof(SelectedTrack));
         }
+    }
+
+    /// <summary>
+    /// マスタリング試聴で、今の曲を表す文字列（保存形式の JSON）。止まっている間はプラグインの状態も写してから作る
+    /// （再生中にプラグインへ触らないため）。
+    /// </summary>
+    private string PreviewProjectKey()
+    {
+        if (!Player.IsPlaying)
+        {
+            CapturePluginStates();
+        }
+
+        return ProjectSerializer.Serialize(Document.Project);
+    }
+
+    /// <summary>マスタリング試聴の解析：曲の写しを書き出しと同じ方法で鳴らして解析する（裏の低い優先度のスレッドで）。</summary>
+    private Task<RenderedMix> RenderForPreview(string projectKey, IProgress<double> progress, CancellationToken token)
+    {
+        SequencerProject copy = ProjectSerializer.Deserialize(projectKey);
+        var exporter = new AudioExporter(_instruments, Mp3Encoder) { Clips = AudioClips };
+        return RunInBackground(() => exporter.RenderForMastering(copy, progress, token));
+    }
+
+    /// <summary>再生の邪魔をしないよう、優先度を下げたスレッドで動かす。</summary>
+    internal static Task<T> RunInBackground<T>(Func<T> work)
+    {
+        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                completion.SetResult(work());
+            }
+            catch (OperationCanceledException)
+            {
+                completion.SetCanceled();
+            }
+            catch (Exception ex)
+            {
+                completion.SetException(ex);
+            }
+        })
+        {
+            IsBackground = true,
+            Priority = ThreadPriority.BelowNormal,
+            Name = "マスタリング試聴の解析",
+        };
+        thread.Start();
+        return completion.Task;
     }
 
     /// <summary>裏のスレッドからの進捗を UI スレッドへ渡す。</summary>

@@ -49,6 +49,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.value }}
       stable: ${{ steps.version.outputs.stable }}
+      mac: ${{ steps.mac.outputs.enabled }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -108,6 +109,14 @@ jobs:
           ($notes -join "`n").Trim() | Set-Content release-notes.md -Encoding utf8
           # 前の版のタグがない（git describe が失敗した）ときも、この手順は成功にする
           exit 0
+
+      # Mac 版（Avalonia）のアプリがまだ main に入っていない間は、Windows 版だけを公開する
+      - name: Mac 版を作るか決める（Mac 版のアプリのプロジェクトがあるときだけ）
+        id: mac
+        shell: bash
+        run: |
+          if [[ -f "$MAC_PROJECT" ]]; then echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else echo "enabled=false" >> "$GITHUB_OUTPUT"; echo "::notice::Mac 版のアプリ（$MAC_PROJECT）がまだないため、Windows 版だけを公開します。"; fi
 
       - name: 更新内容を後のジョブへ渡す
         uses: actions/upload-artifact@v4
@@ -177,6 +186,7 @@ jobs:
   # ── 3. Mac 版を作る（Intel 用と Apple シリコン用。公開はまだしない）──
   mac:
     needs: prepare
+    if: needs.prepare.outputs.mac == 'true'
     strategy:
       # 片方が失敗したら、もう片方も止める（どちらかが欠けたまま公開しないため）
       fail-fast: true
@@ -267,10 +277,15 @@ jobs:
   # ── 4. 全部そろったら、同じ GitHub Release に公開する ──
   publish:
     needs: [prepare, windows, mac]
+    # Mac 版は「成功」か「作らない（アプリがまだない）」のときだけ公開する。失敗・中止なら何も公開しない
+    if: >-
+      !cancelled() && needs.windows.result == 'success'
+      && (needs.mac.result == 'success' || (needs.mac.result == 'skipped' && needs.prepare.outputs.mac != 'true'))
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       STABLE: ${{ needs.prepare.outputs.stable }}
+      MAC: ${{ needs.prepare.outputs.mac }}
       REPO_URL: ${{ github.server_url }}/${{ github.repository }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -297,6 +312,7 @@ jobs:
           name="$PACK_TITLE $VERSION"
           vpk "[win]" upload github --channel win --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
           vpk "[win]" upload github --channel dev --merge --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
+          if [[ "$MAC" != "true" ]]; then exit 0; fi
           for ch in osx-x64 osx-x64-dev osx-arm64 osx-arm64-dev; do
             vpk "[osx]" upload github --channel "$ch" --merge --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
           done
@@ -307,6 +323,7 @@ jobs:
           set -euo pipefail
           name="$PACK_TITLE $VERSION（開発者版）"
           vpk "[win]" upload github --channel dev --pre --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
+          if [[ "$MAC" != "true" ]]; then exit 0; fi
           for ch in osx-x64-dev osx-arm64-dev; do
             vpk "[osx]" upload github --channel "$ch" --merge --pre --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
           done

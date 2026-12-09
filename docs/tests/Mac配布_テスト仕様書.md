@@ -114,6 +114,18 @@ configure の引数（`--disable-autodetect`・`--disable-gpl`・`--disable-nonf
 
 できた Info.plist は Python の plistlib で読めること（plist として正しいこと）、マイクを使う理由の文が入っていることを確かめた。Mac では `plutil -lint` でも確かめる。
 
+### 3.6 release.yml の公開の条件（publish ジョブの if）
+
+Mac 版のアプリ（`MAC_PROJECT`）がまだ main にない間は、Mac のジョブを飛ばして Windows 版だけを公開する（準備のジョブが `mac=false` を出す。ファイルがある／ないの両方で判定を確認済み）。公開の条件は「Windows 成功 かつ（Mac 成功 または（Mac 飛ばし かつ Mac を作らない設定））」。条件ごとの組み合わせ（Python で式を評価）:
+
+| Windows | Mac | Mac を作る | 公開 |
+|---|---|---|---|
+| 成功 | 成功 | する | する |
+| 成功 | 失敗・中止 | する／しない | しない |
+| 成功 | 飛ばし | しない | する（Windows 版だけ） |
+| 成功 | 飛ばし | する（準備の後で止まった等） | しない |
+| 失敗 | どれでも | どれでも | しない |
+
 ## 4. macOS の CI・リリースで確かめること（Avalonia 版が main に入ってから）
 
 | No | 項目 | 期待 |

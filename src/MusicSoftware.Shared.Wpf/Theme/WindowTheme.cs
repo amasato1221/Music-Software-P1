@@ -30,6 +30,10 @@ public static class WindowTheme
 
         _installed = true;
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnWindowLoaded));
+
+        // 閉じるときの処理は SizeChanged（最初の配置で必ず来る）で付ける。Loaded は、窓に Loaded の処理が1つも
+        // 付いていないと WPF が送らないことがあり、クラスハンドラーだけでは来ない窓がある（パート分離の窓など）
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.SizeChangedEvent, new SizeChangedEventHandler(OnWindowSizeChanged));
     }
 
     /// <summary>ウィンドウに配色を付ける（Install していないウィンドウにも使える）。</summary>
@@ -54,8 +58,14 @@ public static class WindowTheme
         if (sender is Window window && ReferenceEquals(e.OriginalSource, window))
         {
             Apply(window);
+        }
+    }
 
-            // Loaded は表示し直すたびに来るので、付け直して二重にならないようにする
+    private static void OnWindowSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is Window window && ReferenceEquals(e.OriginalSource, window))
+        {
+            // 大きさが変わるたびに来るので、付け直して二重にならないようにする
             window.Closing -= OnWindowClosing;
             window.Closing += OnWindowClosing;
         }
@@ -63,7 +73,7 @@ public static class WindowTheme
 
     /// <summary>
     /// 親のある窓が閉じるとき、まだ表示中のうちに親を前に出す（閉じた後では Windows が別の窓を選んだ後になる）。
-    /// Loaded の後に付けるので、窓自身の Closing の処理（取り消しを含む）より後に呼ばれる。
+    /// 表示した後（最初の SizeChanged）に付けるので、表示前に付けた窓自身の Closing の処理（取り消しを含む）より後に呼ばれる。
     /// </summary>
     internal static void OnWindowClosing(object? sender, CancelEventArgs e)
     {

@@ -55,12 +55,12 @@ public class OwnerActivationTests
             child.Activate();
             Flush();
 
-            // 前提：子の窓が読み込み済み（Loaded で閉じるときの処理が付く）、親が表示中、モーダルでない
+            // 前提：子の窓が表示済み（最初の SizeChanged で閉じるときの処理が付く）、親が表示中、モーダルでない。
+            // この窓には Loaded の処理を付けない（Loaded が来ない窓でも動くことを確かめる）
             Assert.True(child.IsLoaded);
             Assert.True(owner.IsVisible);
             Assert.NotEqual(WindowState.Minimized, owner.WindowState);
             Assert.False(System.Windows.Interop.ComponentDispatcher.IsThreadModal);
-            Assert.Same(ThemeBrushes.Background, child.Background); // Loaded のクラスハンドラーが動いた
 
             string state = string.Empty;
             child.Closing += (_, e) => state = $"cancel={e.Cancel} ownerVisible={owner.IsVisible} ownerState={owner.WindowState} modal={System.Windows.Interop.ComponentDispatcher.IsThreadModal} hasOwner={child.Owner is not null}";

@@ -40,7 +40,7 @@ env:
   FFMPEG_MAC_VERSION: '9.1'
   # Mac 版（Avalonia）のアプリのプロジェクトと、.app の中で起動する実行ファイルの名前
   MAC_PROJECT: src/MusicSoftware.App.Avalonia/MusicSoftware.App.Avalonia.csproj
-  MAC_MAIN_EXE: MusicSoftware
+  MAC_MAIN_EXE: MusicSoftware.App.Avalonia
 
 jobs:
   # ── 1. 版数・系統を決め、公開してよいブランチのコミットかを確かめ、更新内容（リリースノート）を作る ──
@@ -232,8 +232,8 @@ jobs:
         if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
         run: build/build-ffmpeg-mac.sh --version "$FFMPEG_MAC_VERSION" --arch "${{ matrix.arch }}" --output ffmpeg-out
 
-      - name: アプリを発行（.NET 同梱）
-        run: dotnet publish "$MAC_PROJECT" -c Release -r ${{ matrix.rid }} --self-contained true -p:Version="$VERSION" -o publish
+      - name: アプリを発行（.NET 同梱。net10.0 は Mac 用の部品を使うビルド）
+        run: dotnet publish "$MAC_PROJECT" -c Release -f net10.0 -r ${{ matrix.rid }} --self-contained true -p:Version="$VERSION" -o publish
 
       - name: 取り込み用ツール（yt-dlp・FFmpeg LGPL 版・Deno）を同梱
         run: build/get-youtube-tools-mac.sh --destination publish/tools --arch "${{ matrix.arch }}" --ffmpeg ffmpeg-out

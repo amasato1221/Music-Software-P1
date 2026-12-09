@@ -11,4 +11,7 @@ public sealed class StemSeparationSettings
 
     /// <summary>トラックに変換するときにパートごとに選んだ方法（キーはパート名 Drums など、値は方法の Id）</summary>
     public Dictionary<string, string> TrackConverters { get; set; } = new();
+
+    /// <summary>トラックに変換するとき、元のパートも音声トラックで重ねるか</summary>
+    public bool TrackIncludeOriginal { get; set; }
 }

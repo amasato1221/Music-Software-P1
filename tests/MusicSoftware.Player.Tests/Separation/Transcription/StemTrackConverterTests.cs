@@ -60,6 +60,27 @@ public sealed class StemTrackConverterTests
     }
 
     [Fact]
+    public void 足す拍数をすべての変換方法で使い_強弱はパートの中の比()
+    {
+        var audio = Enumerable.Repeat(1f, 22050 * 2).ToArray();
+        var pitched = new PitchedStemConverter(PitchedProfile.BuiltIn[1], Services(audio));
+        var plain = (NoteTrackImport)pitched.Convert(new StemConversionRequest(StemKind.Other, "o.wav", 120, 0), null, CancellationToken.None);
+        var shifted = (NoteTrackImport)pitched.Convert(new StemConversionRequest(StemKind.Other, "o.wav", 120, 0, 0.5), null, CancellationToken.None);
+        Assert.Equal(plain.Notes[0].StartBeat + 0.5, shifted.Notes[0].StartBeat, 9);
+        // いちばん強い音は 127
+        Assert.Equal(127, plain.Notes.Max(n => n.Velocity));
+
+        var (drums, _) = DrumSynth.EightBeat(120, 1);
+        var drum = new DrumStemConverter(Services(drums));
+        var d0 = (NoteTrackImport)drum.Convert(new StemConversionRequest(StemKind.Drums, "d.wav", 120, 0.25), null, CancellationToken.None);
+        var d1 = (NoteTrackImport)drum.Convert(new StemConversionRequest(StemKind.Drums, "d.wav", 120, 0.25, 0.5), null, CancellationToken.None);
+        Assert.Equal(d0.Notes[0].StartBeat + 0.5, d1.Notes[0].StartBeat, 9);
+
+        var track = (AudioTrackImport)new AudioStemConverter().Convert(new StemConversionRequest(StemKind.Vocals, "v.wav", 120, 0.25, 0.75), null, CancellationToken.None);
+        Assert.Equal(0.75, track.StartBeat);
+    }
+
+    [Fact]
     public void 同じIdは登録できない_引数の確認()
     {
         var registry = new StemTrackConverterRegistry().Register(new FakeConverter("a"));

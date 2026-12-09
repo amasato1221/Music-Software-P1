@@ -3,7 +3,7 @@
 | 項目 | 内容 |
 |---|---|
 | 文書番号 | DOC-07 |
-| 版数 | 1.0 |
+| 版数 | 1.1 |
 | 作成日 | 2026-12-09 |
 | 対象 | Mac 版の追加（Windows・Mac の両方のインストーラーを用意する） |
 | 関連文書 | [01_基本設計書](01_基本設計書.md) / [02_詳細設計書](02_詳細設計書.md) / [リリース手順](リリース手順.md) / [インストール手順](インストール手順.md) |
@@ -33,7 +33,7 @@
 | 項目 | 内容 |
 |---|---|
 | OS | macOS 14 以降（.NET 10 の対応範囲に合わせる。段階4で再確認する） |
-| チップ | Apple シリコン（M1 以降、`osx-arm64`）と Intel（`osx-x64`）の両方を作る前提。利用者の Mac のチップは本人が確認中で、Intel 版が不要と分かれば作らない |
+| チップ | **Intel（`osx-x64`）は必須**（2026-12-09 判明：利用者の Mac は MacBook Air 2020 の Intel 版。macOS 15 が上限の見込み）。Apple シリコン（`osx-arm64`）も作る |
 
 ---
 
@@ -62,7 +62,7 @@ Windows に依存しているのは次のとおり（2026-12-09 時点の main�
 | W-15 | 同梱ツール | `build/Get-YouTubeTools.ps1`（yt-dlp・ffmpeg・Deno の .exe） | Windows 用の実行ファイル | Mac 用を取得するスクリプトを追加（3.6） |
 | W-16 | VC++ ランタイムの確認・同梱 | `Player/Separation/VcRuntimeCheck.cs`、`build/Copy-VcRuntime.ps1` | Windows 専用 | Mac では不要（確認を飛ばす） |
 | W-17 | データの保存場所 | 各モードの `Environment.GetFolderPath(...)` | `%APPDATA%` 等 | 保存場所を1か所にまとめて OS ごとに決める（3.7） |
-| W-18 | ショートカット | キー割り当て全般 | Ctrl キー前提 | Mac では Ctrl を ⌘（Command）に読み替える（3.8） |
+| W-18 | ショートカット | キー割り当て全般 | Ctrl キー前提 | Mac では Ctrl を ⌘（Command）に読み替える（3.10） |
 | W-19 | インストーラー・自動更新 | `.github/workflows/release.yml` | windows-latest で `win-x64` を作成 | macOS の実行環境で Mac 版も作成（6章） |
 
 Sentry（クラッシュ報告・意見送信）、ONNX Runtime（パート分離・採譜）、MeltySynth（GM 音源）、TagLibSharp、QRCoder、スマホ取り込みの受信サーバーは Mac でも動く部品なので変更しない。
@@ -93,17 +93,25 @@ Sentry（クラッシュ報告・意見送信）、ONNX Runtime（パート分�
 
 内部形式（48kHz・ステレオ・32bit float）と共通ミキサーの仕組みは変えない。
 
-### 3.3 新しく作るプロジェクト
+### 3.3 新しく作るプロジェクトと約束事（段階2で作成）
 
-WPF に依存しない「デバイス・ファイル操作」を、画面と切り離した新しいプロジェクトへ移す。
+OS ごとに違う部品の「約束事（インターフェース）」は、ほかの共通の約束事と同じく Core・Audio に置き、実装を OS ごとのプロジェクトに置く（初版の `MusicSoftware.Platform` プロジェクトは作らず、Core・Audio にまとめた）。
+
+| 置き場所 | 中身 |
+|---|---|
+| `MusicSoftware.Core/Platform` | `OsInfo`（OS の判別）、`AppPaths`（保存場所、3.7）、`IDesktopShell`（ファイルを見せる・ごみ箱へ移す） |
+| `MusicSoftware.Audio/Platform` | `IAudioFileReaders`（音声ファイルを開く。編集用と再生用）、`BasicAudioFileReaders`（WAV・AIFF だけ。既定）、`IMp3FileEncoder`、`IAudioOutputDevice`・`IAudioInputDevice`・`IMidiInputDevice`（アプリが開閉するデバイス）、`PlatformServices`（OS ごとの部品のまとめ） |
+| `ModeContext` | `AudioFiles`・`Mp3Encoder`・`DesktopShell` を追加（指定しなければ WAV・AIFF のみ／MP3 なし／ファイル操作なし） |
+| 各モードのロジック | `Platform*`（`PlatformAudioClipDecoder`・`PlatformSampleFileDecoder`・`PlatformAudioFiles`・`PlatformAdapters`・`PlatformAudioDecoders` など）。各モードの約束事を上の部品で実装する。WPF 版・Avalonia 版の画面の両方から使う |
+| `MusicSoftware.Platform.Windows`（`net10.0-windows`、WPF なし） | 今まで `Shared.Wpf`・各 `*.Views`・App にあった WASAPI・NAudio MidiIn・Media Foundation・エクスプローラー・ごみ箱の実装を移した（動きは変えない）。`WindowsPlatform.Create` でまとめて作る |
+| `MusicSoftware.Platform.Mac`（`net10.0`） | PortAudio（`PortAudioOutput`・`PortAudioInput`）、CoreMIDI（`CoreMidiInput`）、afconvert（`MacAudioFileReaders`・`AfconvertWavConverter`）、Finder・ごみ箱（`MacDesktopShell`、ごみ箱は NSFileManager）。`MacPlatform.Create` でまとめて作る |
+
+段階3で作るもの：
 
 | プロジェクト | 対象フレームワーク | 中身 |
 |---|---|---|
-| `MusicSoftware.Platform` | `net10.0` | OS ごとの実装の入口（どの実装を使うか選ぶ）、保存場所、フォルダを開く、ごみ箱 |
-| `MusicSoftware.Platform.Windows` | `net10.0-windows` | 今 `Shared.Wpf` や各 `*.Views` にある WASAPI・MidiIn・Media Foundation の実装を移す（中身は変えない） |
-| `MusicSoftware.Platform.Mac` | `net10.0` | PortAudio・CoreMIDI・macOS の変換機能を使う実装 |
 | `MusicSoftware.Shared.Avalonia` | `net10.0` | Avalonia 用の共通部品（テーマ・つまみ・ダイアログ等） |
-| `MusicSoftware.App.Avalonia` | `net10.0` | Avalonia 版のシェル（起動・メイン画面・ドッキング・自動更新） |
+| `MusicSoftware.App.Avalonia` | `net10.0` | Avalonia 版のシェル（起動・メイン画面・ドッキング・自動更新）。起動時に `OsInfo.Current` で `WindowsPlatform` か `MacPlatform` を選ぶ |
 | 各モードの `MusicSoftware.<モード>.Avalonia` | `net10.0` | 各モードの Avalonia 画面（`src/Modes/<モード>/` に置く） |
 
 段階5で WPF 版（`MusicSoftware.App`・`Shared.Wpf`・各 `*.Views`）を削除し、Avalonia 版の名前を元の名前に戻すかは段階5の時点で決める。
@@ -115,7 +123,9 @@ WPF に依存しない「デバイス・ファイル操作」を、画面と切�
 | 形式 | Mac での読み込み |
 |---|---|
 | WAV・AIFF | NAudio の OS に依存しない部分で読む |
-| MP3・M4A/AAC・その他 | macOS に最初から入っている `afconvert` で一時 WAV に変換してから読む（追加の同梱物や許諾の問題がない） |
+| MP3・M4A/AAC・その他 | macOS に最初から入っている `afconvert`（`/usr/bin/afconvert -f WAVE -d LEF32`）で一時 WAV に変換してから読む（追加の同梱物や許諾の問題がない）。一時 WAV は `一時フォルダ` に作り、閉じたときに消す |
+
+スマホから受け取った m4a などは afconvert で 16bit の WAV（`-d LEI16`）に変える。ファイルを開くダイアログの形式は、Mac が読めない WMA を除く（wav・mp3・flac・m4a・aac・aiff・aif・caf）。
 
 ### 3.5 MP3 の書き出し（Mac）
 
@@ -144,7 +154,27 @@ Mac には MP3 を作る仕組みが入っていない。次のどちらかに�
 | ログ・AI モデル・更新された yt-dlp | `%LOCALAPPDATA%\MusicSoftwareP1\` | `~/Library/Application Support/MusicSoftwareP1/local/`（ログは `~/Library/Logs/MusicSoftwareP1/`） |
 | 録音・ダウンロード・パート分離・スマホから | `ミュージック\MusicSoftwareP1\…` | `~/Music/MusicSoftwareP1/…` |
 
-### 3.8 キー操作
+### 3.8 MIDI 入力（Mac）
+
+CoreMIDI を直接呼ぶ（追加の同梱物なし）。届いたパケットの一覧（MIDIPacketList）は、Apple シリコンでは次のパケットが4バイト境界にそろえられ、Intel ではそろえられない（Apple の MIDIPacketNext と同じ計算）。バイト列はランニングステータスに対応して1つずつのメッセージに分け、Windows 版と同じ `MidiMessageParser` で読む。システムエクスクルーシブ・システムコモン・リアルタイムは使わない。
+
+### 3.9 マイクの許可（Mac）
+
+macOS は録音の前にマイクの使用許可を利用者に求める。アプリの Info.plist に `NSMicrophoneUsageDescription`（使う理由の文）がないと許可を求められず録音できないため、段階4のパッケージ作成で入れる。
+
+### 3.11 AI の実行（ONNX Runtime、Intel Mac）
+
+パート分離・採譜で使う ONNX Runtime（Microsoft.ML.OnnxRuntime）は 1.24 以降 Intel Mac（osx-x64）用の本体を配布していない（1.23 系が最後）。利用者の Mac が Intel のため、Intel Mac 向けのビルドだけ 1.23.2 を使う（2026-12-09 本人決定）。Windows・Apple シリコン・Linux は 1.32.0 のまま。
+
+| 条件（`Directory.Packages.props` の `IsIntelMacTarget`） | 使う版 |
+|---|---|
+| 発行で `osx-x64` を指定した（`RuntimeIdentifier` / `RuntimeIdentifiers`） | 1.23.2 |
+| RID の指定なしで、ビルドする PC が Intel Mac（CI の macos-15-intel） | 1.23.2 |
+| それ以外 | 1.32.0 |
+
+1.23.2 でもプレイヤーの全テスト（パート分離・採譜を含む 879 件）が通ることを確認した。
+
+### 3.10 キー操作
 
 ショートカットの保存形式は変えず、Mac では表示と判定で Ctrl を ⌘ に読み替える（例：元に戻す Ctrl+Z → ⌘Z）。Mac 標準のメニュー（アプリ名のメニュー、⌘Q で終了）にも対応する。
 
@@ -169,7 +199,7 @@ Mac には MP3 を作る仕組みが入っていない。次のどちらかに�
 | 段階 | 内容 | Windows 版への影響 | 完了の条件 |
 |---|---|---|---|
 | 1 | この設計書を追加 | なし | 本人の承認 |
-| 2 | `MusicSoftware.Platform`（.Windows / .Mac）を作り、音声入出力・MIDI・ファイル読み書き・保存場所・ごみ箱・フォルダを開く処理を移す。Mac 実装を追加 | 内部の置き場所が変わるだけで、動きは変えない | Windows・Linux の CI が通る。macOS の CI でロジックとMac実装の単体テストが通る |
+| 2 | 約束事を Core・Audio に置き、`MusicSoftware.Platform.Windows` / `.Mac` を作って、音声入出力・MIDI・ファイル読み書き・保存場所・ごみ箱・フォルダを開く処理を移す。Mac 実装を追加（3.3） | 内部の置き場所が変わるだけで、動きは変えない | Windows・Linux の CI が通る。macOS の CI でロジックとMac実装の単体テストが通る |
 | 3 | Avalonia 版の画面を作る（シェル→各モードの順、モードごとに PR を分けてもよい） | なし（Windows は引き続き WPF 版を配布） | Avalonia 版が Windows・Mac で起動し、全モードが表示・操作できる |
 | 4 | Mac 用インストーラー（Velopack）と自動更新、Mac 用の同梱ツール、Mac 向けインストール手順 | なし | GitHub Releases に Mac 用のファイルが並び、Mac で入れて起動・更新できる（利用者が確認） |
 | 5 | Windows も Avalonia 版に切り替え、WPF 版を削除 | 画面の技術が変わる（見た目・操作は同じにする） | Windows の手動テストを本人が実施し、問題がないこと |
@@ -213,7 +243,7 @@ Velopack は Mac の未署名パッケージの扱い（.pkg が作れるか、�
 | 対象 | 方法 |
 |---|---|
 | 保存場所・OS ごとの実装の選び方・Ctrl/⌘ の読み替え・`afconvert` の呼び出し方など、OS で分かれる判定 | OS を引数で渡せる形にし、Linux・Windows の単体テストで全分岐を通す。複合条件は `docs/tests/Mac対応_テスト仕様書.md` に MCC 表を書く |
-| PortAudio・CoreMIDI・`afconvert` を実際に使う部分 | GitHub Actions の macOS 環境で自動テスト（音の出るデバイスがないため、デバイス一覧と変換を中心に確認） |
+| PortAudio・CoreMIDI・`afconvert` を実際に使う部分 | GitHub Actions の macOS 環境（Intel：macos-15-intel、Apple シリコン：macos-latest）で自動テスト（音の出るデバイスがないため、デバイス一覧と変換を中心に確認）。CI（ci.yml）の `mac-build-and-test` |
 | Avalonia の画面 | Avalonia の画面テスト（ヘッドレス）で各モードの画面が開けることを Linux で確認 |
 | 実機 | Mac での手動テスト項目を `docs/tests/Mac対応_テスト仕様書.md` に用意し、Mac を持つ利用者が実施 |
 
@@ -223,8 +253,8 @@ Velopack は Mac の未署名パッケージの扱い（.pkg が作れるか、�
 
 | No | 内容 | 決める人・時期 |
 |---|---|---|
-| U-01 | 利用者の Mac のチップ（Apple シリコン / Intel）。Intel 版を作るか | 本人（確認中） |
-| U-02 | Mac 版の MP3 書き出し（3.5 の案A / 案B） | 本人、段階2 |
+| U-01 | 利用者の Mac のチップ | 解決（2026-12-09、Intel。Intel 版は必須） |
+| U-02 | Mac 版の MP3 書き出し | 解決（2026-12-09、Mac では外す。MP3 書き出しは「使えない」扱い） |
 | U-03 | Mac 用 LGPL 版 ffmpeg の入手先と、見つからない場合の YouTube 取り込みの扱い | 調査後に本人、段階4 |
 | U-04 | Mac の手動テストを誰がいつ行うか | 本人 |
 
@@ -235,3 +265,4 @@ Velopack は Mac の未署名パッケージの扱い（.pkg が作れるか、�
 | 版数 | 日付 | 内容 |
 |---|---|---|
 | 1.0 | 2026-12-09 | 初版 |
+| 1.1 | 2026-12-09 | 段階2の実装に合わせて更新（1.4 利用者の Mac は Intel、3.3 約束事の置き場所、3.4 afconvert の使い方、3.8 MIDI、3.9 マイクの許可、3.11 Intel Mac の ONNX Runtime、7章 macOS の CI、U-01・U-02 解決） |

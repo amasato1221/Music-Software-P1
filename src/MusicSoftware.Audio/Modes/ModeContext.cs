@@ -1,8 +1,10 @@
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
+using MusicSoftware.Audio.Platform;
 using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Logging;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Settings;
 
@@ -54,4 +56,13 @@ public sealed class ModeContext
 
     /// <summary>シーケンサーへのトラックの追加（指定しなければ受け取り先なし）</summary>
     public ITrackImportSink TrackImportSink { get; init; } = new TrackImportSinkProxy();
+
+    /// <summary>音声ファイルの読み込み（OS ごとの実装。既定は WAV・AIFF のみ）</summary>
+    public IAudioFileReaders AudioFiles { get; init; } = BasicAudioFileReaders.Instance;
+
+    /// <summary>MP3 の書き出し（OS ごとの実装。既定は使えない）</summary>
+    public IMp3FileEncoder Mp3Encoder { get; init; } = UnsupportedMp3FileEncoder.Instance;
+
+    /// <summary>ファイルを見せる・ごみ箱へ移す（OS ごとの実装。既定は使えない）</summary>
+    public IDesktopShell DesktopShell { get; init; } = UnsupportedDesktopShell.Instance;
 }

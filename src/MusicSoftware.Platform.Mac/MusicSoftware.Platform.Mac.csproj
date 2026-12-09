@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Mac 用の OS ごとの部品（PortAudio による音声入出力・CoreMIDI・afconvert・Finder・ごみ箱）。
+    OS の機能は起動後に呼ぶので、ビルドとテスト（判定の部分）は Windows・Linux でも行える。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MusicSoftware.Platform.Mac</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- PortAudio（MIT）。Mac（Intel・Apple シリコン）用の本体を同梱したパッケージ -->
+    <PackageReference Include="PortAudioSharp2" />
+    <ProjectReference Include="..\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MusicSoftware.Platform.Mac.Tests" />
+  </ItemGroup>
+</Project>

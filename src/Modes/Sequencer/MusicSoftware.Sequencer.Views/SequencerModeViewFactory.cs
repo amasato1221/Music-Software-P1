@@ -2,8 +2,8 @@ using System.Windows;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Sequencer.AudioTracks;
+using MusicSoftware.Sequencer.Export;
 using MusicSoftware.Sequencer.ViewModels;
-using MusicSoftware.Sequencer.Views.Platform;
 using MusicSoftware.Shared.Wpf.Modes;
 
 namespace MusicSoftware.Sequencer.Views;
@@ -19,8 +19,8 @@ public sealed class SequencerModeViewFactory : IModeViewFactory
         Module = SequencerMode.Create(context);
         if (Module.ViewModel is SequencerViewModel vm)
         {
-            vm.Mp3Encoder = new MediaFoundationMp3Encoder();
-            vm.AudioClips = new AudioClipLibrary(new AudioFileClipDecoder());
+            vm.Mp3Encoder = new PlatformMp3Encoder(context.Mp3Encoder);
+            vm.AudioClips = new AudioClipLibrary(new PlatformAudioClipDecoder(context.AudioFiles));
         }
     }
 

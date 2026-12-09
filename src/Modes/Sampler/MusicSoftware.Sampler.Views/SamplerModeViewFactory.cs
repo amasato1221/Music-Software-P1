@@ -2,7 +2,7 @@ using System.Windows;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Sampler.ViewModels;
-using MusicSoftware.Sampler.Views.Platform;
+using MusicSoftware.Sampler.IO;
 using MusicSoftware.Shared.Wpf.Modes;
 
 namespace MusicSoftware.Sampler.Views;
@@ -16,7 +16,7 @@ public sealed class SamplerModeViewFactory : IModeViewFactory
     /// <summary>作成する。</summary>
     public SamplerModeViewFactory(ModeContext context)
     {
-        Module = SamplerMode.Create(context, new AudioFileSampleDecoder());
+        Module = SamplerMode.Create(context, new PlatformSampleFileDecoder(context.AudioFiles));
     }
 
     /// <inheritdoc />

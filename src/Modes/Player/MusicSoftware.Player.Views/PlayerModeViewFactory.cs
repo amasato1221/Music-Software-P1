@@ -4,13 +4,14 @@ using System.Windows;
 using System.Windows.Threading;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
+using MusicSoftware.Player.Chords;
 using MusicSoftware.Player.Download;
 using MusicSoftware.Player.Playback;
 using MusicSoftware.Player.Separation;
 using MusicSoftware.Player.Separation.Transcription;
 using MusicSoftware.Player.Views.Devices;
 using MusicSoftware.Shared.Wpf.Modes;
-using NAudio.Wave;
 
 namespace MusicSoftware.Player.Views;
 
@@ -20,23 +21,21 @@ namespace MusicSoftware.Player.Views;
 /// </summary>
 public sealed class PlayerModeViewFactory : IModeViewFactory
 {
-    /// <summary>データを置くフォルダ名（App と同じ）</summary>
-    private const string DataFolderName = "MusicSoftwareP1";
-
     private readonly PlayerViewModel _viewModel;
 
     /// <summary>作成する（UI スレッドで呼ぶ）。</summary>
     public PlayerModeViewFactory(ModeContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        var decoders = new PlatformAudioDecoders(context.AudioFiles);
         var deps = new PlayerDependencies
         {
-            Engine = new PlaybackEngine(context.AudioOutput, AudioDecoders.Open),
+            Engine = new PlaybackEngine(context.AudioOutput, decoders.Open),
             TagReader = new TagLibTagReader(),
-            WaveformLoader = new WaveformLoader(),
-            ChordAnalyzer = new ChordAnalyzer(),
-            YouTube = CreateYouTubeDependencies(),
-            StemSeparation = CreateStemSeparationDependencies(),
+            WaveformLoader = new DecoderWaveformLoader(decoders.Open),
+            ChordAnalyzer = new DecoderChordAnalyzer(decoders.Open),
+            YouTube = CreateYouTubeDependencies(context),
+            StemSeparation = CreateStemSeparationDependencies(context, decoders),
         };
         Module = PlayerMode.Create(context, deps);
         _viewModel = (PlayerViewModel)Module.ViewModel;
@@ -53,23 +52,23 @@ public sealed class PlayerModeViewFactory : IModeViewFactory
     public FrameworkElement CreateView() => new PlayerView(_viewModel);
 
     /// <summary>YouTube 取り込みの部品。ツールはアプリのフォルダ\tools に同梱（リリース時に入れる）。</summary>
-    private static YouTubeImportDependencies CreateYouTubeDependencies() => new()
+    private static YouTubeImportDependencies CreateYouTubeDependencies(ModeContext context) => new()
     {
         Runner = new ProcessRunner(),
         Tools = YouTubeToolPaths.FromFolders(
             AppContext.BaseDirectory,
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataFolderName)),
-        DefaultSaveFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), DataFolderName, "ダウンロード"),
-        OpenInExplorer = ExplorerLauncher.Open,
+            AppPaths.Current.LocalData),
+        DefaultSaveFolder = Path.Combine(AppPaths.Current.Music, "ダウンロード"),
+        OpenInExplorer = context.DesktopShell.Reveal,
     };
 
     /// <summary>パート分離の部品。AI モデルは初回に %LOCALAPPDATA%\MusicSoftwareP1\models へ取得する（同梱しない）。</summary>
-    private static StemSeparationDependencies CreateStemSeparationDependencies() => new()
+    private static StemSeparationDependencies CreateStemSeparationDependencies(ModeContext context, PlatformAudioDecoders decoders) => new()
     {
-        OpenDecoder = OpenForSeparation,
-        ModelFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataFolderName, "models"),
-        DefaultSaveFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), DataFolderName, "パート分離"),
-        OpenInExplorer = ExplorerLauncher.Open,
+        OpenDecoder = decoders.OpenForSeparation,
+        ModelFolder = Path.Combine(AppPaths.Current.LocalData, "models"),
+        DefaultSaveFolder = Path.Combine(AppPaths.Current.Music, "パート分離"),
+        OpenInExplorer = context.DesktopShell.Reveal,
         CheckRuntime = () => VcRuntimeCheck.FindProblem(NativeFileVersion, AppContext.BaseDirectory, Environment.SystemDirectory),
         TrackConversion = CreateTrackConversion(),
     };
@@ -103,10 +102,4 @@ public sealed class PlayerModeViewFactory : IModeViewFactory
         FileVersionInfo info = FileVersionInfo.GetVersionInfo(path);
         return new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart, info.FilePrivatePart);
     }
-
-    /// <summary>分離元の曲と分離した WAV を開く（WAV は位置合わせが正確な WaveFileReader、それ以外はプレイヤーと同じ）。</summary>
-    private static IAudioDecoder OpenForSeparation(string path) =>
-        Path.GetExtension(path).Equals(".wav", StringComparison.OrdinalIgnoreCase)
-            ? new WaveStreamDecoder(new WaveFileReader(path))
-            : AudioDecoders.Open(path);
 }

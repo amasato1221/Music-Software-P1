@@ -13,7 +13,6 @@ using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Player;
-using MusicSoftware.Shared.Wpf.Audio;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Shared.Wpf.Services;
 
@@ -529,7 +528,7 @@ public partial class MainWindow : Window
         IReadOnlyList<string> midi = Array.Empty<string>();
         try
         {
-            devices.AddRange(WasapiAudioOutput.GetDevices().Select(d => new DeviceChoice(d.Id, d.Name)));
+            devices.AddRange(_services.AudioOutput.GetDevices().Select(d => new DeviceChoice(d.Id, d.Name)));
             midi = _services.MidiInput.GetDevices();
         }
         catch (Exception ex)
@@ -578,7 +577,7 @@ public partial class MainWindow : Window
         var devices = new List<DeviceChoice>();
         try
         {
-            devices.AddRange(WasapiAudioOutput.GetDevices().Select(d => new DeviceChoice(d.Id, d.Name)));
+            devices.AddRange(_services.AudioOutput.GetDevices().Select(d => new DeviceChoice(d.Id, d.Name)));
         }
         catch (Exception ex)
         {

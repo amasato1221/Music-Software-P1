@@ -68,6 +68,15 @@ public class DownloadLogicTests
         Assert.Throws<ArgumentOutOfRangeException>(() => ((DownloadFormat)99).DisplayName());
     }
 
+    /// <summary>OS ごとの形式の選択肢（判定「Mac か」の真・偽。偽は Windows とそれ以外）。</summary>
+    [Fact]
+    public void 形式の選択肢_MacはMP3なし_それ以外は全部()
+    {
+        Assert.Equal([DownloadFormat.AudioM4a, DownloadFormat.VideoMp4], DownloadFormats.ChoicesFor(OsKind.MacOS));
+        Assert.Same(DownloadFormats.All, DownloadFormats.ChoicesFor(OsKind.Windows));
+        Assert.Same(DownloadFormats.All, DownloadFormats.ChoicesFor(OsKind.Other));
+    }
+
     // ───────────── YouTubeToolPaths ─────────────
 
     [Fact]

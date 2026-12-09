@@ -17,7 +17,7 @@
 | 対象 | 件数 | 結果 | 網羅 |
 |---|---|---|---|
 | MusicSoftware.Core.Tests（全体） | 1,023 | 全件成功 | `UpdateChannelPolicy`・`UpdateFeed` 行 100%・分岐 100%（coverlet） |
-| MusicSoftware.Player.Tests（取り込み関係 `Download`） | 168 | 全件成功 | `YouTubeToolPaths` の全分岐 |
+| MusicSoftware.Player.Tests（全体） | 909 | 全件成功 | `YouTubeToolPaths`・`DownloadFormats.ChoicesFor`・形式の復元の全分岐 |
 | `build/build-ffmpeg-mac.sh`（3.3） | 9 | 全件期待どおり | 引数・CPU・nasm の分岐。組み立てそのものは macOS のみ（4章） |
 | `build/get-youtube-tools-mac.sh`（3.4） | 9 | 全件期待どおり | 引数・ハッシュ確認の分岐。実際の取得（両 CPU）も確認 |
 | `build/mac/make-info-plist.sh`（3.5） | 8 | 全件期待どおり | 引数・版数の形・置き換え漏れの分岐 |
@@ -53,6 +53,19 @@
 | 3 | それ以外 | 偽 | なし | 同上 | 同上 | 同上 | OK |
 
 OS を渡さない `FromFolders(アプリ, データ)` は Windows と同じ結果になること、直接作ったときの拡張子の既定が `.exe` であることも確かめた（今の Windows 版の動きは変わらない）。
+
+### 3.2.1 形式の選択肢（`DownloadFormats.ChoicesFor`）と保存された形式の復元
+
+Mac の ffmpeg には MP3 の作成部品を入れないため、Mac では「音声（MP3）」を選択肢から外す。音声は「音声（M4A）」で取り込める（2026-12-09 本人了承）。
+
+| No | OS | 保存された形式 | 定義にある | この OS の選択肢にある | 結果の形式 | 選択肢 | 結果 |
+|---|---|---|---|---|---|---|---|
+| 1 | Windows | MP3 | 真 | 真 | MP3 | M4A・MP3・MP4 | OK |
+| 2 | Mac | MP4 | 真 | 真 | MP4 | M4A・MP4 | OK |
+| 3 | Mac | MP3 | 真 | 偽 | M4A | M4A・MP4 | OK |
+| 4 | Mac | 定義にない値（99） | 偽 | —（短絡） | M4A | M4A・MP4 | OK |
+
+`ChoicesFor` は Mac で M4A・MP4、Windows とそれ以外（Linux）で全形式（`All` と同じもの）を返すことも確かめた。
 
 ### 3.3 build/build-ffmpeg-mac.sh（`--dry-run` で configure の引数を確認）
 

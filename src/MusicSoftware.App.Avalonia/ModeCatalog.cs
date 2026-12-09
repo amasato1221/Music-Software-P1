@@ -33,10 +33,10 @@ public static class ModeCatalog
         var creators = new ModeCreator[]
         {
             new(ModeIds.Player, "プレイヤー", 10, () => Preparing(ModeIds.Player, "プレイヤー", 10)),
-            new(ModeIds.Synth, "シンセサイザー", 20, () => Preparing(ModeIds.Synth, "シンセサイザー", 20)),
+            new(ModeIds.Synth, "シンセサイザー", 20, () => new MusicSoftware.Synth.Avalonia.SynthModeViewFactory(context)),
             new(ModeIds.Sequencer, "シーケンサー", 30, () => Preparing(ModeIds.Sequencer, "シーケンサー", 30)),
             new(ModeIds.Recorder, "録音・エフェクト", 40, () => Preparing(ModeIds.Recorder, "録音・エフェクト", 40)),
-            new(SamplerMode.Id, SamplerMode.DisplayName, SamplerMode.Order, () => Preparing(SamplerMode.Id, SamplerMode.DisplayName, SamplerMode.Order)),
+            new(SamplerMode.Id, SamplerMode.DisplayName, SamplerMode.Order, () => new MusicSoftware.Sampler.Avalonia.SamplerModeViewFactory(context)),
             new(AudioEditMode.Id, AudioEditMode.DisplayName, AudioEditMode.Order, () => Preparing(AudioEditMode.Id, AudioEditMode.DisplayName, AudioEditMode.Order)),
             new(BrowserMode.Id, BrowserMode.DisplayName, BrowserMode.Order, () => new PreparingPanelViewFactory(new PlaceholderModeModule(BrowserMode.Id, BrowserMode.DisplayName, PreparingMessage, BrowserMode.Order), DockPanelSide.Left, BrowserModeModule.PanelWidth)),
         };

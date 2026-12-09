@@ -55,6 +55,9 @@
     <ProjectReference Include="..\Modes\Sampler\MusicSoftware.Sampler\MusicSoftware.Sampler.csproj" />
     <ProjectReference Include="..\Modes\AudioEdit\MusicSoftware.AudioEdit\MusicSoftware.AudioEdit.csproj" />
     <ProjectReference Include="..\Modes\Browser\MusicSoftware.Browser\MusicSoftware.Browser.csproj" />
+    <!-- 各モードの画面（Avalonia 版） -->
+    <ProjectReference Include="..\Modes\Synth\MusicSoftware.Synth.Avalonia\MusicSoftware.Synth.Avalonia.csproj" />
+    <ProjectReference Include="..\Modes\Sampler\MusicSoftware.Sampler.Avalonia\MusicSoftware.Sampler.Avalonia.csproj" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
     <ProjectReference Include="..\MusicSoftware.Platform.Windows\MusicSoftware.Platform.Windows.csproj" />

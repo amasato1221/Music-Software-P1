@@ -17,7 +17,9 @@ public class ModeCatalogTests
         IReadOnlyList<IModeViewFactory> modes = host.Factories;
         Assert.Equal(new[] { "player", "synth", "sequencer", "recorder", "sampler", "audioedit", "browser" }, modes.Select(m => m.Module.Id));
         Assert.Equal(new[] { 10, 20, 30, 40, 50, 60, 70 }, modes.Select(m => m.Module.Order));
-        Assert.All(modes, m => Assert.Equal(ModeCatalog.PreparingMessage, m.Module.Description));
+        // 画面ができたモードは本物の画面を作り、まだのモードは「準備中」にする
+        Assert.IsType<MusicSoftware.Sequencer.Avalonia.SequencerModeViewFactory>(modes.Single(m => m.Module.Id == "sequencer"));
+        Assert.All(modes.Where(m => m.Module.Id != "sequencer"), m => Assert.Equal(ModeCatalog.PreparingMessage, m.Module.Description));
         Assert.True(host.Shell.IsPanel("browser"));
     }
 

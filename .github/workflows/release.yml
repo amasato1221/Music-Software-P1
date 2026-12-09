@@ -1,10 +1,17 @@
-# タグ（例 v0.11.0）を push するか手動で実行すると、インストーラーと更新パッケージを作って GitHub Releases に公開する。
+# タグ（例 v0.11.0）を push するか手動で実行すると、Windows・Mac（Intel・Apple シリコン）のインストーラーと
+# 更新パッケージを作って、同じ GitHub Release に公開する。3つとも作れたときだけ公開する（途中で失敗したら何も公開しない）。
 # 公開されたリリースは、インストール済みのアプリが起動時に見つけて自動で更新する。
 #
 # 版数の形で、公開する系統が決まる（docs/リリース手順.md）。
 # - 安定版  0.11.0         … release ブランチの中のコミットだけ。通常のリリース。CHANGELOG.md の項目が必須。
-#                            安定版の利用者（チャネル win）と開発者版の利用者（チャネル dev）の両方に届く。
-# - 開発者版 0.11.0-beta.1 … main ブランチの中のコミットだけ。プレリリース。開発者版の利用者（チャネル dev）だけに届く。
+#                            安定版の利用者と開発者版の利用者の両方に届く。
+# - 開発者版 0.11.0-beta.1 … main ブランチの中のコミットだけ。プレリリース。開発者版の利用者だけに届く。
+#
+# Velopack のチャネル（docs/05_Mac対応設計書.md 6.3、UpdateChannelPolicy と同じ名前）
+#   Windows               安定版 win        開発者版 dev
+#   Mac（Intel）          安定版 osx-x64    開発者版 osx-x64-dev
+#   Mac（Apple シリコン） 安定版 osx-arm64  開発者版 osx-arm64-dev
+# 安定版は安定版と開発者版の両方のチャネルに入れる（開発者版の利用者にも安定版が届くように）。
 name: Release
 
 on:
@@ -27,10 +34,19 @@ env:
   VPK_VERSION: 1.2.161
   # 同梱する FFmpeg のリリース系列（BtbN/FFmpeg-Builds の配布から消えたら新しい系列に変える）
   FFMPEG_BRANCH: '9.1'
+  # Mac 版の FFmpeg（LGPL）を組み立てる公式ソースの版（https://ffmpeg.org/releases/ffmpeg-<版>.tar.xz）
+  FFMPEG_MAC_VERSION: '9.1'
+  # Mac 版（Avalonia）のアプリのプロジェクトと、.app の中で起動する実行ファイルの名前
+  MAC_PROJECT: src/MusicSoftware.App.Avalonia/MusicSoftware.App.Avalonia.csproj
+  MAC_MAIN_EXE: MusicSoftware
 
 jobs:
-  release:
-    runs-on: windows-latest
+  # ── 1. 版数・系統を決め、公開してよいブランチのコミットかを確かめ、更新内容（リリースノート）を作る ──
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+      stable: ${{ steps.version.outputs.stable }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,39 +72,6 @@ jobs:
           }
           "value=$v" >> $env:GITHUB_OUTPUT
           "stable=$($stable.ToString().ToLower())" >> $env:GITHUB_OUTPUT
-
-      - name: .NET 10 を準備
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-
-      - name: テスト（失敗したら公開しない）
-        run: dotnet test MusicSoftware.slnx -c Release
-
-      - name: アプリを発行（.NET 同梱、64bit）
-        run: dotnet publish src/MusicSoftware.App/MusicSoftware.App.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ steps.version.outputs.value }} -o publish
-
-      - name: Visual C++ ランタイムを同梱（パート分離の ONNX Runtime 用。PC の古い版で落ちないように）
-        shell: pwsh
-        run: ./build/Copy-VcRuntime.ps1 -Destination publish
-
-      - name: 取り込み用ツール（yt-dlp・FFmpeg LGPL 版・Deno）を同梱（公式配布元から取得しハッシュを確認）
-        shell: pwsh
-        run: ./build/Get-YouTubeTools.ps1 -Destination publish/tools -FfmpegBranch ${{ env.FFMPEG_BRANCH }}
-
-      - name: Velopack のツールを準備
-        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
-
-      - name: 前回の安定版を取得（差分の更新パッケージを作るため。安定版のときだけ）
-        if: steps.version.outputs.stable == 'true'
-        continue-on-error: true
-        run: vpk download github --channel win --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
-
-      # 安定版のときは取得しない（main で先に出した開発者版の方が版数が大きいと、安定版のパッケージを作れないため。安定版の dev チャネル分は差分なしの全体パッケージになる）
-      - name: 前回の開発者版を取得（差分の更新パッケージを作るため。開発者版のときだけ。初回はないので失敗してよい）
-        if: steps.version.outputs.stable != 'true'
-        continue-on-error: true
-        run: vpk download github --channel dev --pre --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
 
       - name: CHANGELOG.md からこの版の更新内容を取り出す（安定版）
         if: steps.version.outputs.stable == 'true'
@@ -124,22 +107,204 @@ jobs:
           # 前の版のタグがない（git describe が失敗した）ときも、この手順は成功にする
           exit 0
 
+      - name: 更新内容を後のジョブへ渡す
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+
+  # ── 2. Windows 版を作る（公開はまだしない）──
+  windows:
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 更新内容を受け取る
+        uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+
+      - name: .NET 10 を準備
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: テスト（失敗したら公開しない）
+        run: dotnet test MusicSoftware.slnx -c Release
+
+      - name: アプリを発行（.NET 同梱、64bit）
+        run: dotnet publish src/MusicSoftware.App/MusicSoftware.App.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ needs.prepare.outputs.version }} -o publish
+
+      - name: Visual C++ ランタイムを同梱（パート分離の ONNX Runtime 用。PC の古い版で落ちないように）
+        shell: pwsh
+        run: ./build/Copy-VcRuntime.ps1 -Destination publish
+
+      - name: 取り込み用ツール（yt-dlp・FFmpeg LGPL 版・Deno）を同梱（公式配布元から取得しハッシュを確認）
+        shell: pwsh
+        run: ./build/Get-YouTubeTools.ps1 -Destination publish/tools -FfmpegBranch ${{ env.FFMPEG_BRANCH }}
+
+      - name: Velopack のツールを準備
+        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
+
+      - name: 前回の安定版を取得（差分の更新パッケージを作るため。安定版のときだけ）
+        if: needs.prepare.outputs.stable == 'true'
+        continue-on-error: true
+        run: vpk download github --channel win --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      # 安定版のときは取得しない（main で先に出した開発者版の方が版数が大きいと、安定版のパッケージを作れないため。安定版の dev チャネル分は差分なしの全体パッケージになる）
+      - name: 前回の開発者版を取得（差分の更新パッケージを作るため。開発者版のときだけ。初回はないので失敗してよい）
+        if: needs.prepare.outputs.stable != 'true'
+        continue-on-error: true
+        run: vpk download github --channel dev --pre --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+
       - name: インストーラーと更新パッケージを作成（安定版のチャネル win）
-        if: steps.version.outputs.stable == 'true'
-        run: vpk pack --channel win --packId ${{ env.PACK_ID }} --packVersion ${{ steps.version.outputs.value }} --packDir publish --mainExe ${{ env.MAIN_EXE }} --packTitle "${{ env.PACK_TITLE }}" --icon src/MusicSoftware.App/Assets/app.ico --releaseNotes release-notes.md
+        if: needs.prepare.outputs.stable == 'true'
+        run: vpk pack --channel win --packId ${{ env.PACK_ID }} --packVersion ${{ needs.prepare.outputs.version }} --packDir publish --mainExe ${{ env.MAIN_EXE }} --packTitle "${{ env.PACK_TITLE }}" --icon src/MusicSoftware.App/Assets/app.ico --releaseNotes release-notes.md
 
       # 安定版も開発者版のチャネルに入れて、開発者版の利用者に安定版が届くようにする（ファイル名に -dev が付くので混ざらない）
       - name: インストーラーと更新パッケージを作成（開発者版のチャネル dev）
-        run: vpk pack --channel dev --packId ${{ env.PACK_ID }} --packVersion ${{ steps.version.outputs.value }} --packDir publish --mainExe ${{ env.MAIN_EXE }} --packTitle "${{ env.PACK_TITLE }}" --icon src/MusicSoftware.App/Assets/app.ico --releaseNotes release-notes.md
+        run: vpk pack --channel dev --packId ${{ env.PACK_ID }} --packVersion ${{ needs.prepare.outputs.version }} --packDir publish --mainExe ${{ env.MAIN_EXE }} --packTitle "${{ env.PACK_TITLE }}" --icon src/MusicSoftware.App/Assets/app.ico --releaseNotes release-notes.md
 
+      - name: 作ったファイルを公開のジョブへ渡す
+        uses: actions/upload-artifact@v4
+        with:
+          name: releases-windows
+          path: Releases
+
+  # ── 3. Mac 版を作る（Intel 用と Apple シリコン用。公開はまだしない）──
+  mac:
+    needs: prepare
+    strategy:
+      # 片方が失敗したら、もう片方も止める（どちらかが欠けたまま公開しないため）
+      fail-fast: true
+      matrix:
+        include:
+          - rid: osx-x64          # Intel Mac（利用者の Mac。macOS 15 まで）
+            arch: x86_64
+            runner: macos-15-intel
+            channel: osx-x64
+          - rid: osx-arm64        # Apple シリコン
+            arch: arm64
+            runner: macos-latest
+            channel: osx-arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      STABLE: ${{ needs.prepare.outputs.stable }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 更新内容を受け取る
+        uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+
+      - name: .NET 10 を準備
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: テスト（失敗したら公開しない。Windows 専用のテストは自動で除かれる）
+        run: dotnet test MusicSoftware.slnx -c Release
+
+      # FFmpeg の組み立ては時間がかかるため、版と組み立て方が同じなら前回のものを使う
+      - name: FFmpeg（LGPL）の前回の組み立て結果を探す
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: ffmpeg-out
+          key: ffmpeg-lgpl-${{ matrix.arch }}-${{ env.FFMPEG_MAC_VERSION }}-${{ hashFiles('build/build-ffmpeg-mac.sh') }}
+
+      - name: FFmpeg（LGPL）を公式ソースから組み立てる
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: build/build-ffmpeg-mac.sh --version "$FFMPEG_MAC_VERSION" --arch "${{ matrix.arch }}" --output ffmpeg-out
+
+      - name: アプリを発行（.NET 同梱）
+        run: dotnet publish "$MAC_PROJECT" -c Release -r ${{ matrix.rid }} --self-contained true -p:Version="$VERSION" -o publish
+
+      - name: 取り込み用ツール（yt-dlp・FFmpeg LGPL 版・Deno）を同梱
+        run: build/get-youtube-tools-mac.sh --destination publish/tools --arch "${{ matrix.arch }}" --ffmpeg ffmpeg-out
+
+      - name: Info.plist を作る（マイクの許可の文を含む）
+        run: build/mac/make-info-plist.sh --version "$VERSION" --executable "$MAC_MAIN_EXE" --output mac-out/Info.plist
+
+      - name: Velopack のツールを準備
+        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
+
+      - name: 前回の安定版を取得（差分の更新パッケージを作るため。安定版のときだけ。初回はないので失敗してよい）
+        if: env.STABLE == 'true'
+        continue-on-error: true
+        run: vpk download github --channel ${{ matrix.channel }} --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 前回の開発者版を取得（差分の更新パッケージを作るため。開発者版のときだけ。初回はないので失敗してよい）
+        if: env.STABLE != 'true'
+        continue-on-error: true
+        run: vpk download github --channel ${{ matrix.channel }}-dev --pre --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      # 署名は無料のアドホック署名だけ（--signAppIdentity "-"）。公証はしない（本人決定、設計書 05 の 6.2）
+      - name: インストーラーと更新パッケージを作成（安定版のチャネル）
+        if: env.STABLE == 'true'
+        run: >-
+          vpk pack --channel ${{ matrix.channel }} --packId "$PACK_ID" --packVersion "$VERSION" --packDir publish
+          --mainExe "$MAC_MAIN_EXE" --packTitle "$PACK_TITLE" --icon build/mac/MusicSoftware.icns --plist mac-out/Info.plist
+          --signAppIdentity "-" --signEntitlements build/mac/MusicSoftware.entitlements --releaseNotes release-notes.md
+
+      - name: インストーラーと更新パッケージを作成（開発者版のチャネル）
+        run: >-
+          vpk pack --channel ${{ matrix.channel }}-dev --packId "$PACK_ID" --packVersion "$VERSION" --packDir publish
+          --mainExe "$MAC_MAIN_EXE" --packTitle "$PACK_TITLE" --icon build/mac/MusicSoftware.icns --plist mac-out/Info.plist
+          --signAppIdentity "-" --signEntitlements build/mac/MusicSoftware.entitlements --releaseNotes release-notes.md
+
+      - name: 作ったファイルを公開のジョブへ渡す
+        uses: actions/upload-artifact@v4
+        with:
+          name: releases-${{ matrix.rid }}
+          path: Releases
+
+  # ── 4. 全部そろったら、同じ GitHub Release に公開する ──
+  publish:
+    needs: [prepare, windows, mac]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      STABLE: ${{ needs.prepare.outputs.stable }}
+      REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: .NET 10 を準備
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Velopack のツールを準備
+        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
+
+      - name: 作ったファイルを1つのフォルダに集める
+        uses: actions/download-artifact@v4
+        with:
+          pattern: releases-*
+          path: Releases
+          merge-multiple: true
+
+      # 最初の1回でリリースを作り、残りのチャネルは --merge で同じリリースに足す（ファイル名にチャネル名が付くので混ざらない）
       - name: GitHub Releases に公開（安定版。通常のリリース）
-        if: steps.version.outputs.stable == 'true'
-        run: vpk upload github --channel win --repoUrl ${{ github.server_url }}/${{ github.repository }} --publish --releaseName "${{ env.PACK_TITLE }} ${{ steps.version.outputs.value }}" --tag v${{ steps.version.outputs.value }} --targetCommitish ${{ github.sha }} --token ${{ secrets.GITHUB_TOKEN }}
-
-      - name: 同じリリースに開発者版のチャネルの更新パッケージも追加（安定版）
-        if: steps.version.outputs.stable == 'true'
-        run: vpk upload github --channel dev --merge --repoUrl ${{ github.server_url }}/${{ github.repository }} --publish --releaseName "${{ env.PACK_TITLE }} ${{ steps.version.outputs.value }}" --tag v${{ steps.version.outputs.value }} --targetCommitish ${{ github.sha }} --token ${{ secrets.GITHUB_TOKEN }}
+        if: env.STABLE == 'true'
+        run: |
+          set -euo pipefail
+          name="$PACK_TITLE $VERSION"
+          vpk "[win]" upload github --channel win --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
+          vpk "[win]" upload github --channel dev --merge --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
+          for ch in osx-x64 osx-x64-dev osx-arm64 osx-arm64-dev; do
+            vpk "[osx]" upload github --channel "$ch" --merge --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
+          done
 
       - name: GitHub Releases に公開（開発者版。プレリリース）
-        if: steps.version.outputs.stable != 'true'
-        run: vpk upload github --channel dev --pre --repoUrl ${{ github.server_url }}/${{ github.repository }} --publish --releaseName "${{ env.PACK_TITLE }} ${{ steps.version.outputs.value }}（開発者版）" --tag v${{ steps.version.outputs.value }} --targetCommitish ${{ github.sha }} --token ${{ secrets.GITHUB_TOKEN }}
+        if: env.STABLE != 'true'
+        run: |
+          set -euo pipefail
+          name="$PACK_TITLE $VERSION（開発者版）"
+          vpk "[win]" upload github --channel dev --pre --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
+          for ch in osx-x64-dev osx-arm64-dev; do
+            vpk "[osx]" upload github --channel "$ch" --merge --pre --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
+          done

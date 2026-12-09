@@ -51,9 +51,9 @@
     <ProjectReference Include="..\Modes\Player\MusicSoftware.Player\MusicSoftware.Player.csproj" />
     <ProjectReference Include="..\Modes\Synth\MusicSoftware.Synth\MusicSoftware.Synth.csproj" />
     <ProjectReference Include="..\Modes\Sequencer\MusicSoftware.Sequencer\MusicSoftware.Sequencer.csproj" />
-    <ProjectReference Include="..\Modes\Recorder\MusicSoftware.Recorder\MusicSoftware.Recorder.csproj" />
+    <ProjectReference Include="..\Modes\Recorder\MusicSoftware.Recorder.Avalonia\MusicSoftware.Recorder.Avalonia.csproj" />
     <ProjectReference Include="..\Modes\Sampler\MusicSoftware.Sampler\MusicSoftware.Sampler.csproj" />
-    <ProjectReference Include="..\Modes\AudioEdit\MusicSoftware.AudioEdit\MusicSoftware.AudioEdit.csproj" />
+    <ProjectReference Include="..\Modes\AudioEdit\MusicSoftware.AudioEdit.Avalonia\MusicSoftware.AudioEdit.Avalonia.csproj" />
     <ProjectReference Include="..\Modes\Browser\MusicSoftware.Browser\MusicSoftware.Browser.csproj" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">

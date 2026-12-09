@@ -1,0 +1,111 @@
+using System.Windows;
+using System.Windows.Threading;
+using MusicSoftware.Shared.Wpf.Theme;
+
+namespace MusicSoftware.Shared.Wpf.Tests;
+
+/// <summary>
+/// 親（オーナー）のある小さい窓を閉じたとき、親の窓が前に出るか（WindowTheme.Install で付く処理）のテスト。
+/// 判定の全組み合わせは Core の OwnerActivationRuleTests。ここでは本物の窓で、WPF に正しくつながっているかを確かめる。
+/// 仕様は docs/tests/共通基盤_テスト仕様書.md の「小さい窓を閉じたときの親の窓」を参照。
+/// </summary>
+public class OwnerActivationTests
+{
+    /// <summary>たまっている画面の処理（Loaded・活性化など）を済ませる。</summary>
+    private static void Flush()
+        => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));
+
+    private static Window NewWindow(string title) => new()
+    {
+        Title = title,
+        Width = 200,
+        Height = 150,
+        ShowActivated = true,
+        ShowInTaskbar = false,
+        WindowStartupLocation = WindowStartupLocation.CenterScreen,
+    };
+
+    [Fact]
+    public void 親のある窓を閉じる_親の窓が前に出る()
+        => Sta.Run(() =>
+        {
+            WindowTheme.Install();
+            Window owner = NewWindow("親");
+            owner.Show();
+            Flush();
+            Window child = NewWindow("子");
+            child.Owner = owner;
+            child.Show();
+            child.Activate();
+            Flush();
+
+            child.Close();
+            Flush();
+
+            Assert.True(owner.IsActive);
+            owner.Close();
+        });
+
+    [Fact]
+    public void 閉じるのを取り消した_子の窓は残り親は前に出ない()
+        => Sta.Run(() =>
+        {
+            WindowTheme.Install();
+            Window owner = NewWindow("親");
+            owner.Show();
+            Flush();
+            Window child = NewWindow("子");
+            child.Owner = owner;
+            bool allowClose = false;
+            child.Closing += (_, e) => e.Cancel = !allowClose; // 窓自身の取り消し（表示前に付けるので先に呼ばれる）
+            child.Show();
+            child.Activate();
+            Flush();
+
+            child.Close();
+            Flush();
+
+            Assert.True(child.IsVisible);
+            Assert.False(owner.IsActive);
+            allowClose = true;
+            child.Close();
+            owner.Close();
+        });
+
+    [Fact]
+    public void 親が最小化されている_最小化のまま戻さない()
+        => Sta.Run(() =>
+        {
+            WindowTheme.Install();
+            Window owner = NewWindow("親");
+            owner.Show();
+            Flush();
+            Window child = NewWindow("子");
+            child.Owner = owner;
+            child.Show();
+            Flush();
+            owner.WindowState = WindowState.Minimized;
+            Flush();
+
+            child.Close();
+            Flush();
+
+            Assert.Equal(WindowState.Minimized, owner.WindowState);
+            owner.Close();
+        });
+
+    [Fact]
+    public void 親のない窓を閉じる_何も起きない()
+        => Sta.Run(() =>
+        {
+            WindowTheme.Install();
+            Window window = NewWindow("単独");
+            window.Show();
+            Flush();
+
+            window.Close();
+            Flush();
+
+            Assert.False(window.IsVisible);
+        });
+}

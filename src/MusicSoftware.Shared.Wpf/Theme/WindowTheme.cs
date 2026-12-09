@@ -1,12 +1,16 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using MusicSoftware.Core.ViewModels;
 
 namespace MusicSoftware.Shared.Wpf.Theme;
 
 /// <summary>
 /// すべてのウィンドウ（メイン・設定・各モードの小窓）に暗い地と文字色を付け、Windows のタイトルバーも暗くする。
 /// WPF の暗黙のスタイル（TargetType="Window"）は Window を継承したクラスには効かないため、クラスハンドラーで付ける。
+/// あわせて、親（オーナー）のある小さい窓を閉じるときに親の窓を前に出す（閉じたあとに別のアプリが前に出て、
+/// メイン画面が裏に隠れるのを防ぐ。判定は <see cref="OwnerActivationRule"/>）。
 /// </summary>
 public static class WindowTheme
 {
@@ -47,6 +51,34 @@ public static class WindowTheme
         if (sender is Window window && ReferenceEquals(e.OriginalSource, window))
         {
             Apply(window);
+
+            // Loaded は表示し直すたびに来るので、付け直して二重にならないようにする
+            window.Closing -= OnWindowClosing;
+            window.Closing += OnWindowClosing;
+        }
+    }
+
+    /// <summary>
+    /// 親のある窓が閉じるとき、まだ表示中のうちに親を前に出す（閉じた後では Windows が別の窓を選んだ後になる）。
+    /// Loaded の後に付けるので、窓自身の Closing の処理（取り消しを含む）より後に呼ばれる。
+    /// </summary>
+    internal static void OnWindowClosing(object? sender, CancelEventArgs e)
+    {
+        if (sender is not Window window)
+        {
+            return;
+        }
+
+        Window? owner = window.Owner;
+        bool activate = OwnerActivationRule.ShouldActivateOwner(
+            hasOwner: owner is not null,
+            ownerVisible: owner?.IsVisible == true,
+            ownerMinimized: owner?.WindowState == WindowState.Minimized,
+            modal: ComponentDispatcher.IsThreadModal,
+            cancelled: e.Cancel);
+        if (activate)
+        {
+            owner!.Activate();
         }
     }
 

@@ -1,3 +1,4 @@
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Player.Download;
 using MusicSoftware.Player.Tests.Fakes;
 
@@ -28,7 +29,7 @@ public class YouTubeImportViewModelTests
         Assert.Equal(string.Empty, vm.Url);
         Assert.Equal(string.Empty, vm.UrlError);
         Assert.Equal(DownloadFormat.AudioM4a, vm.Format);
-        Assert.Equal(DownloadFormats.All, vm.FormatChoices);
+        Assert.Equal(DownloadFormats.ChoicesFor(OsInfo.Current), vm.FormatChoices);   // 動いている OS の選択肢（Mac の CI では MP3 なし）
         Assert.Equal(YouTubeFixture.DefaultFolder, vm.SaveFolder);
         Assert.False(vm.IsBusy);
         Assert.False(vm.CanDownload);
@@ -39,6 +40,25 @@ public class YouTubeImportViewModelTests
         Assert.False(vm.CancelCommand.CanExecute(null));
         Assert.True(vm.UpdateNowCommand.CanExecute(null));
         Assert.True(vm.ChangeFolderCommand.CanExecute(null));
+    }
+
+    /// <summary>
+    /// OS ごとの選択肢と、保存された形式の扱い。
+    /// 判定「定義にある値 &amp;&amp; この OS の選択肢にある」の複数条件網羅（真・真／真・偽／偽・—（短絡））。
+    /// </summary>
+    [Theory]
+    [InlineData(OsKind.Windows, DownloadFormat.AudioMp3, DownloadFormat.AudioMp3)]   // 真・真（Windows は MP3 を使える）
+    [InlineData(OsKind.MacOS, DownloadFormat.VideoMp4, DownloadFormat.VideoMp4)]     // 真・真（Mac でも MP4 は使える）
+    [InlineData(OsKind.MacOS, DownloadFormat.AudioMp3, DownloadFormat.AudioM4a)]     // 真・偽（Mac の MP3 は M4A に戻す）
+    [InlineData(OsKind.MacOS, (DownloadFormat)99, DownloadFormat.AudioM4a)]          // 偽（知らない形式は M4A）
+    public void 作成_OSで使えない形式は既定に戻す(OsKind os, DownloadFormat saved, DownloadFormat expected)
+    {
+        _f.Player.Settings.Sections[YouTubeImportViewModel.SettingsSection] = new YouTubeImportSettings { Format = saved };
+
+        var vm = new YouTubeImportViewModel(_f.Context, _f.Deps, _ => { }, os);
+
+        Assert.Equal(expected, vm.Format);
+        Assert.Equal(DownloadFormats.ChoicesFor(os), vm.FormatChoices);
     }
 
     [Theory]

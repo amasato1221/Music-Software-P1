@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Diagnostics;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.ViewModels;
 
 namespace MusicSoftware.Player.Download;
@@ -50,7 +51,8 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
     /// <param name="context">共通サービス</param>
     /// <param name="deps">部品</param>
     /// <param name="addToPlaylist">音声を保存したときにプレイリストへ追加する処理</param>
-    public YouTubeImportViewModel(ModeContext context, YouTubeImportDependencies deps, Action<IReadOnlyList<string>> addToPlaylist)
+    /// <param name="os">動いている OS（形式の選択肢を決める。省くと今の OS。テストで Mac を確かめるために渡せる）</param>
+    public YouTubeImportViewModel(ModeContext context, YouTubeImportDependencies deps, Action<IReadOnlyList<string>> addToPlaylist, OsKind? os = null)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _deps = deps ?? throw new ArgumentNullException(nameof(deps));
@@ -58,7 +60,9 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
         _service = new YtDlpService(deps, context.Logger);
 
         _settings = context.Settings.Load<YouTubeImportSettings>(SettingsSection);
-        _format = Enum.IsDefined(_settings.Format) ? _settings.Format : DownloadFormat.AudioM4a;
+        FormatChoices = DownloadFormats.ChoicesFor(os ?? OsInfo.Current);
+        // 定義にない値や、この OS で使えない形式（Mac の MP3）が保存されていたら M4A にする
+        _format = Enum.IsDefined(_settings.Format) && FormatChoices.Contains(_settings.Format) ? _settings.Format : DownloadFormat.AudioM4a;
         _saveFolder = string.IsNullOrWhiteSpace(_settings.SaveFolder) ? deps.DefaultSaveFolder : _settings.SaveFolder;
 
         DownloadCommand = new RelayCommand(() => _ = DownloadAsync(), () => CanDownload);
@@ -102,7 +106,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>形式の選択肢</summary>
-    public IReadOnlyList<DownloadFormat> FormatChoices => DownloadFormats.All;
+    public IReadOnlyList<DownloadFormat> FormatChoices { get; }
 
     /// <summary>保存先</summary>
     public string SaveFolder

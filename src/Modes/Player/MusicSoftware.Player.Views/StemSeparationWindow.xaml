@@ -106,6 +106,8 @@
                 </Button>
                 <Button Content="⏹ 停止" Command="{Binding StopCommand}" />
                 <Button Content="今の聞こえ方で書き出す…" Command="{Binding ExportMixCommand}" ToolTip="ミュート・ソロ・音量を反映して1つの WAV にし、プレイリストに追加します（カラオケ用の伴奏など）" />
+                <Button Content="トラックに変換…" Click="OnConvertToTracks" IsEnabled="{Binding CanConvertToTracks}"
+                        ToolTip="パートを音符（MIDI）などにして、シーケンサーのトラックとして追加します" />
             </WrapPanel>
         </StackPanel>
     </StackPanel>

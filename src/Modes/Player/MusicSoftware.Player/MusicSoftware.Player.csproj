@@ -12,6 +12,10 @@
     <PackageReference Include="Microsoft.ML.OnnxRuntime" />
   </ItemGroup>
   <ItemGroup>
+    <!-- 採譜の AI モデル Basic Pitch（Spotify、Apache-2.0）。アプリのフォルダの Models\BasicPitch に入れる -->
+    <None Include="Models\BasicPitch\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="MusicSoftware.Player.Tests" />
   </ItemGroup>
 </Project>

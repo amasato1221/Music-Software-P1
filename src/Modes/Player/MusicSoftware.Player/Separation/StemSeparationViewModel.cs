@@ -312,6 +312,35 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         return true;
     }
 
+    /// <summary>分離したパートをトラックに変換できるか（部品があり、パートを読み込んでいて、処理中でない）</summary>
+    public bool CanConvertToTracks => _deps.TrackConversion is not null && HasStems && !_isBusy;
+
+    /// <summary>
+    /// 分離したパートをトラックに変える画面の状態を作る。変換できないときは null。
+    /// </summary>
+    public Transcription.StemToTracksViewModel? CreateTrackConversion()
+    {
+        if (!CanConvertToTracks)
+        {
+            return null;
+        }
+
+        (Transcription.StemTrackConverterRegistry registry, Transcription.TranscriptionServices services) = _deps.TrackConversion!.Value;
+        string song = _resultFolder is null ? "曲" : Path.GetFileName(_resultFolder.TrimEnd('\\', '/'));
+        return new Transcription.StemToTracksViewModel(_context, new Transcription.StemTrackConversionOptions
+        {
+            Stems = Stems.Select(s => (s.Kind, s.Path)).ToList(),
+            SongName = song,
+            Registry = registry,
+            Services = services,
+            Settings = _settings,
+            SaveSettings = SaveState,
+            CheckRuntime = _deps.CheckRuntime,
+            RunInBackground = _deps.RunInBackground,
+            OpenWrite = _deps.OpenWrite,
+        });
+    }
+
     /// <summary>今の聞こえ方で1つの WAV に書き出し、プレイリストに追加する。</summary>
     public async Task ExportMixAsync()
     {
@@ -604,6 +633,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     private void NotifyStems()
     {
         OnPropertyChanged(nameof(HasStems));
+        OnPropertyChanged(nameof(CanConvertToTracks));
         OnPropertyChanged(nameof(IsPlaying));
         OnPropertyChanged(nameof(DurationSeconds));
         OnPropertyChanged(nameof(PositionSeconds));
@@ -616,6 +646,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     private void RaiseCommands()
     {
         OnPropertyChanged(nameof(CanSeparate));
+        OnPropertyChanged(nameof(CanConvertToTracks));
         ChooseFileCommand.RaiseCanExecuteChanged();
         SeparateCommand.RaiseCanExecuteChanged();
         CancelCommand.RaiseCanExecuteChanged();

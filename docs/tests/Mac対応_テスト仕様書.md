@@ -1,9 +1,9 @@
-# Mac対応（段階2：OS ごとの部品） テスト仕様書・結果
+# Mac対応（段階2：OS ごとの部品／段階3：画面の共通部品） テスト仕様書・結果
 
 | 項目 | 内容 |
 |---|---|
 | 対象 | Mac対応設計書（DOC-07）の段階2。`MusicSoftware.Core/Platform`（`OsInfo`・`AppPaths`・`IDesktopShell`）、`MusicSoftware.Audio/Platform`（`IAudioFileReaders`・`BasicAudioFileReaders`・`AudioFileStreams`・`IMp3FileEncoder`・`PlatformServices`）、`ModeContext` の追加項目、各モードの `Platform*` 部品、`MusicSoftware.Platform.Windows`、`MusicSoftware.Platform.Mac` |
-| 版数 | 1.0 |
+| 版数 | 1.1（6章 段階3 PR 1a を追加） |
 | 実施日 | 2026-12-09 |
 | 実行環境 | .NET SDK 10.0.115（Linux）/ xUnit / coverlet。Windows 用の部品は Windows の CI、Mac の機能を実際に使うテストは macOS の CI（Intel：macos-15-intel、Apple シリコン：macos-latest）で実行 |
 | 実行コマンド | `dotnet test MusicSoftware.slnx --collect:"XPlat Code Coverage"` |
@@ -144,3 +144,87 @@ IOException・UnauthorizedAccessException・FormatException・InvalidDataExcepti
 | MM-05 | 録音ファイルを削除 | ごみ箱に入り、Finder から戻せる | 未実施 |
 | MM-06 | 「フォルダを開く」 | Finder でファイルが選ばれた状態で開く | 未実施 |
 | MM-07 | スマホから m4a を受け取る | WAV に変わって取り込まれる | 未実施 |
+
+## 6. 段階3 PR 1a：Avalonia の画面の共通部品（`MusicSoftware.Shared.Avalonia`）
+
+| 項目 | 内容 |
+|---|---|
+| 対象 | `src/MusicSoftware.Shared.Avalonia`（色・スタイル、つまみ・メーター・スペクトラム・波形・鍵盤、セクションの切替パネル、画面スレッド・ダイアログ・メッセージ窓、キー入力の変換、モード画面の作り方の約束事と「準備中」画面） |
+| 実施日 | 2026-12-09 |
+| 実行環境 | .NET SDK 10.0.115（Linux）/ xUnit v2 / Avalonia.Headless 12.2.1（Skia で実際に描く）/ coverlet。環境変数 `AVALONIA_TELEMETRY_OPTOUT=1` |
+| 実行コマンド | `dotnet test tests/MusicSoftware.Shared.Avalonia.Tests --collect:"XPlat Code Coverage"` |
+| 設計 | Mac対応設計書 3.12 |
+
+### 6.1 結果の概要
+
+| テストクラス | 件数 | 成功 | 失敗 |
+|---|---:|---:|---:|
+| `ThemeTests`・`ThemeStyleTests`（DawPalette と同じ色、ペン、トラック色の変換、名前付きスタイルの部品を描く） | 10 | 10 | 0 |
+| `KnobControlTests`（ドラッグ・Shift の細かい操作・ホイール・ダブルクリック・つかみを失ったとき） | 19 | 19 | 0 |
+| `DrawingControlTests`（メーター・スペクトラム・波形の描画とシーク） | 16 | 16 | 0 |
+| `PianoKeyboardViewTests`（強さ・黒鍵を先に調べる・押す／なぞる／離す・右ボタン） | 10 | 10 | 0 |
+| `SectionPagerTests`（収まるとき・ページ分け・折り返し・あとから追加・幅の制限なし・空） | 7 | 7 | 0 |
+| `InputAndModesTests`（キー名を WPF と同じにする・Mac の ⌘ を Ctrl として扱う・表記・繰り返し・準備中の画面） | 31 | 31 | 0 |
+| `ServicesTests`（画面スレッドへの依頼・絞り込みの変換・モーダルの待ち方・メッセージ窓・ファイル選択） | 31 | 31 | 0 |
+| 合計 | 124 | 124 | 0 |
+
+- 行（C0）・分岐（C1）は自作のコードすべてで 100%。カバレッジの表で 100% にならないのは、Avalonia が `DarkTheme.axaml` から自動で作る読み込み用のコード（分岐 50%）だけ。
+- `dotnet build MusicSoftware.slnx --no-incremental -warnaserror` で警告 0。既存のテストに失敗なし。
+- ヘッドレスのテストでは `Ui.Run` を呼ぶたびに画面のスレッドが作り直されるため、画面の処理は 1 回の `Ui.Run` の中で終える。
+- 画面のスレッドはテスト全体で一つなので、テストクラスは並行して動かさない（`CollectionBehavior(DisableTestParallelization = true)`）。並行させると Windows の CI で画面のスレッドの準備が重なって失敗した。
+
+### 6.2 KeyMapping.IsCtrl（Mac は ⌘、それ以外は Ctrl を見る）
+
+| OS | ⌘（Meta） | Ctrl | 結果 | テスト |
+|---|---|---|---|---|
+| macOS | 真 | 真 | 真 | `MacではコマンドキーをCtrlとして扱う` |
+| macOS | 真 | 偽 | 真 | 同上 |
+| macOS | 偽 | 真 | 偽 | 同上 |
+| macOS | 偽 | 偽 | 偽 | 同上 |
+| Windows | 真 | 真 | 真 | 同上 |
+| Windows | 真 | 偽 | 偽 | 同上 |
+| Windows | 偽 | 真 | 真 | 同上 |
+| Windows | 偽 | 偽 | 偽 | 同上 |
+
+### 6.3 MessageWindow.ShowAsync（`owner is not null && owner.IsVisible` のときだけ親の上にモーダルで出す）
+
+| 親がある | 親が見えている | 出し方 | テスト |
+|---|---|---|---|
+| 偽 | ― | 単独のウィンドウ | `親がないときと隠れているときは単独のウィンドウで出す` |
+| 真 | 偽 | 単独のウィンドウ | 同上 |
+| 真 | 真 | 親の上にモーダル | `確認ははいでtrue`・`確認はいいえとEscでfalse` |
+
+### 6.4 FileDialogFilter.DefaultExtension（`"*." で始まる && 長さ > 2 && 3文字目以降に * がない`）
+
+| 絞り込み | "*." で始まる | 長さ > 2 | 後ろに * がない | 結果 |
+|---|---|---|---|---|
+| （なし） | ― | ― | ― | null |
+| `abc.wav` | 偽 | ― | ― | null |
+| `*` | 偽 | ― | ― | null |
+| `*.` | 真 | 偽 | ― | null |
+| `*.*` | 真 | 真 | 偽 | null |
+| `*.w*v` | 真 | 真 | 偽 | null |
+| `*.wav` | 真 | 真 | 真 | `wav` |
+
+テストは `保存のときの拡張子`。
+
+### 6.5 WaveformView のシーク（`ratio is double && SeekCommand?.CanExecute(r) == true`）
+
+| 位置を求められる（幅あり） | 命令がある | 実行できる | シーク | テスト |
+|---|---|---|---|---|
+| 偽 | ― | ― | しない | `波形の幅がなくなったらシークしない` |
+| 真 | 偽 | ― | しない | `波形は右ボタン_実行できない命令_命令なしではシークしない` |
+| 真 | 真 | 偽 | しない | 同上 |
+| 真 | 真 | 真 | する | `波形を押してなぞるとシークする` |
+
+### 6.6 その他の複合条件
+
+| 場所 | 条件 | 通した組み合わせ |
+|---|---|---|
+| `SpectrumView.BarRects` | `values is null \|\| 長さ 0 \|\| 幅 <= 0` | null／空／幅 0／すべて偽（`スペクトラムの棒がないとき`・`スペクトラムの棒は範囲に収めすき間を空ける`） |
+| `WaveformView` の描画 | `peaks.Length > 0 && 幅 > 0` | 波形なし／波形あり・幅あり（`波形を描ける`）。幅 0 の場合は描画自体が呼ばれない |
+| `PianoKeyboardView.HitTestNote` | 黒鍵か && 黒鍵の範囲内 → 白鍵か && 白鍵の範囲内 | 黒鍵の上／黒鍵の下の白鍵／鍵盤の外（`黒鍵を先に調べ鍵盤の外はマイナス1`） |
+| `PianoKeyboardView` の描画 | `押されている \|\| マウスの鍵盤` | 押されている・マウス・どちらでもない（`押された鍵盤とマウスの鍵盤を描ける`） |
+| `SectionPager` の名前 | `Title が空 && 見出し付きの部品` | Title あり／見出し付き／どちらもない（番号）（`名前はTitle_見出し_番号の順に使う`） |
+| `SectionPager` の切替ボタン | `更新中でない && 押されたボタン` | 更新中・押されていない・押された（`収まらないときはページに分けボタンで切り替える`） |
+| `SectionPager` の最初のセクション | `ページ番号 < ページ数 && そのページが空でない` | ページあり／セクションなし（`セクションがないときも動く`） |

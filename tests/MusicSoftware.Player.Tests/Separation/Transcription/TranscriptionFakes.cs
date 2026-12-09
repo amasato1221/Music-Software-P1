@@ -139,8 +139,16 @@ public sealed class ConversionFixture
         TrackImportSink = Sink,
     };
 
+    /// <summary>使う一覧を差し替える（null なら偽物3つ）</summary>
+    public StemTrackConverterRegistry? RegistryOverride { get; set; }
+
     public StemTrackConverterRegistry Registry()
     {
+        if (RegistryOverride is not null)
+        {
+            return RegistryOverride;
+        }
+
         var registry = new StemTrackConverterRegistry();
         registry.Register(Drums).Register(Pitched).Register(Audio);
         return registry;

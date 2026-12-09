@@ -12,7 +12,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
     /// <summary>設定の区画</summary>
     public const string SettingsSection = "player.youtube";
 
-    /// <summary>画面に常に出す注意</summary>
+    /// <summary>利用上の注意（初回の同意のあとは画面に出さず、「ヘルプ → 利用上の注意」で読める）</summary>
     public const string NoticeText =
         "自分が権利を持つ動画、または権利者がダウンロードを許可している動画だけに使ってください。"
         + "YouTube の利用規約はダウンロードを原則禁じています。違法にアップロードされたものと知りながらのダウンロードは、私的利用でも違法になることがあります（著作権法）。";

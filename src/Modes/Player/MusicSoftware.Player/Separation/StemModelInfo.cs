@@ -30,6 +30,10 @@ public static class StemModelInfo
     /// <summary>取得前に出す確認（大きさ・許諾・使い方の注意）</summary>
     public const string DownloadConfirmMessage =
         "パート分離には AI モデル（" + DisplayName + "）が必要です。初回だけインターネットから取得します（百数十 MB 程度）。\n\n"
-        + "このモデルの重みは研究目的のデータで学習されており、作者は商用利用の許諾を示していません。個人で楽しむ範囲で使ってください。"
+        + LicenseNoticeText
         + "分離した音も元の曲の著作権の対象です。\n\n取得しますか？";
+
+    /// <summary>モデルの利用条件の注意（取得前の確認と「ヘルプ → 利用上の注意」で使う）</summary>
+    public const string LicenseNoticeText =
+        "このモデルの重みは研究目的のデータで学習されており、作者は商用利用の許諾を示していません。個人で楽しむ範囲で使ってください。";
 }

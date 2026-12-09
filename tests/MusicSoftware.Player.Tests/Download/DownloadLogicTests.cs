@@ -1,3 +1,4 @@
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Player.Download;
 
 namespace MusicSoftware.Player.Tests.Download;
@@ -67,6 +68,15 @@ public class DownloadLogicTests
         Assert.Throws<ArgumentOutOfRangeException>(() => ((DownloadFormat)99).DisplayName());
     }
 
+    /// <summary>OS ごとの形式の選択肢（判定「Mac か」の真・偽。偽は Windows とそれ以外）。</summary>
+    [Fact]
+    public void 形式の選択肢_MacはMP3なし_それ以外は全部()
+    {
+        Assert.Equal([DownloadFormat.AudioM4a, DownloadFormat.VideoMp4], DownloadFormats.ChoicesFor(OsKind.MacOS));
+        Assert.Same(DownloadFormats.All, DownloadFormats.ChoicesFor(OsKind.Windows));
+        Assert.Same(DownloadFormats.All, DownloadFormats.ChoicesFor(OsKind.Other));
+    }
+
     // ───────────── YouTubeToolPaths ─────────────
 
     [Fact]
@@ -78,6 +88,38 @@ public class DownloadLogicTests
         Assert.Equal(Path.Combine("A", "tools", "ffmpeg", "ffmpeg.exe"), p.FfmpegExe);
         Assert.Equal(Path.Combine("A", "tools", "deno", "deno.exe"), p.DenoPath);
         Assert.Equal(Path.Combine("D", "tools", "yt-dlp.exe"), p.UpdatableYtDlp);
+    }
+
+    /// <summary>
+    /// OS ごとの実行ファイル名（判定「OS が Windows か」の真・偽。偽は Mac と、それ以外の両方）。
+    /// </summary>
+    [Theory]
+    [InlineData(OsKind.Windows, ".exe")]
+    [InlineData(OsKind.MacOS, "")]
+    [InlineData(OsKind.Other, "")]
+    public void ツールの場所_OSに合った実行ファイル名(OsKind os, string ext)
+    {
+        YouTubeToolPaths p = YouTubeToolPaths.FromFolders("A", "D", os);
+        Assert.Equal(ext, p.ExecutableExtension);
+        Assert.Equal(Path.Combine("A", "tools", "yt-dlp", "yt-dlp" + ext), p.BundledYtDlp);
+        Assert.Equal(Path.Combine("A", "tools", "ffmpeg"), p.FfmpegFolder);
+        Assert.Equal(Path.Combine("A", "tools", "ffmpeg", "ffmpeg" + ext), p.FfmpegExe);
+        Assert.Equal(Path.Combine("A", "tools", "deno", "deno" + ext), p.DenoPath);
+        Assert.Equal(Path.Combine("D", "tools", "yt-dlp" + ext), p.UpdatableYtDlp);
+    }
+
+    [Fact]
+    public void ツールの場所_OSを指定しないときはWindowsと同じ()
+    {
+        Assert.Equal(YouTubeToolPaths.FromFolders("A", "D", OsKind.Windows), YouTubeToolPaths.FromFolders("A", "D"));
+    }
+
+    [Fact]
+    public void ツールの場所_直接作るときの拡張子の既定はexe()
+    {
+        var p = new YouTubeToolPaths("y", "f", "d", "u");
+        Assert.Equal(".exe", p.ExecutableExtension);
+        Assert.Equal(Path.Combine("f", "ffmpeg.exe"), p.FfmpegExe);
     }
 
     // ───────────── YtDlpVersion ─────────────

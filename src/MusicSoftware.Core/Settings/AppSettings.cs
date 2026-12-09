@@ -1,4 +1,5 @@
 using MusicSoftware.Core.PhoneImport;
+using MusicSoftware.Core.Update;
 
 namespace MusicSoftware.Core.Settings;
 
@@ -28,6 +29,9 @@ public sealed class AppSettings
 
     /// <summary>起動時に自動で更新を確認するか</summary>
     public bool AutoUpdate { get; set; } = true;
+
+    /// <summary>更新を受け取る系統（既定は安定版。開発者版はプレビュー版も受け取る）</summary>
+    public UpdateChannel UpdateChannel { get; set; } = UpdateChannel.Stable;
 
     /// <summary>最後に「この版の変更点」を確認した版（記録がなければ null）</summary>
     public string? LastSeenVersion { get; set; }

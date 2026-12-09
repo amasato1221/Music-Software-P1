@@ -54,7 +54,22 @@
             </Grid>
         </GroupBox>
         <GroupBox Header="自動更新" Padding="8" Margin="0,8,0,0">
-            <CheckBox Content="起動時に新しいバージョンを確認して自動で更新する" IsChecked="{Binding AutoUpdate}" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <CheckBox Grid.ColumnSpan="2" Content="起動時に新しいバージョンを確認して自動で更新する" IsChecked="{Binding AutoUpdate}" />
+                <TextBlock Grid.Row="1" Text="受け取る版" VerticalAlignment="Center" Margin="0,6,0,0" />
+                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding UpdateChannels}" SelectedItem="{Binding UpdateChannel}" Margin="0,6,0,0" />
+                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="開発者版は、安定版より先に新しい機能を試せる版です。不具合が残っていることがあります。開発者版から安定版に戻した場合は、版を戻さず、次の安定版が出たときに安定版へ切り替わります。" />
+            </Grid>
         </GroupBox>
         <GroupBox Header="不具合の情報" Padding="8" Margin="0,8,0,0">
             <StackPanel>

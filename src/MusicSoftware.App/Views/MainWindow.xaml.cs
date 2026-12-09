@@ -564,6 +564,12 @@ public partial class MainWindow : Window
 
         _shell.ApplySettings(updated);
         _services.PhoneImport.Coordinator.OnSettingsChanged();
+
+        // 更新の系統（安定版／開発者版）を変えたら、新しい系統で確認し直す（自動更新が OFF なら確認しない）
+        if (vm.UpdateChannelChanged)
+        {
+            _ = _shell.CheckForUpdateAsync(manual: false);
+        }
     }
 
     private void OnOutputDeviceClick(object sender, RoutedEventArgs e)

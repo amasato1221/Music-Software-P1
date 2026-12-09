@@ -33,7 +33,8 @@ public abstract record ImportedTrack(string Name)
 /// <param name="InstrumentPreset">音色名の希望（受け取る側に無ければ既定の音色になる。null は既定）</param>
 /// <param name="IsDrum">ドラムのトラックか（ノート番号は GM ドラムの並び）</param>
 /// <param name="Notes">音符</param>
-public sealed record NoteTrackImport(string Name, string? InstrumentPreset, bool IsDrum, IReadOnlyList<ImportedNote> Notes)
+/// <param name="Volume">トラックの音量の希望（0～1。原曲のパートの大きさの比に合わせる。null は受け取る側の既定）</param>
+public sealed record NoteTrackImport(string Name, string? InstrumentPreset, bool IsDrum, IReadOnlyList<ImportedNote> Notes, double? Volume = null)
     : ImportedTrack(Name)
 {
     /// <inheritdoc />

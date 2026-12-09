@@ -8,7 +8,8 @@ namespace MusicSoftware.Player.Separation.Transcription;
 /// <param name="FilePath">分離した WAV</param>
 /// <param name="Tempo">テンポ（BPM）</param>
 /// <param name="GridBeats">音符を揃えるグリッドの拍数（0 は揃えない）</param>
-public sealed record StemConversionRequest(StemKind Stem, string FilePath, double Tempo, double GridBeats);
+/// <param name="LeadInBeats">曲の頭の前に足す拍数（<see cref="BeatGrid.LeadInBeats"/>。すべてのパートで同じ値にする）</param>
+public sealed record StemConversionRequest(StemKind Stem, string FilePath, double Tempo, double GridBeats, double LeadInBeats = 0);
 
 /// <summary>
 /// パートをトラックに変える方法1つ。種類を増やすときは、これを実装して <see cref="StemTrackConverterRegistry"/> に登録する。
@@ -222,11 +223,12 @@ public sealed class PitchedStemConverter : IStemTrackConverter
             notes = NoteCleanup.MakeMonophonic(notes, MinMonophonicSeconds);
         }
 
+        double loudest = notes.Count == 0 ? 0 : notes.Max(n => n.Amplitude);
         var imported = notes
             .Select(n =>
             {
-                (double start, double length) = BeatPlacement.Place(n.StartSeconds, n.EndSeconds, request.Tempo, request.GridBeats);
-                return new ImportedNote(start, length, n.Note, BeatPlacement.ToVelocity(n.Amplitude));
+                (double start, double length) = BeatPlacement.Place(n.StartSeconds, n.EndSeconds, request.Tempo, request.GridBeats, request.LeadInBeats);
+                return new ImportedNote(start, length, n.Note, BeatPlacement.ToVelocity(BeatPlacement.RelativeStrength(n.Amplitude, loudest)));
             })
             .ToList();
         return new NoteTrackImport(StemTrackNames.For(request.Stem, this), _profile.ChoosePreset(_services.IsPresetAvailable), false, imported);
@@ -285,7 +287,7 @@ public sealed class DrumStemConverter : IStemTrackConverter
         var notes = hits
             .Select(h =>
             {
-                double start = Math.Max(0, BeatPlacement.ToBeats(h.Seconds, request.Tempo));
+                double start = Math.Max(0, BeatPlacement.ToBeats(h.Seconds, request.Tempo) + request.LeadInBeats);
                 if (grid > 0)
                 {
                     start = Math.Round(start / grid) * grid;
@@ -333,6 +335,6 @@ public sealed class AudioStemConverter : IStemTrackConverter
     {
         ArgumentNullException.ThrowIfNull(request);
         progress?.Report(1);
-        return new AudioTrackImport(StemTrackNames.For(request.Stem, this), request.FilePath);
+        return new AudioTrackImport(StemTrackNames.For(request.Stem, this), request.FilePath, request.LeadInBeats);
     }
 }

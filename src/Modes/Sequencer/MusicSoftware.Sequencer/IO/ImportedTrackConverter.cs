@@ -60,6 +60,12 @@ public static class ImportedTrackConverter
             IsDrum = source.IsDrum,
         };
 
+        // 音量の希望があれば 0～1 に収めて使う（なければトラックの既定）
+        if (source.Volume is { } volume)
+        {
+            track.Volume = (float)Math.Clamp(volume, 0, 1);
+        }
+
         foreach (ImportedNote note in source.Notes)
         {
             if (note.StartBeat < 0 || note.LengthBeats <= 0)

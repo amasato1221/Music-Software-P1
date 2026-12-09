@@ -19,7 +19,7 @@ public static class TempoEstimator
     /// </summary>
     /// <param name="novelty">立ち上がりの強さ（フレームごと）</param>
     /// <param name="frameSeconds">1フレームの秒数</param>
-    /// <returns>BPM（整数に丸める）。音がほとんどないときは <see cref="DefaultTempo"/></returns>
+    /// <returns>BPM（小数第2位に丸める。細かい値と拍の位置は <see cref="BeatGridEstimator.Fit"/> で求める）。音がほとんどないときは <see cref="DefaultTempo"/></returns>
     public static double Estimate(IReadOnlyList<float> novelty, double frameSeconds)
     {
         ArgumentNullException.ThrowIfNull(novelty);
@@ -78,7 +78,7 @@ public static class TempoEstimator
             refined = bestLag + 0.5 * (a - c) / (a - 2 * b + c);
         }
 
-        return Math.Round(Math.Clamp(60 / (refined * frameSeconds), MinTempo, MaxTempo));
+        return Math.Round(Math.Clamp(60 / (refined * frameSeconds), MinTempo, MaxTempo), 2);
     }
 
     /// <summary>前後2フレームで重み 1・2・3・2・1 の平均をとる（端は届く範囲だけ）。</summary>

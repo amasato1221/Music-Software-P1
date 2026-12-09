@@ -191,6 +191,93 @@ public sealed class StemToTracksViewModelTests
     }
 
     [Fact]
+    public async Task 最初の拍の位置から足す拍数を求め_すべてのパートに同じ値を渡す()
+    {
+        var f = new ConversionFixture();
+        using var vm = f.Create();
+        vm.Tempo = 120;
+        vm.FirstBeatSeconds = 0.1254;
+        Assert.Equal(0.125, vm.FirstBeatSeconds); // 小数第3位に丸める
+        Assert.Equal(0.75, vm.LeadInBeats, 9);
+        vm.FirstBeatSeconds = -1;
+        Assert.Equal(0, vm.FirstBeatSeconds);     // 負は 0
+        vm.FirstBeatSeconds = 0.125;
+
+        Assert.True(await vm.SendToSequencerAsync());
+        Assert.Equal(0.75, f.Drums.Requests.Single().LeadInBeats, 9);
+        Assert.Equal(0.75, f.Pitched.Requests.Single().LeadInBeats, 9);
+    }
+
+    [Fact]
+    public async Task 元のパートの大きさの比をMIDIのトラックの音量にする_同じパートは一度だけ測る()
+    {
+        var f = new ConversionFixture();
+        var reads = new List<(string Path, int Rate)>();
+        f.ReadMono = (path, rate, _) =>
+        {
+            reads.Add((path, rate));
+            return Enumerable.Repeat(path == "drums.wav" ? 0.4f : 0.1f, 100).ToArray();
+        };
+        f.Sink.Kinds.Add(TrackImportKind.Audio);
+        using var vm = f.Create((StemKind.Drums, "drums.wav"), (StemKind.Bass, "bass.wav"), (StemKind.Vocals, "vocals.wav"));
+        vm.Rows[2].SelectedConverter = f.Audio;
+        Assert.True(await vm.SendToSequencerAsync());
+
+        TrackImportRequest request = f.Sink.Requests.Single();
+        Assert.Equal(0.8, ((NoteTrackImport)request.Tracks[0]).Volume);   // いちばん大きい
+        Assert.Equal(0.2, ((NoteTrackImport)request.Tracks[1]).Volume);   // 1/4
+        Assert.IsType<AudioTrackImport>(request.Tracks[2]);                // 音声のままは元の大きさのまま
+        Assert.Equal(3, reads.Count(r => r.Rate == TrackLevels.SampleRate));
+
+        // もう一度送っても測り直さない
+        Assert.True(await vm.SendToSequencerAsync());
+        Assert.Equal(3, reads.Count(r => r.Rate == TrackLevels.SampleRate));
+    }
+
+    [Fact]
+    public async Task 元のパートを重ねる_MIDIにしたパートだけ同じ位置に_設定に残す()
+    {
+        var f = new ConversionFixture();
+        f.Sink.Kinds.Add(TrackImportKind.Audio);
+        using (var vm = f.Create((StemKind.Drums, "drums.wav"), (StemKind.Vocals, "vocals.wav")))
+        {
+            Assert.True(vm.CanIncludeOriginal);
+            Assert.False(vm.IncludeOriginal); // 最初はオフ
+            vm.IncludeOriginal = true;
+            vm.Rows[1].SelectedConverter = f.Audio;
+            vm.Tempo = 120;
+            vm.FirstBeatSeconds = 0.125;
+            Assert.True(await vm.SendToSequencerAsync());
+
+            TrackImportRequest request = f.Sink.Requests.Single();
+            Assert.Equal(["ドラム（drums）", "ボーカル（audio）", "ドラム（原曲）"], request.Tracks.Select(t => t.Name));
+            var original = Assert.IsType<AudioTrackImport>(request.Tracks[2]);
+            Assert.Equal(("drums.wav", 0.75), (original.FilePath, original.StartBeat));
+            Assert.True(f.StemSettings.TrackIncludeOriginal);
+        }
+
+        // 次に開いたときも残っている
+        using (var vm = f.Create((StemKind.Drums, "drums.wav")))
+        {
+            Assert.True(vm.IncludeOriginal);
+            vm.IncludeOriginal = false;
+            Assert.False(vm.IncludeOriginal);
+        }
+    }
+
+    [Fact]
+    public void 音声を受け取れない受け取り先では重ねられない()
+    {
+        var f = new ConversionFixture();
+        f.StemSettings.TrackIncludeOriginal = true; // 前回オンでも
+        using var vm = f.Create();
+        Assert.False(vm.CanIncludeOriginal);
+        Assert.False(vm.IncludeOriginal);
+        vm.IncludeOriginal = true;
+        Assert.False(vm.IncludeOriginal);
+    }
+
+    [Fact]
     public async Task 選んだパートだけを送る_何も選ばなければ知らせる()
     {
         var f = new ConversionFixture();
@@ -412,8 +499,9 @@ public sealed class StemToTracksViewModelTests
         using var vm = f.Create((StemKind.Bass, "bass.wav"), (StemKind.Drums, "drums.wav"));
         Assert.True(await vm.EstimateTempoAsync());
         Assert.Equal(("drums.wav", StemToTracksViewModel.TempoSampleRate), (readPath, readRate));
-        Assert.Equal(100, vm.Tempo);
-        Assert.Equal("テンポを 100 と推定しました（違っていたら直してください）。", vm.StatusText);
+        Assert.Equal(100, vm.Tempo, 0.1);
+        Assert.Equal(0.25, vm.FirstBeatSeconds, 0.02); // 合成した 8 ビートは 0.25 秒から始まる
+        Assert.Equal($"テンポを {vm.Tempo:0.##}、最初の拍を {vm.FirstBeatSeconds:0.###} 秒と推定しました（違っていたら直してください）。", vm.StatusText);
     }
 
     /// <summary>44.1kHz の合成音を 1/2 に間引く（テスト用の簡易な変換）</summary>

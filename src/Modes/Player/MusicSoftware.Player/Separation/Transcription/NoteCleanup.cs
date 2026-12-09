@@ -68,11 +68,12 @@ public static class BeatPlacement
     /// <param name="endSeconds">終わり（秒）</param>
     /// <param name="tempo">テンポ（BPM）</param>
     /// <param name="gridBeats">グリッドの拍数（0 は揃えない）</param>
-    public static (double StartBeat, double LengthBeats) Place(double startSeconds, double endSeconds, double tempo, double gridBeats)
+    /// <param name="leadInBeats">曲の頭の前に足す拍数（<see cref="BeatGrid.LeadInBeats"/>。曲の拍の頭を整数の拍にそろえる）</param>
+    public static (double StartBeat, double LengthBeats) Place(double startSeconds, double endSeconds, double tempo, double gridBeats, double leadInBeats = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tempo);
-        double start = Math.Max(0, ToBeats(startSeconds, tempo));
-        double end = Math.Max(start, ToBeats(endSeconds, tempo));
+        double start = Math.Max(0, ToBeats(startSeconds, tempo) + leadInBeats);
+        double end = Math.Max(start, ToBeats(endSeconds, tempo) + leadInBeats);
         if (gridBeats <= 0)
         {
             return (start, end - start);
@@ -82,6 +83,16 @@ public static class BeatPlacement
         double snappedEnd = Math.Max(snappedStart + gridBeats, Math.Round(end / gridBeats) * gridBeats);
         return (snappedStart, snappedEnd - snappedStart);
     }
+
+    /// <summary>強さの下限（パートの中でいちばん弱い音もこのくらいで鳴らす）</summary>
+    public const double MinRelativeStrength = 0.25;
+
+    /// <summary>
+    /// パートの中の音の大きさ（<paramref name="amplitude"/>）を、そのパートでいちばん大きい音（<paramref name="loudest"/>）を基準にした強さ（0.25～1）にする。
+    /// 曲全体の絶対値で決めると、静かなパートは全部弱く、強弱の差も出にくいため。
+    /// </summary>
+    public static double RelativeStrength(double amplitude, double loudest) =>
+        loudest <= 0 ? 1 : MinRelativeStrength + (1 - MinRelativeStrength) * Math.Clamp(amplitude / loudest, 0, 1);
 
     /// <summary>強さ（0～1）を MIDI の強さ（1～127）にする。</summary>
     public static int ToVelocity(double strength) => Math.Clamp((int)Math.Round(127 * strength), 1, 127);

@@ -30,6 +30,7 @@
     <Project Path="src/Modes/Sampler/MusicSoftware.Sampler/MusicSoftware.Sampler.csproj" />
   </Folder>
   <Folder Name="/src/Modes/Sequencer/">
+    <Project Path="src/Modes/Sequencer/MusicSoftware.Sequencer.Avalonia/MusicSoftware.Sequencer.Avalonia.csproj" />
     <Project Path="src/Modes/Sequencer/MusicSoftware.Sequencer.Views/MusicSoftware.Sequencer.Views.csproj" />
     <Project Path="src/Modes/Sequencer/MusicSoftware.Sequencer/MusicSoftware.Sequencer.csproj" />
   </Folder>
@@ -47,6 +48,7 @@
     <Project Path="tests/MusicSoftware.Player.Tests/MusicSoftware.Player.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Recorder.Tests/MusicSoftware.Recorder.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Sampler.Tests/MusicSoftware.Sampler.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Sequencer.Avalonia.Tests/MusicSoftware.Sequencer.Avalonia.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Sequencer.Tests/MusicSoftware.Sequencer.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Sequencer.Views.Tests/MusicSoftware.Sequencer.Views.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Shared.Avalonia.Tests/MusicSoftware.Shared.Avalonia.Tests.csproj" />

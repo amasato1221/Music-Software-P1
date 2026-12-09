@@ -1,9 +1,9 @@
-# Mac対応（段階2：OS ごとの部品／段階3：画面の共通部品） テスト仕様書・結果
+# Mac対応（段階2：OS ごとの部品／段階3：画面の共通部品とシェル） テスト仕様書・結果
 
 | 項目 | 内容 |
 |---|---|
 | 対象 | Mac対応設計書（DOC-07）の段階2。`MusicSoftware.Core/Platform`（`OsInfo`・`AppPaths`・`IDesktopShell`）、`MusicSoftware.Audio/Platform`（`IAudioFileReaders`・`BasicAudioFileReaders`・`AudioFileStreams`・`IMp3FileEncoder`・`PlatformServices`）、`ModeContext` の追加項目、各モードの `Platform*` 部品、`MusicSoftware.Platform.Windows`、`MusicSoftware.Platform.Mac` |
-| 版数 | 1.1（6章 段階3 PR 1a を追加） |
+| 版数 | 1.2（6章 段階3 PR 1a、7章 段階3 PR 1b を追加） |
 | 実施日 | 2026-12-09 |
 | 実行環境 | .NET SDK 10.0.115（Linux）/ xUnit / coverlet。Windows 用の部品は Windows の CI、Mac の機能を実際に使うテストは macOS の CI（Intel：macos-15-intel、Apple シリコン：macos-latest）で実行 |
 | 実行コマンド | `dotnet test MusicSoftware.slnx --collect:"XPlat Code Coverage"` |
@@ -228,3 +228,95 @@ IOException・UnauthorizedAccessException・FormatException・InvalidDataExcepti
 | `SectionPager` の名前 | `Title が空 && 見出し付きの部品` | Title あり／見出し付き／どちらもない（番号）（`名前はTitle_見出し_番号の順に使う`） |
 | `SectionPager` の切替ボタン | `更新中でない && 押されたボタン` | 更新中・押されていない・押された（`収まらないときはページに分けボタンで切り替える`） |
 | `SectionPager` の最初のセクション | `ページ番号 < ページ数 && そのページが空でない` | ページあり／セクションなし（`セクションがないときも動く`） |
+
+## 7. 段階3 PR 1b：Avalonia 版のシェル（`MusicSoftware.App.Avalonia`）
+
+| 項目 | 内容 |
+|---|---|
+| 対象 | `src/MusicSoftware.App.Avalonia`（起動の組み立て `AppHost`、全モードの登録 `ModeCatalog`・準備中のパネル、ログ・更新履歴の読み込み `AppFiles`、ドッキング `Docking/*`、メイン画面 `MainWindow`、メニューの表記 `MenuGesture`、ダイアログ 8 種） |
+| 実施日 | 2026-12-09 |
+| 実行環境 | .NET SDK 10.0.115（Linux）/ xUnit v2 / Avalonia.Headless 12.2.1（Skia で実際に描く）/ coverlet。環境変数 `AVALONIA_TELEMETRY_OPTOUT=1` |
+| 実行コマンド | `dotnet test tests/MusicSoftware.App.Avalonia.Tests --collect:"XPlat Code Coverage"` |
+| 設計 | Mac対応設計書 3.13 |
+
+### 7.1 結果の概要
+
+| テストクラス | 件数 | 成功 | 失敗 |
+|---|---:|---:|---:|
+| `AppHostTests`（組み立て・出力デバイスを開けないとき・デバイスの変更・更新の確認・後始末・モード同士のつなぎ方） | 10 | 10 | 0 |
+| `ModeCatalogTests`（全モードを準備中で作る・作れないモードは失敗の準備中） | 3 | 3 | 0 |
+| `AppFilesTests`（ログの作成・今日のログ・埋め込んだ更新履歴・Mac の一時フォルダ） | 6 | 6 | 0 |
+| `MenuGestureTests`（キー名の変換・Mac は ⌘） | 8 | 8 | 0 |
+| `DockStateTests`（配置の保存形式・割合の変換と確認） | 17 | 17 | 0 |
+| `DockLayoutBuilderTests`（初期配置・読み戻し・足りないものを足す・隠したパネル・切り離したウィンドウ） | 13 | 13 | 0 |
+| `DockableViewHostTests`（中身の入れ物：ほかの入れ物から中身を移す） | 2 | 2 | 0 |
+| `MainWindowTests`（メニュー・ステータスバー・配置・終了時の確認と保存・元に戻す・キーの振り分け・全画面・位置） | 21 | 21 | 0 |
+| `DialogTests`（設定・キー割り当て・バージョン情報・更新履歴・更新内容・利用上の注意・意見送信・スマホから取り込み） | 13 | 13 | 0 |
+| `DetailTests`（まれな順番や防御のための分かれ道） | 12 | 12 | 0 |
+| 合計 | 105 | 105 | 0 |
+
+- 行（C0）・分岐（C1）は自作のコード（`.cs` 1,503 行・分岐 360）すべてで 100%。カバレッジの表で 100% にならないのは、Avalonia が各 `.axaml` から自動で作る読み込み用のコード（分岐 50%）だけ。
+- 起動の入口（`Program`・`App.axaml.cs`・`PlatformFactory.Create`）は本物のデバイス・Velopack・OS の部品を作るため `ExcludeFromCodeCoverage` とし、中身の組み立ては `AppHost` に分けてテストした。WPF 版からリンクして使う部品（`CrashReporter`・`SentryFeedbackSender`・`VelopackUpdateClient`・`PhoneImportComponents`・`ShellBridge`）は WPF 版のテストで確認済みのため、ここでは数えない。
+- `dotnet build MusicSoftware.slnx --no-incremental -warnaserror` で警告 0。全体（Linux）：Core 1,013件・Audio 530件・Player 899件・Synth 236件・Sequencer 1,285件・Recorder 622件・Sampler 194件・AudioEdit 160件・Browser 168件・Platform.Mac 63件・Shared.Avalonia 124件・App.Avalonia 105件、すべて成功。
+- ヘッドレスでは画面の切り替え（非アクティブ化）が起きないため、テストではウィンドウの非アクティブ化の通知を直接呼んで確かめた。
+
+### 7.2 MenuGesture.From（`キーなし || Avalonia のキー名でない || 数字だけの名前` なら表記しない）
+
+| キーあり | キー名を読める | 数字だけ | 結果 | テスト |
+|---|---|---|---|---|
+| 偽 | ― | ― | 表記なし | `キーがなければ出さない` |
+| 真 | 偽 | ― | 表記なし | `Avaloniaにないキー名と数字だけの名前は出さない`（`ないキー`） |
+| 真 | 真 | 真 | 表記なし | 同上（`1`） |
+| 真 | 真 | 偽 | 表記あり | `修飾キーをOSに合わせる`・`WPFの名前のキーも読める` |
+
+Ctrl の表記（Windows は Ctrl、Mac は ⌘）は `修飾キーをOSに合わせる` で Ctrl の有無 × OS の 4 通りを通した。
+
+### 7.3 キーの振り分け（`MainWindow.RouteKey`・`FocusedPanelId`）
+
+フォーカスのある部品が文字入力欄ならシェルへ渡さない。それ以外は、`パネルのモード && (パネルの画面そのもの || 画面の中の部品)` に当たるパネルがあればそのパネルへ、なければ今のモードへ渡す。
+
+| フォーカス | パネルのモード | 画面そのもの | 画面の中 | 渡し先 | テスト |
+|---|---|---|---|---|---|
+| 文字入力欄 | ― | ― | ― | 渡さない | `文字入力欄ではキーを渡さずパネルの中ではパネルへ` |
+| なし（表示前） | ― | ― | ― | 今のモード | `表示前でフォーカスがなくてもキーを渡す` |
+| モード画面の部品 | 偽 | ― | ― | 今のモード | `パネルの中の部品と_パネル以外の部品のフォーカス` |
+| モード画面の部品 | 真（パネルの項目を調べる） | 偽 | 偽 | 今のモード | 同上 |
+| パネルの画面そのもの | 真 | 真 | ― | パネル | `文字入力欄ではキーを渡さずパネルの中ではパネルへ` |
+| パネルの中の部品 | 真 | 偽 | 真 | パネル | `パネルの中の部品と_パネル以外の部品のフォーカス` |
+
+切り離したウィンドウのキーは、メイン画面があれば渡し（`切り離したウィンドウのキーもメイン画面へ渡す`）、メイン画面が閉じていれば何もしない（`新しいメイン画面があれば古い画面を閉じてもそちらへキーを渡す`）。
+
+### 7.4 中身の入れ物（`DockableViewHost.ShowView`：`ほかの入れ物が持っている && その入れ物が自分でない` なら外してから持つ）
+
+| 画面の親が入れ物 | 自分でない | 動き | テスト |
+|---|---|---|---|
+| 偽（親なし） | ― | そのまま持つ | `変更を知らせない中身でも表示する` |
+| 真 | 偽（自分） | そのまま持つ | `パネルを隠して戻せる`（画面に戻ったとき） |
+| 真 | 真 | 前の入れ物から外して持つ | `ほかの入れ物が持っている中身は外してから持ち_外された入れ物は画面から外れても何もしない` |
+
+### 7.5 スマホから取り込みの QR コード（`PhoneImportWindow.CreateQr`：`アドレスがある && 受け付け中`）
+
+| アドレスがある | 受け付け中 | QR コード | テスト |
+|---|---|---|---|
+| 偽 | ―（真・偽とも） | なし | `スマホ取り込みのQRはアドレスがあり受け付け中のときだけ作る` |
+| 真 | 偽 | なし | 同上 |
+| 真 | 真 | あり | 同上 |
+
+### 7.6 その他の複合条件
+
+2 つの条件を `&&`・`||` でつないだ判定は、短絡評価で実行される組み合わせが「1 つ目が決める」「1 つ目が決めず 2 つ目が真」「同じく偽」の 3 通りだけなので、各条件の真偽（分岐カバレッジ 100%）を通せば複数条件網羅になる。
+
+| 場所 | 条件 | 通した組み合わせ |
+|---|---|---|
+| `MainWindow.OnActiveDockableChanged` | `配置を合わせている最中でない && 選ばれたのがモード画面` | 最中／パネルを選んだ／モード画面を選んだ（`MainWindowTests` の配置・パネルのテスト。各条件の真偽は分岐カバレッジで確認） |
+| `MainWindow.IsShown` | `隠していない && 配置の中にある` | 隠した／配置の外／表示中（`パネルを隠して戻せる`・`配置を元に戻す` ほか。各条件の真偽は分岐カバレッジで確認） |
+| `MainWindow.TogglePanel` | `パネル && 表示中` | 表示中→隠す／隠している→出す／パネルでない（`パネルを隠して戻せる`） |
+| `MainWindow.Capture` | `幅 < 1 \|\| 高さ < 1` | 幅なし／高さなし／どちらもある（`画面の画像を作れなければログに残して何も添えない`・`表示前は画面の画像を作らない`） |
+| `MainWindow.VirtualScreen` | `画面の一覧なし \|\| 0 件` | なし／0 件／2 画面（`画面の範囲を合わせる`） |
+| `MainWindow.RebuildHistoryMenu` | `i < 件数 && i < 30` | 件数で止まる／30 件で止まる（`元に戻すと操作の履歴`。各条件の真偽は分岐カバレッジで確認） |
+| `DockLayoutState.IsUsable` | `中身がある && 版が同じ` | 中身なし／版違い／使える（`中身がないか版が違えば使わない`） |
+| `DockProportions.FromSize` | `大きさが NaN \|\| 基準が NaN \|\| 基準 <= 0` | 3 条件それぞれ真／すべて偽（`大きさを割合にする`） |
+| `DockProportions.Sanitize` | `0 < 割合 && 割合 <= 1` | 0／0.5／1／1.5／NaN（`保存した割合を確かめる`） |
+| `DockLayoutBuilder`（パネル・モード画面の読み込み） | `登録されたモード && まだ置いていない` | 未登録の ID／重複した ID／正しい ID（`足りないモード画面とパネルを足す`・`保存した配置を同じ形で読み戻す`） |
+| `DockLayoutBuilder.Restore` | `修復で初期配置にする \|\| 組み立て結果なし` | モード画面が読めない／中身が空／読めた（`モード画面が読めなければ初期配置にしてログに残す`・`中身が空なら初期配置`・`保存した配置を同じ形で読み戻す`） |
+| `AppHost.ConnectModes` | `楽器の作成元がある && 音源を読めた` | 作成元なし／音源なし／両方（`楽器の作成元がなければ音源があっても足さない`・`楽器の作成元が一つで音源がなければそのまま使う`・`楽器の作成元と音源があればまとめる`） |

@@ -1,0 +1,68 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Avalonia 版のシェル（起動・メイン画面・ドッキング・設定・自動更新）。Windows・Mac 共通（Mac対応設計書 3.3）。
+    段階3〜4の間は Mac 用。Windows は段階5で切り替えるまで WPF 版（MusicSoftware.App）を配布する。
+    net10.0-windows は Windows 用の部品（MusicSoftware.Platform.Windows）を使うビルド、net10.0 は Mac 用の部品を使うビルド。
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFrameworks>net10.0;net10.0-windows</TargetFrameworks>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>MusicSoftware.App.Avalonia</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <ApplicationManifest>..\MusicSoftware.App\app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\MusicSoftware.App\Assets\app.ico</ApplicationIcon>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <DefineConstants>$(DefineConstants);WINDOWS_PLATFORM</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- ウィンドウのアイコン（WPF 版と同じ絵） -->
+    <AvaloniaResource Include="..\MusicSoftware.App\Assets\app.ico" Link="Assets\app.ico" />
+    <!-- 更新履歴（リポジトリ直下の CHANGELOG.md をそのまま埋め込む） -->
+    <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CHANGELOG.md" Link="CHANGELOG.md" />
+    <!-- 生楽器の音源（GeneralUser GS、GM 音色）。WPF 版と同じく、アプリと同じフォルダの SoundFonts に置く -->
+    <Content Include="..\MusicSoftware.App\Assets\SoundFonts\**\*" Link="SoundFonts\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      画面に依存しない WPF 版の部品は、段階5で WPF 版を消すまでファイルを共有して使う（中身を二重に持たない）。
+      不具合の送信（Sentry）・意見の送信・自動更新（Velopack）・スマホからの取り込み・モードとシェルの中継
+    -->
+    <Compile Include="..\MusicSoftware.App\Diagnostics\CrashReporter.cs" Link="Shared\CrashReporter.cs" />
+    <Compile Include="..\MusicSoftware.App\Diagnostics\SentryFeedbackSender.cs" Link="Shared\SentryFeedbackSender.cs" />
+    <Compile Include="..\MusicSoftware.App\Update\VelopackUpdateClient.cs" Link="Shared\VelopackUpdateClient.cs" />
+    <Compile Include="..\MusicSoftware.App\PhoneImport\PhoneImportComponents.cs" Link="Shared\PhoneImportComponents.cs" />
+    <Compile Include="..\MusicSoftware.App\Services\ShellBridge.cs" Link="Shared\ShellBridge.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Dock.Avalonia" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" />
+    <PackageReference Include="Dock.Model.Mvvm" />
+    <PackageReference Include="Velopack" />
+    <PackageReference Include="Sentry" />
+    <!-- スマホから取り込みの QR コード（MIT ライセンス） -->
+    <PackageReference Include="QRCoder" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MusicSoftware.Shared.Avalonia\MusicSoftware.Shared.Avalonia.csproj" />
+    <!-- 各モードのロジック側（名前・並び順・利用上の注意の文、スマホからの取り込み先など） -->
+    <ProjectReference Include="..\Modes\Player\MusicSoftware.Player\MusicSoftware.Player.csproj" />
+    <ProjectReference Include="..\Modes\Synth\MusicSoftware.Synth\MusicSoftware.Synth.csproj" />
+    <ProjectReference Include="..\Modes\Sequencer\MusicSoftware.Sequencer\MusicSoftware.Sequencer.csproj" />
+    <ProjectReference Include="..\Modes\Recorder\MusicSoftware.Recorder\MusicSoftware.Recorder.csproj" />
+    <ProjectReference Include="..\Modes\Sampler\MusicSoftware.Sampler\MusicSoftware.Sampler.csproj" />
+    <ProjectReference Include="..\Modes\AudioEdit\MusicSoftware.AudioEdit\MusicSoftware.AudioEdit.csproj" />
+    <ProjectReference Include="..\Modes\Browser\MusicSoftware.Browser\MusicSoftware.Browser.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <ProjectReference Include="..\MusicSoftware.Platform.Windows\MusicSoftware.Platform.Windows.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <ProjectReference Include="..\MusicSoftware.Platform.Mac\MusicSoftware.Platform.Mac.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MusicSoftware.App.Avalonia.Tests" />
+  </ItemGroup>
+</Project>

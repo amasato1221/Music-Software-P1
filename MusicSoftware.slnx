@@ -6,6 +6,7 @@
     <Project Path="src/MusicSoftware.Platform.Mac/MusicSoftware.Platform.Mac.csproj" />
     <Project Path="src/MusicSoftware.Platform.Windows/MusicSoftware.Platform.Windows.csproj" />
     <Project Path="src/MusicSoftware.Shared.Avalonia/MusicSoftware.Shared.Avalonia.csproj" />
+    <Project Path="src/MusicSoftware.App.Avalonia/MusicSoftware.App.Avalonia.csproj" />
     <Project Path="src/MusicSoftware.Shared.Wpf/MusicSoftware.Shared.Wpf.csproj" />
   </Folder>
   <Folder Name="/src/Modes/" />
@@ -50,6 +51,7 @@
     <Project Path="tests/MusicSoftware.Sequencer.Tests/MusicSoftware.Sequencer.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Sequencer.Views.Tests/MusicSoftware.Sequencer.Views.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Shared.Avalonia.Tests/MusicSoftware.Shared.Avalonia.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.App.Avalonia.Tests/MusicSoftware.App.Avalonia.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Shared.Wpf.Tests/MusicSoftware.Shared.Wpf.Tests.csproj" />
     <Project Path="tests/MusicSoftware.App.PreviewTests/MusicSoftware.App.PreviewTests.csproj" />
     <Project Path="tests/MusicSoftware.Synth.Tests/MusicSoftware.Synth.Tests.csproj" />

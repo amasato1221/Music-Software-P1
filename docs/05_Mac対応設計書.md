@@ -3,7 +3,7 @@
 | 項目 | 内容 |
 |---|---|
 | 文書番号 | DOC-07 |
-| 版数 | 1.2 |
+| 版数 | 1.3 |
 | 作成日 | 2026-12-09 |
 | 対象 | Mac 版の追加（Windows・Mac の両方のインストーラーを用意する） |
 | 関連文書 | [01_基本設計書](01_基本設計書.md) / [02_詳細設計書](02_詳細設計書.md) / [リリース手順](リリース手順.md) / [インストール手順](インストール手順.md) |
@@ -195,6 +195,28 @@ GroupBox は Avalonia 12 に標準で入っているものを使う。
 
 Avalonia はビルドのときに匿名の利用統計を送る仕組みを持つため、CI では環境変数 `AVALONIA_TELEMETRY_OPTOUT=1` で止める（手元でビルドするときも同じ設定にする）。
 
+### 3.13 Avalonia 版のシェル（`MusicSoftware.App.Avalonia`）
+
+WPF 版の `MusicSoftware.App` と同じ役割（起動・メイン画面・ドッキング・自動更新・不具合ログ・意見送信・スマホ取り込み）を Avalonia で作る。起動の流れとシェルの ViewModel（`ShellViewModel`）は WPF 版と同じものを使う。段階3の PR 1b で作成し、Windows の配布は段階5まで WPF 版のまま。
+
+| 部品 | 中身 |
+|---|---|
+| `Program`・`App` | Velopack の起動処理 → Avalonia の起動。ログ・設定・不具合ログ・`AppHost` を作り、メイン画面を出す（初回は更新内容と不具合ログ送信の同意を聞く） |
+| `AppHost` | WPF 版 `App.OnStartup` の組み立てを画面から切り離したもの（デバイス・MIDI・各モード・シェル・自動更新・スマホ取り込み）。テストでは偽物のデバイスを渡す |
+| `PlatformFactory` | `net10.0-windows` のビルドは `WindowsPlatform.Create`、`net10.0` のビルドは `MacPlatform.Create` |
+| `ModeCatalog` | 全モードの登録。各モードの画面ができるまで「Mac 版の画面は準備中です」を出す（素材ブラウザは左のパネルとして準備中を出す）。各画面の PR はそのモードの 1 行だけを置き換える |
+| `Docking/*` | Dock.Avalonia でモード画面（中央のタブ）とパネル（左・右・下）を並べる。配置は設定 ID `app.avaloniaDock` に保存する（WPF 版の AvalonDock の配置とは別に保存し、互いに読まない）。保存した配置に足りないモード・パネルは初期配置の場所に足す |
+| `Views/MainWindow` | メニュー（ファイル・編集・表示・ツール・ヘルプ）、ステータスバー（出力デバイス・更新）、ドッキング、全画面表示（モード画面だけを出す）、位置と大きさの保存、キー操作の振り分け（文字入力欄ではシェルへ渡さない。パネルの中ならパネルへ渡す。切り離したウィンドウのキーもメイン画面へ渡す） |
+| `Views/*Window` | 設定・キー割り当て・バージョン情報・更新履歴・更新内容・利用上の注意・意見送信・スマホから取り込み。中身の ViewModel は WPF 版と同じ |
+
+WPF 版との違い：
+
+| 項目 | WPF 版 | Avalonia 版 |
+|---|---|---|
+| メニューのショートカット表記 | Ctrl+… | Windows は Ctrl+…、Mac は ⌘…（キー割り当ての Ctrl を ⌘ として出す） |
+| VST3 | 使える | 使わない（`Vst3Host` は「使えない」。Mac 対応は対象外） |
+| 不具合ログ送信・意見送信・自動更新・スマホ取り込み | WPF 版の部品 | 同じ部品をリンクして使う（`CrashReporter`・`SentryFeedbackSender`・`VelopackUpdateClient`・`PhoneImportComponents`・`ShellBridge`） |
+
 ### 3.11 AI の実行（ONNX Runtime、Intel Mac）
 
 パート分離・採譜で使う ONNX Runtime（Microsoft.ML.OnnxRuntime）は 1.24 以降 Intel Mac（osx-x64）用の本体を配布していない（1.23 系が最後）。利用者の Mac が Intel のため、Intel Mac 向けのビルドだけ 1.23.2 を使う（2026-12-09 本人決定）。Windows・Apple シリコン・Linux は 1.32.0 のまま。
@@ -300,3 +322,4 @@ Velopack は Mac の未署名パッケージの扱い（.pkg が作れるか、�
 | 1.0 | 2026-12-09 | 初版 |
 | 1.1 | 2026-12-09 | 段階2の実装に合わせて更新（1.4 利用者の Mac は Intel、3.3 約束事の置き場所、3.4 afconvert の使い方、3.8 MIDI、3.9 マイクの許可、3.11 Intel Mac の ONNX Runtime、7章 macOS の CI、U-01・U-02 解決） |
 | 1.2 | 2026-12-09 | 段階3の PR 1a（共通部品）に合わせて更新（3.3 App.Avalonia の対象フレームワーク、3.12 共通部品とスタイルの対応） |
+| 1.3 | 2026-12-09 | 段階3の PR 1b（シェル）に合わせて更新（3.13 Avalonia 版のシェル） |

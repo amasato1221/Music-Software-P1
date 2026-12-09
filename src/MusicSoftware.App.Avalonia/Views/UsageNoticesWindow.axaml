@@ -1,0 +1,29 @@
+<v:DialogWindow xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:v="using:MusicSoftware.App.Avalonia.Views"
+                xmlns:h="using:MusicSoftware.Core.Help"
+                xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
+                x:Class="MusicSoftware.App.Avalonia.Views.UsageNoticesWindow"
+                Title="利用上の注意" Width="560" Height="420" MinWidth="360" MinHeight="240">
+    <!-- 初回の同意のあとは各画面に出さない注意書きを、ここでまとめて読めるようにする。横スクロールは使わない -->
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="CloseButton" Content="閉じる" IsDefault="True" IsCancel="True" MinWidth="80" Click="OnCancel" />
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="NoticeList">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="h:UsageNotice">
+                        <StackPanel Margin="0,0,0,16">
+                            <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="Bold" />
+                            <Border Background="{x:Static t:ThemeBrushes.WarningBackground}" BorderBrush="{x:Static t:ThemeBrushes.Warning}"
+                                    BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,6,0,0">
+                                <TextBlock Text="{Binding Body}" TextWrapping="Wrap" Foreground="{x:Static t:ThemeBrushes.Warning}" />
+                            </Border>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</v:DialogWindow>

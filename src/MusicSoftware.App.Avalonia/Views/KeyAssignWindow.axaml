@@ -1,0 +1,91 @@
+<v:DialogWindow xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:v="using:MusicSoftware.App.Avalonia.Views"
+                xmlns:vm="using:MusicSoftware.Core.ViewModels"
+                x:Class="MusicSoftware.App.Avalonia.Views.KeyAssignWindow"
+                x:DataType="vm:ShortcutSettingsViewModel"
+                Title="キー割り当て" Width="760" Height="640" MinWidth="560" MinHeight="480">
+    <!-- WPF 版と同じ項目。横スクロールは使わない（行は WrapPanel で折り返し、一覧は列幅を割合で決める） -->
+    <DockPanel Margin="12">
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <TextBlock Text="検索" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <TextBox x:Name="SearchBox" Width="220" Text="{Binding SearchText}" Margin="0,2,16,2"
+                     ToolTip.Tip="操作の名前・場所・キー・MIDI で探せます" />
+            <TextBlock Text="場所" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <ComboBox Width="180" ItemsSource="{Binding ScopeChoices}" SelectedItem="{Binding SelectedScope}" Margin="0,2">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ShortcutScopeChoice">
+                        <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+        </WrapPanel>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <Button Content="すべて初期値に戻す" Command="{Binding ResetAllCommand}" DockPanel.Dock="Left" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button x:Name="OkButton" Content="OK" IsDefault="True" Click="OnOk" MinWidth="80" />
+                <Button x:Name="CancelButton" Content="キャンセル" IsCancel="True" Click="OnCancel" MinWidth="80" />
+            </StackPanel>
+        </DockPanel>
+
+        <GroupBox DockPanel.Dock="Bottom" Header="選んだ操作" Margin="0,8,0,0">
+            <StackPanel>
+                <TextBlock Text="{Binding SelectionHint}" Classes="dim" />
+                <StackPanel IsVisible="{Binding HasSelection}">
+                    <TextBlock FontWeight="Bold" TextWrapping="Wrap">
+                        <Run Text="{Binding SelectedRow.Name, Mode=OneWay}" /><Run Text="（" /><Run Text="{Binding SelectedRow.ScopeName, Mode=OneWay}" /><Run Text="）" />
+                    </TextBlock>
+                    <WrapPanel Margin="0,6,0,0">
+                        <TextBlock Text="キー：" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding SelectedRow.KeyText}" VerticalAlignment="Center" MinWidth="160" Margin="0,0,8,0" TextWrapping="Wrap" />
+                        <Button Content="キーを登録" Command="{Binding CaptureKeyCommand}" Margin="0,2,4,2" ToolTip.Tip="今のキーを置き換えます" />
+                        <Button Content="キーを追加" Command="{Binding AddKeyCommand}" Margin="0,2,4,2" ToolTip.Tip="今のキーに加えます" />
+                        <Button Content="キーなし" Command="{Binding ClearKeysCommand}" Margin="0,2,4,2" />
+                    </WrapPanel>
+                    <WrapPanel Margin="0,4,0,0">
+                        <TextBlock Text="MIDI：" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding SelectedRow.MidiText}" VerticalAlignment="Center" MinWidth="160" Margin="0,0,8,0" TextWrapping="Wrap" />
+                        <Button Content="MIDI で登録" Command="{Binding LearnMidiCommand}" Margin="0,2,4,2" />
+                        <Button Content="MIDI なし" Command="{Binding ClearMidiCommand}" Margin="0,2,4,2" />
+                    </WrapPanel>
+                    <WrapPanel Margin="0,4,0,0">
+                        <Button Content="この操作を初期値に戻す" Command="{Binding ResetRowCommand}" Margin="0,2,4,2" />
+                        <Button Content="待つのをやめる" Command="{Binding CancelInputCommand}" Margin="0,2,4,2" />
+                    </WrapPanel>
+                </StackPanel>
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource SystemAccentColor}" />
+                <WrapPanel IsVisible="{Binding HasPendingConflict}" Margin="0,4,0,0">
+                    <Button Content="付け替える" Command="{Binding ConfirmConflictCommand}" Margin="0,2,4,2" />
+                    <Button Content="やめる" Command="{Binding CancelConflictCommand}" Margin="0,2,4,2" />
+                </WrapPanel>
+                <TextBlock x:Name="NoteText" Classes="dim" TextWrapping="Wrap" Margin="0,6,0,0" />
+            </StackPanel>
+        </GroupBox>
+
+        <!-- 操作の一覧（見出し＋行。列の幅は割合で決めて横スクロールを出さない） -->
+        <DockPanel>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="110,2*,*,*,44" Margin="8,0,8,4">
+                <TextBlock Classes="header" Text="場所" />
+                <TextBlock Classes="header" Grid.Column="1" Text="操作" />
+                <TextBlock Classes="header" Grid.Column="2" Text="キー" />
+                <TextBlock Classes="header" Grid.Column="3" Text="MIDI" />
+                <TextBlock Classes="header" Grid.Column="4" Text="変更" />
+            </Grid>
+            <ListBox x:Name="RowList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Single"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ShortcutRowViewModel">
+                        <Grid ColumnDefinitions="110,2*,*,*,44">
+                            <TextBlock Text="{Binding ScopeName}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="2" Text="{Binding KeyText}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="3" Text="{Binding MidiText}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="4" Text="{Binding ChangedMark}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+    </DockPanel>
+</v:DialogWindow>

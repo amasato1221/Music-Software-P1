@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
+using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Services;
@@ -44,6 +45,9 @@ public sealed class ModeContext
 
     /// <summary>プレイヤーのプレイリストへの追加</summary>
     public required IPlaylistSink PlaylistSink { get; init; }
+
+    /// <summary>VST3 プラグインのホスト（指定しなければ使えない扱い。Windows では App が1つ作って全モードに配る）</summary>
+    public IVst3Host Vst3Host { get; init; } = UnsupportedVst3Host.Instance;
 
     /// <summary>失敗の報告（不具合の送信。指定しなければ何も送らない）</summary>
     public IProblemReporter ProblemReporter { get; init; } = NullProblemReporter.Instance;

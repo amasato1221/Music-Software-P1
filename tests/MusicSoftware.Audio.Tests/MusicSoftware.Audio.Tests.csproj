@@ -15,6 +15,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <!-- VST3 の偽物（複数のテストで共用） -->
+    <Compile Include="../Shared/Vst3Fakes.cs" Link="Plugins/Vst3Fakes.cs" />
+    <Using Include="MusicSoftware.Tests.Fakes" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/MusicSoftware.Audio/MusicSoftware.Audio.csproj" />
   </ItemGroup>
 </Project>

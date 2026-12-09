@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Effects;
+using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.Mixing;
 using MusicSoftware.Sequencer.Model;
@@ -16,11 +17,15 @@ public sealed class InsertSlotViewModel : ObservableObject
         _owner = owner;
         Strip = strip;
         Slot = slot;
-        IEffect? effect = owner.CreateEffect(slot.TypeId);
+        IsPlugin = slot.TypeId == Vst3Effect.Id;
+        IEffect? effect = IsPlugin ? null : owner.CreateEffect(slot.TypeId);
         Parameters = effect is null
             ? Array.Empty<InsertParameterViewModel>()
             : effect.Parameters.Select(p => new InsertParameterViewModel(this, p.Key, p.Name, p.Min, p.Max, p.Default, p.Unit, p.Labels)).ToArray();
-        IsAvailable = effect is not null;
+
+        // VST3 のつまみはプラグインの画面で動かす（ここには出さない）
+        IsAvailable = IsPlugin ? slot.Plugin is { IsValid: true } && owner.IsVst3Available : effect is not null;
+        OpenEditorCommand = new RelayCommand(OpenEditor, () => IsPlugin && IsAvailable);
         MoveUpCommand = new RelayCommand(() => Move(-1), () => Position > 0);
         MoveDownCommand = new RelayCommand(() => Move(1), () => Position >= 0 && Position < List.Count - 1);
         RemoveCommand = new RelayCommand(Remove);
@@ -33,8 +38,25 @@ public sealed class InsertSlotViewModel : ObservableObject
     /// <summary>設定</summary>
     public InsertSlot Slot { get; }
 
-    /// <summary>表示名</summary>
-    public string Name => IsAvailable ? _owner.EffectName(Slot.TypeId) : $"{Slot.TypeId}（使えません）";
+    /// <summary>表示名（VST3 はプラグインの名前）</summary>
+    public string Name => (IsPlugin, IsAvailable) switch
+    {
+        (true, true) => PluginName,
+        (true, false) => $"{PluginName}（使えません）",
+        (false, true) => _owner.EffectName(Slot.TypeId),
+        _ => $"{Slot.TypeId}（使えません）",
+    };
+
+    /// <summary>VST3 エフェクトか</summary>
+    public bool IsPlugin { get; }
+
+    /// <summary>VST3 エフェクトの状態（読み込めない理由など。問題がない・VST3 でないなら空）</summary>
+    public string PluginStatus => IsPlugin && _owner.Plugins is { } plugins ? plugins.StatusOf(Slot) : "";
+
+    /// <summary>VST3 エフェクトの画面を開く</summary>
+    public RelayCommand OpenEditorCommand { get; }
+
+    private string PluginName => string.IsNullOrWhiteSpace(Slot.Plugin?.Name) ? "VST3" : Slot.Plugin!.Name;
 
     /// <summary>このソフトで使える種類か（新しい版で作った曲などで知らない種類なら false。音は素通し）</summary>
     public bool IsAvailable { get; }
@@ -116,8 +138,12 @@ public sealed class InsertSlotViewModel : ObservableObject
         Strip.RecordInserts("エフェクトの並べ替え", before);
     }
 
+    private void OpenEditor() => _owner.Plugins!.OpenEditor(Slot, Header);
+
     private void Remove()
     {
+        // VST3 は外すと閉じるので、元に戻したときに同じ音になるよう設定を残しておく
+        _owner.CapturePluginState(Slot);
         InsertSlot[] before = List.ToArray();
         if (List.Remove(Slot))
         {

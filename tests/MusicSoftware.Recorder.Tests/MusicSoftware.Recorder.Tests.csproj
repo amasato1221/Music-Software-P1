@@ -16,6 +16,11 @@
     <Using Include="MusicSoftware.Audio.Effects" />
   </ItemGroup>
   <ItemGroup>
+    <!-- VST3 の偽物（複数のテストで共用） -->
+    <Compile Include="../Shared/Vst3Fakes.cs" Link="Vst3Fakes.cs" />
+    <Using Include="MusicSoftware.Tests.Fakes" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Modes/Recorder/MusicSoftware.Recorder/MusicSoftware.Recorder.csproj" />
   </ItemGroup>
 </Project>

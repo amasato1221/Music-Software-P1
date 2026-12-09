@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 using MusicSoftware.Audio.Effects.Guitar;
-using MusicSoftware.Recorder.Effects.Plugins;
+using MusicSoftware.Audio.Plugins;
 
 namespace MusicSoftware.Recorder.Effects;
 

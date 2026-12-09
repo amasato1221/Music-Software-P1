@@ -1,3 +1,5 @@
+using MusicSoftware.Audio.Plugins;
+
 namespace MusicSoftware.Synth.ViewModels;
 
 /// <summary>シンセの設定（settings.json の "synth" 区画）。終了時に保存し、次回起動時に元に戻す。</summary>
@@ -23,4 +25,7 @@ public sealed class SynthSettings
 
     /// <summary>転回形（0～2）</summary>
     public int ChordInversion { get; set; }
+
+    /// <summary>使っていた VST3 楽器（内蔵シンセなら null）</summary>
+    public Vst3PluginReference? Vst3Instrument { get; set; }
 }

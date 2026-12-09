@@ -16,7 +16,7 @@ public sealed class RecorderModeViewFactory : IModeViewFactory
     /// <summary>作成する。</summary>
     public RecorderModeViewFactory(ModeContext context)
     {
-        Module = RecorderMode.Create(context, WindowsRecorderPlatform.Create());
+        Module = RecorderMode.Create(context, WindowsRecorderPlatform.Create(context.Vst3Host));
     }
 
     /// <inheritdoc />

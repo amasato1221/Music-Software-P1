@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Effects;
+using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.Mixing;
@@ -57,6 +58,15 @@ public sealed class MixerViewModel : ObservableObject
 
     /// <summary>追加できるエフェクトの種類</summary>
     public IReadOnlyList<EffectTypeInfo> EffectTypes { get; }
+
+    /// <summary>VST3 エフェクトの窓口（null なら VST3 は使えない）</summary>
+    public MixerPluginSupport? Plugins { get; init; }
+
+    /// <summary>VST3 エフェクトを使えるか</summary>
+    public bool IsVst3Available => Plugins?.Host.IsAvailable == true;
+
+    /// <summary>「＋エフェクト」に出す VST3 プラグインを探す（使えなければ空）。</summary>
+    public IReadOnlyList<Vst3PluginInfo> ScanVst3Effects() => Plugins?.Scan() ?? Array.Empty<Vst3PluginInfo>();
 
     /// <summary>グループの選択肢（0=なし）</summary>
     public IReadOnlyList<KeyValuePair<int, string>> GroupChoices { get; } =
@@ -213,6 +223,9 @@ public sealed class MixerViewModel : ObservableObject
     /// </summary>
     internal void RecordEdit<T>(string name, T before, T after, Action<T> restore) =>
         _document.History.Record(new DelegateEditCommand(name, () => restore(after), () => restore(before)));
+
+    /// <summary>VST3 エフェクトの設定を保存する内容へ写す（外す前に呼び、元に戻したときに同じ音にする）。</summary>
+    internal void CapturePluginState(InsertSlot slot) => Plugins?.CaptureState(slot);
 
     /// <summary>エフェクトの種類の表示名（知らない種類は ID のまま）。</summary>
     internal string EffectName(string typeId) => EffectTypes.FirstOrDefault(t => t.TypeId == typeId)?.Name ?? typeId;

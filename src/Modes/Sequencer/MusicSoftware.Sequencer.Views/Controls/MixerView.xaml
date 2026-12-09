@@ -169,8 +169,13 @@
                     <Button Content="↑ 先にかける" Command="{Binding MoveUpCommand}" />
                     <Button Content="↓ 後にかける" Command="{Binding MoveDownCommand}" />
                     <Button Content="外す" Command="{Binding RemoveCommand}" />
+                    <Button Content="プラグインの画面" Command="{Binding OpenEditorCommand}"
+                            Visibility="{Binding IsPlugin, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="VST3 プラグインのつまみはプラグインの画面で動かします" />
                     <Button Content="閉じる" Command="{Binding DataContext.CloseInsertCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                 </WrapPanel>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding PluginStatus}" TextWrapping="Wrap" Margin="0,2"
+                           Visibility="{Binding IsPlugin, Converter={StaticResource BoolToVisibility}}" />
                 <ItemsControl ItemsSource="{Binding Parameters}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>

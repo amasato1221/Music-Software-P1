@@ -1,3 +1,4 @@
+using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Sequencer.Model;
 
 namespace MusicSoftware.Sequencer.Mixing;
@@ -7,7 +8,8 @@ namespace MusicSoftware.Sequencer.Mixing;
 /// <param name="TypeId">種類のID</param>
 /// <param name="Enabled">有効か</param>
 /// <param name="Parameters">パラメーターの値（キー → 値）</param>
-public sealed record InsertState(string Id, string TypeId, bool Enabled, IReadOnlyDictionary<string, float> Parameters);
+/// <param name="Plugin">VST3 エフェクトの場所・設定（内蔵エフェクトは null）</param>
+public sealed record InsertState(string Id, string TypeId, bool Enabled, IReadOnlyDictionary<string, float> Parameters, Vst3PluginReference? Plugin = null);
 
 /// <summary>バスへの送り1つの写し。</summary>
 /// <param name="Bus">送り先のバスの番号</param>
@@ -96,6 +98,6 @@ public sealed class MixerSnapshot
         (inserts ?? new List<InsertSlot>())
             .Where(s => s is not null && !string.IsNullOrEmpty(s.TypeId))
             .Take(InsertSlot.MaxPerChannel)
-            .Select(s => new InsertState(s.Id ?? "", s.TypeId, s.Enabled, new Dictionary<string, float>(s.Parameters ?? new Dictionary<string, float>())))
+            .Select(s => new InsertState(s.Id ?? "", s.TypeId, s.Enabled, new Dictionary<string, float>(s.Parameters ?? new Dictionary<string, float>()), s.Plugin?.Clone()))
             .ToArray();
 }

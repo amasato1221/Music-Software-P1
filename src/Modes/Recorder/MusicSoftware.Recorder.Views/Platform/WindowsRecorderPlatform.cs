@@ -1,6 +1,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Windows.Threading;
+using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Recorder.Platform;
 using NAudio.MediaFoundation;
 using NAudio.Wave;
@@ -10,8 +10,9 @@ namespace MusicSoftware.Recorder.Views.Platform;
 /// <summary>Windows 用の構成（ごみ箱、Media Foundation による MP3 変換、MP3 などの読み込み、VST3 プラグイン）を作る。</summary>
 public static class WindowsRecorderPlatform
 {
-    /// <summary>作る（UI スレッドで呼ぶ。VST3 の処理を UI スレッドへ切り替えるため）。</summary>
-    public static RecorderPlatform Create()
+    /// <summary>作る。</summary>
+    /// <param name="vst3Host">VST3 ホスト（全モード共通のもの。<see cref="MusicSoftware.Audio.Modes.ModeContext.Vst3Host"/>）</param>
+    public static RecorderPlatform Create(IVst3Host vst3Host)
     {
         RecorderPlatform defaults = RecorderPlatform.CreateDefault();
         return new RecorderPlatform
@@ -23,7 +24,7 @@ public static class WindowsRecorderPlatform
             Clock = defaults.Clock,
             DefaultRecordingFolder = defaults.DefaultRecordingFolder,
             PresetFolder = defaults.PresetFolder,
-            Vst3Host = new WindowsVst3Host(Dispatcher.CurrentDispatcher),
+            Vst3Host = vst3Host,
         };
     }
 }

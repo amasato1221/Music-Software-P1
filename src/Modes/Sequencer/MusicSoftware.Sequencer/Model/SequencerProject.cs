@@ -1,3 +1,4 @@
+using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Harmony;
 using MusicSoftware.Sequencer.Notation;
@@ -91,8 +92,11 @@ public sealed class SequencerTrack
     /// <summary>トラック名</summary>
     public string Name { get; set; } = "トラック";
 
-    /// <summary>音色（シンセのプリセット名。null なら既定）</summary>
+    /// <summary>音色（シンセのプリセット名。null なら既定。VST3 の楽器なら「VST3: 名前」）</summary>
     public string? InstrumentPreset { get; set; }
+
+    /// <summary>VST3 の楽器で鳴らすときの場所・設定（内蔵の音色なら null）</summary>
+    public Vst3PluginReference? InstrumentPlugin { get; set; }
 
     /// <summary>ドラムトラックか（MIDI のチャンネル10）</summary>
     public bool IsDrum { get; set; }

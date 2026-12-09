@@ -30,7 +30,7 @@ public partial class MixerView : UserControl
         }
     }
 
-    /// <summary>「＋エフェクト」：種類のメニューを出し、選んだものを追加する。</summary>
+    /// <summary>「＋エフェクト」：種類のメニューを出し、選んだものを追加する。VST3 が使えれば、探したプラグインを下の「VST3」にまとめて出す。</summary>
     private void OnAddInsertClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: MixerStripViewModel strip } button || ViewModel is not { } vm)
@@ -45,6 +45,26 @@ public partial class MixerView : UserControl
             string id = type.TypeId;
             item.Click += (_, _) => strip.AddInsertCommand.Execute(id);
             menu.Items.Add(item);
+        }
+
+        if (vm.IsVst3Available)
+        {
+            var vst3 = new MenuItem { Header = "VST3" };
+            foreach (var plugin in vm.ScanVst3Effects())
+            {
+                var item = new MenuItem { Header = plugin.Name, ToolTip = plugin.Path };
+                var info = plugin;
+                item.Click += (_, _) => strip.AddPluginInsertCommand.Execute(info);
+                vst3.Items.Add(item);
+            }
+
+            if (vst3.Items.Count == 0)
+            {
+                vst3.Items.Add(new MenuItem { Header = "（VST3 プラグインが見つかりません）", IsEnabled = false });
+            }
+
+            menu.Items.Add(new Separator());
+            menu.Items.Add(vst3);
         }
 
         if (menu.Items.Count == 0)

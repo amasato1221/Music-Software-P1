@@ -1,0 +1,225 @@
+<!--
+  暗い配色（DAW 風）。Avalonia 版の全画面で使う（WPF 版の DarkTheme.xaml と同じ色。色の元は Core の DawPalette）。
+  Fluent テーマの色を DawPalette の色に置き換え、WPF 版の名前付きスタイルに当たるものを Classes で用意する。
+  使い方：App.axaml の Styles に <StyleInclude Source="avares://MusicSoftware.Shared.Avalonia/Theme/DarkTheme.axaml" />
+-->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme">
+  <FluentTheme>
+    <FluentTheme.Palettes>
+      <!-- DawPalette の色（Accent=#18C4DA、地=#1B1C1F、面=#25272B、文字=#E3E5E8 など） -->
+      <ColorPaletteResources x:Key="Dark"
+                             Accent="#18C4DA"
+                             RegionColor="#1B1C1F"
+                             AltHigh="#1B1C1F" AltLow="#1B1C1F" AltMedium="#1B1C1F" AltMediumHigh="#1B1C1F" AltMediumLow="#1B1C1F"
+                             BaseHigh="#E3E5E8" BaseLow="#3A3D44" BaseMedium="#9DA2AA" BaseMediumHigh="#C4C8CE" BaseMediumLow="#60646C"
+                             ChromeAltLow="#E3E5E8" ChromeBlackHigh="#000000" ChromeBlackLow="#9DA2AA" ChromeBlackMedium="#121315" ChromeBlackMediumLow="#25272B"
+                             ChromeDisabledHigh="#3A3D44" ChromeDisabledLow="#60646C" ChromeGray="#9DA2AA" ChromeHigh="#4A4E56"
+                             ChromeLow="#25272B" ChromeMedium="#2F3136" ChromeMediumLow="#25272B" ChromeWhite="#E3E5E8"
+                             ListLow="#2F3136" ListMedium="#3A3D44"
+                             ErrorText="#FF7A7A" />
+    </FluentTheme.Palettes>
+  </FluentTheme>
+
+
+  <!-- 全ウィンドウの地と文字 -->
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Background}" />
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.Text}" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+
+  <!-- ボタンの大きさ（WPF 版の App.xaml と同じ） -->
+  <Style Selector="Button">
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="MinWidth" Value="72" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+
+  <!-- 切替パネルのページ切替ボタン（トグルボタン風） -->
+  <Style Selector="RadioButton.pager">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="PART_Border" Background="{x:Static t:ThemeBrushes.Control}" BorderBrush="{x:Static t:ThemeBrushes.Border}"
+                BorderThickness="1" CornerRadius="3" Padding="{TemplateBinding Padding}">
+          <ContentPresenter Content="{TemplateBinding Content}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="RadioButton.pager:checked /template/ Border#PART_Border">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.AccentSoft}" />
+    <Setter Property="BorderBrush" Value="{x:Static t:ThemeBrushes.Accent}" />
+  </Style>
+
+  <!-- 補足の文字 -->
+  <Style Selector="TextBlock.dim">
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.TextDim}" />
+  </Style>
+  <!--
+    ===== WPF 版の名前付きスタイル（Theme.○○）に当たるもの。Avalonia では Classes で指定する =====
+    Theme.Button → 何も付けない（すべてのボタン）、Theme.TransportButton → Classes="transport"、
+    Theme.RecordToggle → Classes="transport record"、Theme.MuteToggle → Classes="small mute"、Theme.SoloToggle → Classes="small solo"、
+    Theme.SegmentRadio → Classes="segment"、Theme.ToolbarBand → Border の Classes="toolbarBand"、Theme.Panel → Border の Classes="panel"、
+    Theme.Lcd → Border の Classes="lcd"、Theme.LcdText → TextBlock の Classes="lcdText"、Theme.HeaderText → Classes="header"、
+    Theme.DimText → Classes="dim"、Theme.ErrorText → Classes="error"、Theme.VerticalSeparator → Separator の Classes="vertical"
+  -->
+
+  <!-- すべてのボタン（Theme.Button）：DAW 風の暗いボタン。トグルのオンはアクセント色の枠 -->
+  <Style Selector=":is(Button) /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Control}" />
+    <Setter Property="BorderBrush" Value="{x:Static t:ThemeBrushes.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+  <Style Selector=":is(Button):pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.ControlHover}" />
+    <Setter Property="BorderBrush" Value="{x:Static t:ThemeBrushes.Border}" />
+  </Style>
+  <Style Selector=":is(Button):pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.ControlPressed}" />
+  </Style>
+  <Style Selector="ToggleButton:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.AccentSoft}" />
+    <Setter Property="BorderBrush" Value="{x:Static t:ThemeBrushes.Accent}" />
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.Text}" />
+  </Style>
+  <Style Selector=":is(Button):disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.SurfaceRaised}" />
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.TextDisabled}" />
+  </Style>
+
+  <!-- 再生・停止などの操作ボタン（Theme.TransportButton） -->
+  <Style Selector=":is(Button).transport">
+    <Setter Property="MinWidth" Value="36" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Margin" Value="1,2" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <!-- 録音のオン・オフ（Theme.RecordToggle。オンで赤く光る） -->
+  <Style Selector="ToggleButton.record">
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.Record}" />
+  </Style>
+  <Style Selector="ToggleButton.record:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Record}" />
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.Text}" />
+  </Style>
+
+  <!-- M（ミュート）・S（ソロ）などの小さなボタン（Theme.SmallToggle）。オンの色はミュート＝青、ソロ＝黄、それ以外＝アクセント -->
+  <Style Selector="ToggleButton.small">
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.TextDim}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ToggleButton.small:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Accent}" />
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.TextOnLight}" />
+  </Style>
+  <Style Selector="ToggleButton.small.mute:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Mute}" />
+  </Style>
+  <Style Selector="ToggleButton.small.solo:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Solo}" />
+  </Style>
+  <Style Selector="ToggleButton.small:disabled">
+    <Setter Property="Opacity" Value="0.4" />
+  </Style>
+
+  <!-- 切り替えの選択肢を、つながったボタンのように見せるラジオボタン（Theme.SegmentRadio） -->
+  <Style Selector="RadioButton.segment">
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.Text}" />
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Control}" />
+    <Setter Property="BorderBrush" Value="{x:Static t:ThemeBrushes.Border}" />
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="Margin" Value="0,2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="PART_Border" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="1" Padding="{TemplateBinding Padding}">
+          <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="RadioButton.segment:pointerover /template/ Border#PART_Border">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.ControlHover}" />
+  </Style>
+  <Style Selector="RadioButton.segment:checked /template/ Border#PART_Border">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Accent}" />
+  </Style>
+  <Style Selector="RadioButton.segment:checked">
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.TextOnLight}" />
+  </Style>
+  <Style Selector="RadioButton.segment:disabled">
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.TextDisabled}" />
+  </Style>
+
+  <!-- 画面上部のツールバーの帯（Theme.ToolbarBand） -->
+  <Style Selector="Border.toolbarBand">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Band}" />
+    <Setter Property="BorderBrush" Value="{x:Static t:ThemeBrushes.Border}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="4,2" />
+  </Style>
+
+  <!-- パネルの枠（Theme.Panel） -->
+  <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Surface}" />
+    <Setter Property="BorderBrush" Value="{x:Static t:ThemeBrushes.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+
+  <!-- 時刻・小節などの液晶風の表示（Theme.Lcd・Theme.LcdText）。等幅の字は OS ごとに用意されているものを使う -->
+  <Style Selector="Border.lcd">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.LcdBackground}" />
+    <Setter Property="BorderBrush" Value="{x:Static t:ThemeBrushes.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="10,1" />
+    <Setter Property="Margin" Value="6,2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.lcdText">
+    <Setter Property="FontFamily" Value="Consolas, Menlo, monospace" />
+    <Setter Property="FontSize" Value="17" />
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.LcdText}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- 見出し（Theme.HeaderText） -->
+  <Style Selector="TextBlock.header">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.Text}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- エラーの文字（Theme.ErrorText） -->
+  <Style Selector="TextBlock.error">
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.Error}" />
+  </Style>
+
+  <!-- 縦の区切り線（Theme.VerticalSeparator） -->
+  <Style Selector="Separator.vertical">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.BorderLight}" />
+    <Setter Property="Width" Value="1" />
+    <Setter Property="MinHeight" Value="18" />
+    <Setter Property="Margin" Value="6,4" />
+  </Style>
+
+  <!-- 文字入力の地 -->
+  <Style Selector="TextBox">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Input}" />
+  </Style>
+</Styles>

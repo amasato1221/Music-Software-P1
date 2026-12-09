@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    シーケンサーの Avalonia 版の画面のテスト。画面は Avalonia のヘッドレス（画面を出さない）で動かし、Skia で実際に描く。
+    Linux・Windows・Mac のどれでも動く。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>MusicSoftware.Sequencer.Avalonia.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- シーケンサーのロジックのテストと同じ偽物（楽器・音の出口・ダイアログなど）を使う -->
+    <Compile Include="../MusicSoftware.Sequencer.Tests/Fakes/Fakes.cs" Link="Fakes/Fakes.cs" />
+    <Compile Include="../Shared/TestAudioFiles.cs" Link="Fakes/TestAudioFiles.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Modes/Sequencer/MusicSoftware.Sequencer.Avalonia/MusicSoftware.Sequencer.Avalonia.csproj" />
+  </ItemGroup>
+</Project>

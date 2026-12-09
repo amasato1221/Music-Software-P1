@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    録音・エフェクト モードの Avalonia 版の画面（Windows・Mac 共通、Mac対応設計書 3.3）。
+    WPF 版（MusicSoftware.Recorder.Views）と同じ見た目・操作。ロジックは MusicSoftware.Recorder をそのまま使う。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MusicSoftware.Recorder.Avalonia</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <ProjectReference Include="..\MusicSoftware.Recorder\MusicSoftware.Recorder.csproj" />
+    <ProjectReference Include="..\..\..\MusicSoftware.Shared.Avalonia\MusicSoftware.Shared.Avalonia.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MusicSoftware.Recorder.Avalonia.Tests" />
+  </ItemGroup>
+</Project>

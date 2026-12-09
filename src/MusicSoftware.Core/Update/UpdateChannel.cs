@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using MusicSoftware.Core.Platform;
+
 namespace MusicSoftware.Core.Update;
 
 /// <summary>更新を受け取る系統。</summary>
@@ -31,6 +34,41 @@ public static class UpdateChannelPolicy
     public static UpdateFeed GetFeed(UpdateChannel channel) => channel == UpdateChannel.Developer
         ? new UpdateFeed(DeveloperChannelName, IncludePrerelease: true)
         : new UpdateFeed(StableChannelName, IncludePrerelease: false);
+
+    /// <summary>Mac（Intel）の安定版の Velopack チャネル名</summary>
+    public const string MacX64StableChannelName = "osx-x64";
+
+    /// <summary>Mac（Intel）の開発者版の Velopack チャネル名</summary>
+    public const string MacX64DeveloperChannelName = "osx-x64-dev";
+
+    /// <summary>Mac（Apple シリコン）の安定版の Velopack チャネル名</summary>
+    public const string MacArm64StableChannelName = "osx-arm64";
+
+    /// <summary>Mac（Apple シリコン）の開発者版の Velopack チャネル名</summary>
+    public const string MacArm64DeveloperChannelName = "osx-arm64-dev";
+
+    /// <summary>
+    /// 系統と OS・CPU の種類から更新の探し先を決める。
+    /// Mac は Intel 用と Apple シリコン用で中身（.NET と同梱物）が違うため、CPU ごとにチャネルを分ける
+    /// （Intel 用のアプリを Rosetta で動かしている場合は Intel 用のまま更新する）。
+    /// Mac 以外は <see cref="GetFeed(UpdateChannel)"/> と同じ（Windows のチャネル名）。
+    /// </summary>
+    /// <param name="channel">系統</param>
+    /// <param name="os">動いている OS</param>
+    /// <param name="architecture">アプリ（プロセス）の CPU の種類</param>
+    public static UpdateFeed GetFeed(UpdateChannel channel, OsKind os, Architecture architecture)
+    {
+        if (os != OsKind.MacOS)
+        {
+            return GetFeed(channel);
+        }
+
+        bool developer = channel == UpdateChannel.Developer;
+        string name = architecture == Architecture.Arm64
+            ? (developer ? MacArm64DeveloperChannelName : MacArm64StableChannelName)
+            : (developer ? MacX64DeveloperChannelName : MacX64StableChannelName);
+        return new UpdateFeed(name, IncludePrerelease: developer);
+    }
 
     /// <summary>
     /// 版数が開発者版（プレビュー）かどうか。「数字.数字.数字-何か」の形なら開発者版。

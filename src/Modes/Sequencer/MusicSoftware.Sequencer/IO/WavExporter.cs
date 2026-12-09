@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Sequencer.Drums;
 using MusicSoftware.Sequencer.Engine;
 using MusicSoftware.Sequencer.Model;
 using NAudio.Wave;
@@ -51,12 +52,12 @@ public static class WavExporter
         {
             foreach (SequencerTrack track in project.Tracks)
             {
-                synths.Add(factory.Create(track.InstrumentPreset));
+                synths.Add(SequencerInstrumentFactory.CreateFor(factory, track));
             }
 
             var clock = new TransportClock(SampleRate);
             clock.Apply(project);
-            var player = new SequencePlayer(clock) { StopAtEnd = false };
+            using var player = new SequencePlayer(clock, vst3Host: SequencerInstrumentFactory.HostOf(factory)) { StopAtEnd = false };
             player.SetSnapshot(PlaybackSnapshot.Build(project, synths, ignoreLoop: true));
             player.Start(0);
 

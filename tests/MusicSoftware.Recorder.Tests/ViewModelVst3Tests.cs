@@ -1,5 +1,5 @@
 using MusicSoftware.Recorder.Effects;
-using MusicSoftware.Recorder.Effects.Plugins;
+using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Recorder.ViewModels;
 using NAudio.Wave;
 

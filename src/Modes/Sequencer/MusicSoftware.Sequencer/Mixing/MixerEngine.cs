@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Effects;
+using MusicSoftware.Audio.Plugins;
 
 namespace MusicSoftware.Sequencer.Mixing;
 
@@ -12,11 +13,13 @@ public sealed record MixerMeters(float[] Channels, float[] Buses, float Master);
 /// ミキサーの音の処理（ステレオ・インターリーブ）。トラックごとに
 /// インサート → 音量・パン → マスターへ、送りはバスへ集め、バスのインサート・音量・パンを通してマスターへ混ぜる。
 /// スレッドに対しては安全ではない。呼び出し側（<see cref="Engine.SequencePlayer"/>）がロックで守る。
+/// VST3 エフェクトは <see cref="Apply"/> の中で読み込む（Apply は UI スレッドか書き出しのスレッドから呼ばれる）。
 /// </summary>
 public sealed class MixerEngine
 {
     private readonly int _sampleRate;
     private readonly Func<string, IEffect?> _createEffect;
+    private readonly IVst3Host _vst3Host;
     private readonly Dictionary<string, IEffect> _effects = new();
     private MixerSnapshot _snapshot = MixerSnapshot.Empty;
     private ChannelRuntime[] _channels = Array.Empty<ChannelRuntime>();
@@ -28,11 +31,13 @@ public sealed class MixerEngine
     /// <summary>作成する。</summary>
     /// <param name="sampleRate">サンプリング周波数</param>
     /// <param name="createEffect">種類のIDからエフェクトを作る（知らない種類は null）。null なら <see cref="EffectFactory.TryCreate"/></param>
-    public MixerEngine(int sampleRate, Func<string, IEffect?>? createEffect = null)
+    /// <param name="vst3Host">VST3 エフェクトの読み込みに使うホスト（null なら使えない扱いで素通し）</param>
+    public MixerEngine(int sampleRate, Func<string, IEffect?>? createEffect = null, IVst3Host? vst3Host = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
         _sampleRate = sampleRate;
         _createEffect = createEffect ?? (id => EffectFactory.TryCreate(id));
+        _vst3Host = vst3Host ?? UnsupportedVst3Host.Instance;
     }
 
     /// <summary>現在の設定</summary>
@@ -56,10 +61,11 @@ public sealed class MixerEngine
             PrepareInserts(bus.Inserts, used);
         }
 
-        // 使われなくなったエフェクトを捨てる
+        // 使われなくなったエフェクトを捨てる（VST3 はプラグインを閉じる）
         string[] stale = _effects.Keys.Except(used).ToArray();
         foreach (string id in stale)
         {
+            Release(_effects[id]);
             _effects.Remove(id);
         }
 
@@ -185,6 +191,17 @@ public sealed class MixerEngine
         Array.Clear(_busPeaks);
         _masterPeak = 0;
         return meters;
+    }
+
+    /// <summary>VST3 などのエフェクトを閉じる（使い終わったとき）。閉じた後に Apply すれば作り直す。</summary>
+    public void ReleaseEffects()
+    {
+        foreach (IEffect effect in _effects.Values)
+        {
+            Release(effect);
+        }
+
+        _effects.Clear();
     }
 
     /// <summary>残響などの内部状態をすべて消す（停止・移動のとき）。</summary>
@@ -330,9 +347,15 @@ public sealed class MixerEngine
                 continue;
             }
 
-            if (!_effects.TryGetValue(insert.Id, out IEffect? effect) || effect.TypeId != insert.TypeId)
+            _effects.TryGetValue(insert.Id, out IEffect? effect);
+            if (effect is null || !IsSameEffect(effect, insert))
             {
-                effect = _createEffect(insert.TypeId);
+                if (effect is not null)
+                {
+                    Release(effect);
+                }
+
+                effect = CreateEffect(insert);
                 if (effect is null)
                 {
                     _effects.Remove(insert.Id);
@@ -340,6 +363,12 @@ public sealed class MixerEngine
                 }
 
                 effect.Prepare(_sampleRate, 2);
+                if (effect is Vst3Effect plugin)
+                {
+                    // 読み込めなくても素通しで続ける（理由は LastError に残り、画面に出す）
+                    plugin.EnsureLoaded(_sampleRate);
+                }
+
                 _effects[insert.Id] = effect;
             }
 
@@ -349,6 +378,26 @@ public sealed class MixerEngine
                 p.Value = insert.Parameters.TryGetValue(p.Key, out float v) ? v : p.Default;
             }
         }
+    }
+
+    /// <summary>作ってあるエフェクトをそのまま使えるか（種類が同じで、VST3 なら同じプラグイン）。</summary>
+    private static bool IsSameEffect(IEffect effect, InsertState insert) =>
+        effect.TypeId == insert.TypeId
+        && (effect is not Vst3Effect plugin || (insert.Plugin is { } p && plugin.PluginPath == p.Path));
+
+    private static void Release(IEffect effect) => (effect as IDisposable)?.Dispose();
+
+    /// <summary>インサートのエフェクトを作る（VST3 は場所の情報がなければ null）。</summary>
+    private IEffect? CreateEffect(InsertState insert)
+    {
+        if (insert.TypeId != Vst3Effect.Id)
+        {
+            return _createEffect(insert.TypeId);
+        }
+
+        return insert.Plugin is { IsValid: true } p
+            ? new Vst3Effect(_vst3Host, p.Path, p.ClassId, p.Name, p.GetStateBytes())
+            : null;
     }
 
     private void ProcessInserts(IReadOnlyList<InsertState> inserts, Span<float> samples)

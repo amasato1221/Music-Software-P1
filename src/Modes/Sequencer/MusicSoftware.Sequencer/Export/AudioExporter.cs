@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Sequencer.Drums;
 using MusicSoftware.Sequencer.Engine;
 using MusicSoftware.Sequencer.IO;
 using MusicSoftware.Sequencer.Model;
@@ -152,12 +153,12 @@ public sealed class AudioExporter
         {
             foreach (SequencerTrack track in source.Tracks)
             {
-                synths.Add(_factory.Create(track.InstrumentPreset));
+                synths.Add(SequencerInstrumentFactory.CreateFor(_factory, track));
             }
 
             var clock = new TransportClock(SampleRate);
             clock.Apply(source);
-            var player = new SequencePlayer(clock) { StopAtEnd = false };
+            using var player = new SequencePlayer(clock, vst3Host: SequencerInstrumentFactory.HostOf(_factory)) { StopAtEnd = false };
             player.SetSnapshot(PlaybackSnapshot.Build(source, synths, ignoreLoop: true));
             player.Start(0);
 

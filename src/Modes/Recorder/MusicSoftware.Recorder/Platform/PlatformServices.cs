@@ -1,4 +1,4 @@
-using MusicSoftware.Recorder.Effects.Plugins;
+using MusicSoftware.Audio.Plugins;
 using NAudio.Wave;
 
 namespace MusicSoftware.Recorder.Platform;

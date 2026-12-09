@@ -1,8 +1,13 @@
-using MusicSoftware.Recorder.Effects.Plugins;
+using MusicSoftware.Audio.Plugins;
 
-namespace MusicSoftware.Recorder.Tests;
+// このファイルは複数のテストプロジェクトから参照する（各 csproj の Compile Include）。
 
-/// <summary>テスト用の VST3 プラグイン（音量を Gain 倍にする。チャンネル数や失敗を指定できる）。</summary>
+namespace MusicSoftware.Tests.Fakes;
+
+/// <summary>
+/// テスト用の VST3 プラグイン（音量を Gain 倍にする。チャンネル数や失敗を指定できる）。
+/// 楽器として使うときは、受け取ったノートなどを Events に記録し、鳴っている音があれば出力を ToneLevel にする。
+/// </summary>
 public sealed class FakeVst3Instance : IVst3PluginInstance
 {
     public string Name { get; set; } = "Fake";
@@ -20,6 +25,11 @@ public sealed class FakeVst3Instance : IVst3PluginInstance
     public byte[]? LoadedState { get; private set; }
     public List<int> ProcessedFrames { get; } = new();
     public bool Disposed { get; private set; }
+    public Vst3PluginKind Kind { get; set; } = Vst3PluginKind.Effect;
+    public List<string> Events { get; } = new();
+    public HashSet<int> Sounding { get; } = new();
+    public float ToneLevel { get; set; } = 0.25f;
+    public Exception? NoteError { get; set; }
 
     public void Process(ReadOnlySpan<float> input, Span<float> output, int frames)
     {
@@ -29,6 +39,13 @@ public sealed class FakeVst3Instance : IVst3PluginInstance
         }
 
         ProcessedFrames.Add(frames);
+        if (Kind == Vst3PluginKind.Instrument)
+        {
+            Assert.Equal(frames * InputChannels, input.Length);
+            output[..(frames * OutputChannels)].Fill(Sounding.Count > 0 ? ToneLevel : 0f);
+            return;
+        }
+
         for (int f = 0; f < frames; f++)
         {
             for (int c = 0; c < OutputChannels; c++)
@@ -50,7 +67,26 @@ public sealed class FakeVst3Instance : IVst3PluginInstance
         LoadedState = state;
     }
 
+    public void NoteOn(int note, float velocity) => Record($"on {note} {velocity:0.###}", () => Sounding.Add(note));
+
+    public void NoteOff(int note) => Record($"off {note}", () => Sounding.Remove(note));
+
+    public void ControlChange(int controller, double value) => Record($"cc {controller} {value:0.###}", null);
+
+    public void PitchBend(double normalized) => Record($"bend {normalized:0.###}", null);
+
     public void Dispose() => Disposed = true;
+
+    private void Record(string text, Action? apply)
+    {
+        if (NoteError is not null)
+        {
+            throw NoteError;
+        }
+
+        Events.Add(text);
+        apply?.Invoke();
+    }
 }
 
 /// <summary>テスト用の VST3 ホスト。</summary>
@@ -62,6 +98,7 @@ public sealed class FakeVst3Host : IVst3Host
     public int ScanCount { get; private set; }
     public Exception? LoadError { get; set; }
     public List<(string Path, string? ClassId, int SampleRate, int MaxBlock)> Loads { get; } = new();
+    public List<Vst3PluginKind> LoadKinds { get; } = new();
     public List<FakeVst3Instance> Created { get; } = new();
 
     /// <summary>作るプラグインの設定を変えたいとき</summary>
@@ -77,15 +114,22 @@ public sealed class FakeVst3Host : IVst3Host
         return ScanError is null ? Installed.ToList() : throw ScanError;
     }
 
-    public IVst3PluginInstance Load(string path, string? classId, int sampleRate, int maxBlockFrames)
+    public IVst3PluginInstance Load(string path, string? classId, int sampleRate, int maxBlockFrames, Vst3PluginKind kind = Vst3PluginKind.Effect)
     {
         Loads.Add((path, classId, sampleRate, maxBlockFrames));
+        LoadKinds.Add(kind);
         if (LoadError is not null)
         {
             throw LoadError;
         }
 
-        var instance = new FakeVst3Instance { SampleRate = sampleRate, Name = Path.GetFileNameWithoutExtension(path) };
+        var instance = new FakeVst3Instance
+        {
+            SampleRate = sampleRate,
+            Name = Path.GetFileNameWithoutExtension(path),
+            Kind = kind,
+            InputChannels = kind == Vst3PluginKind.Instrument ? 0 : 2,
+        };
         Configure?.Invoke(instance);
         Created.Add(instance);
         return instance;

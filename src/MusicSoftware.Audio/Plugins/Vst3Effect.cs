@@ -1,4 +1,6 @@
-namespace MusicSoftware.Recorder.Effects.Plugins;
+using MusicSoftware.Audio.Effects;
+
+namespace MusicSoftware.Audio.Plugins;
 
 /// <summary>
 /// VST3 プラグインをエフェクトチェーンの1つとして使う（TONE3000 プラグインなど）。

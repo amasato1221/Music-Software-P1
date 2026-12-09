@@ -69,6 +69,26 @@
                       SelectedValue="{Binding ChordInversion}" Width="90" Margin="4,0,0,0" IsEnabled="{Binding ChordEnabled}" />
             <TextBlock Text="{Binding CurrentChordName}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" Margin="8,0,0,0" MinWidth="60" />
             <TextBlock Text="{Binding MidiStatus}" VerticalAlignment="Center" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="24,0,0,0" />
+            <!-- VST3 楽器（VST3 を使える環境のときだけ出す。使っている間は鍵盤の音を内蔵シンセの代わりにこちらで鳴らす） -->
+            <StackPanel Orientation="Horizontal" Margin="24,0,0,0" DataContext="{Binding Plugin}">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding DataContext.ShowPlugin, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <TextBlock Text="VST3 楽器" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <ComboBox ItemsSource="{Binding Plugins}" SelectedItem="{Binding SelectedPlugin}" DisplayMemberPath="Name" Width="160" />
+                <Button Content="使う" Command="{Binding UseCommand}" Margin="4,0,0,0" Padding="8,2" />
+                <Button Content="再検索" Command="{Binding RescanCommand}" Margin="4,0,0,0" Padding="8,2" />
+                <Button Content="画面" Command="{Binding OpenEditorCommand}" Margin="4,0,0,0" Padding="8,2" ToolTip="VST3 楽器の画面を開く（音色はここで選ぶ）" />
+                <Button Content="内蔵に戻す" Command="{Binding UseBuiltInCommand}" Margin="4,0,0,0" Padding="8,2" />
+                <TextBlock Text="{Binding ActiveText}" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
+            </StackPanel>
         </WrapPanel>
         </Border>
 

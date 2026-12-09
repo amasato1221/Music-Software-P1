@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="NAudio" />
+    <!-- VST3 プラグイン（エフェクト・楽器）を読み込む。Windows のみ動く。全モードで共通に使う -->
+    <PackageReference Include="NAudio.Vst3" />
     <ProjectReference Include="..\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
   </ItemGroup>
 </Project>

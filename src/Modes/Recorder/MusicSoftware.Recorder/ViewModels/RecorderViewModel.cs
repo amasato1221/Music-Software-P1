@@ -7,7 +7,7 @@ using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Recorder.Effects;
-using MusicSoftware.Recorder.Effects.Plugins;
+using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Recorder.Library;
 using MusicSoftware.Recorder.Platform;
 using MusicSoftware.Recorder.Processing;

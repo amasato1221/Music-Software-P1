@@ -244,6 +244,10 @@
                                         <DockPanel Grid.Column="1">
                                             <ToggleButton DockPanel.Dock="Right" Content="S" Style="{StaticResource Theme.SoloToggle}" IsChecked="{Binding Solo}" ToolTip="ソロ" />
                                             <ToggleButton DockPanel.Dock="Right" Content="M" Style="{StaticResource Theme.MuteToggle}" IsChecked="{Binding Mute}" ToolTip="ミュート" Margin="0,0,2,0" />
+                                            <Button DockPanel.Dock="Right" Content="楽器" Margin="0,0,2,0" Padding="4,0"
+                                                    Command="{Binding DataContext.OpenInstrumentEditorCommand, ElementName=Root}" CommandParameter="{Binding}"
+                                                    Visibility="{Binding UsesVst3, Converter={StaticResource BoolToVisibility}}"
+                                                    ToolTip="VST3 楽器の画面を開く" />
                                             <TextBlock Text="{Binding Name}" Margin="0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                         </DockPanel>
                                         <DockPanel Grid.Row="1" Grid.Column="1">

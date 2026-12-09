@@ -284,6 +284,9 @@ public sealed class TestEnvironment
 
     public FakeMidiInput Midi { get; } = new();
 
+    /// <summary>VST3 ホスト（既定は使えない扱い）</summary>
+    public MusicSoftware.Audio.Plugins.IVst3Host Vst3Host { get; set; } = MusicSoftware.Audio.Plugins.UnsupportedVst3Host.Instance;
+
     public ModeContext CreateContext() => new()
     {
         Dispatcher = Dispatcher,
@@ -297,6 +300,7 @@ public sealed class TestEnvironment
         MidiInput = Midi,
         SynthesizerFactory = Factory,
         PlaylistSink = Playlist,
+        Vst3Host = Vst3Host,
     };
 }
 

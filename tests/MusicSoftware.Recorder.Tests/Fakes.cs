@@ -5,7 +5,7 @@ using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Settings;
-using MusicSoftware.Recorder.Effects.Plugins;
+using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Recorder.Platform;
 using NAudio.Wave;
 

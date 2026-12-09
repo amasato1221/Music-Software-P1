@@ -125,6 +125,9 @@ public partial class App : Application
             SynthesizerFactory = synthFactory,
             PlaylistSink = playlistSink,
             ProblemReporter = _crashReporter,
+
+            // VST3 の読み込み・画面は UI スレッドで行う決まりのため、UI スレッドで作る
+            Vst3Host = new MusicSoftware.Shared.Wpf.Audio.Vst3.WindowsVst3Host(System.Windows.Threading.Dispatcher.CurrentDispatcher),
         };
 
         IReadOnlyList<IModeViewFactory> factories = ModeCatalog.CreateAll(context, _logger);

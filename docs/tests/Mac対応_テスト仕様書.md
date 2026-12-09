@@ -125,7 +125,7 @@ IOException・UnauthorizedAccessException・FormatException・InvalidDataExcepti
 
 | No | 内容 |
 |---|---|
-| MAC-01 | afconvert で WAV → M4A にしたものを `MacAudioFileReaders` で読み戻せる（約1秒・float）。スマホ取り込みの変換は 16bit WAV になる |
+| MAC-01 | afconvert で WAV → M4A にしたものを `MacAudioFileReaders` で読み戻せる（約1秒・32bit float の拡張形式をサンプルとして読める）。スマホ取り込みの変換は 16bit WAV になる |
 | MAC-02 | Mac が読めないファイルは InvalidDataException |
 | MAC-03 | NSFileManager でごみ箱へ移せる |
 | MAC-04 | PortAudio の出力・入力デバイスの一覧を読める（既定は多くても1つ） |

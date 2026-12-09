@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Audio.Platform;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Platform.Mac.Audio;
 using MusicSoftware.Platform.Mac.Files;
@@ -23,7 +24,10 @@ public class MacOnlyTests
         var readers = new MacAudioFileReaders(new Afconvert(ProcessCommandRunner.Instance), files.PathOf("tmp"));
         using WaveStream stream = readers.OpenForPlayback(m4a);
         Assert.InRange(stream.TotalTime.TotalSeconds, 0.9, 1.2);
-        Assert.Equal(WaveFormatEncoding.IeeeFloat, stream.WaveFormat.Encoding);
+        // afconvert は拡張形式（WAVE_FORMAT_EXTENSIBLE）の 32bit float で書く。NAudio はそのままサンプルとして読める
+        Assert.Equal(32, stream.WaveFormat.BitsPerSample);
+        var buffer = new float[960];
+        Assert.Equal(960, stream.AsSamples().Read(buffer));
 
         string converted = files.PathOf("phone.wav");
         new AfconvertWavConverter(new Afconvert(ProcessCommandRunner.Instance)).ConvertToWav(m4a, converted);

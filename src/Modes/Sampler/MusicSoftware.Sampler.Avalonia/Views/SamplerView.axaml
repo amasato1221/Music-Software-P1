@@ -1,0 +1,158 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
+             xmlns:c="using:MusicSoftware.Shared.Avalonia.Controls"
+             xmlns:sc="using:MusicSoftware.Sampler.Avalonia.Controls"
+             xmlns:vm="using:MusicSoftware.Sampler.ViewModels"
+             x:Class="MusicSoftware.Sampler.Avalonia.Views.SamplerView"
+             x:DataType="vm:SamplerViewModel"
+             Focusable="True">
+    <!-- サンプラー画面（画面遷移図 M-05。WPF 版 SamplerView.xaml と同じ並び） -->
+    <UserControl.Resources>
+        <!-- パッドの色（パッドごとにトラック色を使う。音が入っているパッドは暗い色、鳴っている間は明るい色） -->
+        <t:TrackColorConverter x:Key="PadBody" OneBased="False" Shade="Body" />
+        <t:TrackColorConverter x:Key="PadBase" OneBased="False" />
+    </UserControl.Resources>
+    <UserControl.Styles>
+        <Style Selector="TextBlock.label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+        </Style>
+        <Style Selector="TextBlock.valueText">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.TextDim}" />
+            <Setter Property="Width" Value="70" />
+            <Setter Property="Margin" Value="6,0,0,0" />
+        </Style>
+        <!-- パッドの枠。後に書いたものほど優先（音あり → 選択中の枠 → 鳴っている間） -->
+        <Style Selector="Border.pad">
+            <Setter Property="Margin" Value="3" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="BorderBrush" Value="{x:Static t:ThemeBrushes.Border}" />
+            <Setter Property="Background" Value="{x:Static t:ThemeBrushes.SurfaceRaised}" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Border.pad.hasSample" x:DataType="vm:PadViewModel">
+            <Setter Property="Background" Value="{Binding Index, Converter={StaticResource PadBody}}" />
+        </Style>
+        <Style Selector="Border.pad.selected">
+            <Setter Property="BorderBrush" Value="{x:Static t:ThemeBrushes.Accent}" />
+        </Style>
+        <Style Selector="Border.pad.active" x:DataType="vm:PadViewModel">
+            <Setter Property="Background" Value="{Binding Index, Converter={StaticResource PadBase}}" />
+        </Style>
+        <!-- 録音中は録音ボタンの文字を赤くする -->
+        <Style Selector="Button.recording">
+            <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.Record}" />
+        </Style>
+    </UserControl.Styles>
+    <Grid RowDefinitions="Auto,*,Auto,120">
+        <!-- 上段：キットの新規・保存・開く・削除（横幅に収まらないときは折り返す） -->
+        <Border Grid.Row="0" Classes="toolbarBand" Padding="8,6">
+            <WrapPanel>
+                <Button x:Name="NewKitButton" Content="新規" Command="{Binding NewKitCommand}" Padding="10,2" ToolTip.Tip="空のキットにする" />
+                <TextBlock Text="キット名" Classes="label" Margin="12,0,6,0" />
+                <TextBox x:Name="KitNameBox" Text="{Binding KitName}" Width="160" VerticalContentAlignment="Center" />
+                <Button x:Name="SaveKitButton" Content="保存" Command="{Binding SaveKitCommand}" Margin="4,0,0,0" Padding="10,2"
+                        ToolTip.Tip="保存するとシーケンサーの音色「サンプラー: キット名」でも使えます" />
+                <TextBlock x:Name="DirtyMark" Text="＊未保存" Foreground="{x:Static t:ThemeBrushes.Warning}" VerticalAlignment="Center" Margin="6,0,0,0"
+                           IsVisible="{Binding IsDirty}" />
+                <TextBlock Text="保存したキット" Classes="label" Margin="24,0,6,0" />
+                <ComboBox x:Name="KitBox" ItemsSource="{Binding KitNames}" SelectedItem="{Binding SelectedKitName}" Width="160" />
+                <Button x:Name="LoadKitButton" Content="開く" Command="{Binding LoadKitCommand}" Margin="4,0,0,0" Padding="10,2" />
+                <Button x:Name="DeleteKitButton" Content="削除" Command="{Binding DeleteKitCommand}" Margin="4,0,0,0" Padding="10,2" />
+            </WrapPanel>
+        </Border>
+
+        <!-- 中段：左にパッド、右に選んだパッドの編集 -->
+        <Grid Grid.Row="1" Margin="8,0" ColumnDefinitions="340,*">
+            <ItemsControl x:Name="PadGrid" Grid.Column="0" ItemsSource="{Binding Pads}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Rows="4" Columns="4" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PadViewModel">
+                        <Border Classes="pad"
+                                Classes.hasSample="{Binding HasSample}"
+                                Classes.selected="{Binding IsSelected}"
+                                Classes.active="{Binding IsActive}"
+                                ToolTip.Tip="{Binding Name}"
+                                PointerPressed="OnPadPressed" PointerReleased="OnPadReleased"
+                                PointerExited="OnPadExited" PointerCaptureLost="OnPadCaptureLost">
+                            <Grid Margin="4">
+                                <TextBlock Text="{Binding Number}" Foreground="{x:Static t:ThemeBrushes.Text}" FontWeight="Bold" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                                <TextBlock Text="{Binding KeyLabel}" Foreground="{x:Static t:ThemeBrushes.TextDim}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Top" />
+                                <TextBlock Text="{Binding Name}" Foreground="{x:Static t:ThemeBrushes.Text}" FontSize="11" TextTrimming="CharacterEllipsis"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding DurationText}" Foreground="{x:Static t:ThemeBrushes.TextDim}" FontSize="10" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <DockPanel Grid.Column="1" Margin="12,0,0,0">
+                <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedDescription}" FontWeight="Bold" Margin="0,0,0,4" />
+                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                    <Button x:Name="LoadFileButton" Content="ファイルを読み込む…" Command="{Binding LoadFileCommand}" Padding="10,2" />
+                    <Button x:Name="RecordButton" Command="{Binding RecordCommand}" Margin="4,0,0,0" Padding="10,2"
+                            Classes.recording="{Binding IsRecording}">
+                        <Panel>
+                            <TextBlock x:Name="RecordText" Text="● 録音" IsVisible="{Binding !IsRecording}" />
+                            <TextBlock x:Name="StopText" Text="■ 停止" IsVisible="{Binding IsRecording}" />
+                        </Panel>
+                    </Button>
+                    <TextBlock x:Name="RecordingTimeText" Text="{Binding RecordingTime}" Foreground="{x:Static t:ThemeBrushes.Error}" VerticalAlignment="Center" Margin="6,0,0,0"
+                               IsVisible="{Binding IsRecording}" />
+                    <Button x:Name="ClearPadButton" Content="空にする" Command="{Binding ClearPadCommand}" Margin="12,0,0,0" Padding="10,2" />
+                    <Button x:Name="ResetRegionButton" Content="範囲を全体に戻す" Command="{Binding ResetRegionCommand}" Margin="4,0,0,0" Padding="10,2" />
+                </WrapPanel>
+
+                <Grid DockPanel.Dock="Bottom" Margin="0,6,0,0" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                    <WrapPanel Grid.Row="0" Grid.ColumnSpan="3" Margin="0,0,0,4">
+                        <CheckBox x:Name="LoopCheck" Content="ループ" IsChecked="{Binding LoopEnabled}" ToolTip.Tip="緑のつまみの間をくり返します（離すと止まります）" />
+                        <CheckBox x:Name="GateCheck" Content="離したら止める" IsChecked="{Binding IsGate}" Margin="16,0,0,0"
+                                  ToolTip.Tip="オフにすると、押した長さに関係なく最後まで鳴ります" />
+                    </WrapPanel>
+                    <TextBlock Grid.Row="1" Text="音量" Classes="label" />
+                    <Slider x:Name="VolumeSlider" Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding Volume, StringFormat={}{0:P0}}" Classes="valueText" />
+                    <TextBlock Grid.Row="2" Text="元の音の高さ" Classes="label" />
+                    <Slider x:Name="RootNoteSlider" Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="127" Value="{Binding RootNote}" IsSnapToTickEnabled="True" TickFrequency="1"
+                            VerticalAlignment="Center" ToolTip.Tip="鍵盤でこの高さを弾くと、元の高さで鳴ります" />
+                    <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding RootNoteName}" Classes="valueText" />
+                    <TextBlock Grid.Row="3" Text="立ち上がり" Classes="label" />
+                    <Slider x:Name="AttackSlider" Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="2000" Value="{Binding AttackMs}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding AttackMs, StringFormat={}{0:0} ms}" Classes="valueText" />
+                    <TextBlock Grid.Row="4" Text="余韻" Classes="label" />
+                    <Slider x:Name="ReleaseSlider" Grid.Row="4" Grid.Column="1" Minimum="0" Maximum="5000" Value="{Binding ReleaseMs}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding ReleaseMs, StringFormat={}{0:0} ms}" Classes="valueText" />
+                </Grid>
+
+                <sc:SampleRegionView x:Name="Region" Peaks="{Binding Peaks}" Start="{Binding RegionStart}" End="{Binding RegionEnd}"
+                                     LoopStart="{Binding LoopStart}" LoopEnd="{Binding LoopEnd}" LoopEnabled="{Binding LoopEnabled}"
+                                     MinHeight="120"
+                                     ToolTip.Tip="上のオレンジのつまみ：鳴らす範囲／下の緑のつまみ：ループの範囲（ドラッグで動かします）" />
+            </DockPanel>
+        </Grid>
+
+        <!-- 鳴らし方とオクターブ（横幅に収まらないときは折り返す） -->
+        <WrapPanel Grid.Row="2" Margin="8,6,8,2">
+            <TextBlock Text="鳴らし方" Classes="label" />
+            <RadioButton x:Name="PadStyleRadio" GroupName="SamplerPlayStyle" Content="パッド（1234 / QWER / ASDF / ZXCV）" VerticalAlignment="Center" />
+            <RadioButton x:Name="KeyboardStyleRadio" GroupName="SamplerPlayStyle" Content="鍵盤（選んだパッドの音を音程を変えて演奏。A～P、Z/X でオクターブ）" Margin="12,0,0,0"
+                         VerticalAlignment="Center" />
+            <TextBlock Text="オクターブ" Classes="label" Margin="24,0,6,0" />
+            <Button x:Name="OctaveDownButton" Content="−" Command="{Binding OctaveDownCommand}" Width="24" MinWidth="24" Padding="0" ToolTip.Tip="オクターブを下げる（鍵盤のとき Z）" />
+            <TextBlock x:Name="OctaveText" Text="{Binding Octave}" VerticalAlignment="Center" Width="20" TextAlignment="Center" />
+            <Button x:Name="OctaveUpButton" Content="＋" Command="{Binding OctaveUpCommand}" Width="24" MinWidth="24" Padding="0" ToolTip.Tip="オクターブを上げる（鍵盤のとき X）" />
+        </WrapPanel>
+
+        <c:PianoKeyboardView x:Name="PianoKeys" Grid.Row="3" Margin="8,4,8,8"
+                             LowestNote="{Binding KeyboardLowestNote}" OctaveCount="3"
+                             PressedNotes="{Binding PressedNotes}" />
+    </Grid>
+</UserControl>

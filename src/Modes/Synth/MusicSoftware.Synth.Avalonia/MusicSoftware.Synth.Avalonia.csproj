@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    シンセサイザー モードの画面（Avalonia 版。Windows・Mac 共通、Mac対応設計書 3.1）。
+    WPF 版の MusicSoftware.Synth.Views と同じ見た目・操作。ロジック（ViewModel）は MusicSoftware.Synth をそのまま使う。
+    段階5で WPF 版を消すまで両方を持つ。VST3 楽器の欄は出さない（Mac では VST3 を使えないため。Windows の扱いは段階5で決める）。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MusicSoftware.Synth.Avalonia</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <ProjectReference Include="..\MusicSoftware.Synth\MusicSoftware.Synth.csproj" />
+    <ProjectReference Include="..\..\..\MusicSoftware.Shared.Avalonia\MusicSoftware.Shared.Avalonia.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MusicSoftware.Synth.Avalonia.Tests" />
+  </ItemGroup>
+</Project>

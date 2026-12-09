@@ -1,0 +1,137 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
+             xmlns:vm="using:MusicSoftware.Recorder.ViewModels"
+             xmlns:comp="using:MusicSoftware.Recorder.Comping"
+             xmlns:ctl="using:MusicSoftware.Recorder.Avalonia.Controls"
+             xmlns:local="using:MusicSoftware.Recorder.Avalonia"
+             x:Class="MusicSoftware.Recorder.Avalonia.TakeCompView"
+             x:DataType="vm:TakeCompViewModel">
+    <!-- テイク録音（ループ録音・テイクフォルダ・コンピング、Avalonia 版）。DataContext は TakeCompViewModel -->
+    <UserControl.Styles>
+        <Style Selector="Button.icon">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+    </UserControl.Styles>
+    <DockPanel>
+        <!-- ループ録音の設定と操作 -->
+        <GroupBox DockPanel.Dock="Top" Header="ループ録音（1周ごとに別のテイクになります）" Padding="6">
+            <StackPanel>
+                <WrapPanel IsEnabled="{Binding CanEditSettings}">
+                    <TextBlock Text="テンポ" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <TextBox Width="52" Text="{Binding Bpm, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="BPM（40～240）" VerticalContentAlignment="Center" />
+                    <TextBlock Text="BPM" VerticalAlignment="Center" Margin="2,0,10,0" />
+                    <TextBlock Text="拍子" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ComboBox Width="60" ItemsSource="{Binding BeatsPerBarOptions}" SelectedItem="{Binding BeatsPerBar}" ToolTip.Tip="1小節の拍数（4分音符）" />
+                    <TextBlock Text="/4" VerticalAlignment="Center" Margin="2,0,10,0" />
+                    <TextBlock Text="長さ" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ComboBox Width="60" ItemsSource="{Binding BarOptions}" SelectedItem="{Binding Bars}" />
+                    <TextBlock Text="小節" VerticalAlignment="Center" Margin="2,0,10,0" />
+                    <TextBlock Text="カウントイン" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ComboBox Width="60" ItemsSource="{Binding CountInOptions}" SelectedItem="{Binding CountInBars}" />
+                    <TextBlock Text="小節" VerticalAlignment="Center" Margin="2,0,10,0" />
+                    <CheckBox Content="クリック" IsChecked="{Binding ClickEnabled}" VerticalAlignment="Center" Margin="0,0,10,0"
+                              ToolTip.Tip="ループ中もメトロノームを鳴らす（カウントインは常に鳴ります）" />
+                    <TextBlock Text="遅れ補正" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <TextBox Width="48" Text="{Binding LatencyMs, UpdateSourceTrigger=LostFocus}" VerticalContentAlignment="Center"
+                             ToolTip.Tip="録音がクリックより遅れて聞こえるときに増やします（0～500ミリ秒）" />
+                    <TextBlock Text="ms" VerticalAlignment="Center" Margin="2,0,10,0" />
+                </WrapPanel>
+                <WrapPanel Margin="0,6,0,0" IsEnabled="{Binding CanEditSettings}">
+                    <TextBlock Text="伴奏" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <TextBlock Text="{Binding BackingName}" VerticalAlignment="Center" MaxWidth="260" TextTrimming="CharacterEllipsis" />
+                    <Button Content="選ぶ…" Padding="6,0" Margin="6,0,2,0" Command="{Binding ChooseBackingCommand}"
+                            ToolTip.Tip="ループに合わせて流す音（シーケンサーで書き出した WAV など）" />
+                    <Button Content="なし" Padding="6,0" Command="{Binding ClearBackingCommand}" />
+                    <TextBlock Text="{Binding LoopInfoText}" Foreground="{x:Static t:ThemeBrushes.TextDim}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                </WrapPanel>
+                <WrapPanel Margin="0,8,0,0">
+                    <Button Content="⏺ ループ録音" Width="110" Command="{Binding StartCommand}" Foreground="{x:Static t:ThemeBrushes.Error}" FontWeight="Bold" />
+                    <Button Content="⏹ 停止" Width="80" Margin="4,0" Command="{Binding StopCommand}" />
+                    <TextBlock Text="{Binding StatusText}" FontSize="18" Margin="12,0,0,0" VerticalAlignment="Center" />
+                </WrapPanel>
+            </StackPanel>
+        </GroupBox>
+
+        <!-- 下段：左にテイクフォルダの一覧、右にコンピング -->
+        <Grid Margin="0,8,0,0" ColumnDefinitions="220,6,*">
+            <GroupBox Header="テイクフォルダ" Padding="6">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                        <Button Content="開く" Padding="8,2" MinWidth="0" Command="{Binding OpenFolderCommand}" />
+                        <Button Content="一覧の更新" Padding="6,2" Margin="4,0" Command="{Binding RefreshFoldersCommand}" />
+                    </WrapPanel>
+                    <ListBox x:Name="FolderList" ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedFolder}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="OnFolderDoubleTapped">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="comp:TakeFolderEntry">
+                                <TextBlock TextTrimming="CharacterEllipsis">
+                                    <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="（" /><Run Text="{Binding TakeCount, Mode=OneWay}" /><Run Text="本）" />
+                                </TextBlock>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </GroupBox>
+
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" ResizeDirection="Columns" />
+
+            <GroupBox Grid.Column="2" Padding="6">
+                <GroupBox.Header>
+                    <TextBlock>
+                        <Run Text="コンピング（良い所を選んで1本に）" /><Run Text="{Binding CurrentFolderName, Mode=OneWay}" />
+                    </TextBlock>
+                </GroupBox.Header>
+                <Grid>
+                    <TextBlock x:Name="NoFolderText" Text="ループ録音をするか、左の一覧からテイクフォルダを開いてください。"
+                               Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" IsVisible="{Binding !HasFolder}" />
+                    <DockPanel x:Name="CompPanel" IsVisible="{Binding HasFolder}">
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                            <Button Content="▶ 完成版を試聴／停止" Padding="6,2" Command="{Binding PlayCompCommand}" />
+                            <CheckBox Content="拍にそろえる" IsChecked="{Binding SnapToBeat}" VerticalAlignment="Center" Margin="10,0" />
+                            <TextBlock Text="つなぎ目" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <TextBox Width="44" Text="{Binding CrossfadeMs, UpdateSourceTrigger=LostFocus}" VerticalContentAlignment="Center"
+                                     ToolTip.Tip="テイクの切り替わりをなめらかにする長さ（0～50ミリ秒）" />
+                            <TextBlock Text="ms" VerticalAlignment="Center" Margin="2,0,10,0" />
+                            <Button Content="完成版を書き出す" Padding="6,2" Command="{Binding ExportCommand}"
+                                    ToolTip.Tip="完成版を WAV にして録音一覧に追加します（テイクは消えません）" />
+                            <TextBlock Text="{Binding PreviewText}" Foreground="{x:Static t:ThemeBrushes.TextDim}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                        </WrapPanel>
+                        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{x:Static t:ThemeBrushes.TextDim}" FontSize="11" Margin="0,0,0,4"
+                                   Text="テイクのレーンを横にドラッグすると、その区間にそのテイクを使います。クリックだけなら1拍分です。選び直しはいつでもでき、使わなかったテイクも残ります。" />
+                        <!-- テイクごとの試聴・全体に使う -->
+                        <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Lanes}" Margin="0,6,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TakeLaneViewModel">
+                                    <Border BorderBrush="{x:Static t:ThemeBrushes.BorderLight}" BorderThickness="1" CornerRadius="3" Padding="4,2" Margin="0,0,4,4">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                            <Button Classes="icon" Content="▶" Width="24" ToolTip.Tip="このテイクを試聴／停止"
+                                                    Command="{Binding $parent[local:TakeCompView].((vm:TakeCompViewModel)DataContext).PlayTakeCommand}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button Content="全体に使う" Padding="4,0" MinWidth="0" Margin="2,0,0,0"
+                                                    Command="{Binding $parent[local:TakeCompView].((vm:TakeCompViewModel)DataContext).UseWholeTakeCommand}"
+                                                    CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ctl:TakeLanesControl x:Name="LanesControl" Lanes="{Binding Lanes}" Segments="{Binding Segments}" CompPeaks="{Binding CompPeaks}"
+                                                  LengthFrames="{Binding LengthFrames}" BeatFrames="{Binding BeatFrames}"
+                                                  BeatsPerBar="{Binding FolderBeatsPerBar}" PlayheadRatio="{Binding PlayheadRatio}"
+                                                  PreviewTake="{Binding PreviewTake}" AssignCommand="{Binding AssignCommand}" />
+                        </ScrollViewer>
+                    </DockPanel>
+                </Grid>
+            </GroupBox>
+        </Grid>
+    </DockPanel>
+</UserControl>

@@ -1,3 +1,4 @@
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Player.Avalonia;
 
 namespace MusicSoftware.Player.Avalonia.Tests;
@@ -40,21 +41,26 @@ public sealed class FactoryTests
         var f = new PlayerFixture();
         Assert.Throws<ArgumentNullException>(() => new PlayerModeViewFactory(null!, f.Deps));
         Assert.Throws<ArgumentNullException>(() => new PlayerModeViewFactory(f.Context, null!));
-        Assert.Throws<ArgumentNullException>(() => PlayerModeViewFactory.CreateDependencies(null!, true));
+        Assert.Throws<ArgumentNullException>(() => PlayerModeViewFactory.CreateDependencies(null!, OsKind.Windows));
     });
 
-    // 判定条件：Windows か（真なら YouTube 取り込みと VC++ ランタイムの確認を入れる、偽なら入れない）
+    // 判定条件：Windows か（真なら同梱ツールは .exe 付き・VC++ ランタイムを確認する、偽なら拡張子なし・確認しない）。
+    // YouTube 取り込みはどの OS でも入れる（Mac は MP3 以外の形式で取り込める）
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void OSに合わせて部品をそろえる(bool isWindows)
+    [InlineData(OsKind.Windows, ".exe")]
+    [InlineData(OsKind.MacOS, "")]
+    [InlineData(OsKind.Other, "")]
+    public void OSに合わせて部品をそろえる(OsKind os, string extension)
     {
+        bool isWindows = os == OsKind.Windows;
         var f = new PlayerFixture();
-        PlayerDependencies deps = PlayerModeViewFactory.CreateDependencies(f.Context, isWindows);
+        PlayerDependencies deps = PlayerModeViewFactory.CreateDependencies(f.Context, os);
 
         Assert.NotNull(deps.Engine);
         Assert.NotNull(deps.StemSeparation);
-        Assert.Equal(isWindows, deps.YouTube is not null);
+        Assert.NotNull(deps.YouTube);
+        Assert.Equal(extension, deps.YouTube!.Tools.ExecutableExtension);
+        Assert.EndsWith("yt-dlp" + extension, deps.YouTube.Tools.BundledYtDlp, StringComparison.Ordinal);
         Assert.NotNull(deps.StemSeparation!.TrackConversion);
 
         // 採譜の AI モデルはアプリのフォルダに同梱されている（ビルドで写される）ので開ける
@@ -77,7 +83,7 @@ public sealed class FactoryTests
     {
         using var factory = new PlayerModeViewFactory(new PlayerFixture().Context);
         var vm = (PlayerViewModel)factory.Module.ViewModel;
-        Assert.Equal(OperatingSystem.IsWindows(), vm.YouTubeImport is not null);
+        Assert.NotNull(vm.YouTubeImport);
         Assert.NotNull(vm.StemSeparation);
     });
 

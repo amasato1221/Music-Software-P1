@@ -17,7 +17,7 @@ namespace MusicSoftware.Player.Avalonia;
 /// <summary>
 /// プレイヤーモードのロジックと画面を作る（Avalonia 版。WPF 版の PlayerModeViewFactory と同じ役割）。
 /// 再生位置・スペクトラム・A-B リピート・スリープタイマーの定期処理は、別のタブを表示中も続けるためここで動かす。
-/// Mac 版の違い：YouTube 取り込みは同梱ツールが段階4でそろうまで出さない。VC++ ランタイムの確認は Windows だけ行う。
+/// Mac 版の違い：同梱ツールの名前は OS に合わせる（Mac は拡張子なし）。VC++ ランタイムの確認は Windows だけ行う。
 /// </summary>
 public sealed class PlayerModeViewFactory : IModeViewFactory, IDisposable
 {
@@ -29,7 +29,7 @@ public sealed class PlayerModeViewFactory : IModeViewFactory, IDisposable
 
     /// <summary>作成する（画面のスレッドで呼ぶ）。</summary>
     public PlayerModeViewFactory(ModeContext context)
-        : this(context, CreateDependencies(context, OperatingSystem.IsWindows()))
+        : this(context, CreateDependencies(context, OsInfo.Current))
     {
     }
 
@@ -62,8 +62,8 @@ public sealed class PlayerModeViewFactory : IModeViewFactory, IDisposable
     /// OS に合わせた部品をそろえる。
     /// </summary>
     /// <param name="context">共通サービス</param>
-    /// <param name="isWindows">Windows か（YouTube 取り込みと VC++ ランタイムの確認を入れるか）</param>
-    internal static PlayerDependencies CreateDependencies(ModeContext context, bool isWindows)
+    /// <param name="os">動いている OS（同梱ツールの名前と、VC++ ランタイムの確認を入れるかを決める）</param>
+    internal static PlayerDependencies CreateDependencies(ModeContext context, OsKind os)
     {
         ArgumentNullException.ThrowIfNull(context);
         var decoders = new PlatformAudioDecoders(context.AudioFiles);
@@ -73,18 +73,19 @@ public sealed class PlayerModeViewFactory : IModeViewFactory, IDisposable
             TagReader = new TagLibTagReader(),
             WaveformLoader = new DecoderWaveformLoader(decoders.Open),
             ChordAnalyzer = new DecoderChordAnalyzer(decoders.Open),
-            YouTube = isWindows ? CreateYouTubeDependencies(context) : null,
-            StemSeparation = CreateStemSeparationDependencies(context, decoders, isWindows),
+            YouTube = CreateYouTubeDependencies(context, os),
+            StemSeparation = CreateStemSeparationDependencies(context, decoders, os == OsKind.Windows),
         };
     }
 
-    /// <summary>YouTube 取り込みの部品（Windows 用）。ツールはアプリのフォルダ\tools に同梱（リリース時に入れる）。</summary>
-    private static YouTubeImportDependencies CreateYouTubeDependencies(ModeContext context) => new()
+    /// <summary>YouTube 取り込みの部品。ツールはアプリのフォルダの tools に同梱（リリース時に入れる。Mac は拡張子なし）。</summary>
+    private static YouTubeImportDependencies CreateYouTubeDependencies(ModeContext context, OsKind os) => new()
     {
         Runner = new ProcessRunner(),
         Tools = YouTubeToolPaths.FromFolders(
             AppContext.BaseDirectory,
-            AppPaths.Current.LocalData),
+            AppPaths.Current.LocalData,
+            os),
         DefaultSaveFolder = Path.Combine(AppPaths.Current.Music, "ダウンロード"),
         OpenInExplorer = context.DesktopShell.Reveal,
     };

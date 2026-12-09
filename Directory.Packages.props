@@ -11,6 +11,9 @@
     <!-- パート分離（HTDemucs の ONNX モデルを動かす。MIT） -->
     <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
     <PackageVersion Include="QRCoder" Version="1.9.0" />
+    <!-- 画面の自由配置（ドッキング・分離・タブ化）。MS-PL ライセンス -->
+    <PackageVersion Include="Dirkster.AvalonDock" Version="4.72.1" />
+    <PackageVersion Include="Dirkster.AvalonDock.Themes.VS2013" Version="4.72.1" />
     <PackageVersion Include="Microsoft.Diagnostics.Runtime" Version="4.2.751201" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />

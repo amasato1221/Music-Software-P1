@@ -220,6 +220,12 @@ public class ScreenPreviewTests
         PrepareSequencer(factories);
         for (int i = 0; i < shell.Modes.Count; i++)
         {
+            // パネル（素材ブラウザ）は左に常に出ているので、モード画面の画像に一緒に写る
+            if (shell.IsPanel(shell.Modes[i].Id))
+            {
+                continue;
+            }
+
             _step = $"モード {i + 1}（{shell.Modes[i].DisplayName}）の表示";
             shell.SelectedIndex = i;
             Pump();
@@ -243,6 +249,14 @@ public class ScreenPreviewTests
 
         _step = "終了処理";
         window.Close();
+        Pump();
+
+        // 終了時に画面の配置（素材ブラウザのパネルを含む）が保存されている（詳細設計書 2.13）
+        _step = "配置の保存の確認";
+        var savedApp = settings.Load<AppSettings>(ModeIds.App);
+        Assert.NotNull(savedApp.DockLayout);
+        Assert.Contains("browser", savedApp.DockLayout, StringComparison.Ordinal);
+        Assert.Equal(MusicSoftware.Core.Layout.DockLayoutPlan.CurrentVersion, savedApp.DockLayoutVersion);
         phoneImport.Dispose();
         app.Shutdown();
         _step = "完了";

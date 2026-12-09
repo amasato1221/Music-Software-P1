@@ -5,6 +5,10 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using AvalonDock;
+using AvalonDock.Controls;
+using AvalonDock.Layout;
+using MusicSoftware.App.Docking;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.ViewModels;
@@ -15,7 +19,7 @@ using MusicSoftware.Shared.Wpf.Services;
 namespace MusicSoftware.App.Views;
 
 /// <summary>
-/// メイン画面（シェル）。モードのタブ、メニュー、ステータスバーを持つ。
+/// メイン画面（シェル）。モード画面とパネルの配置（ドッキング）、メニュー、ステータスバーを持つ。
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -34,6 +38,23 @@ public partial class MainWindow : Window
     private WindowStyle _savedStyle;
     private ResizeMode _savedResizeMode;
 
+    // 配置（ドッキング）。モードID → 画面
+    private readonly Dictionary<string, DockItem> _dockItems = new(StringComparer.Ordinal);
+    private readonly DockLayoutBuilder _dockBuilder;
+    private readonly List<LayoutAnchorable> _watchedPanels = new();
+    private bool _syncingDock;
+
+    // 全画面表示の間だけ FullScreenHost へ移した画面と、隠した切り離しウィンドウ
+    private LayoutContent? _fullScreenContent;
+    private readonly List<LayoutFloatingWindowControl> _hiddenFloatingWindows = new();
+
+    static MainWindow()
+    {
+        // 切り離したウィンドウでもキー操作（再生・ショートカット）が効くよう、メイン画面と同じ振り分けへ渡す
+        EventManager.RegisterClassHandler(typeof(LayoutFloatingWindowControl), PreviewKeyDownEvent, new KeyEventHandler((s, e) => OnFloatingKey(s, e, isDown: true)));
+        EventManager.RegisterClassHandler(typeof(LayoutFloatingWindowControl), PreviewKeyUpEvent, new KeyEventHandler((s, e) => OnFloatingKey(s, e, isDown: false)));
+    }
+
     /// <summary>作成する。</summary>
     public MainWindow(ShellViewModel shell, IReadOnlyList<IModeViewFactory> factories, AppServices services)
     {
@@ -42,7 +63,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = shell;
 
-        BuildTabs(factories);
+        BuildDockItems(factories);
+        _dockBuilder = new DockLayoutBuilder(shell.DockPlan, _dockItems, services.Logger);
+        InitializeDocking();
         BuildViewMenu();
         RestorePlacement(shell.AppSettings.Window);
 
@@ -59,6 +82,10 @@ public partial class MainWindow : Window
             if (e.PropertyName == nameof(ShellViewModel.IsFullScreen))
             {
                 ApplyFullScreen(_shell.IsFullScreen);
+            }
+            else if (e.PropertyName == nameof(ShellViewModel.SelectedIndex))
+            {
+                ActivateDocument(_shell.CurrentModeId);
             }
         };
 
@@ -109,7 +136,7 @@ public partial class MainWindow : Window
 
         // 全画面のままだと位置が「画面いっぱい」で保存されるため、先に元の状態へ戻す
         _shell.ExitFullScreen();
-        _shell.Shutdown(CapturePlacement());
+        _shell.Shutdown(CapturePlacement(), CaptureDockLayout());
 
         // 確認がすぐ終わるとここはまだ Closing の処理中で、Close() を呼ぶと例外になる（Sentry MUSIC-SOFTWARE-P1-1）。
         // Closing が終わってから呼び直す。その間に閉じていれば（Windows の終了など）呼ばない。
@@ -129,7 +156,7 @@ public partial class MainWindow : Window
         base.OnClosed(e);
     }
 
-    private void BuildTabs(IReadOnlyList<IModeViewFactory> factories)
+    private void BuildDockItems(IReadOnlyList<IModeViewFactory> factories)
     {
         // シェルと同じ並び（Order 順）にする
         foreach (IModeModule module in _shell.Modes)
@@ -147,31 +174,199 @@ public partial class MainWindow : Window
             }
 
             view.DataContext ??= module.ViewModel;
-            ModeTabs.Items.Add(new TabItem { Header = module.DisplayName, ToolTip = module.Description, Content = view });
+            _dockItems[module.Id] = new DockItem(module, view);
+        }
+    }
+
+    /// <summary>配置を作り（前回の配置があれば読み込み）、シェルとつなぐ。</summary>
+    private void InitializeDocking()
+    {
+        DockManager.Theme = DockTheme.Create();
+        DockManager.ActiveContentChanged += OnDockActiveContentChanged;
+        _shell.PanelRequested += (_, id) => ShowPanel(id);
+        _shell.ResetLayoutRequested += (_, _) => ResetLayout();
+        WithDockSync(() => _dockBuilder.Restore(DockManager, _shell.SavedDockLayout));
+        AfterLayoutChanged();
+    }
+
+    /// <summary>「配置を元に戻す」。全画面なら先に終えてから初期配置にする。</summary>
+    private void ResetLayout()
+    {
+        _shell.ExitFullScreen();
+        WithDockSync(() => _dockBuilder.ApplyDefault(DockManager));
+        AfterLayoutChanged();
+        _shell.Report("画面の配置を元に戻しました");
+    }
+
+    // 配置を作り直したあと：パネルの表示状態を見張り直し、今のモード画面を前に出す
+    private void AfterLayoutChanged()
+    {
+        foreach (LayoutAnchorable old in _watchedPanels)
+        {
+            old.IsVisibleChanged -= OnPanelVisibleChanged;
         }
 
-        ModeTabs.SelectedIndex = _shell.SelectedIndex;
+        _watchedPanels.Clear();
+        foreach (DockPanelPlacementInfo info in PanelsInLayout())
+        {
+            info.Panel.IsVisibleChanged += OnPanelVisibleChanged;
+            _watchedPanels.Add(info.Panel);
+            _shell.SetPanelVisible(info.Id, info.Panel.IsVisible);
+        }
+
+        ActivateDocument(_shell.CurrentModeId);
     }
+
+    private IEnumerable<DockPanelPlacementInfo> PanelsInLayout() =>
+        DockManager.Layout.Descendents().OfType<LayoutAnchorable>()
+            .Where(a => _shell.IsPanel(a.ContentId))
+            .Select(a => new DockPanelPlacementInfo(a.ContentId, a));
+
+    private void OnPanelVisibleChanged(object? sender, EventArgs e)
+    {
+        if (sender is LayoutAnchorable panel)
+        {
+            _shell.SetPanelVisible(panel.ContentId, panel.IsVisible);
+        }
+    }
+
+    // 画面でモード画面を選んだら、シェルの「今のモード」を合わせる（パネルを選んでも今のモードは変えない）
+    private void OnDockActiveContentChanged(object? sender, EventArgs e)
+    {
+        if (_syncingDock || DockManager.ActiveContent is not FrameworkElement view)
+        {
+            return;
+        }
+
+        foreach (DockItem item in _dockItems.Values)
+        {
+            if (ReferenceEquals(item.View, view) && !_shell.IsPanel(item.Module.Id))
+            {
+                _shell.SwitchTo(item.Module.Id);
+                return;
+            }
+        }
+    }
+
+    // シェルの「今のモード」を画面に合わせる（そのモード画面のタブを選んで前に出す）
+    private void ActivateDocument(string modeId)
+    {
+        if (_syncingDock || _shell.IsPanel(modeId) || DockLayoutBuilder.Find(DockManager, modeId) is not LayoutContent content)
+        {
+            return;
+        }
+
+        WithDockSync(() =>
+        {
+            content.IsSelected = true;
+            content.IsActive = true;
+        });
+    }
+
+    /// <summary>パネルを表示して前に出す（隠していれば戻す）。</summary>
+    private void ShowPanel(string modeId)
+    {
+        if (DockLayoutBuilder.Find(DockManager, modeId) is not LayoutAnchorable panel)
+        {
+            return;
+        }
+
+        if (panel.IsHidden)
+        {
+            panel.Show();
+        }
+
+        panel.IsSelected = true;
+        panel.IsActive = true;
+    }
+
+    private void TogglePanel(string modeId)
+    {
+        if (DockLayoutBuilder.Find(DockManager, modeId) is LayoutAnchorable panel && panel.IsVisible)
+        {
+            panel.Hide();
+        }
+        else
+        {
+            ShowPanel(modeId);
+        }
+    }
+
+    private void WithDockSync(Action action)
+    {
+        bool previous = _syncingDock;
+        _syncingDock = true;
+        try
+        {
+            action();
+        }
+        finally
+        {
+            _syncingDock = previous;
+        }
+    }
+
+    // 終了時に保存する配置。書き出せなければ前回の配置のまま（null）
+    private string? CaptureDockLayout()
+    {
+        try
+        {
+            return DockLayoutBuilder.Save(DockManager);
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("画面の配置を保存できませんでした", ex);
+            return null;
+        }
+    }
+
+    private sealed record DockPanelPlacementInfo(string Id, LayoutAnchorable Panel);
 
     private void BuildViewMenu()
     {
         for (int i = 0; i < _shell.Modes.Count; i++)
         {
             IModeModule module = _shell.Modes[i];
-            ViewMenu.Items.Add(new MenuItem
+            var item = new MenuItem { Header = module.DisplayName, Tag = $"App.Mode.{module.Id}" };
+            if (_shell.IsPanel(module.Id))
             {
-                Header = module.DisplayName,
-                Command = _shell.SwitchModeCommand,
-                CommandParameter = module.Id,
-                Tag = $"App.Mode.{module.Id}",
-            });
+                // パネルはチェックで表示・非表示を切り替える
+                string id = module.Id;
+                item.IsCheckable = true;
+                item.Click += (_, _) => TogglePanel(id);
+            }
+            else
+            {
+                item.Command = _shell.SwitchModeCommand;
+                item.CommandParameter = module.Id;
+            }
+
+            ViewMenu.Items.Add(item);
+        }
+
+        ViewMenu.Items.Add(new Separator());
+        ViewMenu.Items.Add(new MenuItem
+        {
+            Header = "配置を元に戻す(_R)",
+            Command = _shell.ResetLayoutCommand,
+            ToolTip = "モード画面とパネルの並び・大きさ・切り離しを最初の状態に戻します",
+        });
+    }
+
+    // 表示メニューを開いたときに、パネルのチェックを今の表示状態に合わせる
+    private void OnViewMenuOpened(object sender, RoutedEventArgs e)
+    {
+        foreach (MenuItem item in ViewMenu.Items.OfType<MenuItem>().Where(m => m.IsCheckable))
+        {
+            string id = ((string)item.Tag)["App.Mode.".Length..];
+            item.IsChecked = _shell.IsPanelVisible(id);
         }
     }
 
     /// <summary>メニューに出すキーを、今のキー割り当てに合わせる。</summary>
     private void UpdateMenuGestures()
     {
-        foreach (MenuItem item in ViewMenu.Items.OfType<MenuItem>())
+        foreach (MenuItem item in ViewMenu.Items.OfType<MenuItem>().Where(m => m.Tag is string))
         {
             item.InputGestureText = _shell.KeyTextOf((string)item.Tag);
         }
@@ -233,7 +428,40 @@ public partial class MainWindow : Window
             modifiers.HasFlag(ModifierKeys.Control),
             modifiers.HasFlag(ModifierKeys.Shift),
             modifiers.HasFlag(ModifierKeys.Alt));
-        return _shell.HandleKey(input);
+        return _shell.HandleKey(input, FocusedPanelId());
+    }
+
+    // 文字入力以外のフォーカスがパネル（素材ブラウザなど）の中にあれば、そのモードID
+    private string? FocusedPanelId()
+    {
+        if (Keyboard.FocusedElement is not DependencyObject focused)
+        {
+            return null;
+        }
+
+        foreach (DockItem item in _dockItems.Values)
+        {
+            if (_shell.IsPanel(item.Module.Id) && (ReferenceEquals(item.View, focused) || item.View.IsAncestorOf(focused)))
+            {
+                return item.Module.Id;
+            }
+        }
+
+        return null;
+    }
+
+    // 切り離したウィンドウで押したキーを、そのウィンドウの持ち主のメイン画面へ渡す
+    private static void OnFloatingKey(object sender, KeyEventArgs e, bool isDown)
+    {
+        if (e.Handled || sender is not LayoutFloatingWindowControl floating || floating.Model?.Root?.Manager is not DockingManager manager)
+        {
+            return;
+        }
+
+        if (GetWindow(manager) is MainWindow main)
+        {
+            e.Handled = main.RouteKey(e, isDown);
+        }
     }
 
     /// <summary>「スマホから取り込み」画面を開く（開いていれば前に出す）。</summary>
@@ -355,10 +583,7 @@ public partial class MainWindow : Window
         Visibility chrome = fullScreen ? Visibility.Collapsed : Visibility.Visible;
         MainMenu.Visibility = chrome;
         MainStatusBar.Visibility = chrome;
-        if (FindTabHeaderBand() is { } band)
-        {
-            band.Visibility = chrome;
-        }
+        MoveForFullScreen(fullScreen);
 
         if (fullScreen)
         {
@@ -381,31 +606,56 @@ public partial class MainWindow : Window
         }
     }
 
-    // モードのタブの帯（Theme.ModeTabControl のテンプレートで TabPanel を囲む枠）を探す
-    private FrameworkElement? FindTabHeaderBand()
+    /// <summary>
+    /// 全画面にするときは、表示中のモード画面を配置から外して FullScreenHost に出し、配置と切り離したウィンドウを隠す。
+    /// やめるときは元の場所へ戻す。
+    /// </summary>
+    private void MoveForFullScreen(bool fullScreen)
     {
-        TabPanel? panel = FindChild<TabPanel>(ModeTabs);
-        return panel?.Parent as FrameworkElement ?? panel;
-    }
-
-    private static T? FindChild<T>(DependencyObject parent)
-        where T : DependencyObject
-    {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        WithDockSync(() =>
         {
-            DependencyObject child = VisualTreeHelper.GetChild(parent, i);
-            if (child is T found)
+            if (fullScreen)
             {
-                return found;
+                if (DockLayoutBuilder.Find(DockManager, _shell.CurrentModeId) is { Content: FrameworkElement view } content)
+                {
+                    _fullScreenContent = content;
+                    content.Content = null;
+                    FullScreenHost.Content = view;
+                }
+
+                foreach (LayoutFloatingWindowControl floating in DockManager.FloatingWindows.Where(w => w.IsVisible))
+                {
+                    floating.Hide();
+                    _hiddenFloatingWindows.Add(floating);
+                }
+
+                FullScreenHost.Visibility = Visibility.Visible;
+                DockManager.Visibility = Visibility.Collapsed;
+                return;
             }
 
-            if (FindChild<T>(child) is { } nested)
+            object? moved = FullScreenHost.Content;
+            FullScreenHost.Content = null;
+            FullScreenHost.Visibility = Visibility.Collapsed;
+            DockManager.Visibility = Visibility.Visible;
+            if (_fullScreenContent is not null)
             {
-                return nested;
+                _fullScreenContent.Content = moved;
+                _fullScreenContent = null;
             }
+
+            foreach (LayoutFloatingWindowControl floating in _hiddenFloatingWindows)
+            {
+                floating.Show();
+            }
+
+            _hiddenFloatingWindows.Clear();
+        });
+
+        if (!fullScreen)
+        {
+            ActivateDocument(_shell.CurrentModeId);
         }
-
-        return null;
     }
 
     private void RestorePlacement(WindowPlacement? saved)

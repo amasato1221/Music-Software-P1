@@ -4,9 +4,14 @@ using MusicSoftware.Core.Modes;
 
 namespace MusicSoftware.Browser;
 
-/// <summary>素材ブラウザのモード本体。</summary>
-public sealed class BrowserModeModule : IModeModule
+/// <summary>
+/// 素材ブラウザのモード本体。ほかのモード画面と同時に見られるよう、左に置く小さなパネルとして表示する（詳細設計書 2.13）。
+/// </summary>
+public sealed class BrowserModeModule : IModeModule, IDockPanelMode
 {
+    /// <summary>パネルの最初の幅（ピクセル）</summary>
+    public const double PanelWidth = 320;
+
     private readonly ModeContext _context;
     private readonly BrowserServices _services;
     private bool _disposed;
@@ -33,6 +38,12 @@ public sealed class BrowserModeModule : IModeModule
 
     /// <inheritdoc />
     public bool IsAvailable => true;
+
+    /// <inheritdoc />
+    public DockPanelSide DefaultSide => DockPanelSide.Left;
+
+    /// <inheritdoc />
+    public double DefaultSize => PanelWidth;
 
     /// <inheritdoc />
     public object ViewModel => BrowserViewModel;

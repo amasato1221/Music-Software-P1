@@ -11,6 +11,12 @@ public sealed class AppSettings
     /// <summary>ウィンドウの位置と大きさ</summary>
     public WindowPlacement? Window { get; set; }
 
+    /// <summary>モード画面とパネルの配置（ドッキング部品が書き出した XML。null は初期配置）</summary>
+    public string? DockLayout { get; set; }
+
+    /// <summary><see cref="DockLayout"/> の形式の版（Layout.DockLayoutPlan.CurrentVersion と違えば使わない）</summary>
+    public int DockLayoutVersion { get; set; }
+
     /// <summary>出力デバイスID（null は既定のデバイス）</summary>
     public string? OutputDeviceId { get; set; }
 

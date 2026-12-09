@@ -19,6 +19,7 @@ public class ModeCatalogTests
         Assert.Equal(new[] { 10, 20, 30, 40, 50, 60, 70 }, modes.Select(m => m.Module.Order));
         // 画面ができたモードはその画面、まだのモードは「準備中」
         Assert.IsType<MusicSoftware.Recorder.Avalonia.RecorderModeViewFactory>(modes.Single(m => m.Module.Id == "recorder"));
+        Assert.IsType<MusicSoftware.Sequencer.Avalonia.SequencerModeViewFactory>(modes.Single(m => m.Module.Id == "sequencer"));
         Assert.IsType<MusicSoftware.AudioEdit.Avalonia.AudioEditModeViewFactory>(modes.Single(m => m.Module.Id == "audioedit"));
         Assert.All(modes.Where(m => m is PlaceholderModeViewFactory or PreparingPanelViewFactory), m => Assert.Equal(ModeCatalog.PreparingMessage, m.Module.Description));
         Assert.True(host.Shell.IsPanel("browser"));

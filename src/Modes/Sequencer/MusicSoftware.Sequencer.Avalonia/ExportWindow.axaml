@@ -1,0 +1,81 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
+        xmlns:vm="using:MusicSoftware.Sequencer.ViewModels"
+        x:Class="MusicSoftware.Sequencer.Avalonia.ExportWindow"
+        x:DataType="vm:ExportDialogViewModel"
+        Title="書き出し" SizeToContent="Height" Width="440" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <!--
+    D-08 書き出し：形式、範囲（ミックス／ステム）、ディザ、マスタリング補助（WPF 版と同じ）。横スクロールなし（行は WrapPanel で折り返す）。
+    MP3 に変換できない環境（Mac）では、形式の選択肢に MP3 を出さない。
+  -->
+  <Window.Styles>
+    <Style Selector="WrapPanel > TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
+    <Style Selector="HeaderedContentControl">
+      <Setter Property="Margin" Value="0,0,0,10" />
+    </Style>
+  </Window.Styles>
+  <StackPanel Margin="14">
+    <GroupBox Header="形式" Margin="0,0,0,10">
+      <StackPanel>
+        <WrapPanel Margin="0,0,0,6">
+          <TextBlock Text="形式" />
+          <ComboBox x:Name="FormatBox" SelectedItem="{Binding Format}" Width="200" />
+        </WrapPanel>
+        <WrapPanel x:Name="BitrateRow" Margin="0,0,0,6" IsVisible="{Binding IsMp3}">
+          <TextBlock Text="ビットレート" />
+          <ComboBox ItemsSource="{Binding Mp3Bitrates}" SelectedItem="{Binding Mp3Bitrate}" Width="90" />
+          <TextBlock Text="kbps" Margin="6,0,0,0" />
+        </WrapPanel>
+        <CheckBox Content="ディザをかける（16bit に落とすときの細かなノイズ感を抑える）" IsChecked="{Binding Dither}"
+                  IsEnabled="{Binding IsDitherApplicable}" />
+      </StackPanel>
+    </GroupBox>
+
+    <GroupBox Header="範囲" Margin="0,0,0,10">
+      <StackPanel>
+        <RadioButton x:Name="MixRadio" Content="ミックス全体（1つのファイル）" IsChecked="{Binding IsMix}" GroupName="Scope" Margin="0,0,0,4" />
+        <RadioButton x:Name="StemsRadio" IsChecked="{Binding Stems}" GroupName="Scope">
+          <TextBlock TextWrapping="Wrap">
+            <Run Text="トラックごと（ステム）：ノートのある" /><Run Text="{Binding StemCount, Mode=OneWay}" /><Run Text=" トラックを、曲の長さをそろえて1つずつ" />
+          </TextBlock>
+        </RadioButton>
+      </StackPanel>
+    </GroupBox>
+
+    <GroupBox Header="マスタリング補助（ミックス全体のときだけ）" IsEnabled="{Binding IsMix}" Margin="0,0,0,10">
+      <StackPanel>
+        <CheckBox Content="曲を解析して、音量と音のバランスを自動で整える" IsChecked="{Binding MasteringEnabled}" Margin="0,0,0,6" />
+        <StackPanel IsEnabled="{Binding IsMasteringApplicable}">
+          <WrapPanel Margin="0,0,0,6">
+            <TextBlock Text="キャラクター" />
+            <ComboBox ItemsSource="{Binding Characters}" SelectedItem="{Binding Character}" Width="130" />
+          </WrapPanel>
+          <WrapPanel Margin="0,0,0,6">
+            <TextBlock Text="かかり具合" />
+            <Slider Minimum="0" Maximum="100" Value="{Binding Amount}" Width="180" IsSnapToTickEnabled="True" TickFrequency="5"
+                    VerticalAlignment="Center" />
+            <TextBlock Text="{Binding Amount, StringFormat={}{0}%}" Margin="6,0,0,0" />
+          </WrapPanel>
+          <WrapPanel Margin="0,0,0,6">
+            <TextBlock Text="目標の音量" />
+            <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" Width="200" />
+          </WrapPanel>
+          <TextBlock TextWrapping="Wrap" Foreground="{x:Static t:ThemeBrushes.TextDim}"
+                     Text="バランス：くせの少ない仕上がり／クリア：明るくすっきり／ウォーム：低域が厚く柔らかい／パンチ：低域が厚く粒がそろう。結果は書き出し後に表示します。" />
+        </StackPanel>
+      </StackPanel>
+    </GroupBox>
+
+    <TextBlock Text="{Binding Message}" Foreground="{x:Static t:ThemeBrushes.Error}" TextWrapping="Wrap" Margin="0,0,0,8" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button x:Name="OkButton" Content="書き出す…" Width="96" IsDefault="True" Click="OnOk" IsEnabled="{Binding CanExport}" Margin="0,0,6,0"
+              HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Content="キャンセル" Width="96" IsCancel="True" Click="OnCancel" HorizontalContentAlignment="Center" />
+    </StackPanel>
+  </StackPanel>
+</Window>

@@ -65,7 +65,7 @@ public class ProjectSerializerTests
         }
         """;
         SequencerProject p = ProjectSerializer.Deserialize(json);
-        Assert.Equal(1, p.Version);
+        Assert.Equal(SequencerProject.CurrentVersion, p.Version);
         Assert.Equal(20, p.Tempo);
         Assert.Equal(32, p.Numerator);
         Assert.Equal(4, p.Denominator);

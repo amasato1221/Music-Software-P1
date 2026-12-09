@@ -40,7 +40,12 @@ public partial class SequencerView : UserControl
             {
                 ApplyFullScreen(viewModel.IsFullScreen);
             }
+            else if (e.PropertyName == nameof(SequencerViewModel.IsAudioTrackSelected))
+            {
+                ApplyAudioLane(viewModel.IsAudioTrackSelected);
+            }
         };
+        ApplyAudioLane(viewModel.IsAudioTrackSelected);
     }
 
     /// <summary>画面の状態</summary>
@@ -57,13 +62,24 @@ public partial class SequencerView : UserControl
             Roll.FollowPlayhead(ViewModel.PositionTick);
             FollowScore(ViewModel.PositionTick);
             Lanes.InvalidateVisual();
+            AudioLane.InvalidateVisual();
         }
         else if (wasPlaying)
         {
             Roll.InvalidateVisual();
+            AudioLane.InvalidateVisual();
             ScoreCanvas.Playhead = null;
             Lanes.InvalidateVisual();
         }
+    }
+
+    // 音声トラックのときは波形の欄を出す。ピアノロールは横スクロールバーの計算に大きさを使うので、畳まずに隠す
+    private void ApplyAudioLane(bool audio)
+    {
+        Roll.Visibility = audio ? Visibility.Hidden : Visibility.Visible;
+        VerticalBar.Visibility = audio ? Visibility.Hidden : Visibility.Visible;
+        AudioLane.Visibility = audio ? Visibility.Visible : Visibility.Collapsed;
+        AudioLane.InvalidateVisual();
     }
 
     // 再生中は、再生位置の段が見えるように縦にスクロールする

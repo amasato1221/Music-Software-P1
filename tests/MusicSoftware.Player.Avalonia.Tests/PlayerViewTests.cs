@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Input.Raw;
 using Avalonia.Headless;
 using Avalonia.Platform.Storage;
@@ -191,10 +192,7 @@ public sealed class PlayerViewTests
         Assert.Null(vm.CurrentTrack);
 
         Point row = RowCenter(view, window, 1);
-        window.Down(row.X, row.Y);
-        window.Up(row.X, row.Y);
-        window.Down(row.X, row.Y);
-        window.Up(row.X, row.Y);
+        DoubleClick(window, row);
         Assert.Same(vm.Tracks[1], vm.CurrentTrack);
     });
 
@@ -308,6 +306,23 @@ public sealed class PlayerViewTests
         window.Window.DragDrop(at, RawDragEventType.DragEnter, data, DragDropEffects.Copy | DragDropEffects.Move, RawInputModifiers.None);
         window.Window.DragDrop(at, RawDragEventType.DragOver, data, DragDropEffects.Copy | DragDropEffects.Move, RawInputModifiers.None);
         window.Window.DragDrop(at, RawDragEventType.Drop, data, DragDropEffects.Copy | DragDropEffects.Move, RawInputModifiers.None);
+        TestWindow.Flush();
+    }
+
+    /// <summary>
+    /// ダブルクリックする。ヘッドレスの2回押しは2回の間の時間で判定され、遅い CI では1回ずつに分かれることがあるため、
+    /// 1回押して本物の押した情報を取り、その場所でダブルタップの知らせを出す（時間に左右されない）。
+    /// </summary>
+    private static void DoubleClick(TestWindow window, Point at)
+    {
+        PointerPressedEventArgs? pressed = null;
+        void Capture(object? sender, PointerPressedEventArgs e) => pressed = e;
+        window.Window.AddHandler(InputElement.PointerPressedEvent, Capture, global::Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        window.Down(at.X, at.Y);
+        window.Up(at.X, at.Y);
+        window.Window.RemoveHandler(InputElement.PointerPressedEvent, Capture);
+        var source = (Interactive)pressed!.Source!;
+        source.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, pressed));
         TestWindow.Flush();
     }
 

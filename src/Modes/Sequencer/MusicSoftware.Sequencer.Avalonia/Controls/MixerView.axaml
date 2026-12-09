@@ -1,0 +1,204 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
+             xmlns:w="using:MusicSoftware.Shared.Avalonia.Controls"
+             xmlns:m="using:MusicSoftware.Sequencer.ViewModels.Mixer"
+             xmlns:vm="using:MusicSoftware.Sequencer.ViewModels"
+             xmlns:c="using:MusicSoftware.Sequencer.Avalonia.Controls"
+             x:Class="MusicSoftware.Sequencer.Avalonia.Controls.MixerView"
+             x:DataType="m:MixerViewModel">
+  <!--
+    ミキサー（シーケンサーの表示の切り替えで出す）。DataContext は MixerViewModel。WPF 版と同じ配置。
+    帯は画面の幅に入る数だけ並べ、入りきらない分はページで切り替える（横スクロールは使わない）。マスターは常に右端。
+    Avalonia 版は VST3 を扱わない（プラグインの画面のボタン・メニューの VST3 欄を出さない）。
+  -->
+  <UserControl.Styles>
+    <Style Selector="Button">
+      <Setter Property="Margin" Value="1" />
+      <Setter Property="Padding" Value="4,1" />
+    </Style>
+    <Style Selector="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.small">
+      <Setter Property="FontSize" Value="10" />
+    </Style>
+  </UserControl.Styles>
+
+  <UserControl.DataTemplates>
+    <!-- 帯1本（トラック・バス・マスター共通） -->
+    <DataTemplate DataType="m:MixerStripViewModel">
+      <Border Width="{x:Static c:MixerView.StripWidth}" Margin="2" Padding="4" BorderThickness="1" CornerRadius="3"
+              BorderBrush="{x:Static t:ThemeBrushes.Border}"
+              Background="{Binding Converter={x:Static c:MixerStripColors.Background}}">
+        <DockPanel>
+          <!-- 名前の色帯（帯のいちばん下） -->
+          <Border DockPanel.Dock="Bottom" CornerRadius="2" Padding="2,3" Margin="0,4,0,0" ToolTip.Tip="{Binding Title}"
+                  Background="{Binding Converter={x:Static c:MixerStripColors.NameBackground}}">
+            <TextBlock Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"
+                       Foreground="{Binding Converter={x:Static c:MixerStripColors.NameForeground}}" />
+          </Border>
+
+          <!-- バスの名前（書き換えられる。確定はフォーカスが外れたとき） -->
+          <TextBox DockPanel.Dock="Top" Text="{Binding BusName, UpdateSourceTrigger=LostFocus}" FontWeight="Bold"
+                   ToolTip.Tip="バスの名前" IsVisible="{Binding IsBus}" />
+
+          <!-- グループ（トラックだけ） -->
+          <DockPanel DockPanel.Dock="Top" Margin="0,2" IsVisible="{Binding IsTrack}"
+                     ToolTip.Tip="同じグループのトラックは音量・ミュート・ソロが一緒に動く">
+            <TextBlock Classes="small" Text="グループ" Margin="0,0,4,0" />
+            <ComboBox ItemsSource="{Binding $parent[c:MixerView].((m:MixerViewModel)DataContext).GroupChoices}"
+                      DisplayMemberBinding="{ReflectionBinding Value}" SelectedValueBinding="{ReflectionBinding Key}"
+                      SelectedValue="{Binding Group}" HorizontalAlignment="Stretch" />
+          </DockPanel>
+
+          <!-- インサート（マスター以外） -->
+          <StackPanel DockPanel.Dock="Top" IsVisible="{Binding HasChannelControls}">
+            <TextBlock Classes="small" Text="エフェクト" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="0,2,0,0" />
+            <ItemsControl ItemsSource="{Binding Inserts}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="m:InsertSlotViewModel">
+                  <DockPanel Margin="0,1">
+                    <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Enabled}" VerticalAlignment="Center" ToolTip.Tip="オン／オフ" />
+                    <Button Content="{Binding Name}" Command="{Binding SelectCommand}" HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left" ToolTip.Tip="クリックでつまみを表示" />
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Content="＋エフェクト" Click="OnAddInsertClick" IsEnabled="{Binding CanAddInsert}" HorizontalAlignment="Stretch"
+                    ToolTip.Tip="エフェクトを追加（最大4つ、上から順にかかる）" />
+          </StackPanel>
+
+          <!-- 送り（トラックだけ） -->
+          <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Sends}" Margin="0,2,0,0" IsVisible="{Binding IsTrack}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="m:SendViewModel">
+                <StackPanel Margin="0,1">
+                  <DockPanel>
+                    <CheckBox DockPanel.Dock="Right" Content="前" IsChecked="{Binding PreFader}" FontSize="10"
+                              ToolTip.Tip="フェーダーの前から送る（トラックの音量・パンに関係なく送る）" />
+                    <TextBlock Classes="small" Text="{Binding BusName}" TextTrimming="CharacterEllipsis" />
+                  </DockPanel>
+                  <Slider Minimum="0" Maximum="1" Value="{Binding Level}" ToolTip.Tip="{Binding LevelText}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- パン（マスター以外） -->
+          <StackPanel DockPanel.Dock="Top" Margin="0,4,0,0" IsVisible="{Binding HasChannelControls}">
+            <DockPanel>
+              <TextBlock Classes="small" DockPanel.Dock="Right" Text="{Binding PanText}" />
+              <TextBlock Classes="small" Text="パン" />
+            </DockPanel>
+            <w:KnobControl Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding Pan}" Width="34" Height="34"
+                           ToolTip.Tip="ダブルクリックで中央" />
+          </StackPanel>
+
+          <!-- ミュート・ソロ -->
+          <UniformGrid DockPanel.Dock="Top" Rows="1" Margin="0,4,0,0">
+            <ToggleButton Content="M" Classes="mute" IsChecked="{Binding Mute}" ToolTip.Tip="ミュート" Margin="1"
+                          HorizontalAlignment="Stretch" IsVisible="{Binding HasChannelControls}" />
+            <ToggleButton Content="S" Classes="solo" IsChecked="{Binding Solo}" ToolTip.Tip="ソロ" Margin="1"
+                          HorizontalAlignment="Stretch" IsVisible="{Binding IsTrack}" />
+          </UniformGrid>
+
+          <!-- バスの削除 -->
+          <Button DockPanel.Dock="Bottom" Content="バスを削除" Command="{Binding RemoveBusCommand}" IsVisible="{Binding IsBus}"
+                  HorizontalAlignment="Stretch" />
+          <!-- 音量の数値（液晶風） -->
+          <Border DockPanel.Dock="Bottom" Classes="lcd" Margin="0,2,0,0" Padding="4,0" HorizontalAlignment="Stretch">
+            <TextBlock Classes="lcdText" Text="{Binding VolumeText}" FontSize="12" HorizontalAlignment="Center" />
+          </Border>
+
+          <!-- フェーダーとメーター（残りの高さいっぱい） -->
+          <Grid MinHeight="80" Margin="0,4" ColumnDefinitions="*,10">
+            <Slider Orientation="Vertical" Minimum="0" Maximum="1" Value="{Binding Fader}" HorizontalAlignment="Center"
+                    SmallChange="0.01" LargeChange="0.1" ToolTip.Tip="音量（いちばん上が 0dB）" />
+            <w:LevelMeterView Grid.Column="1" Level="{Binding Meter}" Orientation="Vertical" />
+          </Grid>
+        </DockPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <DockPanel>
+    <!-- 上の操作の行 -->
+    <WrapPanel DockPanel.Dock="Top" Margin="4,2">
+      <Button Content="＋バス" Command="{Binding AddBusCommand}" Padding="8,2"
+              ToolTip.Tip="バスを追加（最大4本）。トラックの「送り」で音を集め、リバーブなどを共有する" />
+      <StackPanel Orientation="Horizontal" Margin="12,0,0,0" IsVisible="{Binding HasPages}">
+        <Button Content="◀" Command="{Binding PreviousPageCommand}" ToolTip.Tip="前の帯" />
+        <TextBlock Text="{Binding PageText}" Margin="6,0" />
+        <Button Content="▶" Command="{Binding NextPageCommand}" ToolTip.Tip="次の帯" />
+      </StackPanel>
+
+      <!-- マスタリングの試聴（書き出しのマスタリング補助と同じ処理を再生音にかける。設定は書き出しと共有） -->
+      <Panel IsVisible="{Binding HasMasteringPreview}">
+      <StackPanel x:Name="MasteringRow" Orientation="Horizontal" Margin="16,0,0,0"
+                  DataContext="{Binding MasteringPreview}" x:DataType="vm:MasteringPreviewViewModel">
+        <CheckBox Content="マスタリング試聴" IsChecked="{Binding IsEnabled}" VerticalAlignment="Center" FontWeight="Bold"
+                  ToolTip.Tip="書き出しのマスタリング補助と同じ処理を再生音にかけて聴く。オン／オフで聴き比べられる（メトロノームにはかけない）" />
+        <ComboBox ItemsSource="{Binding Characters}" SelectedItem="{Binding Character}" Width="100" Margin="8,0,0,0"
+                  VerticalAlignment="Center" ToolTip.Tip="キャラクター（書き出しダイアログと共通）" />
+        <TextBlock Text="かかり具合" Margin="8,0,4,0" />
+        <Slider Minimum="0" Maximum="100" Value="{Binding Amount, Delay=300}" Width="90" VerticalAlignment="Center"
+                IsSnapToTickEnabled="True" TickFrequency="5" SmallChange="5" LargeChange="10" />
+        <TextBlock Text="{Binding AmountText}" Width="36" Margin="4,0,0,0" />
+        <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" Width="160" Margin="4,0,0,0"
+                  VerticalAlignment="Center" ToolTip.Tip="目標のラウドネス（書き出しダイアログと共通）" />
+        <TextBlock Text="{Binding Status}" Margin="8,0,0,0" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
+      </StackPanel>
+      </Panel>
+    </WrapPanel>
+
+    <!-- エフェクトのつまみ（帯のエフェクト名をクリックすると出る） -->
+    <Border x:Name="InsertPanel" DockPanel.Dock="Bottom" Margin="4" Padding="6" BorderThickness="1" CornerRadius="3"
+            BorderBrush="{x:Static t:ThemeBrushes.Border}" IsVisible="{Binding HasSelectedInsert}">
+      <DockPanel DataContext="{Binding SelectedInsert}" x:DataType="m:InsertSlotViewModel">
+        <WrapPanel DockPanel.Dock="Top">
+          <TextBlock Text="{Binding Header}" FontWeight="Bold" Margin="0,0,8,0" />
+          <CheckBox Content="オン" IsChecked="{Binding Enabled}" VerticalAlignment="Center" Margin="4,0" />
+          <Button Content="↑ 先にかける" Command="{Binding MoveUpCommand}" />
+          <Button Content="↓ 後にかける" Command="{Binding MoveDownCommand}" />
+          <Button Content="外す" Command="{Binding RemoveCommand}" />
+          <Button x:Name="CloseInsertButton" Content="閉じる"
+                  Command="{Binding $parent[c:MixerView].((m:MixerViewModel)DataContext).CloseInsertCommand}" />
+        </WrapPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding PluginStatus}" TextWrapping="Wrap" Margin="0,2" IsVisible="{Binding IsPlugin}" />
+        <ItemsControl ItemsSource="{Binding Parameters}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="m:InsertParameterViewModel">
+              <StackPanel Width="84" Margin="4">
+                <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" />
+                <w:KnobControl Minimum="{Binding Min}" Maximum="{Binding Max}" DefaultValue="{Binding Default}"
+                               Value="{Binding Value}" Width="40" Height="40" ToolTip.Tip="ダブルクリックで初期値" />
+                <TextBlock Text="{Binding ValueText}" HorizontalAlignment="Center" FontSize="10" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </DockPanel>
+    </Border>
+
+    <!-- 帯（右端にマスター）。高さが足りないときだけ縦にスクロールする（フェーダーが他の部品に重ならないように） -->
+    <ScrollViewer x:Name="StripsScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+    <Grid ColumnDefinitions="*,Auto">
+      <ItemsControl x:Name="StripsHost" ItemsSource="{Binding VisibleStrips}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+      </ItemsControl>
+      <ContentControl x:Name="MasterHost" Grid.Column="1" Content="{Binding Master}" />
+    </Grid>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

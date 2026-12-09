@@ -3,7 +3,7 @@
 | 項目 | 内容 |
 |---|---|
 | 対象 | Mac対応設計書（DOC-07）の段階2。`MusicSoftware.Core/Platform`（`OsInfo`・`AppPaths`・`IDesktopShell`）、`MusicSoftware.Audio/Platform`（`IAudioFileReaders`・`BasicAudioFileReaders`・`AudioFileStreams`・`IMp3FileEncoder`・`PlatformServices`）、`ModeContext` の追加項目、各モードの `Platform*` 部品、`MusicSoftware.Platform.Windows`、`MusicSoftware.Platform.Mac` |
-| 版数 | 1.4（6.7節 段階3 PR 1b を追加。7章 段階3 PR 5a は 1.3、9章 段階3 PR 4 は 1.2、6章 段階3 PR 1a は 1.1） |
+| 版数 | 1.5（6.7節 段階3 PR 1b を追加。7.7 節 段階3 PR 5b は 1.4、7章 段階3 PR 5a は 1.3、9章 段階3 PR 4 は 1.2、6章 段階3 PR 1a は 1.1） |
 | 実施日 | 2026-12-09 |
 | 実行環境 | .NET SDK 10.0.115（Linux）/ xUnit / coverlet。Windows 用の部品は Windows の CI、Mac の機能を実際に使うテストは macOS の CI（Intel：macos-15-intel、Apple シリコン：macos-latest）で実行 |
 | 実行コマンド | `dotnet test MusicSoftware.slnx --collect:"XPlat Code Coverage"` |
@@ -425,6 +425,66 @@ Mac では Ctrl＋ホイールは拡大せず縦スクロールになり、⌘�
 | MS-07 | 全画面（F11）と戻す | 上の帯とトラック一覧が隠れ、戻すと元の幅に戻る | 未実施 |
 | MS-08 | トラック一覧のダブルクリック | トラック設定が開き、名前・音色を変えられる | 未実施 |
 | MS-09 | .msproj を保存して Windows 版で開く（とその逆） | 同じ内容で開ける | 未実施 |
+
+### 7.7 段階3 PR 5b：ミキサー・オートメーション・音声トラックの波形
+
+| 項目 | 内容 |
+|---|---|
+| 対象 | `MixerView`（ミキサーの帯・ページ切り替え・エフェクトのつまみ・マスタリング試聴の行）、`MixerStripColors`（帯の色）、`MixerInsertMenu`（「＋エフェクト」のメニュー）、`AutomationLanesControl`（オートメーションのレーン）、`AudioClipLaneControl`（音声トラックの波形の欄）、シーケンサー画面のオートメーションの行 |
+| 範囲外（次の PR） | 5c：楽譜・TAB譜（印刷は PDF に書き出す）・書き出しダイアログ（Mac は MP3 なし） |
+| Mac で外すもの | ミキサーの VST3（「＋エフェクト」のメニューの「VST3」欄、「プラグインの画面」ボタン）。Avalonia 版では出さない（Windows での扱いは段階5で決める） |
+| WPF 版との違い | ミキサーの帯の欄は、高さが足りないときだけ縦にスクロールする（WPF 版は高さが足りないとフェーダーがミュート・ソロのボタンに重なる）。横スクロールは使わない |
+| 実施日 | 2026-12-09 |
+| 実行環境・コマンド | 7章の表と同じ |
+
+#### 7.7.1 結果の概要
+
+| テストクラス | 件数 | 成功 | 失敗 |
+|---|---:|---:|---:|
+| `AutomationLanesControlTests`（値と高さの変換・位置にあるレーン・点がないときの値・点の印・高さ・描画・クリックとドラッグと右クリック・ドラッグ中の右ボタン・つかみが外れたとき） | 11 | 11 | 0 |
+| `AudioClipLaneControlTests`（ホイールの分類と量・線の間隔・秒・クリップ名・描画・ルーラーで再生位置・クリップのドラッグ・つかみが外れたとき・ホイールと Mac の ⌘） | 8 | 8 | 0 |
+| `MixerViewTests`（帯の色・エフェクトのメニュー・幅に入る帯の数・ページ・部品と値のつながり・つまみの欄・マスタリング試聴の行のありなし） | 8 | 8 | 0 |
+| `SequencerViewTests`（追加分：オートメーションの行でレーンを加え消す・ミキサーへの受け渡し） | 1 | 1 | 0 |
+| 合計（5a の 121 件を含むテストプロジェクト全体） | 149 | 149 | 0 |
+
+- 行（C0）・分岐（C1）は自作のコードすべてで 100%（7章と同じく、`.axaml` から自動で作るコードを除く）。
+- WPF 版とロジックは変えていない。
+
+#### 7.7.2 複合条件
+
+| 場所 | 条件 | 通した組み合わせ |
+|---|---|---|
+| `AutomationLanesControl.LaneIndexAt` | `X < 56 \|\| Y < 0`、次に `番号 < レーンの数` | X が真／X 偽・Y 真／両方偽でレーンの中／両方偽でレーンより下 |
+| `AutomationLanesControl.KnobValue` | パラメーター（音量・パン・それ以外）× トラックあり／なし | 音量あり／音量なし／パンあり／パンなし／それ以外 |
+| `AutomationLanesControl.ShowsPointMarks` | `見えている点の数 ≤ 幅 ÷ 4` | 境目（真）／1 つ多い（偽） |
+| `AutomationLanesControl` の高さ | `ViewModel あり && パネルを出している` | なし／あり・出していない／あり・出している（レーン 2 本・1 本） |
+| `AutomationLanesControl.Press` | `ViewModel あり && レーンに当たった`、右ボタン → ドラッグ中か、左ボタン | ViewModel なし／レーンの外／右・ドラッグ中でない（消す）／右・ドラッグ中（何もしない）／左（ドラッグを始める）／中ボタン（何もしない） |
+| `AutomationLanesControl` の離す | 離したボタンが左 | 左（編集を終える）／右（終えない） |
+| `AutomationLanesControl` の動かす | `ドラッグ中 && ViewModel あり` | ドラッグ中でない／ドラッグ中・ViewModel なし／両方真 |
+| `AutomationLanesControl` の再生位置の線 | `0 ≤ x && x ≤ 幅` | 左の外／中／右の外 |
+| `AudioClipLaneControl.ClassifyWheel` | Ctrl（Mac は ⌘）なら `縦≠0`、それ以外は `横≠0 \|\| 縦≠0` | Ctrl・縦あり（拡大）／Ctrl・縦なし（なし）／横だけ・縦だけ（横スクロール）／両方 0（なし） |
+| `AudioClipLaneControl` の描画 | `ViewModel あり && 幅 > 56 && 高さ > 24` | ViewModel なし／幅が足りない／高さが足りない／すべて真 |
+| `AudioClipLaneControl` のクリップ | 音声トラックを選んでいるか → 見える範囲か → ファイルを読めたか → 選んでいるか、波形の 1 ピクセルの `ピーク ≤ 0` | 音声でないトラック／見える範囲の外／読めないファイル／選んだクリップ／無音の部分 |
+| `AudioClipLaneControl` の押す | `ViewModel あり && 左ボタン`、X ≥ 56、ルーラーか | ViewModel なし／右ボタン／左の欄／ルーラー（再生位置）／クリップ（ドラッグ）／何もないところ（選択を外す） |
+| `AudioClipLaneControl` のカーソル | `ルーラーより下 && クリップの上` | クリップの上（移動）／何もないところ／ルーラー |
+| `AudioClipLaneControl` のドラッグの終わり | `ViewModel あり && クリップをドラッグ中`、離した／つかみが外れた | 離した（確定）／つかみが外れた（取り消し）／ViewModel が外れた（何もしない） |
+| `MixerStripColors` | 帯なし・バス・マスター・トラック | 4 通りすべて（地の色・名前の帯・文字の色） |
+| `MixerInsertMenu.Build` | エフェクトの種類があるか | ある（選ぶと加わる）／ない（選べない項目 1 つ） |
+| `MixerView.ApplyStripsWidth` | `ViewModel あり && 幅 > 0` | ViewModel なし／幅 0／両方真（狭い＝ページあり、広い＝ページなし） |
+| `MixerView.OnAddInsertClick` | 押した部品が帯のボタンか、ViewModel があるか | 帯でない部品／null／ViewModel なし／両方真 |
+| マスタリング試聴の行 | `HasMasteringPreview` | あり（出す、キャラクターを選べる）／なし（隠す） |
+
+#### 7.7.3 手動テスト（Mac 実機、外枠 PR 1b のあとで実施）
+
+| No | 内容 | 期待 | 結果 |
+|---|---|---|---|
+| MS-10 | ミキサーを開き、フェーダー・パン・ミュート・ソロ・グループ・送りを動かす | 音が変わり、トラック一覧の音量・パンと合う | 未実施 |
+| MS-11 | 「＋バス」・バスの名前の変更・「バスを削除」、ウィンドウを狭くしてページを切り替える | Windows 版と同じに動く | 未実施 |
+| MS-12 | 「＋エフェクト」でエフェクトを加え、名前を押してつまみを動かす・順番を変える・外す | 音が変わる。VST3 の欄は出ない | 未実施 |
+| MS-13 | マスタリング試聴をオンにして再生し、キャラクター・かかり具合・目標を変える | 再生音に処理がかかり、オフで元に戻る | 未実施 |
+| MS-14 | オートメーションのレーンを加え、クリック・ドラッグで線を描く・点を動かす・右クリックで消す | 再生で音量・パンが線のとおりに変わる | 未実施 |
+| MS-15 | 「つまみを記録」をオンにして再生中に音量・パンを動かす | 止めたときにレーンに記録される | 未実施 |
+| MS-16 | 「＋音声」で WAV／AIFF を取り込み、波形のクリップをドラッグで動かす・Delete で消す・⌘＋ホイールで拡大 | 波形が出て、動かした位置で鳴る | 未実施 |
 
 ## 9. 段階3 PR 4：録音・エフェクトとオーディオ編集の画面（`MusicSoftware.Recorder.Avalonia`・`MusicSoftware.AudioEdit.Avalonia`）
 

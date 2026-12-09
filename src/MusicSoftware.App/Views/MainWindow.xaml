@@ -40,6 +40,9 @@
             <MenuItem Header="ヘルプ(_H)">
                 <MenuItem Header="更新履歴(_H)…" Command="{Binding ShowChangelogCommand}" />
                 <MenuItem Header="更新を確認(_U)" Command="{Binding CheckUpdateCommand}" />
+                <!-- 意見・要望を送る（Sentry のユーザーフィードバック）。送り先がないとき（画面プレビューのテスト）は隠す -->
+                <MenuItem x:Name="FeedbackMenuItem" Header="意見・要望を送る(_F)…" Click="OnFeedbackClick"
+                          ToolTip="不具合の報告や要望を作成者へ送ります（匿名で送れます）" />
                 <Separator />
                 <MenuItem Header="利用上の注意(_N)…" Click="OnUsageNoticesClick"
                           ToolTip="URLから取り込み（YouTube）とパート分離の注意書きを読みます" />

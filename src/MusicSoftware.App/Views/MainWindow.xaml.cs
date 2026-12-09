@@ -95,6 +95,8 @@ public partial class MainWindow : Window
         _statusTimer.Tick += (_, _) => _shell.ClearExpiredStatus();
         _statusTimer.Start();
 
+        FeedbackMenuItem.Visibility = services.Feedback is null ? Visibility.Collapsed : Visibility.Visible;
+
         PreviewKeyDown += (_, e) => e.Handled = RouteKey(e, isDown: true);
         PreviewKeyUp += (_, e) => e.Handled = RouteKey(e, isDown: false);
     }
@@ -488,6 +490,37 @@ public partial class MainWindow : Window
         _phoneImportWindow = new PhoneImportWindow(vm) { Owner = this };
         _phoneImportWindow.Closed += (_, _) => _phoneImportWindow = null;
         _phoneImportWindow.Show();
+    }
+
+    /// <summary>「意見・要望を送る」画面を開く。開く前のアプリの画面を撮っておき、添えるかは利用者が選ぶ。</summary>
+    private void OnFeedbackClick(object sender, RoutedEventArgs e)
+    {
+        if (_services.Feedback is null)
+        {
+            return;
+        }
+
+        var vm = new FeedbackViewModel(
+            _services.Feedback,
+            _services.FeedbackSession,
+            new MusicSoftware.Core.Diagnostics.PrivacyScrubber(Environment.UserName, Environment.MachineName),
+            _services.ReadLog,
+            CaptureScreenshot());
+        new FeedbackWindow(vm) { Owner = this }.ShowDialog();
+    }
+
+    /// <summary>このウィンドウの中身を PNG にする（撮れなければ null）。</summary>
+    private byte[]? CaptureScreenshot()
+    {
+        try
+        {
+            return WindowSnapshot.ToPng(this);
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("意見に添える画面の画像を作れませんでした", ex);
+            return null;
+        }
     }
 
     private void OpenSettings()

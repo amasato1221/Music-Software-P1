@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    素材ブラウザ モードの Avalonia 版の画面（Windows・Mac 共通、Mac対応設計書 3.3）。
+    WPF 版の MusicSoftware.Browser.Views と同じ役割。段階5で WPF 版を消すまで両方を持つ。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MusicSoftware.Browser.Avalonia</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MusicSoftware.Browser\MusicSoftware.Browser.csproj" />
+    <ProjectReference Include="..\..\..\MusicSoftware.Shared.Avalonia\MusicSoftware.Shared.Avalonia.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MusicSoftware.Browser.Avalonia.Tests" />
+  </ItemGroup>
+</Project>

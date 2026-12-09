@@ -1,0 +1,155 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:MusicSoftware.Browser.ViewModels;assembly=MusicSoftware.Browser"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+             x:Class="MusicSoftware.Browser.Avalonia.BrowserView"
+             x:DataType="vm:BrowserViewModel">
+    <!--
+        素材ブラウザ（M-07、Avalonia 版）。横スクロールを出さないよう、枠は縦に積み、操作の行は WrapPanel で折り返す。
+        左の細いパネルに置いたときは、列を減らし入力欄を細くする（BrowserPanelLayout、コードビハインドの ApplyWidth）。
+        上から：絞り込み → タグの絞り込み → 素材の一覧 → 選んだ素材 → フォルダの設定
+    -->
+    <UserControl.Styles>
+        <Style Selector="Button.row">
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="Margin" Value="0,2,6,2" />
+        </Style>
+        <Style Selector="TextBlock.rowLabel">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,2,4,2" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid x:Name="Root" Margin="8" RowDefinitions="Auto,Auto,*,Auto,Auto">
+        <!-- 絞り込み -->
+        <WrapPanel Grid.Row="0">
+            <TextBlock Text="検索" Classes="rowLabel" />
+            <TextBox x:Name="SearchBox" Text="{Binding SearchText}" Width="220" Margin="0,2,12,2"
+                     ToolTip.Tip="名前・場所・タグで探します。空白で区切ると、すべての語を含むものだけ出します" />
+            <TextBlock Text="種類" Classes="rowLabel" />
+            <ComboBox ItemsSource="{x:Static vm:BrowserViewModel.KindFilters}" SelectedItem="{Binding KindFilter}"
+                      Width="140" Margin="0,2,12,2">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:KindChoice">
+                        <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <CheckBox Content="お気に入りだけ" IsChecked="{Binding FavoritesOnly}" VerticalAlignment="Center" Margin="0,2,12,2" />
+            <Button Content="絞り込みを外す" Command="{Binding ClearFiltersCommand}" Classes="row" />
+            <Button Content="一覧の更新" Command="{Binding RescanCommand}" Classes="row"
+                    ToolTip.Tip="フォルダとプリセットを調べ直します" />
+            <TextBlock Text="{Binding CountText}" Classes="rowLabel" Margin="6,2" />
+            <TextBlock x:Name="ScanningText" Text="調べています…" Classes="rowLabel dim" IsVisible="{Binding IsScanning}" />
+        </WrapPanel>
+
+        <!-- タグの絞り込み（チェックしたタグがすべて付いたものだけ出す） -->
+        <DockPanel Grid.Row="1" Margin="0,4,0,0">
+            <TextBlock Text="タグ" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,2,8,0" />
+            <ScrollViewer MaxHeight="64" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl x:Name="TagFilterList" ItemsSource="{Binding TagFilters}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TagFilterViewModel">
+                            <CheckBox Content="{Binding Name}" IsChecked="{Binding IsChecked}" Margin="0,2,10,2" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DockPanel>
+
+        <!-- 素材の一覧（見出しと行の列はコードビハインドで幅に合わせて作る） -->
+        <DockPanel Grid.Row="2" Margin="0,6,0,0" MinHeight="120">
+            <ContentControl x:Name="HeaderHost" DockPanel.Dock="Top" Margin="4,0" />
+            <ListBox x:Name="ItemList" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}"
+                     SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.KeyBindings>
+                    <KeyBinding Gesture="Space" Command="{Binding PreviewCommand}" />
+                </ListBox.KeyBindings>
+            </ListBox>
+        </DockPanel>
+
+        <!-- 選んだ素材 -->
+        <GroupBox Grid.Row="3" Header="選んだ素材" Margin="0,6,0,0">
+            <StackPanel>
+                <TextBlock x:Name="NoSelectionHint" Text="一覧から素材を選んでください（ダブルクリック・スペースキーで試聴）" Classes="dim" Margin="0,2"
+                           TextWrapping="Wrap" IsVisible="{Binding SelectedItem, Converter={x:Static ObjectConverters.IsNull}}" />
+                <TextBlock Text="{Binding SelectedItem.Name, FallbackValue={x:Null}}" FontWeight="Bold" TextWrapping="Wrap" Margin="0,2" />
+                <TextBlock Text="{Binding SelectedItem.Item.FilePath, FallbackValue={x:Null}}" Classes="dim" TextWrapping="Wrap" />
+                <WrapPanel Margin="0,4,0,0">
+                    <Button Content="▶ 試聴" Command="{Binding PreviewCommand}" Classes="row" />
+                    <Button Content="■ 止める" Command="{Binding StopPreviewCommand}" Classes="row" />
+                    <Button Content="★ お気に入り" Command="{Binding ToggleFavoriteCommand}" Classes="row"
+                            ToolTip.Tip="お気に入りに入れる・外す" />
+                    <TextBlock Text="種類" Classes="rowLabel" Margin="12,2,4,2" />
+                    <ComboBox ItemsSource="{x:Static vm:BrowserViewModel.KindOverrides}" SelectedItem="{Binding SelectedKindOverride}"
+                              Width="120" Margin="0,2" IsEnabled="{Binding CanChangeKind}"
+                              ToolTip.Tip="音声の種類（ループ・ワンショット・長い音声）を手で決めます">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:KindChoice">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </WrapPanel>
+                <WrapPanel>
+                    <TextBlock Text="タグ" Classes="rowLabel" />
+                    <TextBox x:Name="TagBox" Text="{Binding EditTagsText}" Width="260" Margin="0,2,6,2"
+                             ToolTip.Tip="「,」「、」や空白で区切って入力します（1つ20文字・20個まで）">
+                        <TextBox.KeyBindings>
+                            <KeyBinding Gesture="Enter" Command="{Binding ApplyTagsCommand}" />
+                        </TextBox.KeyBindings>
+                    </TextBox>
+                    <Button Content="タグを保存" Command="{Binding ApplyTagsCommand}" Classes="row" />
+                </WrapPanel>
+                <WrapPanel>
+                    <TextBlock Text="読み込み" Classes="rowLabel" />
+                    <ItemsControl x:Name="LoadActionList" ItemsSource="{Binding LoadActions}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:LoadActionViewModel">
+                                <Button Content="{Binding Label}" Command="{Binding Command}" Padding="8,2" Margin="0,2,6,2" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding LoadHint}" Classes="rowLabel dim" />
+                </WrapPanel>
+            </StackPanel>
+        </GroupBox>
+
+        <!-- フォルダの設定 -->
+        <Expander Grid.Row="4" Header="素材を探すフォルダ" Margin="0,6,0,0" HorizontalAlignment="Stretch">
+            <StackPanel Margin="4">
+                <TextBlock Text="いつも探す場所（変えられません）" Classes="dim" />
+                <ItemsControl ItemsSource="{Binding BuiltInFolderTexts}" Margin="8,0,0,4">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="sys:String">
+                            <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="追加したフォルダ（下のフォルダも探します。外してもファイルは消えません）" Classes="dim" TextWrapping="Wrap" />
+                <ListBox ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedFolder}" MaxHeight="100" Margin="0,2"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="sys:String">
+                            <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <WrapPanel>
+                    <Button Content="フォルダを追加…" Command="{Binding AddFolderCommand}" Classes="row" />
+                    <Button Content="一覧から外す" Command="{Binding RemoveFolderCommand}" Classes="row" />
+                </WrapPanel>
+            </StackPanel>
+        </Expander>
+    </Grid>
+</UserControl>

@@ -1,0 +1,213 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using MusicSoftware.Player.Models;
+
+namespace MusicSoftware.Player.Avalonia;
+
+/// <summary>
+/// プレイヤー画面（Avalonia 版）。表示と操作は ViewModel にバインドし、ここではドラッグ＆ドロップ・絞り込み・窓の表示だけを扱う。
+/// </summary>
+public partial class PlayerView : UserControl
+{
+    /// <summary>プレイリストの中で曲を動かすときのデータの形（このアプリの中だけで使う）</summary>
+    internal static readonly DataFormat<Track> TrackFormat = DataFormat.CreateInProcessFormat<Track>("MusicSoftware.Player.Track");
+
+    /// <summary>ドラッグを始めるまでに動かす距離（ピクセル。Windows の標準と同じ 4）</summary>
+    internal const double DragThreshold = 4;
+
+    private readonly PlayerViewModel _viewModel;
+    private Point _dragStart;
+    private Track? _dragTrack;
+    private PointerPressedEventArgs? _dragPress;
+    private YouTubeImportWindow? _youTubeWindow;
+    private StemSeparationWindow? _stemWindow;
+
+    /// <summary>XAML の読み込み用（画面の部品だけを作る。アプリでは ViewModel を渡す方を使う）。</summary>
+    public PlayerView()
+    {
+        InitializeComponent();
+        _viewModel = null!;
+        Tracks = null!;
+    }
+
+    /// <summary>作成する。</summary>
+    public PlayerView(PlayerViewModel viewModel)
+        : this()
+    {
+        _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+        DataContext = viewModel;
+        Tracks = new FilteredTracks(viewModel);
+
+        YouTubeButton.IsVisible = viewModel.YouTubeImport is not null;
+        StemSeparationButton.IsVisible = viewModel.StemSeparation is not null;
+        TrackList.ItemsSource = Tracks.Items;
+
+        AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        AddHandler(DragDrop.DropEvent, OnDrop);
+        TrackList.AddHandler(PointerPressedEvent, OnListPointerPressed, RoutingStrategies.Tunnel);
+        TrackList.AddHandler(PointerMovedEvent, OnListPointerMoved, RoutingStrategies.Tunnel);
+        TrackList.AddHandler(PointerReleasedEvent, (_, _) => ClearDrag(), RoutingStrategies.Tunnel);
+        TrackList.DoubleTapped += OnListDoubleTapped;
+        DetachedFromVisualTree += (_, _) => Tracks.Dispose();
+    }
+
+    /// <summary>絞り込んだプレイリスト（一覧に出すもの）</summary>
+    internal FilteredTracks Tracks { get; }
+
+    /// <summary>開いている「URLから取り込み」の窓</summary>
+    internal YouTubeImportWindow? YouTubeWindow => _youTubeWindow;
+
+    /// <summary>開いている「パート分離」の窓</summary>
+    internal StemSeparationWindow? StemWindow => _stemWindow;
+
+    /// <summary>ドラッグ中の曲（テスト用）</summary>
+    internal Track? DragTrack => _dragTrack;
+
+    /// <summary>「URLから取り込み」の窓を開く（初回は注意事項への同意を求める）。開いていれば前に出す。</summary>
+    internal void OpenYouTubeImport()
+    {
+        if (_viewModel.YouTubeImport is not { } import)
+        {
+            return;
+        }
+
+        if (_youTubeWindow is not null)
+        {
+            _youTubeWindow.Activate();
+            return;
+        }
+
+        if (!import.EnsureConsent())
+        {
+            return;
+        }
+
+        _youTubeWindow = new YouTubeImportWindow(import);
+        _youTubeWindow.Closed += (_, _) => _youTubeWindow = null;
+        ShowWithOwner(_youTubeWindow);
+    }
+
+    /// <summary>「パート分離」の窓を開き、選んでいる曲（無ければ再生中の曲）を分離する曲にする。開いていれば前に出す。</summary>
+    internal void OpenStemSeparation()
+    {
+        if (_viewModel.StemSeparation is not { } separation)
+        {
+            return;
+        }
+
+        separation.SetSource(SelectedOrCurrentPath());
+        if (_stemWindow is not null)
+        {
+            _stemWindow.Activate();
+            return;
+        }
+
+        _stemWindow = new StemSeparationWindow(separation, SelectedOrCurrentPath);
+        _stemWindow.Closed += (_, _) => _stemWindow = null;
+        ShowWithOwner(_stemWindow);
+    }
+
+    /// <summary>落とされたファイル・フォルダ（パス）をプレイリストに足す。フォルダは中の曲を下の階層まで足す。</summary>
+    internal void AddDroppedPaths(IEnumerable<string> paths) =>
+        _viewModel.AddFiles(PlayerDrop.ExpandPaths(paths), playNow: false);
+
+    /// <summary>曲をドラッグで落とした行（無ければ最後）へ動かし、動かした曲を選ぶ。</summary>
+    internal void MoveDroppedTrack(Track moving, Track? target)
+    {
+        int from = _viewModel.Tracks.IndexOf(moving);
+        int to = PlayerDrop.TargetIndex(_viewModel.Tracks, target);
+        _viewModel.MoveTrack(from, to);
+        _viewModel.SelectedTrack = moving;
+    }
+
+    /// <summary>行をダブルクリックしたら、その曲を再生する（行の外なら何もしない）。</summary>
+    internal void PlayTrackAt(object? source)
+    {
+        if (FindTrack(source) is { } track)
+        {
+            _viewModel.PlayTrack(track);
+        }
+    }
+
+    /// <summary>画面の部品から、その行の曲を探す（行の外なら null）。</summary>
+    internal static Track? FindTrack(object? source) => (source as StyledElement)?.DataContext as Track;
+
+    /// <summary>ドラッグ中のデータから、受け付ける操作を決める（ファイルは追加、曲は移動）。</summary>
+    internal static DragDropEffects EffectsFor(IDataTransfer data) =>
+        data.Contains(DataFormat.File) ? DragDropEffects.Copy
+        : data.Contains(TrackFormat) ? DragDropEffects.Move
+        : DragDropEffects.None;
+
+    private string? SelectedOrCurrentPath() => (_viewModel.SelectedTrack ?? _viewModel.CurrentTrack)?.Path;
+
+    private void ShowWithOwner(Window window)
+    {
+        if (TopLevel.GetTopLevel(this) is Window owner)
+        {
+            window.Show(owner);
+        }
+        else
+        {
+            window.Show();
+        }
+    }
+
+    private void OnOpenYouTubeImport(object? sender, RoutedEventArgs e) => OpenYouTubeImport();
+
+    private void OnOpenStemSeparation(object? sender, RoutedEventArgs e) => OpenStemSeparation();
+
+    private void OnDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = EffectsFor(e.DataTransfer);
+        e.Handled = true;
+    }
+
+    private void OnDrop(object? sender, DragEventArgs e)
+    {
+        if (e.DataTransfer.Contains(DataFormat.File) && e.DataTransfer.TryGetFiles() is { } files)
+        {
+            AddDroppedPaths(files.Select(f => f.TryGetLocalPath()).OfType<string>());
+        }
+        else if (e.DataTransfer.TryGetValue(TrackFormat) is { } moving)
+        {
+            MoveDroppedTrack(moving, FindTrack(e.Source));
+        }
+
+        e.Handled = true;
+    }
+
+    private void OnListPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        _dragStart = e.GetPosition(TrackList);
+        _dragTrack = FindTrack(e.Source);
+        _dragPress = e;
+    }
+
+    private void OnListPointerMoved(object? sender, PointerEventArgs e)
+    {
+        Point now = e.GetPosition(TrackList);
+        bool leftPressed = e.GetCurrentPoint(TrackList).Properties.IsLeftButtonPressed;
+        if (_dragPress is null
+            || !PlayerDrop.ShouldStartMove(leftPressed, _dragTrack is not null, _viewModel.SearchText, now.X - _dragStart.X, now.Y - _dragStart.Y, DragThreshold))
+        {
+            return;
+        }
+
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.Create(TrackFormat, _dragTrack!));
+        PointerPressedEventArgs press = _dragPress;
+        ClearDrag();
+        _ = DragDrop.DoDragDropAsync(press, data, DragDropEffects.Move);
+    }
+
+    private void ClearDrag()
+    {
+        _dragTrack = null;
+        _dragPress = null;
+    }
+
+    private void OnListDoubleTapped(object? sender, TappedEventArgs e) => PlayTrackAt(e.Source);
+}

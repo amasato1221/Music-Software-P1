@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.Update;
 using MusicSoftware.Core.ViewModels;
@@ -104,5 +106,40 @@ public class UpdateChannelTests
         vm.UpdateChannel = null!;
         Assert.Equal(UpdateChannel.Stable, vm.UpdateChannel.Value);
         Assert.True(vm.UpdateChannelChanged);
+    }
+
+    /// <summary>
+    /// OS・CPU つきの GetFeed の網羅。
+    /// 判定1「Mac 以外か」、判定2「開発者版か」、判定3「CPU が Arm64 か」。
+    /// Mac のときは判定2×判定3 の4通り（複数条件網羅）、Mac 以外は Windows・それ以外の両方で判定1 真を確かめる。
+    /// 定義にない系統は安定版、Arm64 以外の CPU（X86 など）は Intel 用として扱う。
+    /// </summary>
+    [Theory]
+    [InlineData(UpdateChannel.Stable, OsKind.Windows, Architecture.X64, "win", false)]                // 判定1 真
+    [InlineData(UpdateChannel.Developer, OsKind.Windows, Architecture.Arm64, "dev", true)]           // 判定1 真（CPU は無関係）
+    [InlineData(UpdateChannel.Developer, OsKind.Other, Architecture.X64, "dev", true)]               // 判定1 真（Linux）
+    [InlineData(UpdateChannel.Stable, OsKind.MacOS, Architecture.X64, "osx-x64", false)]             // 判定2 偽・判定3 偽
+    [InlineData(UpdateChannel.Developer, OsKind.MacOS, Architecture.X64, "osx-x64-dev", true)]       // 判定2 真・判定3 偽
+    [InlineData(UpdateChannel.Stable, OsKind.MacOS, Architecture.Arm64, "osx-arm64", false)]         // 判定2 偽・判定3 真
+    [InlineData(UpdateChannel.Developer, OsKind.MacOS, Architecture.Arm64, "osx-arm64-dev", true)]   // 判定2 真・判定3 真
+    [InlineData((UpdateChannel)99, OsKind.MacOS, Architecture.Arm64, "osx-arm64", false)]            // 定義にない系統は安定版
+    [InlineData(UpdateChannel.Stable, OsKind.MacOS, Architecture.X86, "osx-x64", false)]             // Arm64 以外は Intel 用
+    public void OSとCPUから探し先を決める(UpdateChannel channel, OsKind os, Architecture arch, string expectedChannel, bool expectedPrerelease)
+    {
+        UpdateFeed feed = UpdateChannelPolicy.GetFeed(channel, os, arch);
+        Assert.Equal(expectedChannel, feed.VelopackChannel);
+        Assert.Equal(expectedPrerelease, feed.IncludePrerelease);
+    }
+
+    [Fact]
+    public void Macのチャネル名はWindowsと重ならない()
+    {
+        string[] names =
+        {
+            UpdateChannelPolicy.StableChannelName, UpdateChannelPolicy.DeveloperChannelName,
+            UpdateChannelPolicy.MacX64StableChannelName, UpdateChannelPolicy.MacX64DeveloperChannelName,
+            UpdateChannelPolicy.MacArm64StableChannelName, UpdateChannelPolicy.MacArm64DeveloperChannelName,
+        };
+        Assert.Equal(names.Length, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
     }
 }

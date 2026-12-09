@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    オーディオ編集モードの Avalonia 版の画面のテスト。画面は Avalonia のヘッドレス（画面を出さない）で動かし、Skia で実際に描く。
+    ロジックの偽物（FakeServices など）はオーディオ編集のロジックのテストと同じファイルを使う。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>MusicSoftware.AudioEdit.Avalonia.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="MusicSoftware.AudioEdit.Tests.Fakes" />
+    <Using Include="MusicSoftware.Shared.Avalonia.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- ヘッドレスの準備とテスト用ウィンドウは共通部品のテストと同じものを使う -->
+    <Compile Include="../MusicSoftware.Shared.Avalonia.Tests/Headless.cs" Link="Shared/Headless.cs" />
+    <Compile Include="../MusicSoftware.Shared.Avalonia.Tests/TestWindow.cs" Link="Shared/TestWindow.cs" />
+    <Compile Include="../MusicSoftware.AudioEdit.Tests/Fakes/Fakes.cs" Link="Shared/AudioEditFakes.cs" />
+    <Compile Include="../MusicSoftware.AudioEdit.Tests/Fakes/TestSignals.cs" Link="Shared/TestSignals.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Modes/AudioEdit/MusicSoftware.AudioEdit.Avalonia/MusicSoftware.AudioEdit.Avalonia.csproj" />
+  </ItemGroup>
+</Project>

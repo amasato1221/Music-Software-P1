@@ -3,7 +3,7 @@
 | 項目 | 内容 |
 |---|---|
 | 対象 | Mac対応設計書（DOC-07）の段階2。`MusicSoftware.Core/Platform`（`OsInfo`・`AppPaths`・`IDesktopShell`）、`MusicSoftware.Audio/Platform`（`IAudioFileReaders`・`BasicAudioFileReaders`・`AudioFileStreams`・`IMp3FileEncoder`・`PlatformServices`）、`ModeContext` の追加項目、各モードの `Platform*` 部品、`MusicSoftware.Platform.Windows`、`MusicSoftware.Platform.Mac` |
-| 版数 | 1.1（6章 段階3 PR 1a を追加） |
+| 版数 | 1.3（7章 段階3 PR 5a を追加。9章 段階3 PR 4 は 1.2、6章 段階3 PR 1a は 1.1） |
 | 実施日 | 2026-12-09 |
 | 実行環境 | .NET SDK 10.0.115（Linux）/ xUnit / coverlet。Windows 用の部品は Windows の CI、Mac の機能を実際に使うテストは macOS の CI（Intel：macos-15-intel、Apple シリコン：macos-latest）で実行 |
 | 実行コマンド | `dotnet test MusicSoftware.slnx --collect:"XPlat Code Coverage"` |
@@ -144,6 +144,10 @@ IOException・UnauthorizedAccessException・FormatException・InvalidDataExcepti
 | MM-05 | 録音ファイルを削除 | ごみ箱に入り、Finder から戻せる | 未実施 |
 | MM-06 | 「フォルダを開く」 | Finder でファイルが選ばれた状態で開く | 未実施 |
 | MM-07 | スマホから m4a を受け取る | WAV に変わって取り込まれる | 未実施 |
+| MM-08 | シンセ（Mac版の画面）で画面の鍵盤・PC キーボード（A・W・S・E・D…、Z/X でオクターブ）を弾き、つまみを回す | 音が出て、つまみで音色が変わる。オシロスコープが動く。VST3 楽器の欄は出ない | 未実施 |
+| MM-09 | シンセでプリセットを保存・削除 | 名前を聞く画面が出て保存でき、一覧から選べる。組み込みのプリセットは削除できない | 未実施 |
+| MM-10 | サンプラー（Mac版の画面）で MP3・M4A を読み込み、パッドをクリック・PC キー（1234/QWER/ASDF/ZXCV）で鳴らす。波形のつまみで範囲・ループを変える | 鳴り、範囲どおりに鳴る。キットを保存して開き直せる | 未実施 |
+| MM-11 | サンプラーで内蔵マイクから録音 | 録音中は「■ 停止」と時間が出て、止めるとパッドに入る | 未実施 |
 
 ## 6. 段階3 PR 1a：Avalonia の画面の共通部品（`MusicSoftware.Shared.Avalonia`）
 
@@ -329,3 +333,132 @@ Mac では Ctrl＋ホイールは拡大せず縦スクロールになり、⌘�
 | MS-07 | 全画面（F11）と戻す | 上の帯とトラック一覧が隠れ、戻すと元の幅に戻る | 未実施 |
 | MS-08 | トラック一覧のダブルクリック | トラック設定が開き、名前・音色を変えられる | 未実施 |
 | MS-09 | .msproj を保存して Windows 版で開く（とその逆） | 同じ内容で開ける | 未実施 |
+
+## 9. 段階3 PR 4：録音・エフェクトとオーディオ編集の画面（`MusicSoftware.Recorder.Avalonia`・`MusicSoftware.AudioEdit.Avalonia`）
+
+| 項目 | 内容 |
+|---|---|
+| 対象 | `src/Modes/Recorder/MusicSoftware.Recorder.Avalonia`（録音・エフェクト画面、テイク録音の画面、テイクのレーン `TakeLanesControl`、値の変換、モードの作成）、`src/Modes/AudioEdit/MusicSoftware.AudioEdit.Avalonia`（オーディオ編集画面、タイミングの波形 `TimingEditorView`、音程のページとピアノロール `PitchRollView`、モードの作成） |
+| 実施日 | 2026-12-09 |
+| 実行環境 | .NET SDK 10.0.115（Linux）/ xUnit v2 / Avalonia.Headless 12.2.1（Skia で実際に描く）/ coverlet。環境変数 `AVALONIA_TELEMETRY_OPTOUT=1` |
+| 実行コマンド | `dotnet test tests/MusicSoftware.Recorder.Avalonia.Tests` と `dotnet test tests/MusicSoftware.AudioEdit.Avalonia.Tests`（カバレッジは `--collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=json`。cobertura 形式は Avalonia の自動生成コードの名前に使えない文字があり coverlet が書き出せないため json で集計） |
+| 設計 | Mac対応設計書 3.1・3.3。見た目と操作は WPF 版（`*.Views`）と同じ |
+
+### 9.1 結果の概要
+
+| テストクラス | 件数 | 成功 | 失敗 |
+|---|---:|---:|---:|
+| `RecorderViewTests`（変換、モードの作成3通り、通常録音／テイク録音の切り替え、VST3 が使えない（Mac）／使えるとき、MP3 変換のボタン、OFF のエフェクトとペダルボード、並べ替え・削除のボタン、録音一覧と処理中の覆い） | 17 | 17 | 0 |
+| `TakeCompViewTests`（更新タイマーの動く条件、一覧のダブルクリック、レーンの計算・大きさ・ドラッグ・マウス操作・描画） | 14 | 14 | 0 |
+| `AudioEditViewTests`（モードの作成、更新タイマー、ページの切り替え（タイミング／音程／準備中）、未保存の印、音程ページの上下キー） | 7 | 7 | 0 |
+| `DrawingViewTests`（タイミング：説明の OS 表記・押す・動かす・ホイール・キー・マウス操作・描画、音程：ページなし・選んでドラッグ・マウス操作・描き直しの判定・折れ線） | 24 | 24 | 0 |
+| 合計 | 62 | 62 | 0 |
+
+- 行（C0）・分岐（C1）は自作のコード（`.cs`）すべてで 100%。100% にならないのは、Avalonia が `.axaml` から自動で作る読み込み用のコード（分岐 50%）だけ。
+- `dotnet build MusicSoftware.slnx -c Release -warnaserror` で警告 0。WPF 版のファイル・ロジックは変えていない。
+
+### 9.2 WPF 版との違い
+
+| 場所 | WPF 版 | Avalonia 版 | 理由 |
+|---|---|---|---|
+| 録音一覧 | `ListView`＋`GridView`（列幅を合わせる） | `ListBox`＋見出しの行（ファイル名の列が残りの幅を使う） | Avalonia 標準に GridView がない（DataGrid は別パッケージのため増やさない） |
+| VST3 の欄・「プラグイン画面」 | Windows で表示 | ロジックの `IsVst3Available`／`IsPlugin` で出し分け（Mac では出ない） | Mac は VST3 を外す（設計書 6章） |
+| 「MP3 に変換」 | 使えるときだけ押せる | 同じ（Mac は MP3 書き出しを外したので押せない） | 段階2の決定 |
+| タイミングの印を消すキー | Delete | Delete と Back（Mac の delete キー） | Mac のキーボードの「delete」は Back のため |
+| 複数選択・移動の説明 | Ctrl+クリック・Shift+ホイール | Mac では ⌘クリック・⇧ホイールと書き、⌘ を Ctrl として扱う | 共通部品 `KeyMapping` の決まり |
+
+### 9.3 複合条件の条件網羅・複数条件網羅
+
+#### TakeLanesControl.BeginDrag（`テイクの行でない || 名前の欄`ならドラッグしない）
+
+| テイクの行でない（take <= 0） | 名前の欄（x < 64） | 結果 | テスト |
+|---|---|---|---|
+| 真 | 真 | 始めない | `ドラッグ_始める条件` |
+| 真 | 偽 | 始めない | 同上 |
+| 偽 | 真 | 始めない | 同上 |
+| 偽 | 偽 | 始める | 同上 |
+
+#### TakeLanesControl.EndDrag（`AssignCommand?.CanExecute(request) == true` のときだけ送る）
+
+| ドラッグ中 | 命令がある | 実行できる | 結果 | テスト |
+|---|---|---|---|---|
+| 偽 | ― | ― | false（何もしない） | `ドラッグ_区間を送る_送れないときは送らない` |
+| 真 | 真 | 真 | 送る | 同上 |
+| 真 | 真 | 偽 | 送らない | 同上 |
+| 真 | 偽 | ― | 送らない | 同上 |
+
+#### TakeCompView の更新タイマー（`画面に置かれている && 表示中` のときだけ動かす）
+
+| 置かれている | 表示中 | タイマー | テスト |
+|---|---|---|---|
+| 偽 | 真 | 止まる | `画面_表示中で画面に置かれている間だけ更新する` |
+| 偽 | 偽 | 止まる | 同上 |
+| 真 | 偽 | 止まる | 同上 |
+| 真 | 真 | 動く | 同上 |
+
+#### TakeCompView のダブルクリック（`ViewModel がある && 開ける`）
+
+| ViewModel がある | 開ける | 結果 | テスト |
+|---|---|---|---|
+| 偽 | ― | 何もしない | `画面_一覧のダブルクリック_開けるときだけ開く` |
+| 真 | 偽 | 何もしない | 同上 |
+| 真 | 真 | 開く | 同上 |
+
+#### TimingEditorView の描画（`ページなし || 音なし || 幅 < 2 || 表示範囲が空` なら地だけ）
+
+| ページなし | 音なし | 幅 < 2 | 結果 | テスト |
+|---|---|---|---|---|
+| 真 | ― | ― | 地だけ | `タイミング_ページや音がないときは何もしない` |
+| 偽 | 真 | ― | 地だけ | 同上 |
+| 偽 | 偽 | 真 | 地だけ | `タイミング_描画_グリッドの細かさが変わっても描ける` |
+| 偽 | 偽 | 偽 | 波形・グリッド・印を描く | 同上 |
+
+表示範囲が空になる（ViewEnd <= ViewStart）ことはロジックが許さないため、通常の操作では偽のみ（WPF 版と同じ守り）。
+
+#### TimingEditorView.PressAt（ダブルクリック && 印がない → 足す、印がある → 選ぶ（Ctrl なしならドラッグ）、Ctrl なし → 選択を外す）
+
+| ダブルクリック | 印の上 | Ctrl（Mac は ⌘） | 結果 | テスト |
+|---|---|---|---|---|
+| 真 | 偽 | 偽 | 印を足す | `タイミング_押す_印を選ぶ_ドラッグを始める_選択を外す_印を足す` |
+| 真 | 真 | 偽 | 選んでドラッグ | 同上 |
+| 偽 | 真 | 偽 | 選んでドラッグ | 同上 |
+| 偽 | 真 | 真 | 足して選ぶ（ドラッグしない） | 同上 |
+| 偽 | 偽 | 偽 | 選択を外す | 同上 |
+| 偽 | 偽 | 真 | 何も変えない | 同上 |
+
+#### TimingEditorView.MoveTo（`ドラッグ中 && ボタンを押している` なら印を動かす）
+
+| ドラッグ中 | 押している | 印が動く | テスト |
+|---|---|---|---|
+| 偽 | 偽 | 動かない | `タイミング_動かす_ドラッグ中でボタンを押しているときだけ印が動く` |
+| 真 | 偽 | 動かない | 同上 |
+| 真 | 真 | 動く | 同上 |
+
+#### TimingEditorView のグリッド（線の間隔 >= 4px なら細かい線、`拍の間隔 < 2px` なら描かない、`拍の上 && 4拍目 && 小節の幅 > 30px` なら小節の番号）
+
+全体表示・拡大・3連符／1/32・幅 20px・幅 3px の描画で、すべての組み合わせを通した（`タイミング_描画_グリッドの細かさが変わっても描ける`）。
+
+#### PitchRollView の行（`C の音 && 行の高さ >= 8px` なら音名）
+
+| C の音 | 高さ >= 8 | 音名 | テスト |
+|---|---|---|---|
+| 真 | 真 | 出す | `音程_ページがないとき` |
+| 真 | 偽 | 出さない | `イベント_ページや音がないときは何もしない` |
+| 偽 | ― | 出さない | 両方 |
+
+#### PitchRollView の描き直し（`CurveVersion || SelectedNote || Track` の変更）
+
+各名前・それ以外・null を `音程_描き直しが必要な変更` で確認。
+
+### 9.4 手動テスト（Mac 実機・Windows、外枠 PR 1b のあとに実施）
+
+| No | 内容 | 期待 | 結果 |
+|---|---|---|---|
+| MM-30 | 録音・エフェクト：入力デバイスを選んで録音・一時停止・停止 | 録音一覧に増える。レベルメーターが動く | 未実施 |
+| MM-31 | エフェクトを足す・並べ替え・OFF・つまみを動かしてモニター | OFF のつまみは薄く動かせない。モニターの音が変わる | 未実施 |
+| MM-32 | ペダルボード・ギターアンプを足し、系統 A・B にペダルを足す | ペダルの並べ替え・取り外しができる | 未実施 |
+| MM-33 | Mac で VST3 の欄が出ないこと、「MP3 に変換」が押せないこと | 出ない・押せない | 未実施 |
+| MM-34 | テイク録音：ループ録音して、レーンをドラッグで選び、完成版を試聴・書き出し | 選んだ区間の色で完成版が変わり、録音一覧に追加される | 未実施 |
+| MM-35 | オーディオ編集：WAV・M4A を開き、タイミングで印を動かして試聴・確定・WAV 保存 | 編集が音に反映される | 未実施 |
+| MM-36 | タイミング：⌘クリックで複数選択、⇧ホイールで移動、delete キーで印を消す | Mac のキーで操作できる | 未実施 |
+| MM-37 | 音程：音を上下にドラッグ・↑↓キー・寄せる・ビブラート | 半音ずつ動き、試聴で音程が変わる | 未実施 |

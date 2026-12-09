@@ -84,3 +84,38 @@ internal static class DrumSynth
         return (audio, expected);
     }
 }
+
+/// <summary>テスト用にタム・シンバル・開いたハイハットを合成する。</summary>
+internal static class ExtraDrumSynth
+{
+    public const int SampleRate = DrumSynth.SampleRate;
+
+    /// <summary>タム：指定の高さのサイン波がゆっくり消える</summary>
+    public static void Tom(float[] buffer, double seconds, double hz, float gain = 0.7f)
+    {
+        int start = (int)(seconds * SampleRate);
+        for (int i = 0; i < SampleRate * 0.5 && start + i < buffer.Length; i++)
+        {
+            double t = (double)i / SampleRate;
+            buffer[start + i] += (float)(gain * Math.Sin(2 * Math.PI * hz * t) * Math.Exp(-t * 8));
+        }
+    }
+
+    /// <summary>高い音のノイズ。decay（1/秒）が小さいほど長く残る（閉じたハイハット 70、開いたハイハット 8、シンバル 1～1.5）</summary>
+    public static void HighNoise(float[] buffer, double seconds, double decay, double length, float gain, int seed)
+    {
+        var random = new Random(seed);
+        int start = (int)(seconds * SampleRate);
+        float p1 = 0;
+        float p2 = 0;
+        for (int i = 0; i < SampleRate * length && start + i < buffer.Length; i++)
+        {
+            double t = (double)i / SampleRate;
+            float noise = (float)(random.NextDouble() * 2 - 1);
+            float high = noise - 2 * p1 + p2;
+            p2 = p1;
+            p1 = noise;
+            buffer[start + i] += (float)(gain * 0.25 * high * Math.Exp(-t * decay));
+        }
+    }
+}

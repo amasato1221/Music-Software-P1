@@ -171,6 +171,7 @@ IOException・UnauthorizedAccessException・FormatException・InvalidDataExcepti
 - 行（C0）・分岐（C1）は自作のコードすべてで 100%。カバレッジの表で 100% にならないのは、Avalonia が `DarkTheme.axaml` から自動で作る読み込み用のコード（分岐 50%）だけ。
 - `dotnet build MusicSoftware.slnx --no-incremental -warnaserror` で警告 0。既存のテストに失敗なし。
 - ヘッドレスのテストでは `Ui.Run` を呼ぶたびに画面のスレッドが作り直されるため、画面の処理は 1 回の `Ui.Run` の中で終える。
+- 画面のスレッドはテスト全体で一つなので、テストクラスは並行して動かさない（`CollectionBehavior(DisableTestParallelization = true)`）。並行させると Windows の CI で画面のスレッドの準備が重なって失敗した。
 
 ### 6.2 KeyMapping.IsCtrl（Mac は ⌘、それ以外は Ctrl を見る）
 

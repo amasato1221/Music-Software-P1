@@ -1,6 +1,11 @@
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Markup.Xaml.Styling;
+using Xunit;
+
+// Avalonia の画面のスレッドはテスト全体で一つなので、テストクラスを並行して動かさない
+// （並行させると、画面のスレッドの準備が別のスレッドと重なり Windows の CI で失敗する）
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
 
 namespace MusicSoftware.Shared.Avalonia.Tests;
 

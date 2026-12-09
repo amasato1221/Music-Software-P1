@@ -7,6 +7,7 @@ using MusicSoftware.Core.Modes;
 using MusicSoftware.Player.Download;
 using MusicSoftware.Player.Playback;
 using MusicSoftware.Player.Separation;
+using MusicSoftware.Player.Separation.Transcription;
 using MusicSoftware.Player.Views.Devices;
 using MusicSoftware.Shared.Wpf.Modes;
 using NAudio.Wave;
@@ -70,7 +71,19 @@ public sealed class PlayerModeViewFactory : IModeViewFactory
         DefaultSaveFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), DataFolderName, "パート分離"),
         OpenInExplorer = ExplorerLauncher.Open,
         CheckRuntime = () => VcRuntimeCheck.FindProblem(NativeFileVersion, AppContext.BaseDirectory, Environment.SystemDirectory),
+        TrackConversion = CreateTrackConversion(),
     };
+
+    /// <summary>
+    /// パートをトラックに変える部品。採譜の AI モデル（Basic Pitch）はアプリのフォルダの Models\BasicPitch に同梱。
+    /// 変える方法を増やすときは、ここで登録する（IStemTrackConverter を実装して Register）。
+    /// </summary>
+    private static (StemTrackConverterRegistry, TranscriptionServices) CreateTrackConversion()
+    {
+        string modelPath = Path.Combine(AppContext.BaseDirectory, "Models", "BasicPitch", BasicPitch.ModelFileName);
+        var services = new TranscriptionServices { OpenNoteModel = () => OnnxBasicPitchModel.Open(modelPath) };
+        return (StemTrackConverterRegistry.CreateDefault(services), services);
+    }
 
     /// <summary>DLL などのファイルの版（無ければ null）</summary>
     private static Version? NativeFileVersion(string path)

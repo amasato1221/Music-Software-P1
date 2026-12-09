@@ -109,6 +109,7 @@ public partial class App : Application
         _modeMidiInput = new MusicSoftware.Audio.Midi.FilteringMidiInput(_midiInput);
 
         var playlistSink = new PlaylistSinkProxy(bridge);
+        var trackImportSink = new TrackImportSinkProxy();
         var synthFactory = new SynthesizerFactoryProxy();
         MainWindow? mainWindow = null;
         var context = new ModeContext
@@ -125,6 +126,7 @@ public partial class App : Application
             SynthesizerFactory = synthFactory,
             PlaylistSink = playlistSink,
             ProblemReporter = _crashReporter,
+            TrackImportSink = trackImportSink,
 
             // VST3 の読み込み・画面は UI スレッドで行う決まりのため、UI スレッドで作る
             Vst3Host = new MusicSoftware.Shared.Wpf.Audio.Vst3.WindowsVst3Host(System.Windows.Threading.Dispatcher.CurrentDispatcher),
@@ -139,6 +141,11 @@ public partial class App : Application
             if (module is IPlaylistSink sink)
             {
                 playlistSink.Target = sink;
+            }
+
+            if (module is ITrackImportSink trackSink)
+            {
+                trackImportSink.Target = trackSink;
             }
 
             if (module is MusicSoftware.Audio.Abstractions.ISynthesizerFactory factory)

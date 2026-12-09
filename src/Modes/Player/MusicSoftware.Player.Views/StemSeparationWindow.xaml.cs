@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using MusicSoftware.Player.Separation;
+using MusicSoftware.Player.Separation.Transcription;
 
 namespace MusicSoftware.Player.Views;
 
@@ -38,6 +39,17 @@ public partial class StemSeparationWindow : Window
     }
 
     private void OnUseSelectedTrack(object sender, RoutedEventArgs e) => _viewModel.SetSource(_selectedTrackPath());
+
+    private void OnConvertToTracks(object sender, RoutedEventArgs e)
+    {
+        using StemToTracksViewModel? conversion = _viewModel.CreateTrackConversion();
+        if (conversion is null)
+        {
+            return;
+        }
+
+        new StemToTracksWindow(conversion) { Owner = this }.ShowDialog();
+    }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {

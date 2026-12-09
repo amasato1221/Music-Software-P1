@@ -51,4 +51,7 @@ public sealed class ModeContext
 
     /// <summary>失敗の報告（不具合の送信。指定しなければ何も送らない）</summary>
     public IProblemReporter ProblemReporter { get; init; } = NullProblemReporter.Instance;
+
+    /// <summary>シーケンサーへのトラックの追加（指定しなければ受け取り先なし）</summary>
+    public ITrackImportSink TrackImportSink { get; init; } = new TrackImportSinkProxy();
 }

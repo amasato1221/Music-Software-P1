@@ -2,12 +2,13 @@ using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Sequencer.ViewModels;
 
 namespace MusicSoftware.Sequencer;
 
-/// <summary>シーケンサーモードの窓口（IModeModule）。</summary>
-public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode
+/// <summary>シーケンサーモードの窓口（IModeModule）。ITrackImportSink も実装しているので、シェルがほかのモードからのトラックの追加先につなぐ。</summary>
+public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink
 {
     private readonly ModeContext _context;
     private bool _active;
@@ -56,6 +57,12 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
 
     /// <inheritdoc />
     public void ExitFullScreen() => Sequencer.ExitFullScreen();
+
+    /// <inheritdoc />
+    public bool CanImport(TrackImportKind kind) => SequencerViewModel.CanImportTracks(kind);
+
+    /// <inheritdoc />
+    public TrackImportResult Import(TrackImportRequest request) => Sequencer.ImportTracks(request);
 
     /// <summary>表示中か</summary>
     public bool IsActive => _active;

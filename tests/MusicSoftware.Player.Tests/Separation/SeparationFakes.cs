@@ -239,6 +239,9 @@ public sealed class SeparationFixture
     /// <summary>AI を動かす前の確認の結果（null なら問題なし）</summary>
     public string? RuntimeProblem { get; set; }
 
+    /// <summary>トラックへの変換の部品（null なら変換は使えない）</summary>
+    public (MusicSoftware.Player.Separation.Transcription.StemTrackConverterRegistry, MusicSoftware.Player.Separation.Transcription.TranscriptionServices)? TrackConversion { get; set; }
+
     /// <summary>ModeContext（共通ミキサーは偽物）</summary>
     public ModeContext Context => new()
     {
@@ -306,6 +309,7 @@ public sealed class SeparationFixture
         },
         OpenInExplorer = Opened.Add,
         CheckRuntime = () => RuntimeProblem,
+        TrackConversion = TrackConversion,
         RunInBackground = action =>
         {
             action();

@@ -1167,6 +1167,117 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>選択中のものを削除する（音声トラックならクリップ、それ以外はノート）。</summary>
     public bool DeleteSelection() => IsAudioTrackSelected ? AudioClipEditor.DeleteSelected() : PianoRoll.DeleteSelection();
 
+    /// <summary>
+    /// 受け取れるトラックの種類か（MIDI ノートのトラックと音声トラック）。
+    /// 変換の種類が増えたら、ここと <see cref="CreateImportedTrack"/> に種類を足す。
+    /// </summary>
+    public static bool CanImportTracks(Core.Services.TrackImportKind kind) =>
+        kind is Core.Services.TrackImportKind.Notes or Core.Services.TrackImportKind.Audio;
+
+    /// <summary>
+    /// ほかのモード（パート分離の採譜・音声のままの変換など）から受け取ったトラックを、末尾に新しいトラックとして追加する。
+    /// テンポの変更とトラックの追加は1つの操作として元に戻せる。
+    /// 曲に音符・音声クリップがまだないときは受け取ったテンポにし、あるときは今のテンポのまま拍の位置で置く。
+    /// 受け取れない種類のトラック、読めない音声ファイル、トラック数の上限を超えた分は追加しない。
+    /// </summary>
+    public Core.Services.TrackImportResult ImportTracks(Core.Services.TrackImportRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        SequencerProject project = Document.Project;
+        var candidates = request.Tracks.Where(t => t is not null && CanImportTracks(t.Kind)).ToList();
+        int unsupported = request.Tracks.Count - candidates.Count;
+        int room = Math.Max(0, SequencerProject.MaxTracks - project.Tracks.Count);
+        int overLimit = Math.Max(0, candidates.Count - room);
+
+        // 先にトラックを作る（読めない音声ファイルは除く）。上限を超えた分は読みもしない
+        var problems = new List<string>();
+        var tracks = new List<SequencerTrack>();
+        foreach (Core.Services.ImportedTrack source in candidates.Take(room))
+        {
+            if (CreateImportedTrack(source, project.TicksPerQuarter, problems) is { } track)
+            {
+                tracks.Add(track);
+            }
+        }
+
+        if (tracks.Count == 0)
+        {
+            string reason = overLimit > 0
+                ? $"トラックは {SequencerProject.MaxTracks} 個までのため追加できません。"
+                : problems.Count > 0
+                    ? problems[0]
+                    : "シーケンサーが受け取れる種類のトラックがありません。";
+            _context.Status.Report(reason);
+            return new Core.Services.TrackImportResult(0, request.Tracks.Count, reason);
+        }
+
+        bool useRequestTempo = ImportedTrackConverter.IsEmpty(project);
+        int firstIndex = project.Tracks.Count;
+        using (Document.History.BeginGroup($"トラックの取り込み（{request.SourceName}）"))
+        {
+            if (useRequestTempo)
+            {
+                Tempo = request.Tempo;
+            }
+
+            foreach (SequencerTrack track in tracks)
+            {
+                Document.History.Execute(new AddTrackCommand(project, track, project.Tracks.Count));
+            }
+        }
+
+        Document.SelectedTrackIndex = firstIndex;
+        var message = new System.Text.StringBuilder($"{tracks.Count} 個のトラックを追加しました");
+        message.Append(useRequestTempo
+            ? $"（テンポ {Tempo:0.##}）。"
+            : Math.Abs(project.Tempo - request.Tempo) > 0.5
+                ? $"（曲のテンポ {project.Tempo:0.##} のまま拍に合わせて置きました。元のテンポは {request.Tempo:0.##}）。"
+                : "。");
+        if (overLimit > 0)
+        {
+            message.Append($"上限 {SequencerProject.MaxTracks} 個を超えた {overLimit} 個は追加していません。");
+        }
+
+        if (unsupported > 0)
+        {
+            message.Append($"受け取れない種類の {unsupported} 個は追加していません。");
+        }
+
+        if (problems.Count > 0)
+        {
+            message.Append($"読めない音声の {problems.Count} 個は追加していません（{problems[0]}）。");
+        }
+
+        string text = message.ToString();
+        _context.Status.Report(text);
+        return new Core.Services.TrackImportResult(tracks.Count, overLimit + unsupported + problems.Count, text);
+    }
+
+    /// <summary>
+    /// 受け取ったトラック1つをシーケンサーのトラックにする。音声ファイルが読めなければ理由を problems に足して null。
+    /// 種類（<see cref="Core.Services.TrackImportKind"/>）ごとの変換はここに足す。
+    /// </summary>
+    private SequencerTrack? CreateImportedTrack(Core.Services.ImportedTrack source, int ticksPerQuarter, List<string> problems)
+    {
+        switch (source)
+        {
+            case Core.Services.NoteTrackImport notes:
+                return ImportedTrackConverter.ToTrack(notes, ticksPerQuarter);
+            case Core.Services.AudioTrackImport audio:
+                AudioTrackSource clip = ImportedTrackConverter.ToAudioSource(audio, ticksPerQuarter);
+                if (AudioClips.Get(clip.FilePath) is not { } data)
+                {
+                    problems.Add(AudioClips.LastError!);
+                    return null;
+                }
+
+                return CreateAudioTrack(clip, data.DurationSeconds);
+            default:
+                problems.Add($"「{source.Name}」は受け取れない種類のトラックです。");
+                return null;
+        }
+    }
+
     /// <summary>選択中のトラックを削除する（最後の1つは消さない）。</summary>
     public bool RemoveTrack()
     {

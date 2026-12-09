@@ -38,4 +38,4 @@ sed -e "s/__VERSION__/${version}/g" -e "s/__BUNDLE_VERSION__/${bundle_version}/g
 # 置き換え漏れがないか確かめる。Mac では plist として正しいかも確かめる
 if grep -q '__[A-Z]*__' "$output"; then fail "置き換えていない項目があります: $output"; fi
 if command -v plutil >/dev/null 2>&1; then plutil -lint "$output"; fi
-echo "作成しました: $output（版数 $version、実行ファイル $executable）"
+echo "作成しました: ${output}（版数 ${version}、実行ファイル ${executable}）"

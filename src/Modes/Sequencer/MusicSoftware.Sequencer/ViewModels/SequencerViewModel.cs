@@ -8,6 +8,7 @@ using MusicSoftware.Audio.Modes;
 using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Sequencer.AudioTracks;
 using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Drums;
 using MusicSoftware.Sequencer.Editing;
@@ -71,6 +72,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     private bool _isFullScreen;
     private bool _disposed;
     private SequencerDisplay _display = SequencerDisplay.PianoRoll;
+    private AudioClipLibrary _audioClips = new();
 
     /// <summary>作成する。</summary>
     /// <param name="context">共通サービス</param>
@@ -98,6 +100,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         PianoRoll.PlacementRejected += (_, message) => _context.Status.Report(message);
         PianoRoll.IsNoteAllowed = IsNoteAllowed;
         PianoRoll.Chord = ChordSymbol.Parse(_chordText);
+        AudioClipEditor = new AudioClipEditor(Document, PianoRoll);
         Automation = new AutomationViewModel(Document, () => PianoRoll.GridTicks, () => Player.IsPlaying, () => Player.PositionTick)
         {
             ExtraParameters = MixerAutomationParameters,
@@ -126,7 +129,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         CutCommand = new RelayCommand(() => PianoRoll.Cut());
         CopyCommand = new RelayCommand(() => PianoRoll.Copy());
         PasteCommand = new RelayCommand(() => PianoRoll.Paste(PositionTick));
-        DeleteCommand = new RelayCommand(() => PianoRoll.DeleteSelection());
+        DeleteCommand = new RelayCommand(() => DeleteSelection());
         SelectAllCommand = new RelayCommand(PianoRoll.SelectAll);
         QuantizeCommand = new RelayCommand(() => PianoRoll.Quantize());
         ToggleFullScreenCommand = new RelayCommand(() => ToggleFullScreen(), () => IsFullScreen || !IsMixerView);
@@ -137,6 +140,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         RecordCommand = new RelayCommand(ToggleRecord);
         AddTrackCommand = new RelayCommand(() => AddTrack(), () => Document.Project.Tracks.Count < SequencerProject.MaxTracks);
         RemoveTrackCommand = new RelayCommand(() => RemoveTrack(), () => Document.Project.Tracks.Count > 1);
+        AddAudioTrackCommand = new RelayCommand(() => AddAudioTrackFromFiles(), () => Document.Project.Tracks.Count < SequencerProject.MaxTracks);
         InputProgressionCommand = new RelayCommand(() => InputProgression());
         // 一覧の行のボタンから引数付きで呼ぶ。引数が届く前に実行可否を聞かれても無効にならないよう、可否は判定しない
         OpenInstrumentEditorCommand = new RelayCommand(p => OpenInstrumentEditor(p as TrackViewModel), null);
@@ -156,6 +160,29 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>編集中のデータ</summary>
     public SequencerDocument Document { get; } = new();
+
+    /// <summary>音声トラックの打ち込み欄（クリップの選択・移動・削除）</summary>
+    public AudioClipEditor AudioClipEditor { get; }
+
+    /// <summary>
+    /// 音声クリップのファイルを読む部品。画面側が MP3 なども読めるものに差し替える（差し替えると再生データを作り直す）。
+    /// </summary>
+    public AudioClipLibrary AudioClips
+    {
+        get => _audioClips;
+        set
+        {
+            _audioClips = value ?? throw new ArgumentNullException(nameof(value));
+            RefreshClipDurations();
+            RebuildPlayback();
+        }
+    }
+
+    /// <summary>選択中のトラックが音声トラックか（打ち込み欄をピアノロールの代わりに波形の表示にする）</summary>
+    public bool IsAudioTrackSelected => Document.SelectedTrack?.IsAudio == true;
+
+    /// <summary>音声ファイルを選んで音声トラックとして追加する</summary>
+    public RelayCommand AddAudioTrackCommand { get; }
 
     /// <summary>楽譜・TAB譜</summary>
     public ScoreViewModel Score { get; }
@@ -559,7 +586,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <returns>置いたら true。トラックがない・読めない番号があるときは false（何も置かない）</returns>
     public bool InputNoteNumbers()
     {
-        if (Document.SelectedTrack is not { } track)
+        if (NoteTrackOrReport() is not { } track)
         {
             return false;
         }
@@ -951,7 +978,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         CapturePluginStates();
         SequencerProject copy = ProjectSerializer.Deserialize(ProjectSerializer.Serialize(Document.Project));
         string baseName = DefaultFileName(string.Empty);
-        var exporter = new AudioExporter(_instruments, Mp3Encoder) { DitherSeed = DitherSeed };
+        var exporter = new AudioExporter(_instruments, Mp3Encoder) { DitherSeed = DitherSeed, Clips = AudioClips };
         using var cts = new CancellationTokenSource();
         _exportCancel = cts;
         ExportProgress = 0;
@@ -1051,30 +1078,135 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    /// <summary>受け取れるトラックの種類か（今は MIDI ノートのトラックだけ）。</summary>
-    public static bool CanImportTracks(Core.Services.TrackImportKind kind) => kind == Core.Services.TrackImportKind.Notes;
+    /// <summary>
+    /// 音声ファイルを選び（複数可）、1ファイル1トラックの音声トラックとして追加する。
+    /// クリップは再生位置のある小節の頭に置く。
+    /// </summary>
+    /// <returns>追加したトラックの数</returns>
+    public int AddAudioTrackFromFiles()
+    {
+        IReadOnlyList<string> files = _context.Dialogs.OpenFiles("音声トラックにする音声ファイルを選ぶ", AudioClips.Decoder.DialogFilter, multiselect: true);
+        if (files.Count == 0)
+        {
+            return 0;
+        }
+
+        long start = Quantizer.Floor(Math.Max(0, PositionTick), (int)Document.Project.TicksPerBar);
+        AudioTrackAddResult result = AddAudioTracks(files.Select(f => new AudioTrackSource(string.Empty, f, start)).ToList());
+        return result.Added;
+    }
 
     /// <summary>
-    /// ほかのモード（パート分離の採譜など）から受け取ったトラックを、末尾に新しいトラックとして追加する。
+    /// 音声ファイルを1つずつ音声トラック（クリップ1つ）にして末尾に追加する。まとめて1回で元に戻せる。
+    /// 読めないファイルとトラックの上限（<see cref="SequencerProject.MaxTracks"/>）を超えた分は追加せず、数を返す。
+    /// 最後に追加したトラックを選ぶ。結果はステータスバーにも出す。
+    /// </summary>
+    public AudioTrackAddResult AddAudioTracks(IReadOnlyList<AudioTrackSource> sources)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        SequencerProject project = Document.Project;
+        var problems = new List<string>();
+        int added = 0;
+        int skipped = 0;
+        using (Document.History.BeginGroup("音声トラックの追加"))
+        {
+            foreach (AudioTrackSource source in sources)
+            {
+                if (project.Tracks.Count >= SequencerProject.MaxTracks)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                if (AudioClips.Get(source.FilePath) is not { } data)
+                {
+                    skipped++;
+                    problems.Add(AudioClips.LastError!);
+                    continue;
+                }
+
+                SequencerTrack track = CreateAudioTrack(source, data.DurationSeconds);
+                Document.History.Execute(new Editing.AddTrackCommand(project, track, project.Tracks.Count));
+                added++;
+            }
+        }
+
+        if (added > 0)
+        {
+            Document.SelectedTrackIndex = project.Tracks.Count - 1;
+        }
+
+        string message = DescribeAudioTrackAdd(added, skipped, problems);
+        _context.Status.Report(message);
+        return new AudioTrackAddResult(added, skipped, message);
+    }
+
+    /// <summary>音声トラックを1つ作る（クリップ1つ）。名前が空ならファイル名にする。</summary>
+    internal static SequencerTrack CreateAudioTrack(AudioTrackSource source, double durationSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        string fileName = Path.GetFileNameWithoutExtension(source.FilePath);
+        string name = string.IsNullOrWhiteSpace(source.Name) ? fileName : source.Name.Trim();
+        var track = new SequencerTrack { Name = name, Kind = TrackKind.Audio };
+        track.Clips.Add(new AudioClipRegion(source.FilePath, Math.Max(0, source.StartTick), durationSeconds, fileName));
+        return track;
+    }
+
+    /// <summary>音声トラックの追加の結果の説明（読めなかったファイルは最初の1つの理由を添える）。</summary>
+    internal static string DescribeAudioTrackAdd(int added, int skipped, IReadOnlyList<string> problems)
+    {
+        if (skipped == 0)
+        {
+            return $"{added} 個の音声トラックを追加しました。";
+        }
+
+        string reason = problems.Count > 0 ? problems[0] : $"トラックは {SequencerProject.MaxTracks} 個までです。";
+        return $"{added} 個の音声トラックを追加しました。{skipped} 個は追加できませんでした（{reason}）。";
+    }
+
+    /// <summary>選択中のものを削除する（音声トラックならクリップ、それ以外はノート）。</summary>
+    public bool DeleteSelection() => IsAudioTrackSelected ? AudioClipEditor.DeleteSelected() : PianoRoll.DeleteSelection();
+
+    /// <summary>
+    /// 受け取れるトラックの種類か（MIDI ノートのトラックと音声トラック）。
+    /// 変換の種類が増えたら、ここと <see cref="CreateImportedTrack"/> に種類を足す。
+    /// </summary>
+    public static bool CanImportTracks(Core.Services.TrackImportKind kind) =>
+        kind is Core.Services.TrackImportKind.Notes or Core.Services.TrackImportKind.Audio;
+
+    /// <summary>
+    /// ほかのモード（パート分離の採譜・音声のままの変換など）から受け取ったトラックを、末尾に新しいトラックとして追加する。
     /// テンポの変更とトラックの追加は1つの操作として元に戻せる。
-    /// 曲に音符がまだないときは受け取ったテンポにし、あるときは今のテンポのまま拍の位置で置く。
-    /// 受け取れない種類のトラックと、トラック数の上限を超えた分は追加しない。
+    /// 曲に音符・音声クリップがまだないときは受け取ったテンポにし、あるときは今のテンポのまま拍の位置で置く。
+    /// 受け取れない種類のトラック、読めない音声ファイル、トラック数の上限を超えた分は追加しない。
     /// </summary>
     public Core.Services.TrackImportResult ImportTracks(Core.Services.TrackImportRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         SequencerProject project = Document.Project;
-        var accepted = request.Tracks.OfType<Core.Services.NoteTrackImport>().Where(t => CanImportTracks(t.Kind)).ToList();
-        int unsupported = request.Tracks.Count - accepted.Count;
+        var candidates = request.Tracks.Where(t => t is not null && CanImportTracks(t.Kind)).ToList();
+        int unsupported = request.Tracks.Count - candidates.Count;
         int room = Math.Max(0, SequencerProject.MaxTracks - project.Tracks.Count);
-        int overLimit = Math.Max(0, accepted.Count - room);
-        accepted = accepted.Take(room).ToList();
+        int overLimit = Math.Max(0, candidates.Count - room);
 
-        if (accepted.Count == 0)
+        // 先にトラックを作る（読めない音声ファイルは除く）。上限を超えた分は読みもしない
+        var problems = new List<string>();
+        var tracks = new List<SequencerTrack>();
+        foreach (Core.Services.ImportedTrack source in candidates.Take(room))
+        {
+            if (CreateImportedTrack(source, project.TicksPerQuarter, problems) is { } track)
+            {
+                tracks.Add(track);
+            }
+        }
+
+        if (tracks.Count == 0)
         {
             string reason = overLimit > 0
                 ? $"トラックは {SequencerProject.MaxTracks} 個までのため追加できません。"
-                : "シーケンサーが受け取れる種類のトラックがありません。";
+                : problems.Count > 0
+                    ? problems[0]
+                    : "シーケンサーが受け取れる種類のトラックがありません。";
             _context.Status.Report(reason);
             return new Core.Services.TrackImportResult(0, request.Tracks.Count, reason);
         }
@@ -1088,15 +1220,14 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 Tempo = request.Tempo;
             }
 
-            foreach (Core.Services.NoteTrackImport source in accepted)
+            foreach (SequencerTrack track in tracks)
             {
-                SequencerTrack track = ImportedTrackConverter.ToTrack(source, project.TicksPerQuarter);
                 Document.History.Execute(new AddTrackCommand(project, track, project.Tracks.Count));
             }
         }
 
         Document.SelectedTrackIndex = firstIndex;
-        var message = new System.Text.StringBuilder($"{accepted.Count} 個のトラックを追加しました");
+        var message = new System.Text.StringBuilder($"{tracks.Count} 個のトラックを追加しました");
         message.Append(useRequestTempo
             ? $"（テンポ {Tempo:0.##}）。"
             : Math.Abs(project.Tempo - request.Tempo) > 0.5
@@ -1112,9 +1243,39 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             message.Append($"受け取れない種類の {unsupported} 個は追加していません。");
         }
 
+        if (problems.Count > 0)
+        {
+            message.Append($"読めない音声の {problems.Count} 個は追加していません（{problems[0]}）。");
+        }
+
         string text = message.ToString();
         _context.Status.Report(text);
-        return new Core.Services.TrackImportResult(accepted.Count, overLimit + unsupported, text);
+        return new Core.Services.TrackImportResult(tracks.Count, overLimit + unsupported + problems.Count, text);
+    }
+
+    /// <summary>
+    /// 受け取ったトラック1つをシーケンサーのトラックにする。音声ファイルが読めなければ理由を problems に足して null。
+    /// 種類（<see cref="Core.Services.TrackImportKind"/>）ごとの変換はここに足す。
+    /// </summary>
+    private SequencerTrack? CreateImportedTrack(Core.Services.ImportedTrack source, int ticksPerQuarter, List<string> problems)
+    {
+        switch (source)
+        {
+            case Core.Services.NoteTrackImport notes:
+                return ImportedTrackConverter.ToTrack(notes, ticksPerQuarter);
+            case Core.Services.AudioTrackImport audio:
+                AudioTrackSource clip = ImportedTrackConverter.ToAudioSource(audio, ticksPerQuarter);
+                if (AudioClips.Get(clip.FilePath) is not { } data)
+                {
+                    problems.Add(AudioClips.LastError!);
+                    return null;
+                }
+
+                return CreateAudioTrack(clip, data.DurationSeconds);
+            default:
+                problems.Add($"「{source.Name}」は受け取れない種類のトラックです。");
+                return null;
+        }
     }
 
     /// <summary>選択中のトラックを削除する（最後の1つは消さない）。</summary>
@@ -1136,7 +1297,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// </summary>
     public bool InputProgression()
     {
-        if (Document.SelectedTrack is not { } track)
+        if (NoteTrackOrReport() is not { } track)
         {
             return false;
         }
@@ -1166,6 +1327,13 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         ArgumentNullException.ThrowIfNull(track);
         SequencerTrack model = track.Model;
         string resolvedName = string.IsNullOrWhiteSpace(name) ? model.Name : name.Trim();
+
+        // 音声トラックは楽器を持たないので、名前だけ変える
+        if (model.IsAudio)
+        {
+            preset = null;
+            isDrum = false;
+        }
 
         // ドラムにしたとき音色を選んでいなければ（既定のままなら）、内蔵のドラムキットにする
         if (isDrum && !model.IsDrum && preset is null)
@@ -1405,7 +1573,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             IReadOnlyList<NoteEvent> notes = Recorder.Stop(Player.PositionTick);
             IsRecording = false;
             Player.StopAtEnd = true;
-            if (notes.Count > 0 && Document.SelectedTrack is { } track)
+            if (notes.Count > 0 && Document.SelectedNoteTrack is { } track)
             {
                 Document.History.Execute(new AddNotesCommand(track, notes, "録音"));
                 _context.Status.Report($"{notes.Count} 個のノートを録音しました。");
@@ -1435,7 +1603,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (Document.SelectedTrack is null)
+        if (NoteTrackOrReport() is null)
         {
             return;
         }
@@ -1579,6 +1747,17 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         _synths.Clear();
     }
 
+    /// <summary>ノートを置く操作の対象（選択中の MIDI トラック）。音声トラックを選んでいたら知らせて null。</summary>
+    private SequencerTrack? NoteTrackOrReport()
+    {
+        if (Document.SelectedTrack is { IsAudio: true })
+        {
+            _context.Status.Report("音声トラックにはノートを置けません。MIDI のトラックを選んでください。");
+        }
+
+        return Document.SelectedNoteTrack;
+    }
+
     private static bool IsVst3Label(string? preset) => preset?.StartsWith(Vst3Instrument.LabelPrefix, StringComparison.Ordinal) == true;
 
     /// <summary>音色名から VST3 楽器の情報を決める（VST3 でなければ null）。</summary>
@@ -1692,7 +1871,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 return true;
             case "Delete":
             case "Back":
-                PianoRoll.DeleteSelection();
+                DeleteSelection();
                 return true;
             case "Home":
                 Rewind();
@@ -1730,6 +1909,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 else
                 {
                     PianoRoll.ClearSelection();
+                    AudioClipEditor.ClearSelection();
                 }
 
                 return true;
@@ -1924,6 +2104,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         Player.Stop();
         Player.Seek(0);
         PianoRoll.ScrollTick = 0;
+        RefreshClipDurations();
         RefreshPosition();
         OnPropertyChanged(nameof(Tempo));
         OnPropertyChanged(nameof(Numerator));
@@ -1951,7 +2132,40 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         UndoCommand.RaiseCanExecuteChanged();
         RedoCommand.RaiseCanExecuteChanged();
         AddTrackCommand.RaiseCanExecuteChanged();
+        AddAudioTrackCommand.RaiseCanExecuteChanged();
         RemoveTrackCommand.RaiseCanExecuteChanged();
+        OnPropertyChanged(nameof(IsAudioTrackSelected));
+        AudioClipEditor.Invalidate();
+    }
+
+    /// <summary>
+    /// 音声クリップの長さをファイルの実際の長さに合わせる（ファイルが差し替えられた場合のため。履歴には残さない）。
+    /// 読めないファイルがあれば数をステータスバーに出す（そのクリップは無音で、保存した長さのまま表示する）。
+    /// </summary>
+    /// <returns>読めなかったクリップの数</returns>
+    public int RefreshClipDurations()
+    {
+        int missing = 0;
+        string? first = null;
+        foreach (AudioClipRegion clip in Document.Project.Tracks.Where(t => t.IsAudio).SelectMany(t => t.Clips))
+        {
+            if (AudioClips.Get(clip.FilePath) is { } data)
+            {
+                clip.DurationSeconds = data.DurationSeconds;
+            }
+            else
+            {
+                missing++;
+                first ??= AudioClips.LastError;
+            }
+        }
+
+        if (missing > 0)
+        {
+            _context.Status.Report($"{missing} 個の音声クリップを読めません（{first}）。そのクリップは鳴りません。");
+        }
+
+        return missing;
     }
 
     /// <summary>楽器をトラックに合わせ、再生エンジンのデータを作り直す。</summary>
@@ -1973,7 +2187,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             }
         }
 
-        Player.SetSnapshot(PlaybackSnapshot.Build(project, project.Tracks.Select(t => _synths[t]).ToList(), isTouched: Automation.IsTouched));
+        Player.SetSnapshot(PlaybackSnapshot.Build(project, project.Tracks.Select(t => _synths[t]).ToList(), isTouched: Automation.IsTouched, clipData: AudioClips.Get));
         foreach (SequencerTrack track in removed)
         {
             _synths[track].Dispose();
@@ -2060,6 +2274,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     private void SyncSelectedTrack()
     {
         UpdateInputSynth();
+        OnPropertyChanged(nameof(IsAudioTrackSelected));
         int index = Document.SelectedTrackIndex;
         TrackViewModel? selected = index >= 0 && index < Tracks.Count ? Tracks[index] : null;
         if (!ReferenceEquals(selected, _selectedTrack))

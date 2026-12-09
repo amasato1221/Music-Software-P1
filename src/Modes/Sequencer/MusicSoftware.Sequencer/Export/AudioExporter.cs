@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Sequencer.AudioTracks;
 using MusicSoftware.Sequencer.Drums;
 using MusicSoftware.Sequencer.Engine;
 using MusicSoftware.Sequencer.IO;
@@ -49,14 +50,17 @@ public sealed class AudioExporter
     /// <summary>乱数の種（テストでディザを同じにするため。null なら毎回変わる）</summary>
     public int? DitherSeed { get; init; }
 
+    /// <summary>音声トラックのクリップのファイルを読む部品（再生と同じものを渡すと、読み込み済みの音を使い回せる）</summary>
+    public AudioClipLibrary Clips { get; init; } = new(sampleRate: WavExporter.SampleRate);
+
     /// <summary>作業用ファイルを置くフォルダ（null なら OS の一時フォルダ）</summary>
     public string? TempFolder { get; init; }
 
-    /// <summary>ステムにするトラックの番号（ノートが1つ以上あるトラック。ミュート・ソロは見ない）。</summary>
+    /// <summary>ステムにするトラックの番号（ノートか音声クリップが1つ以上あるトラック。ミュート・ソロは見ない）。</summary>
     public static IReadOnlyList<int> StemTracks(SequencerProject project)
     {
         ArgumentNullException.ThrowIfNull(project);
-        return Enumerable.Range(0, project.Tracks.Count).Where(i => project.Tracks[i].Notes.Count > 0).ToList();
+        return Enumerable.Range(0, project.Tracks.Count).Where(i => project.Tracks[i].Notes.Count > 0 || project.Tracks[i].Clips.Count > 0).ToList();
     }
 
     /// <summary>ステムのファイル名（拡張子つき）。Windows で使えない文字は _ にする。</summary>
@@ -159,7 +163,7 @@ public sealed class AudioExporter
             var clock = new TransportClock(SampleRate);
             clock.Apply(source);
             using var player = new SequencePlayer(clock, vst3Host: SequencerInstrumentFactory.HostOf(_factory)) { StopAtEnd = false };
-            player.SetSnapshot(PlaybackSnapshot.Build(source, synths, ignoreLoop: true));
+            player.SetSnapshot(PlaybackSnapshot.Build(source, synths, ignoreLoop: true, clipData: Clips.Get));
             player.Start(0);
 
             long total = WavExporter.CalculateFrames(source);

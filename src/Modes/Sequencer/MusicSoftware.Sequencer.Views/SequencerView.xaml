@@ -218,6 +218,8 @@
                     <DockPanel x:Name="TrackPanel" Grid.Column="0">
                         <WrapPanel DockPanel.Dock="Bottom">
                             <Button Content="＋トラック" Command="{Binding AddTrackCommand}" />
+                            <Button Content="＋音声" Command="{Binding AddAudioTrackCommand}"
+                                    ToolTip="音声ファイル（WAV など）を選んで音声トラックにする。再生位置の小節の頭に置く（ファイルはコピーせず、その場所を参照する）" />
                             <Button Content="－削除" Command="{Binding RemoveTrackCommand}" />
                         </WrapPanel>
                         <ListBox x:Name="TrackList" ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}"
@@ -248,6 +250,8 @@
                                                     Command="{Binding DataContext.OpenInstrumentEditorCommand, ElementName=Root}" CommandParameter="{Binding}"
                                                     Visibility="{Binding UsesVst3, Converter={StaticResource BoolToVisibility}}"
                                                     ToolTip="VST3 楽器の画面を開く" />
+                                            <TextBlock DockPanel.Dock="Left" Text="♪" Margin="0,0,3,0" ToolTip="音声トラック"
+                                                       Visibility="{Binding IsAudio, Converter={StaticResource BoolToVisibility}}" />
                                             <TextBlock Text="{Binding Name}" Margin="0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                         </DockPanel>
                                         <DockPanel Grid.Row="1" Grid.Column="1">
@@ -279,6 +283,8 @@
                         </Grid.ColumnDefinitions>
                         <c:ChordLaneControl x:Name="ChordLane" />
                         <c:PianoRollControl x:Name="Roll" Grid.Row="1" />
+                        <!-- 音声トラックを選んでいるときは、ピアノロールの代わりに波形を出す（ピアノロールは大きさを保つため隠すだけ） -->
+                        <c:AudioClipLaneControl x:Name="AudioLane" Grid.Row="1" Visibility="Collapsed" />
                         <ScrollBar x:Name="VerticalBar" Grid.Row="1" Grid.Column="1" Orientation="Vertical" Scroll="OnVerticalScroll" />
                         <ScrollBar x:Name="HorizontalBar" Grid.Row="2" Orientation="Horizontal" Scroll="OnHorizontalScroll" />
 

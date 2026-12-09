@@ -92,13 +92,14 @@ public static class MidiFileConverter
         return new MidiImportResult(project, skipped);
     }
 
-    /// <summary>MIDI ファイル（Type 1）として書き出す。</summary>
+    /// <summary>MIDI ファイル（Type 1）として書き出す。音声トラックは MIDI にできないので書かない。</summary>
     public static void Export(SequencerProject project, Stream stream)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(stream);
         var collection = new MidiEventCollection(1, project.TicksPerQuarter);
         long end = project.EndTick;
+        List<SequencerTrack> midiTracks = project.Tracks.Where(t => !t.IsAudio).ToList();
 
         // トラック0：テンポと拍子
         collection.AddTrack();
@@ -107,9 +108,9 @@ public static class MidiFileConverter
         collection.AddEvent(new MetaEvent(MetaEventType.EndTrack, 0, end), 0);
 
         int melodic = 0;
-        for (int i = 0; i < project.Tracks.Count; i++)
+        for (int i = 0; i < midiTracks.Count; i++)
         {
-            SequencerTrack track = project.Tracks[i];
+            SequencerTrack track = midiTracks[i];
             int channel = track.IsDrum ? DrumChannel : MelodicChannels[melodic++ % MelodicChannels.Length];
             int index = i + 1;
             collection.AddTrack();

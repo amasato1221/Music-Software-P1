@@ -35,7 +35,10 @@ public sealed class TrackViewModel : ObservableObject
     public string Name => Model.Name;
 
     /// <summary>音色</summary>
-    public string InstrumentPreset => Model.InstrumentPreset ?? "（既定）";
+    public string InstrumentPreset => Model.IsAudio ? AudioTracks.SilentSynthesizer.Label : Model.InstrumentPreset ?? "（既定）";
+
+    /// <summary>音声トラックか（トラック一覧に印を出す）</summary>
+    public bool IsAudio => Model.IsAudio;
 
     /// <summary>VST3 の楽器で鳴らすか（トラック一覧に「楽器の画面」ボタンを出す）</summary>
     public bool UsesVst3 => Model.InstrumentPlugin is { IsValid: true };

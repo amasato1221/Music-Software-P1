@@ -15,7 +15,7 @@ public class ModelTests
         Assert.Equal(4, p.Numerator);
         Assert.Equal(4, p.Denominator);
         Assert.Equal(480, p.TicksPerQuarter);
-        Assert.Equal(1, p.Version);
+        Assert.Equal(2, p.Version);
     }
 
     [Theory]

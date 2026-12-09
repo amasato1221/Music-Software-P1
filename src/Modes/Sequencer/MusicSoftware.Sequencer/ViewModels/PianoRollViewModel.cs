@@ -196,7 +196,7 @@ public sealed class PianoRollViewModel : ObservableObject
     /// <returns>ノートと、右端（長さ変更の取っ手）の上かどうか</returns>
     public (NoteEvent? Note, bool AtRightEdge) HitTest(double x, double y)
     {
-        SequencerTrack? track = _doc.SelectedTrack;
+        SequencerTrack? track = _doc.SelectedNoteTrack;
         if (track is null || y < 0)
         {
             return (null, false);
@@ -220,7 +220,7 @@ public sealed class PianoRollViewModel : ObservableObject
     /// <summary>ノートの領域でマウスのボタンが押された。</summary>
     public void MouseDown(double x, double y, bool ctrl)
     {
-        SequencerTrack? track = _doc.SelectedTrack;
+        SequencerTrack? track = _doc.SelectedNoteTrack;
         if (track is null)
         {
             return;
@@ -283,7 +283,7 @@ public sealed class PianoRollViewModel : ObservableObject
     /// <summary>ノートの領域でマウスが動いた（ボタンを押している間）。</summary>
     public void MouseMove(double x, double y)
     {
-        SequencerTrack? track = _doc.SelectedTrack;
+        SequencerTrack? track = _doc.SelectedNoteTrack;
         if (track is null || _drag == DragMode.None)
         {
             return;
@@ -311,7 +311,7 @@ public sealed class PianoRollViewModel : ObservableObject
     /// <summary>マウスのボタンが離された。ドラッグの結果を1つの操作として履歴に積む。</summary>
     public void MouseUp()
     {
-        SequencerTrack? track = _doc.SelectedTrack;
+        SequencerTrack? track = _doc.SelectedNoteTrack;
         DragMode drag = _drag;
         _drag = DragMode.None;
         _selectionRect = null;
@@ -349,7 +349,7 @@ public sealed class PianoRollViewModel : ObservableObject
     /// <param name="laneHeight">ベロシティ欄の高さ</param>
     public void VelocityMouseDown(double x, double y, double laneHeight)
     {
-        if (_doc.SelectedTrack is null)
+        if (_doc.SelectedNoteTrack is null)
         {
             return;
         }
@@ -362,7 +362,7 @@ public sealed class PianoRollViewModel : ObservableObject
     /// <summary>ベロシティ欄でマウスが動いた。X の位置にあるノートの強さを Y の高さにする。</summary>
     public void VelocityMouseMove(double x, double y, double laneHeight)
     {
-        SequencerTrack? track = _doc.SelectedTrack;
+        SequencerTrack? track = _doc.SelectedNoteTrack;
         if (track is null || _drag != DragMode.Velocity || laneHeight <= 0)
         {
             return;
@@ -386,7 +386,7 @@ public sealed class PianoRollViewModel : ObservableObject
     /// <summary>ベロシティ欄でボタンが離された。</summary>
     public void VelocityMouseUp()
     {
-        SequencerTrack? track = _doc.SelectedTrack;
+        SequencerTrack? track = _doc.SelectedNoteTrack;
         if (_drag == DragMode.Velocity && track is not null)
         {
             CommitEdit(track, "ベロシティの変更");
@@ -408,7 +408,7 @@ public sealed class PianoRollViewModel : ObservableObject
     public void SelectAll()
     {
         _selection.Clear();
-        if (_doc.SelectedTrack is { } track)
+        if (_doc.SelectedNoteTrack is { } track)
         {
             _selection.UnionWith(track.Notes);
         }
@@ -423,7 +423,7 @@ public sealed class PianoRollViewModel : ObservableObject
     public void SelectNote(NoteEvent note, bool additive)
     {
         ArgumentNullException.ThrowIfNull(note);
-        if (_doc.SelectedTrack is not { } track || !track.Notes.Contains(note))
+        if (_doc.SelectedNoteTrack is not { } track || !track.Notes.Contains(note))
         {
             return;
         }
@@ -462,7 +462,7 @@ public sealed class PianoRollViewModel : ObservableObject
     /// <summary>選択中のノートを削除する。</summary>
     public bool DeleteSelection()
     {
-        SequencerTrack? track = _doc.SelectedTrack;
+        SequencerTrack? track = _doc.SelectedNoteTrack;
         if (track is null || _selection.Count == 0)
         {
             return false;
@@ -496,7 +496,7 @@ public sealed class PianoRollViewModel : ObservableObject
     /// <summary>コピーしたノートを指定位置（グリッドに切り捨て）に貼り付け、貼り付けたものを選択する。</summary>
     public bool Paste(long tick)
     {
-        SequencerTrack? track = _doc.SelectedTrack;
+        SequencerTrack? track = _doc.SelectedNoteTrack;
         if (track is null || _clipboard.Count == 0)
         {
             return false;
@@ -554,7 +554,7 @@ public sealed class PianoRollViewModel : ObservableObject
     /// <summary>選択中のノート（なければトラックのすべてのノート）をグリッドに合わせる。</summary>
     public bool Quantize()
     {
-        SequencerTrack? track = _doc.SelectedTrack;
+        SequencerTrack? track = _doc.SelectedNoteTrack;
         if (track is null)
         {
             return false;
@@ -763,7 +763,7 @@ public sealed class PianoRollViewModel : ObservableObject
     private void PruneSelection()
     {
         // 元に戻すなどで消えたノートを選択から外す
-        SequencerTrack? track = _doc.SelectedTrack;
+        SequencerTrack? track = _doc.SelectedNoteTrack;
         if (track is null)
         {
             _selection.Clear();

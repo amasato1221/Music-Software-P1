@@ -127,11 +127,51 @@ public static class ProjectSerializer
                 }
             }
 
+            NormalizeClips(track);
             NormalizeNotation(track);
             NormalizeAutomation(track);
         }
 
         MixerEditing.Normalize(project);
+    }
+
+    /// <summary>
+    /// トラックの種類と音声クリップを直す（版1のファイルには種類もクリップもないので MIDI トラックになる）。
+    /// 場所が空のクリップ・位置が負のクリップは捨て、長さが数でなければ 0 にする（再生時にファイルから求め直す）。
+    /// 音声トラックはノートと楽器の設定を持たず、MIDI トラックはクリップを持たない。
+    /// </summary>
+    internal static void NormalizeClips(SequencerTrack track)
+    {
+        if (!Enum.IsDefined(track.Kind))
+        {
+            track.Kind = TrackKind.Midi;
+        }
+
+        track.Clips = (track.Clips ?? new List<AudioClipRegion>())
+            .Where(c => c is not null && !string.IsNullOrWhiteSpace(c.FilePath) && c.StartTick >= 0)
+            .ToList();
+        foreach (AudioClipRegion clip in track.Clips)
+        {
+            clip.Name ??= Path.GetFileNameWithoutExtension(clip.FilePath);
+            if (!double.IsFinite(clip.DurationSeconds) || clip.DurationSeconds < 0)
+            {
+                clip.DurationSeconds = 0;
+            }
+        }
+
+        if (track.IsAudio)
+        {
+            track.Notes.Clear();
+            track.StepNote = null;
+            track.IsDrum = false;
+            track.InstrumentPreset = null;
+            track.InstrumentPlugin = null;
+            track.Accompaniment = null;
+        }
+        else
+        {
+            track.Clips.Clear();
+        }
     }
 
     /// <summary>

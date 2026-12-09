@@ -10,6 +10,12 @@ namespace MusicSoftware.Sequencer.Tests;
 /// <summary>ほかのモード（パート分離の採譜）からトラックを受け取る。</summary>
 public sealed class TrackImportTests
 {
+    /// <summary>シーケンサーが受け取れない種類のトラック（今後増える種類の代わり）。</summary>
+    private sealed record OtherImport(string Name) : ImportedTrack(Name)
+    {
+        public override TrackImportKind Kind => (TrackImportKind)99;
+    }
+
     private static NoteTrackImport Notes(string name = "ベース", params ImportedNote[] notes) =>
         new(name, "シンセベース", false, notes.Length == 0 ? [new ImportedNote(0, 1, 40, 100)] : notes);
 
@@ -126,7 +132,7 @@ public sealed class TrackImportTests
         }
 
         TrackImportResult result = vm.ImportTracks(new TrackImportRequest("曲", 120,
-            [Notes("A"), Notes("B"), new AudioTrackImport("音声", "a.wav")]));
+            [Notes("A"), Notes("B"), new OtherImport("ほか")]));
 
         Assert.Equal((1, 2), (result.Added, result.Skipped));
         Assert.Equal(SequencerProject.MaxTracks, project.Tracks.Count);
@@ -136,11 +142,13 @@ public sealed class TrackImportTests
     }
 
     [Theory]
-    // トラックがいっぱいか, 渡すもの（n=音符 a=音声）, 説明
+    // トラックがいっぱいか, 渡すもの（n=音符 a=見つからない音声 x=受け取れない種類）, 説明
     [InlineData(true, "n", "トラックは 16 個までのため追加できません。")]
-    [InlineData(false, "a", "シーケンサーが受け取れる種類のトラックがありません。")]
+    [InlineData(false, "a", "ファイルが見つかりません：a.wav")]
+    [InlineData(false, "x", "シーケンサーが受け取れる種類のトラックがありません。")]
     [InlineData(false, "", "シーケンサーが受け取れる種類のトラックがありません。")]
-    [InlineData(true, "a", "シーケンサーが受け取れる種類のトラックがありません。")]
+    [InlineData(true, "a", "トラックは 16 個までのため追加できません。")]
+    [InlineData(true, "x", "シーケンサーが受け取れる種類のトラックがありません。")]
     public void 何も追加できなければ理由を返す(bool full, string kinds, string message)
     {
         var env = new TestEnvironment();
@@ -151,7 +159,12 @@ public sealed class TrackImportTests
         }
 
         int count = vm.Document.Project.Tracks.Count;
-        var tracks = kinds.Select(k => k == 'n' ? (ImportedTrack)Notes() : new AudioTrackImport("音声", "a.wav")).ToList();
+        var tracks = kinds.Select(k => k switch
+        {
+            'n' => (ImportedTrack)Notes(),
+            'a' => new AudioTrackImport("音声", "a.wav"),
+            _ => new OtherImport("ほか"),
+        }).ToList();
         TrackImportResult result = vm.ImportTracks(new TrackImportRequest("曲", 120, tracks));
 
         Assert.False(result.Succeeded);
@@ -162,13 +175,14 @@ public sealed class TrackImportTests
     }
 
     [Fact]
-    public void モードの窓口から受け取れる_今は音符のトラックだけ()
+    public void モードの窓口から受け取れる_音符と音声のトラック()
     {
         var env = new TestEnvironment();
         using var module = new SequencerModule(env.CreateContext());
         ITrackImportSink sink = module;
         Assert.True(sink.CanImport(TrackImportKind.Notes));
-        Assert.False(sink.CanImport(TrackImportKind.Audio));
+        Assert.True(sink.CanImport(TrackImportKind.Audio));
+        Assert.False(sink.CanImport((TrackImportKind)99));
         Assert.True(sink.Import(new TrackImportRequest("曲", 120, [Notes()])).Succeeded);
     }
 }

@@ -49,6 +49,9 @@ public sealed class SequencerDocument
     /// <summary>選択中のトラック</summary>
     public SequencerTrack? SelectedTrack => _selectedTrackIndex >= 0 && _selectedTrackIndex < Project.Tracks.Count ? Project.Tracks[_selectedTrackIndex] : null;
 
+    /// <summary>選択中のトラックが MIDI トラックならそのトラック（音声トラック・未選択なら null）。ノートを編集する操作はこれを対象にする</summary>
+    public SequencerTrack? SelectedNoteTrack => SelectedTrack is { IsAudio: false } track ? track : null;
+
     /// <summary>データが変わった（編集・元に戻す・設定の変更・読み込み）</summary>
     public event EventHandler? Changed;
 

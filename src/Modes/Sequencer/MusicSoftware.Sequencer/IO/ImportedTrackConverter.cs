@@ -1,4 +1,5 @@
 using MusicSoftware.Core.Services;
+using MusicSoftware.Sequencer.AudioTracks;
 using MusicSoftware.Sequencer.Drums;
 using MusicSoftware.Sequencer.Model;
 
@@ -13,13 +14,26 @@ public static class ImportedTrackConverter
     public const long MinLengthTicks = 1;
 
     /// <summary>
-    /// 曲にまだ音符が1つもないか（受け取ったテンポをそのまま使ってよいか）。
-    /// 音声トラックなど音符以外の中身が増えたら、ここで判定に加える。
+    /// 曲にまだ音符も音声クリップも1つもないか（受け取ったテンポをそのまま使ってよいか）。
+    /// 音符・クリップ以外の中身が増えたら、ここで判定に加える。
     /// </summary>
     public static bool IsEmpty(SequencerProject project)
     {
         ArgumentNullException.ThrowIfNull(project);
-        return project.Tracks.All(t => t.Notes.Count == 0);
+        return project.Tracks.All(t => t.Notes.Count == 0 && t.Clips.Count == 0);
+    }
+
+    /// <summary>
+    /// 音声のままのトラックを、音声トラックとして追加する内容に変える（開始の拍をティックに。負なら 0）。
+    /// </summary>
+    /// <param name="source">受け取ったトラック</param>
+    /// <param name="ticksPerQuarter">4分音符のティック数</param>
+    public static AudioTrackSource ToAudioSource(AudioTrackImport source, int ticksPerQuarter)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(ticksPerQuarter);
+        long start = Math.Max(0, (long)Math.Round(source.StartBeat * ticksPerQuarter));
+        return new AudioTrackSource(source.Name, source.FilePath, start);
     }
 
     /// <summary>

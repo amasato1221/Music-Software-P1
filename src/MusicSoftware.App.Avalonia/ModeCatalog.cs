@@ -2,10 +2,12 @@ using MusicSoftware.AudioEdit;
 using MusicSoftware.AudioEdit.Avalonia;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Browser;
+using MusicSoftware.Browser.Avalonia;
 using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Recorder.Avalonia;
+using MusicSoftware.Player.Avalonia;
 using MusicSoftware.Sampler;
 using MusicSoftware.Shared.Avalonia.Modes;
 
@@ -34,13 +36,13 @@ public static class ModeCatalog
         var assetRouter = new AssetLoadRouter(context.Navigator);
         var creators = new ModeCreator[]
         {
-            new(ModeIds.Player, "プレイヤー", 10, () => Preparing(ModeIds.Player, "プレイヤー", 10)),
+            new(ModeIds.Player, "プレイヤー", 10, () => new PlayerModeViewFactory(context)),
             new(ModeIds.Synth, "シンセサイザー", 20, () => Preparing(ModeIds.Synth, "シンセサイザー", 20)),
             new(ModeIds.Sequencer, "シーケンサー", 30, () => new MusicSoftware.Sequencer.Avalonia.SequencerModeViewFactory(context)),
             new(ModeIds.Recorder, "録音・エフェクト", 40, () => new RecorderModeViewFactory(context)),
             new(SamplerMode.Id, SamplerMode.DisplayName, SamplerMode.Order, () => Preparing(SamplerMode.Id, SamplerMode.DisplayName, SamplerMode.Order)),
             new(AudioEditMode.Id, AudioEditMode.DisplayName, AudioEditMode.Order, () => new AudioEditModeViewFactory(context)),
-            new(BrowserMode.Id, BrowserMode.DisplayName, BrowserMode.Order, () => new PreparingPanelViewFactory(new PlaceholderModeModule(BrowserMode.Id, BrowserMode.DisplayName, PreparingMessage, BrowserMode.Order), DockPanelSide.Left, BrowserModeModule.PanelWidth)),
+            new(BrowserMode.Id, BrowserMode.DisplayName, BrowserMode.Order, () => new BrowserModeViewFactory(context, assetRouter)),
         };
 
         return Create(creators, assetRouter, logger);

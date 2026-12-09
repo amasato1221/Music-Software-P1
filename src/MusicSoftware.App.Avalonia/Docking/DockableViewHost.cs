@@ -23,8 +23,11 @@ internal sealed class DockableViewHost : ContentControl
         }
     }
 
-    /// <summary>ドッキング部品に登録する、モードの中身を表示するテンプレート。</summary>
-    public static IDataTemplate ViewTemplate { get; } = new FuncDataTemplate<IModeDockable>((dockable, _) => new DockableViewHost(dockable), supportsRecycling: false);
+    /// <summary>
+    /// ドッキング部品に登録する、モードの中身を表示するテンプレート。
+    /// 型だけの指定だと中身が null の表示枠（モード画面の中の ContentPresenter など）にも当たるため、null は対象外にする。
+    /// </summary>
+    public static IDataTemplate ViewTemplate { get; } = new FuncDataTemplate<IModeDockable>(dockable => dockable is not null, (dockable, _) => new DockableViewHost(dockable), supportsRecycling: false);
 
     /// <inheritdoc />
     protected override void OnAttachedToVisualTree(global::Avalonia.VisualTreeAttachmentEventArgs e)

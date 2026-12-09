@@ -326,11 +326,10 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         }
 
         (Transcription.StemTrackConverterRegistry registry, Transcription.TranscriptionServices services) = _deps.TrackConversion!.Value;
-        string song = _resultFolder is null ? "曲" : Path.GetFileName(_resultFolder.TrimEnd('\\', '/'));
         return new Transcription.StemToTracksViewModel(_context, new Transcription.StemTrackConversionOptions
         {
             Stems = Stems.Select(s => (s.Kind, s.Path)).ToList(),
-            SongName = song,
+            SongName = ResultSongName(),
             Registry = registry,
             Services = services,
             Settings = _settings,
@@ -391,7 +390,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     {
         var audible = Stems.Where(s => s.EffectiveGain(anySolo) > 0f).Select(s => s.Name).ToList();
         string parts = audible.Count == Stems.Count ? "全パート" : string.Join("+", audible);
-        string song = _resultFolder is null ? "曲" : Path.GetFileName(_resultFolder.TrimEnd('\\', '/'));
+        string song = ResultSongName();
         return $"{song}_{parts}.wav";
     }
 
@@ -441,6 +440,9 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     }
 
     private void Cancel() => _cancel?.Cancel();
+
+    /// <summary>分離した結果のフォルダ名（＝曲名）。結果がなければ「曲」。</summary>
+    private string ResultSongName() => _resultFolder is null ? "曲" : Path.GetFileName(_resultFolder.TrimEnd('\\', '/'));
 
     /// <summary>
     /// AI を動かせるか確かめる（古い Visual C++ ランタイムのまま AI を読み込むとアプリごと落ちるため）。動かせなければ知らせて false。

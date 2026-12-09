@@ -119,7 +119,8 @@ public sealed class StemToTracksViewModel : ObservableObject, IDisposable
         SendCommand = new RelayCommand(() => _ = SendToSequencerAsync(), () => !_isBusy);
         SaveMidiCommand = new RelayCommand(() => _ = SaveMidiAsync(), () => !_isBusy);
         EstimateTempoCommand = new RelayCommand(() => _ = EstimateTempoAsync(), () => !_isBusy && Rows.Count > 0);
-        CancelCommand = new RelayCommand(() => _cancel?.Cancel(), () => _isBusy);
+        // 処理中（＝中止の仕組みがある）ときだけ押せる
+        CancelCommand = new RelayCommand(() => _cancel!.Cancel(), () => _isBusy);
     }
 
     /// <summary>シーケンサーへ送れたので画面を閉じてよいとき</summary>
@@ -158,13 +159,11 @@ public sealed class StemToTracksViewModel : ObservableObject, IDisposable
         get => _isBusy;
         private set
         {
-            if (SetProperty(ref _isBusy, value))
-            {
-                SendCommand.RaiseCanExecuteChanged();
-                SaveMidiCommand.RaiseCanExecuteChanged();
-                EstimateTempoCommand.RaiseCanExecuteChanged();
-                CancelCommand.RaiseCanExecuteChanged();
-            }
+            SetProperty(ref _isBusy, value);
+            SendCommand.RaiseCanExecuteChanged();
+            SaveMidiCommand.RaiseCanExecuteChanged();
+            EstimateTempoCommand.RaiseCanExecuteChanged();
+            CancelCommand.RaiseCanExecuteChanged();
         }
     }
 

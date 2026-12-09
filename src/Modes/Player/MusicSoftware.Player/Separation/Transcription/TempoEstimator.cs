@@ -31,18 +31,21 @@ public static class TempoEstimator
             return DefaultTempo;
         }
 
-        double mean = novelty.Average();
-        var centered = novelty.Select(v => v - mean).ToArray();
+        // 周期が整数のフレームにならないときに山が2つに割れないよう、少しならす
+        double[] smooth = Smooth(novelty);
+        double mean = smooth.Average();
+        var centered = smooth.Select(v => v - mean).ToArray();
         double energy = centered.Sum(v => v * v);
         if (energy <= 1e-12)
         {
             return DefaultTempo;
         }
 
+        int lowest = Math.Max(1, minLag);
         int bestLag = -1;
         double best = 0;
-        var scores = new double[maxLag + 2];
-        for (int lag = Math.Max(1, minLag); lag <= maxLag + 1; lag++)
+        var scores = new double[maxLag + 1];
+        for (int lag = lowest; lag <= maxLag; lag++)
         {
             double sum = 0;
             for (int t = lag; t < centered.Length; t++)
@@ -53,7 +56,7 @@ public static class TempoEstimator
             double bpm = 60 / (lag * frameSeconds);
             double weight = Math.Exp(-0.5 * Math.Pow(Math.Log2(bpm / DefaultTempo), 2));
             scores[lag] = sum / energy * weight;
-            if (lag <= maxLag && scores[lag] > best)
+            if (scores[lag] > best)
             {
                 best = scores[lag];
                 bestLag = lag;
@@ -65,20 +68,41 @@ public static class TempoEstimator
             return DefaultTempo;
         }
 
-        // 前後の値で山の位置を細かく求める
+        // 範囲の内側の山なら、前後の値（どちらも山より小さい）で山の位置を細かく求める
         double refined = bestLag;
-        if (bestLag > minLag && bestLag > 1)
+        if (bestLag > lowest && bestLag < maxLag)
         {
             double a = scores[bestLag - 1];
             double b = scores[bestLag];
             double c = scores[bestLag + 1];
-            double denominator = a - 2 * b + c;
-            if (denominator < 0)
-            {
-                refined = bestLag + 0.5 * (a - c) / denominator;
-            }
+            refined = bestLag + 0.5 * (a - c) / (a - 2 * b + c);
         }
 
         return Math.Round(Math.Clamp(60 / (refined * frameSeconds), MinTempo, MaxTempo));
+    }
+
+    /// <summary>前後2フレームで重み 1・2・3・2・1 の平均をとる（端は届く範囲だけ）。</summary>
+    internal static double[] Smooth(IReadOnlyList<float> data)
+    {
+        double[] weights = [1, 2, 3, 2, 1];
+        var result = new double[data.Count];
+        for (int t = 0; t < data.Count; t++)
+        {
+            double sum = 0;
+            double total = 0;
+            for (int k = -2; k <= 2; k++)
+            {
+                int i = t + k;
+                if (i >= 0 && i < data.Count)
+                {
+                    sum += data[i] * weights[k + 2];
+                    total += weights[k + 2];
+                }
+            }
+
+            result[t] = sum / total;
+        }
+
+        return result;
     }
 }

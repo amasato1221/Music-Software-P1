@@ -18,7 +18,7 @@
     <!-- パート分離のテスト用の小さな ONNX モデル（make_dummy_models.py で作成） -->
     <None Include="Separation/TestData/*.onnx" CopyToOutputDirectory="PreserveNewest" />
     <!-- 採譜の答え合わせ用（Python の basic-pitch 0.4.0 で作成。make_reference.py） -->
-    <None Include="Separation/TestData/BasicPitch/*.f32;Separation/TestData/BasicPitch/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Separation/TestData/BasicPitch/*.f32;Separation/TestData/BasicPitch/*.json;Separation/TestData/BasicPitch/*.onnx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Modes/Player/MusicSoftware.Player/MusicSoftware.Player.csproj" />

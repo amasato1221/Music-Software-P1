@@ -21,8 +21,8 @@ public sealed record DrumHit(double Seconds, int Note, double Strength);
 
 /// <summary>
 /// 分離したドラムの音から、キック・スネア・ハイハットの位置を見つける（AI を使わない簡単な方法）。
-/// 低い帯（キック）・中くらいの帯（スネア）・高い帯（ハイハット）ごとに立ち上がりを拾い、
-/// 同じ時刻にほかの帯の方が強く立ち上がっているときは、そちらの音のもれとみなして捨てる。
+/// 低い帯（キック）・中くらいの帯（スネア）・高い帯（ハイハット）ごとに大きさの立ち上がりを拾い、
+/// その帯のいちばん大きい音に比べて小さすぎるもの、同じ時刻にほかの帯の方がずっと大きいもの（もれ）は捨てる。
 /// タム・シンバルは見分けない（近い帯の音として拾われることがある）。
 /// </summary>
 public static class DrumTranscriber
@@ -45,8 +45,24 @@ public static class DrumTranscriber
     /// </summary>
     public static IReadOnlyList<double> LoudnessRatios { get; } = [0.08, 0.08, 0.01];
 
-    /// <summary>同じ時刻とみなすフレーム数（前後）</summary>
+    /// <summary>同じ時刻とみなすフレーム数（後ろ）</summary>
     public const int CoincidenceFrames = 2;
+
+    /// <summary>
+    /// ほかの音のもれを見分ける決まり：帯 b の音として数えるには、同じ時刻の帯 Other の大きさの Ratio 倍以上が要る。
+    /// キックはスネアの 1/10 以上（スネアの低い音のもれを除く）、
+    /// スネアはキックの 1/20 以上かつハイハットの 3/100 以上（キックのアタック・ハイハットのもれを除く。ハイハットのもれは 1/100 程度）。
+    /// ハイハットはキックと同時に鳴ることが多く、キックとの比では見分けられないため決まりを置かない（<see cref="SilenceRatio"/> だけ）。
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<(int Other, double Ratio)>> LeakRules { get; } =
+    [
+        [(1, 0.1)],
+        [(0, 0.05), (2, 0.03)],
+        [],
+    ];
+
+    /// <summary>どの帯でも、すべての帯でいちばん大きい音に対してこれより小さい音（-40dB）は数えない（ほぼ無音の帯の揺れを拾わないため）</summary>
+    public const double SilenceRatio = 1e-4;
 
     /// <summary>
     /// 見つける。
@@ -62,6 +78,7 @@ public static class DrumTranscriber
         int[] notes = [DrumNotes.Kick, DrumNotes.Snare, DrumNotes.ClosedHiHat];
         float[][] energy = detector.BandEnergies(audio, bands, cancel);
         var hits = new List<DrumHit>();
+        float overall = energy.Max(e => e.Length == 0 ? 0 : e.Max());
         for (int b = 0; b < bands.Length; b++)
         {
             float[] rise = OnsetDetector.Rise(energy[b]);
@@ -70,7 +87,7 @@ public static class DrumTranscriber
             {
                 // 立ち上がった後の大きさが、この帯のいちばん大きい音に比べて小さければもれとみなす
                 float level = After(energy[b], frame);
-                if (level < LoudnessRatios[b] * loudest)
+                if (level < LoudnessRatios[b] * loudest || level < SilenceRatio * overall || IsLeak(energy, b, frame, level))
                 {
                     continue;
                 }
@@ -81,6 +98,10 @@ public static class DrumTranscriber
 
         return hits.OrderBy(h => h.Seconds).ThenBy(h => h.Note).ToList();
     }
+
+    /// <summary>ほかの帯の音のもれか（<see cref="LeakRules"/>）</summary>
+    internal static bool IsLeak(float[][] energy, int band, int frame, float level) =>
+        LeakRules[band].Any(rule => level < rule.Ratio * After(energy[rule.Other], frame));
 
     /// <summary>そのフレームから <see cref="CoincidenceFrames"/> フレーム後までの最大</summary>
     internal static float After(float[] data, int frame)

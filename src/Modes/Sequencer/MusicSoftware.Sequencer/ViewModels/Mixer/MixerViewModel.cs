@@ -56,6 +56,12 @@ public sealed class MixerViewModel : ObservableObject
     /// <summary>マスターの帯</summary>
     public MixerStripViewModel Master { get; }
 
+    /// <summary>マスタリングの試聴（画面の上の行に出す。null なら出さない）</summary>
+    public MasteringPreviewViewModel? MasteringPreview { get; set; }
+
+    /// <summary>マスタリングの試聴を出すか</summary>
+    public bool HasMasteringPreview => MasteringPreview is not null;
+
     /// <summary>追加できるエフェクトの種類</summary>
     public IReadOnlyList<EffectTypeInfo> EffectTypes { get; }
 

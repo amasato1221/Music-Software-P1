@@ -44,4 +44,7 @@ public sealed class SequencerSettings
 
     /// <summary>マスタリング補助の目標ラウドネス（LUFS）</summary>
     public double MasteringTargetLufs { get; set; } = -14;
+
+    /// <summary>再生中にマスタリング補助を試聴するか（ミキサー画面の上の行。設定は上の3つを書き出しと共有）</summary>
+    public bool MasteringPreviewEnabled { get; set; }
 }

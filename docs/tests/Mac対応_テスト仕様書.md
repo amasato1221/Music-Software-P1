@@ -3,7 +3,7 @@
 | 項目 | 内容 |
 |---|---|
 | 対象 | Mac対応設計書（DOC-07）の段階2。`MusicSoftware.Core/Platform`（`OsInfo`・`AppPaths`・`IDesktopShell`）、`MusicSoftware.Audio/Platform`（`IAudioFileReaders`・`BasicAudioFileReaders`・`AudioFileStreams`・`IMp3FileEncoder`・`PlatformServices`）、`ModeContext` の追加項目、各モードの `Platform*` 部品、`MusicSoftware.Platform.Windows`、`MusicSoftware.Platform.Mac` |
-| 版数 | 1.5（6.7節 段階3 PR 1b を追加。7.7 節 段階3 PR 5b は 1.4、7章 段階3 PR 5a は 1.3、9章 段階3 PR 4 は 1.2、6章 段階3 PR 1a は 1.1） |
+| 版数 | 1.6（6.7節 段階3 PR 1b を追加。7.8 節 段階3 PR 5c は 1.5、7.7 節 段階3 PR 5b は 1.4、7章 段階3 PR 5a は 1.3、9章 段階3 PR 4 は 1.2、6章 段階3 PR 1a は 1.1） |
 | 実施日 | 2026-12-09 |
 | 実行環境 | .NET SDK 10.0.115（Linux）/ xUnit / coverlet。Windows 用の部品は Windows の CI、Mac の機能を実際に使うテストは macOS の CI（Intel：macos-15-intel、Apple シリコン：macos-latest）で実行 |
 | 実行コマンド | `dotnet test MusicSoftware.slnx --collect:"XPlat Code Coverage"` |
@@ -485,6 +485,66 @@ Mac では Ctrl＋ホイールは拡大せず縦スクロールになり、⌘�
 | MS-14 | オートメーションのレーンを加え、クリック・ドラッグで線を描く・点を動かす・右クリックで消す | 再生で音量・パンが線のとおりに変わる | 未実施 |
 | MS-15 | 「つまみを記録」をオンにして再生中に音量・パンを動かす | 止めたときにレーンに記録される | 未実施 |
 | MS-16 | 「＋音声」で WAV／AIFF を取り込み、波形のクリップをドラッグで動かす・Delete で消す・⌘＋ホイールで拡大 | 波形が出て、動かした位置で鳴る | 未実施 |
+
+### 7.8 段階3 PR 5c：楽譜・TAB譜（PDF に書き出す）と書き出しダイアログ
+
+| 項目 | 内容 |
+|---|---|
+| 対象 | `ScoreRenderer`（五線譜・TAB譜・コードダイアグラムを描く）、`ScoreControl`（楽譜の欄）、`ScorePdfExporter`・`ScorePage`（PDF の書き出し）、`ExportWindow`（書き出しダイアログ D-08）、シーケンサー画面の楽譜の欄と「PDF に書き出す…」、モードの作成（ダイアログと OS の部品を画面に渡す） |
+| WPF 版との違い | 「印刷」の代わりに「PDF に書き出す…」（A4 縦、各ページを 300dpi の画像にして SkiaSharp で PDF にまとめる。印刷は書き出した PDF を開いて行う）。書き出し後に「ファイルの場所を開きますか？」と聞く。文字は Windows 専用のフォント（Yu Gothic UI・Segoe UI）を使わず OS の標準のフォントで描く。楽譜の記号は WPF 版と同じ Bravura（同じファイルを参照） |
+| Mac で外すもの | 書き出しダイアログの形式の MP3（MP3 に変換できない環境では選択肢に出さない。前回 MP3 を選んでいたときは最初の形式にする） |
+| 使うライブラリ | 新しいライブラリはない。SkiaSharp は Avalonia が描画に使っているもの（`Avalonia.Skia` を参照に加えた） |
+| 実施日 | 2026-12-09 |
+| 実行環境・コマンド | 7章の表と同じ |
+
+#### 7.8.1 結果の概要
+
+| テストクラス | 件数 | 成功 | 失敗 |
+|---|---:|---:|---:|
+| `ScoreRendererTests`（記号の文字・調号・加線・2度のずらし・ダイアグラムの点・段の上下の線・五線＋TAB／五線だけ／TAB だけを描く・引数の確認） | 5 | 5 | 0 |
+| `ScoreControlTests`（説明の文字・ViewModel なし・譜面を出さないトラック・幅と高さ・再生位置と段の範囲・押す離す動かす・Mac の ⌘） | 7 | 7 | 0 |
+| `ScorePdfExporterTests`（題名と幅・譜面がないとき・ページ分け・PDF の中身） | 4 | 4 | 0 |
+| `ExportWindowTests`（MP3 の有無・前回 MP3 だったとき・書き出す／キャンセル・範囲の切り替え） | 3 | 3 | 0 |
+| `SequencerScoreViewTests`（段へのスクロール・ファイル名・楽譜の欄と再生位置・PDF の書き出しの流れ・書き出しダイアログの出し方・モードの作成） | 7 | 7 | 0 |
+| 合計（テストプロジェクト全体） | 175 | 175 | 0 |
+
+- 行（C0）・分岐（C1）は自作のコードすべてで 100%（`.axaml` から自動で作るコードを除く）。
+- 書き出した PDF は A4（595×842pt）で、ページ数がページ分けと合うことを確かめた。画面と PDF の見た目は画像で確認した。
+- WPF 版とロジックは変えていない。
+
+#### 7.8.2 複合条件
+
+| 場所 | 条件 | 通した組み合わせ |
+|---|---|---|
+| `ScoreRenderer.TopLineY` | 五線があるか → TAB があるか | 五線あり／TAB だけ／どちらもない（段の上端） |
+| `ScoreRenderer.BottomLineY` | TAB があるか | あり（最後の弦）／なし（最後の五線の第1線） |
+| `ScoreRenderer.FlagOf` | 長さ × 符幹の向き | 8分・16分・32分 × 上・下、旗のない長さ |
+| `ScoreRenderer.ShiftsHead` | `前をずらしていない && すき間が 1` | 真真／偽真／真偽 |
+| `ScoreRenderer.IsDotInGrid` | `0 < 行 < 5` | 0／0.5／4.5／5 |
+| `ScoreRenderer` の音符 | 全休符の小節／休符（全・付点・ふつう）／音符（全音符は符幹なし、付点は線の上と間、タイは次の音あり・小節の最後、臨時記号 4 種、加線の上下、選択中） | すべての組み合わせを 1 つの譜面に入れて描いた |
+| `ScoreRenderer` の TAB | 弦に割り当てられたか、選択中か | 割り当てあり（選択中・そうでない）／なし（「?」） |
+| `ScoreRenderer` のダイアグラム | フレット（弾かない・開放・押さえる）、開放から始まるか、行が格子の中か | ×・○・点、ナットを太く、「5fr」、格子の外 |
+| `ScoreRenderer` の再生位置 | 段の中の小節にあるか | ある（線を描く）／ない |
+| `ScoreControl` の ViewModel | `SequencerViewModel`／`ScoreViewModel`／それ以外 | 3 通り |
+| `ScoreControl` の配置 | ViewModel あり → 配置あり | ViewModel なし／配置なし（ドラム）／あり |
+| `ScoreControl` の幅 | 幅が決まっていない | 無限（800）／決まっている |
+| `ScoreControl` の押す | `ViewModel あり && 左ボタン`、Ctrl（Mac は ⌘） | ViewModel なし／右ボタン／左・Ctrl なし／左・Ctrl あり／Mac の ⌘ |
+| `ScoreControl.Describe` | 音か（弦の位置があるか）→ ダイアグラムか | 音・位置あり／音・位置なし／ダイアグラム／どちらでもない |
+| `ScorePdfExporter.CreatePages` | `配置あり && 段がある`、1ページ目か | 配置なし／段なし／ドラム（譜面なし）／複数ページ（題名は1ページ目だけ） |
+| `SequencerView.ScoreScrollTarget` | `段あり && (上にはみ出す \|\| 下にはみ出す)` | 段なし／見えている／上にはみ出す／下にはみ出す |
+| `SequencerView` の楽譜を追う | 再生中か → 楽譜を出しているか | 再生中・楽譜（追う）／再生中・ピアノロール（追わない）／止まった直後（再生位置を消す） |
+| `SequencerView.ExportScorePdf` | ダイアログあり → 譜面あり → 保存先を選んだ → 書けた → 場所を開くか | ダイアログなし／譜面なし（ドラム）／選ばない／書けない（フォルダがない）／開かない／開く |
+| `ExportWindow` の形式 | MP3 に変換できるか、前回の形式が選択肢にあるか | できる・MP3／できない・MP3（最初の形式にする）／できない・WAV 24bit（そのまま） |
+
+#### 7.8.3 手動テスト（Mac 実機、外枠 PR 1b のあとで実施）
+
+| No | 内容 | 期待 | 結果 |
+|---|---|---|---|
+| MS-17 | 表示を「楽譜」「TAB」「楽譜＋TAB」に切り替え、鉛筆で音を置く・選ぶ・⌘ で選択に足す | Windows 版と同じに動き、記号が正しく出る | 未実施 |
+| MS-18 | 音部記号・表示の細かさ・チューニング・弦の変更・コードダイアグラムの挿入 | 譜面に反映される | 未実施 |
+| MS-19 | 再生中の楽譜 | 再生位置の線が動き、見えない段へスクロールする | 未実施 |
+| MS-20 | 「PDF に書き出す…」で保存し、場所を開いてプレビューで開き印刷する | A4 の PDF ができ、日本語の題名と記号が出て印刷できる | 未実施 |
+| MS-21 | 「書き出し…」を開く | 形式に MP3 がない。WAV・AIFF で書き出せる（ミックス・ステム・マスタリング補助） | 未実施 |
 
 ## 9. 段階3 PR 4：録音・エフェクトとオーディオ編集の画面（`MusicSoftware.Recorder.Avalonia`・`MusicSoftware.AudioEdit.Avalonia`）
 

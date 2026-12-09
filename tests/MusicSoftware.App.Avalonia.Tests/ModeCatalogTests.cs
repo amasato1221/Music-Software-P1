@@ -1,8 +1,10 @@
 using MusicSoftware.App.Avalonia;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Browser.Avalonia;
 using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
+using MusicSoftware.Player.Avalonia;
 using MusicSoftware.Shared.Avalonia.Modes;
 
 namespace MusicSoftware.App.Avalonia.Tests;
@@ -10,16 +12,33 @@ namespace MusicSoftware.App.Avalonia.Tests;
 public class ModeCatalogTests
 {
     [Fact]
-    public void 全モードを準備中で作る()
+    public void 画面のあるモードはその画面で_ほかは準備中で作る()
     {
         var rig = new TestRig();
         using AppHost host = AppHost.Start(rig.Options());
         IReadOnlyList<IModeViewFactory> modes = host.Factories;
         Assert.Equal(new[] { "player", "synth", "sequencer", "recorder", "sampler", "audioedit", "browser" }, modes.Select(m => m.Module.Id));
         Assert.Equal(new[] { 10, 20, 30, 40, 50, 60, 70 }, modes.Select(m => m.Module.Order));
-        Assert.All(modes, m => Assert.Equal(ModeCatalog.PreparingMessage, m.Module.Description));
+        Assert.IsType<PlayerModeViewFactory>(modes[0]);
+        Assert.IsType<BrowserModeViewFactory>(modes[6]);
+        Assert.All(modes.Where(m => m is PlaceholderModeViewFactory), m => Assert.Equal(ModeCatalog.PreparingMessage, m.Module.Description));
         Assert.True(host.Shell.IsPanel("browser"));
     }
+
+    [Fact]
+    public void パネルの準備中は指定の側と幅でパネルにし_準備中の画面を出す() => Ui.Run(() =>
+    {
+        var inner = new PlaceholderModeModule("p", "パネル", ModeCatalog.PreparingMessage, 80);
+        var factory = new PreparingPanelViewFactory(inner, DockPanelSide.Right, 250);
+        var panel = Assert.IsAssignableFrom<IDockPanelMode>(factory.Module);
+        Assert.Equal("p", factory.Module.Id);
+        Assert.Equal(DockPanelSide.Right, panel.DefaultSide);
+        Assert.Equal(250, panel.DefaultSize);
+        Assert.Equal(ModeCatalog.PreparingMessage, factory.Module.Description);
+        factory.Module.OnActivated();
+        factory.Module.OnDeactivated();
+        Assert.Same(inner.ViewModel, factory.CreateView().DataContext);
+    });
 
     [Fact]
     public void 作れないモードは失敗の準備中にしてほかは作る()

@@ -2,7 +2,6 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
-        xmlns:sep="clr-namespace:MusicSoftware.Player.Separation;assembly=MusicSoftware.Player"
         Title="パート分離" Width="600" MinWidth="400" SizeToContent="Height"
         ShowInTaskbar="False" WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip">
     <Window.Resources>
@@ -19,10 +18,7 @@
 
     <!-- 横スクロールは使わない（文は折り返し、ボタンの行は WrapPanel、パートの行は幅に合わせて伸び縮みする） -->
     <StackPanel Margin="12">
-        <Border Background="{x:Static t:ThemeBrushes.WarningBackground}" BorderBrush="{x:Static t:ThemeBrushes.Warning}" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,0,10">
-            <TextBlock Text="{x:Static sep:StemSeparationViewModel.NoticeText}" TextWrapping="Wrap" Foreground="{x:Static t:ThemeBrushes.Warning}" />
-        </Border>
-
+        <!-- 利用上の注意は初回の同意のあとは出さない（「ヘルプ → 利用上の注意」で読める） -->
         <!-- 1. 分離する -->
         <TextBlock Text="分離する曲" FontWeight="Bold" />
         <TextBlock Text="{Binding SourceName}" TextWrapping="Wrap" Margin="0,2,0,0" ToolTip="{Binding SourcePath}" />

@@ -14,7 +14,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     /// <summary>設定の区画</summary>
     public const string SettingsSection = "player.stems";
 
-    /// <summary>画面に常に出す注意</summary>
+    /// <summary>利用上の注意（初回の同意のあとは画面に出さず、「ヘルプ → 利用上の注意」で読める）</summary>
     public const string NoticeText =
         "AI で音を分けるため、ほかのパートの音が少し残ることがあります。分離した音も元の曲の著作権の対象です。個人で楽しむ範囲で使ってください。";
 

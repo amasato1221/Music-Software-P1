@@ -3,7 +3,6 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
         xmlns:conv="clr-namespace:MusicSoftware.Player.Views.Converters"
-        xmlns:dl="clr-namespace:MusicSoftware.Player.Download;assembly=MusicSoftware.Player"
         Title="URLから取り込み" Width="560" MinWidth="380" SizeToContent="Height"
         ShowInTaskbar="False" WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip">
     <Window.Resources>
@@ -16,11 +15,7 @@
 
     <!-- 横スクロールは使わない（文は折り返し、ボタンの行は WrapPanel） -->
     <StackPanel Margin="12">
-        <!-- 常に出す注意 -->
-        <Border Background="{x:Static t:ThemeBrushes.WarningBackground}" BorderBrush="{x:Static t:ThemeBrushes.Warning}" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,0,10">
-            <TextBlock Text="{x:Static dl:YouTubeImportViewModel.NoticeText}" TextWrapping="Wrap" Foreground="{x:Static t:ThemeBrushes.Warning}" />
-        </Border>
-
+        <!-- 利用上の注意は初回の同意のあとは出さない（「ヘルプ → 利用上の注意」で読める） -->
         <TextBlock Text="YouTube のリンク" Margin="0,0,0,2" />
         <TextBox x:Name="UrlBox" Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsIdle, RelativeSource={RelativeSource AncestorType=Window}}" />
         <TextBlock Text="{Binding UrlError}" Foreground="{x:Static t:ThemeBrushes.Error}" TextWrapping="Wrap" Margin="0,2,0,0" />

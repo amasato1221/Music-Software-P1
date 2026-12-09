@@ -12,6 +12,7 @@ using MusicSoftware.App.Docking;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Player;
 using MusicSoftware.Shared.Wpf.Audio;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Shared.Wpf.Services;
@@ -467,6 +468,10 @@ public partial class MainWindow : Window
     }
 
     /// <summary>「スマホから取り込み」画面を開く（開いていれば前に出す）。</summary>
+    /// <summary>「ヘルプ → 利用上の注意」：初回の同意のあとは画面に出さない注意書きをまとめて見せる。</summary>
+    private void OnUsageNoticesClick(object sender, RoutedEventArgs e) =>
+        new UsageNoticesWindow(PlayerUsageNotices.All) { Owner = this }.ShowDialog();
+
     private void OnPhoneImportClick(object sender, RoutedEventArgs e)
     {
         if (_phoneImportWindow is not null)

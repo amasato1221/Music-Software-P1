@@ -35,6 +35,7 @@
 
 - Core の `Platform/*.cs`、Audio の `Platform/*.cs` と `ModeContext.cs` の行（C0）・分岐（C1）はいずれも 100%。
 - 全体（Linux）：Core 988件・Audio 460件・Player 879件・Synth 236件・Sequencer 1,244件・Recorder 622件・Sampler 194件・AudioEdit 160件・Browser 168件・Platform.Mac 63件（対象外 6）、すべて成功（既存のテストに失敗なし）。`dotnet build MusicSoftware.slnx --no-incremental -warnaserror` で警告 0。
+- Intel Mac 用に ONNX Runtime 1.23.2 を使う構成（設計書 3.11）でも、Linux でプレイヤーのテスト 879 件がすべて成功することを確認した（`Directory.Packages.props` の版を 1.23.2 にして実行）。
 - Windows・macOS（Intel・Apple シリコン）の結果は PR の CI で確認する。
 
 ## 3. 複合条件の条件網羅・複数条件網羅

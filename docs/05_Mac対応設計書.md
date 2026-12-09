@@ -162,6 +162,18 @@ CoreMIDI を直接呼ぶ（追加の同梱物なし）。届いたパケット�
 
 macOS は録音の前にマイクの使用許可を利用者に求める。アプリの Info.plist に `NSMicrophoneUsageDescription`（使う理由の文）がないと許可を求められず録音できないため、段階4のパッケージ作成で入れる。
 
+### 3.11 AI の実行（ONNX Runtime、Intel Mac）
+
+パート分離・採譜で使う ONNX Runtime（Microsoft.ML.OnnxRuntime）は 1.24 以降 Intel Mac（osx-x64）用の本体を配布していない（1.23 系が最後）。利用者の Mac が Intel のため、Intel Mac 向けのビルドだけ 1.23.2 を使う（2026-12-09 本人決定）。Windows・Apple シリコン・Linux は 1.32.0 のまま。
+
+| 条件（`Directory.Packages.props` の `IsIntelMacTarget`） | 使う版 |
+|---|---|
+| 発行で `osx-x64` を指定した（`RuntimeIdentifier` / `RuntimeIdentifiers`） | 1.23.2 |
+| RID の指定なしで、ビルドする PC が Intel Mac（CI の macos-15-intel） | 1.23.2 |
+| それ以外 | 1.32.0 |
+
+1.23.2 でもプレイヤーの全テスト（パート分離・採譜を含む 879 件）が通ることを確認した。
+
 ### 3.10 キー操作
 
 ショートカットの保存形式は変えず、Mac では表示と判定で Ctrl を ⌘ に読み替える（例：元に戻す Ctrl+Z → ⌘Z）。Mac 標準のメニュー（アプリ名のメニュー、⌘Q で終了）にも対応する。
@@ -242,7 +254,7 @@ Velopack は Mac の未署名パッケージの扱い（.pkg が作れるか、�
 | No | 内容 | 決める人・時期 |
 |---|---|---|
 | U-01 | 利用者の Mac のチップ | 解決（2026-12-09、Intel。Intel 版は必須） |
-| U-02 | Mac 版の MP3 書き出し（3.5 の案A / 案B） | 本人、段階2 |
+| U-02 | Mac 版の MP3 書き出し | 解決（2026-12-09、Mac では外す。MP3 書き出しは「使えない」扱い） |
 | U-03 | Mac 用 LGPL 版 ffmpeg の入手先と、見つからない場合の YouTube 取り込みの扱い | 調査後に本人、段階4 |
 | U-04 | Mac の手動テストを誰がいつ行うか | 本人 |
 
@@ -253,4 +265,4 @@ Velopack は Mac の未署名パッケージの扱い（.pkg が作れるか、�
 | 版数 | 日付 | 内容 |
 |---|---|---|
 | 1.0 | 2026-12-09 | 初版 |
-| 1.1 | 2026-12-09 | 段階2の実装に合わせて更新（1.4 利用者の Mac は Intel、3.3 約束事の置き場所、3.4 afconvert の使い方、3.8 MIDI、3.9 マイクの許可、7章 macOS の CI、U-01 解決） |
+| 1.1 | 2026-12-09 | 段階2の実装に合わせて更新（1.4 利用者の Mac は Intel、3.3 約束事の置き場所、3.4 afconvert の使い方、3.8 MIDI、3.9 マイクの許可、3.11 Intel Mac の ONNX Runtime、7章 macOS の CI、U-01・U-02 解決） |

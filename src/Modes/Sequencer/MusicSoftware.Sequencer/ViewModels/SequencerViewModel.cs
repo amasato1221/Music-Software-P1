@@ -1051,6 +1051,72 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         return true;
     }
 
+    /// <summary>受け取れるトラックの種類か（今は MIDI ノートのトラックだけ）。</summary>
+    public static bool CanImportTracks(Core.Services.TrackImportKind kind) => kind == Core.Services.TrackImportKind.Notes;
+
+    /// <summary>
+    /// ほかのモード（パート分離の採譜など）から受け取ったトラックを、末尾に新しいトラックとして追加する。
+    /// テンポの変更とトラックの追加は1つの操作として元に戻せる。
+    /// 曲に音符がまだないときは受け取ったテンポにし、あるときは今のテンポのまま拍の位置で置く。
+    /// 受け取れない種類のトラックと、トラック数の上限を超えた分は追加しない。
+    /// </summary>
+    public Core.Services.TrackImportResult ImportTracks(Core.Services.TrackImportRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        SequencerProject project = Document.Project;
+        var accepted = request.Tracks.OfType<Core.Services.NoteTrackImport>().Where(t => CanImportTracks(t.Kind)).ToList();
+        int unsupported = request.Tracks.Count - accepted.Count;
+        int room = Math.Max(0, SequencerProject.MaxTracks - project.Tracks.Count);
+        int overLimit = Math.Max(0, accepted.Count - room);
+        accepted = accepted.Take(room).ToList();
+
+        if (accepted.Count == 0)
+        {
+            string reason = overLimit > 0
+                ? $"トラックは {SequencerProject.MaxTracks} 個までのため追加できません。"
+                : "シーケンサーが受け取れる種類のトラックがありません。";
+            _context.Status.Report(reason);
+            return new Core.Services.TrackImportResult(0, request.Tracks.Count, reason);
+        }
+
+        bool useRequestTempo = ImportedTrackConverter.IsEmpty(project);
+        int firstIndex = project.Tracks.Count;
+        using (Document.History.BeginGroup($"トラックの取り込み（{request.SourceName}）"))
+        {
+            if (useRequestTempo)
+            {
+                Tempo = request.Tempo;
+            }
+
+            foreach (Core.Services.NoteTrackImport source in accepted)
+            {
+                SequencerTrack track = ImportedTrackConverter.ToTrack(source, project.TicksPerQuarter);
+                Document.History.Execute(new AddTrackCommand(project, track, project.Tracks.Count));
+            }
+        }
+
+        Document.SelectedTrackIndex = firstIndex;
+        var message = new System.Text.StringBuilder($"{accepted.Count} 個のトラックを追加しました");
+        message.Append(useRequestTempo
+            ? $"（テンポ {Tempo:0.##}）。"
+            : Math.Abs(project.Tempo - request.Tempo) > 0.5
+                ? $"（曲のテンポ {project.Tempo:0.##} のまま拍に合わせて置きました。元のテンポは {request.Tempo:0.##}）。"
+                : "。");
+        if (overLimit > 0)
+        {
+            message.Append($"上限 {SequencerProject.MaxTracks} 個を超えた {overLimit} 個は追加していません。");
+        }
+
+        if (unsupported > 0)
+        {
+            message.Append($"受け取れない種類の {unsupported} 個は追加していません。");
+        }
+
+        string text = message.ToString();
+        _context.Status.Report(text);
+        return new Core.Services.TrackImportResult(accepted.Count, overLimit + unsupported, text);
+    }
+
     /// <summary>選択中のトラックを削除する（最後の1つは消さない）。</summary>
     public bool RemoveTrack()
     {

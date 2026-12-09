@@ -5,4 +5,10 @@ public sealed class StemSeparationSettings
 {
     /// <summary>保存先（空なら既定のミュージック\MusicSoftwareP1\パート分離）</summary>
     public string SaveFolder { get; set; } = string.Empty;
+
+    /// <summary>トラックに変換するときに音符を揃えるグリッド（拍。0 は揃えない）</summary>
+    public double TrackGridBeats { get; set; } = 0.25;
+
+    /// <summary>トラックに変換するときにパートごとに選んだ方法（キーはパート名 Drums など、値は方法の Id）</summary>
+    public Dictionary<string, string> TrackConverters { get; set; } = new();
 }

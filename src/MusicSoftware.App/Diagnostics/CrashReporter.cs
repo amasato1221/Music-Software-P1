@@ -46,6 +46,7 @@ public sealed class CrashReporter : IProblemReporter, IDisposable
                 o.AutoSessionTracking = false;    // 利用状況は送らない
                 o.MaxBreadcrumbs = 0;             // 操作の履歴は送らない（ログの最後の行だけ添える）
                 o.SetBeforeSend((e, _) => Prepare(e));
+                o.SetBeforeSendFeedback((e, _) => PrepareFeedback(e));   // 利用者が送る意見（同意の設定とは別）
             });
         }
         catch (Exception ex)
@@ -129,6 +130,15 @@ public sealed class CrashReporter : IProblemReporter, IDisposable
         }
 
         e.SetExtra("log", _scrubber.Scrub(CrashReportPolicy.Tail(_readLog())));
+        return e;
+    }
+
+    /// <summary>意見を送る直前に呼ばれる。PC 名や利用者の情報（Sentry が自動で付けるもの）を外す。</summary>
+    private static SentryEvent PrepareFeedback(SentryEvent e)
+    {
+        e.ServerName = null;
+        e.User = new SentryUser();
+        e.Contexts.Device.Name = null;
         return e;
     }
 

@@ -4,19 +4,22 @@ Music Software P1 に同梱している外部ツール
 「URLから取り込み」機能は、次のツールを別のプログラムとして起動して使います。
 アプリ本体とは結合していません。各ツールのライセンス文は同じフォルダの LICENSE ファイルにあります。
 
-1. yt-dlp（yt-dlp\yt-dlp.exe）
+1. yt-dlp（Windows: yt-dlp\yt-dlp.exe、Mac: yt-dlp/yt-dlp）
    ライセンス: The Unlicense（パブリックドメイン）
    入手元・ソースコード: https://github.com/yt-dlp/yt-dlp
 
-2. FFmpeg（ffmpeg\ffmpeg.exe、ffprobe.exe、*.dll）
+2. FFmpeg（Windows: ffmpeg\ffmpeg.exe、ffprobe.exe、*.dll、Mac: ffmpeg/ffmpeg、ffprobe）
    ライセンス: GNU Lesser General Public License version 2.1 以降（LGPL 版のビルド）
-   ビルドの入手元: https://github.com/BtbN/FFmpeg-Builds （ファイル名 ffmpeg-n<系列>-latest-win64-lgpl-shared-<系列>.zip）
    ソースコード: https://ffmpeg.org/download.html および https://git.ffmpeg.org/ffmpeg.git
-   ビルドの手順: https://github.com/BtbN/FFmpeg-Builds
-   このビルドには GPL のみの部品（x264、x265 など）は含まれていません。
+   Windows 版のビルドの入手元: https://github.com/BtbN/FFmpeg-Builds （ファイル名 ffmpeg-n<系列>-latest-win64-lgpl-shared-<系列>.zip、手順も同じ場所）
+   Mac 版のビルド: ffmpeg.org の公式ソース（ffmpeg-<版>.tar.xz）から、本アプリのリポジトリの
+     build/build-ffmpeg-mac.sh で作成（GPL・nonfree を無効、外部ライブラリなし、静的リンク）。
+     https://github.com/amasato1221/music-software-p1/blob/main/build/build-ffmpeg-mac.sh
+   どちらのビルドにも GPL のみの部品（x264、x265 など）は含まれていません。
 
-3. Deno（deno\deno.exe）
+3. Deno（Windows: deno\deno.exe、Mac: deno/deno）
    ライセンス: MIT License
    入手元・ソースコード: https://github.com/denoland/deno
 
-yt-dlp はアプリの中から自動で更新され、更新版は %LOCALAPPDATA%\MusicSoftwareP1\tools\yt-dlp.exe に置かれます。
+yt-dlp はアプリの中から自動で更新され、更新版は Windows では %LOCALAPPDATA%\MusicSoftwareP1\tools\yt-dlp.exe、
+Mac では ~/Library/Application Support/MusicSoftwareP1/local/tools/yt-dlp に置かれます。

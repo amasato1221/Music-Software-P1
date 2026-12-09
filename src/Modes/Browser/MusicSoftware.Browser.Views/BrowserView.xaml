@@ -6,6 +6,7 @@
              xmlns:vm="clr-namespace:MusicSoftware.Browser.ViewModels;assembly=MusicSoftware.Browser">
     <!--
         素材ブラウザ（M-07）。横スクロールを出さないよう、枠は縦に積み、操作の行は WrapPanel で折り返す。
+        左の細いパネルに置いたときは、列を減らし入力欄を細くする（BrowserPanelLayout、コードビハインドの ApplyWidth）。
         上から：絞り込み → タグの絞り込み → 素材の一覧 → 選んだ素材 → フォルダの設定
     -->
     <UserControl.Resources>
@@ -20,7 +21,7 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Margin="8">
+    <Grid Margin="8" SizeChanged="OnRootSizeChanged">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -32,7 +33,7 @@
         <!-- 絞り込み -->
         <WrapPanel Grid.Row="0">
             <TextBlock Text="検索" Style="{StaticResource RowLabel}" />
-            <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="0,2,12,2"
+            <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="0,2,12,2"
                      ToolTip="名前・場所・タグで探します。空白で区切ると、すべての語を含むものだけ出します" />
             <TextBlock Text="種類" Style="{StaticResource RowLabel}" />
             <ComboBox ItemsSource="{x:Static vm:BrowserViewModel.KindFilters}" SelectedItem="{Binding KindFilter}"
@@ -66,7 +67,7 @@
         </DockPanel>
 
         <!-- 素材の一覧 -->
-        <ListView Grid.Row="2" Margin="0,6,0,0" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}"
+        <ListView x:Name="ItemList" Grid.Row="2" Margin="0,6,0,0" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}"
                   SelectionMode="Single" c:ListViewColumnFit.IsEnabled="True"
                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                   VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
@@ -79,7 +80,7 @@
                 </Style>
             </ListView.ItemContainerStyle>
             <ListView.View>
-                <GridView>
+                <GridView x:Name="ItemColumns">
                     <GridViewColumn Header="★" Width="28" DisplayMemberBinding="{Binding FavoriteMark}" />
                     <GridViewColumn Header="名前" Width="200" c:ListViewColumnFit.Weight="3" DisplayMemberBinding="{Binding Name}" />
                     <GridViewColumn Header="種類" Width="100" DisplayMemberBinding="{Binding KindText}" />
@@ -120,7 +121,7 @@
                 </WrapPanel>
                 <WrapPanel>
                     <TextBlock Text="タグ" Style="{StaticResource RowLabel}" />
-                    <TextBox Text="{Binding EditTagsText, UpdateSourceTrigger=PropertyChanged}" Width="260" Margin="0,2,6,2"
+                    <TextBox x:Name="TagBox" Text="{Binding EditTagsText, UpdateSourceTrigger=PropertyChanged}" Width="260" Margin="0,2,6,2"
                              ToolTip="「,」「、」や空白で区切って入力します（1つ20文字・20個まで）">
                         <TextBox.InputBindings>
                             <KeyBinding Key="Enter" Command="{Binding ApplyTagsCommand}" />

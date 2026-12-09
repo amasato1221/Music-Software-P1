@@ -29,6 +29,9 @@
     <PackageReference Include="Sentry" />
     <!-- スマホから取り込みの QR コード（MIT ライセンス） -->
     <PackageReference Include="QRCoder" />
+    <!-- モード画面とパネルを自由に配置する（ドッキング・分離・タブ化。MS-PL ライセンス） -->
+    <PackageReference Include="Dirkster.AvalonDock" />
+    <PackageReference Include="Dirkster.AvalonDock.Themes.VS2013" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MusicSoftware.Shared.Wpf\MusicSoftware.Shared.Wpf.csproj" />

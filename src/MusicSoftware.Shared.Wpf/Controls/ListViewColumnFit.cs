@@ -58,8 +58,10 @@ public static class ListViewColumnFit
 
     private static void OnSizeChanged(object sender, SizeChangedEventArgs e) => Refit((ListView)sender);
 
-    private static void Refit(ListView list)
+    /// <summary>列幅を今の横幅に合わせ直す（列を足したり外したりしたあとに呼ぶ）。</summary>
+    public static void Refit(ListView list)
     {
+        ArgumentNullException.ThrowIfNull(list);
         if (list.View is not GridView grid || grid.Columns.Count == 0)
         {
             return;

@@ -1,6 +1,7 @@
 using MusicSoftware.Core.Changelog;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Editing;
+using MusicSoftware.Core.Layout;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
@@ -35,6 +36,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     private ShortcutBindings _shortcuts;
     private volatile ShortcutRouter _router;
     private UndoHistory? _observedHistory;
+    private readonly HashSet<string> _visiblePanels = new(StringComparer.Ordinal);
 
     /// <summary>作成する。</summary>
     public ShellViewModel(
@@ -51,6 +53,13 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         if (Modes.Count == 0)
         {
             throw new ArgumentException("モードが1つもありません。", nameof(modes));
+        }
+
+        // パネルにするモード（素材ブラウザなど）と中央のモード画面を分ける。モード画面は1つ以上必要
+        DockPlan = DockLayoutPlan.Create(Modes);
+        if (DockPlan.DocumentIds.Count == 0)
+        {
+            throw new ArgumentException("中央に表示するモード画面が1つもありません。", nameof(modes));
         }
 
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -85,6 +94,62 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         OpenKeyAssignCommand = new RelayCommand(() => KeyAssignRequested?.Invoke(this, EventArgs.Empty));
         UndoCommand = new RelayCommand(() => Undo(), () => CurrentHistory?.CanUndo == true);
         RedoCommand = new RelayCommand(() => Redo(), () => CurrentHistory?.CanRedo == true);
+        ResetLayoutCommand = new RelayCommand(() => ResetLayoutRequested?.Invoke(this, EventArgs.Empty));
+    }
+
+    /// <summary>パネル（素材ブラウザなど）を表示して前に出す要求。引数はモードID。</summary>
+    public event EventHandler<string>? PanelRequested;
+
+    /// <summary>画面の配置を初期配置に戻す要求</summary>
+    public event EventHandler? ResetLayoutRequested;
+
+    /// <summary>モード画面とパネルの初期配置</summary>
+    public DockLayoutPlan DockPlan { get; }
+
+    /// <summary>画面の配置を初期配置に戻す（表示メニュー用）</summary>
+    public RelayCommand ResetLayoutCommand { get; }
+
+    /// <summary>
+    /// 前回保存した画面の配置（ドッキング部品が書き出したもの）。保存がない・形式の版が違うときは null（初期配置にする）。
+    /// </summary>
+    public string? SavedDockLayout =>
+        DockLayoutPlan.ShouldRestore(_appSettings.DockLayout, _appSettings.DockLayoutVersion) ? _appSettings.DockLayout : null;
+
+    /// <summary>パネルとして表示するモードか</summary>
+    public bool IsPanel(string? modeId) => DockPlan.IsPanel(modeId);
+
+    /// <summary>パネルが表示中か</summary>
+    public bool IsPanelVisible(string modeId) => _visiblePanels.Contains(modeId);
+
+    /// <summary>
+    /// パネルの表示・非表示が変わったときに画面から呼ぶ。表示したらモードに OnActivated、隠したら OnDeactivated を呼ぶ。
+    /// パネルは今のモード（<see cref="SelectedIndex"/>）を変えない。
+    /// </summary>
+    /// <returns>状態が変わったら true。パネルでない・同じ状態なら false。</returns>
+    public bool SetPanelVisible(string modeId, bool visible)
+    {
+        if (!DockPlan.IsPanel(modeId))
+        {
+            return false;
+        }
+
+        bool changed = visible ? _visiblePanels.Add(modeId) : _visiblePanels.Remove(modeId);
+        if (!changed)
+        {
+            return false;
+        }
+
+        IModeModule panel = Modes.First(m => m.Id == modeId);
+        if (visible)
+        {
+            panel.OnActivated();
+        }
+        else
+        {
+            panel.OnDeactivated();
+        }
+
+        return true;
     }
 
     /// <summary>キー割り当て画面を開く要求</summary>
@@ -174,13 +239,22 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     /// <summary>「編集」メニューに出すやり直しの文言</summary>
     public string RedoText => CurrentHistory?.RedoName is { } name ? $"やり直し：{name}" : "やり直し";
 
-    /// <summary>選択中のタブ。切り替えると前のモードに OnDeactivated、新しいモードに OnActivated を呼ぶ。</summary>
+    /// <summary>
+    /// 選択中のモード画面。切り替えると前のモードに OnDeactivated、新しいモードに OnActivated を呼ぶ。
+    /// パネルのモードを指定したときは選択を変えず、そのパネルの表示を求める（<see cref="PanelRequested"/>）。
+    /// </summary>
     public int SelectedIndex
     {
         get => _selectedIndex;
         set
         {
             int index = Math.Clamp(value, 0, Modes.Count - 1);
+            if (DockPlan.IsPanel(Modes[index].Id))
+            {
+                PanelRequested?.Invoke(this, Modes[index].Id);
+                return;
+            }
+
             if (index == _selectedIndex)
             {
                 return;
@@ -296,14 +370,12 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         }
 
         SetShortcuts(bindings);
-        int index = 0;
-        for (int i = 0; i < Modes.Count; i++)
+
+        // 前回のモード画面を選ぶ（パネルは選ばない）。見つからなければ先頭のモード画面
+        int index = IndexOfDocument(DockPlan.DocumentIds[0]);
+        if (DockPlan.IsDocument(_appSettings.LastModeId))
         {
-            if (Modes[i].Id == _appSettings.LastModeId)
-            {
-                index = i;
-                break;
-            }
+            index = IndexOfDocument(_appSettings.LastModeId!);
         }
 
         SelectedIndex = index;
@@ -348,10 +420,19 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     /// 付け替えて使われなくなった初期値のキーはどこへも渡さない。
     /// </summary>
     /// <returns>処理した場合 true</returns>
-    public bool HandleKey(KeyInput key)
+    public bool HandleKey(KeyInput key) => HandleKey(key, null);
+
+    /// <summary>
+    /// キー入力を振り分ける。<paramref name="focusedPanelId"/> にパネルのモードIDを渡すと（パネルの中に文字入力以外のフォーカスがあるとき）、
+    /// モードのキーは今のモード画面ではなくそのパネルへ渡す（パネルでのスペースキーで裏のモード画面が再生を始めないように）。
+    /// アプリ全体のコマンドと元に戻す・やり直しは、パネルにフォーカスがあっても今までどおり動く。
+    /// </summary>
+    /// <returns>処理した場合 true</returns>
+    public bool HandleKey(KeyInput key, string? focusedPanelId)
     {
         ArgumentNullException.ThrowIfNull(key);
-        KeyRoute route = _router.Resolve(key, CurrentModeId);
+        IModeModule target = DockPlan.IsPanel(focusedPanelId) ? Modes.First(m => m.Id == focusedPanelId) : SelectedMode;
+        KeyRoute route = _router.Resolve(key, target.Id);
         switch (route.Kind)
         {
             case KeyRouteKind.AppCommand when IsEditCommand(route.CommandId!):
@@ -363,14 +444,14 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
                     return true;
                 }
 
-                return SelectedMode.HandleKey(key);
+                return target.HandleKey(key);
             case KeyRouteKind.AppCommand:
                 // これまでどおり先にモードへ渡し、処理されなければ押したときだけ動かす（押しっぱなしの繰り返しでも動く）
-                return SelectedMode.HandleKey(key) || (key.IsDown && ExecuteAppCommand(route.CommandId!));
+                return target.HandleKey(key) || (key.IsDown && ExecuteAppCommand(route.CommandId!));
             case KeyRouteKind.Blocked:
                 return false;
             default:
-                return SelectedMode.HandleKey(route.Key!);
+                return target.HandleKey(route.Key!);
         }
     }
 
@@ -430,6 +511,24 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         ShortcutsChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    private int IndexOfDocument(string modeId) => Modes.ToList().FindIndex(m => m.Id == modeId);
+
+    /// <summary>
+    /// 次（step=+1）・前（step=-1）のモード画面の番号。パネルは飛ばし、端では反対の端へ回る。
+    /// モード画面は必ず1つ以上ある（コンストラクタで確かめる）ので、いつか必ず止まる。
+    /// </summary>
+    private int StepDocument(int from, int step)
+    {
+        int index = from;
+        do
+        {
+            index = (index + step + Modes.Count) % Modes.Count;
+        }
+        while (DockPlan.IsPanel(Modes[index].Id));
+
+        return index;
+    }
+
     private static bool IsEditCommand(string commandId) => commandId is "Edit.Undo" or "Edit.Redo";
 
     /// <summary>アプリ全体のコマンドを実行する。知らないIDなら false。</summary>
@@ -439,10 +538,10 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         switch (commandId)
         {
             case "App.NextMode":
-                SelectedIndex = (SelectedIndex + 1) % Modes.Count;
+                SelectedIndex = StepDocument(SelectedIndex, +1);
                 return true;
             case "App.PreviousMode":
-                SelectedIndex = (SelectedIndex - 1 + Modes.Count) % Modes.Count;
+                SelectedIndex = StepDocument(SelectedIndex, -1);
                 return true;
             case "App.Settings":
                 SettingsRequested?.Invoke(this, EventArgs.Empty);
@@ -607,7 +706,9 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     /// <summary>
     /// 終了処理。各モードの設定とウィンドウ位置を保存し、更新があれば終了後の適用を予約する。
     /// </summary>
-    public void Shutdown(WindowPlacement? window)
+    /// <param name="window">ウィンドウの位置（null なら前回の値のまま）</param>
+    /// <param name="dockLayout">画面の配置（null なら前回の値のまま）</param>
+    public void Shutdown(WindowPlacement? window, string? dockLayout = null)
     {
         foreach (IModeModule mode in Modes)
         {
@@ -623,6 +724,11 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
 
         _appSettings.LastModeId = CurrentModeId;
         _appSettings.Window = window ?? _appSettings.Window;
+        if (dockLayout is not null)
+        {
+            _appSettings.DockLayout = dockLayout;
+            _appSettings.DockLayoutVersion = DockLayoutPlan.CurrentVersion;
+        }
         _settings.Save(ModeIds.App, _appSettings);
         _settings.Flush();
 

@@ -59,3 +59,43 @@ public class BrowserModeTests
         Assert.Throws<ArgumentNullException>(() => new BrowserModeModule(fakes.CreateContext(), null!));
     }
 }
+
+/// <summary>素材ブラウザをパネルとして置くときの決まり（BR-DK-xx。詳細設計書 2.13）。</summary>
+public class BrowserPanelTests
+{
+    [Fact]
+    public void BR_DK_01_左に置くパネルとして作られる()
+    {
+        var fakes = new FakeServices();
+        using IModeModule module = BrowserMode.Create(fakes.CreateContext(), new AssetLoadRouter(fakes.Navigator));
+        var panel = Assert.IsAssignableFrom<IDockPanelMode>(module);
+        Assert.Equal(DockPanelSide.Left, panel.DefaultSide);
+        Assert.Equal(BrowserModeModule.PanelWidth, panel.DefaultSize);
+    }
+
+    // 判定「NaN でない && ∞ でない && 0 より大きい && 細い表示の幅より狭い」の条件網羅（各条件だけを偽にする）
+    [Theory]
+    [InlineData(300, true)]
+    [InlineData(559.9, true)]
+    [InlineData(double.NaN, false)]
+    [InlineData(double.PositiveInfinity, false)]
+    [InlineData(0, false)]
+    [InlineData(-1, false)]
+    [InlineData(560, false)]
+    [InlineData(1200, false)]
+    public void BR_DK_02_細い表示にするか(double width, bool expected) =>
+        Assert.Equal(expected, BrowserPanelLayout.IsCompact(width));
+
+    [Fact]
+    public void BR_DK_03_細い表示では列を減らし入力欄を細くする()
+    {
+        Assert.Equal(new[] { "★", "名前", "タグ" }, BrowserPanelLayout.Columns(true));
+        Assert.Equal(7, BrowserPanelLayout.Columns(false).Count);
+        Assert.All(BrowserPanelLayout.CompactColumns, c => Assert.Contains(c, BrowserPanelLayout.AllColumns));
+        Assert.True(BrowserPanelLayout.SearchBoxWidth(true) < BrowserPanelLayout.SearchBoxWidth(false));
+        Assert.True(BrowserPanelLayout.TagBoxWidth(true) < BrowserPanelLayout.TagBoxWidth(false));
+
+        // 細い表示の入力欄は、パネルの最小幅（Core の MinPanelSize）から余白を除いた幅に収まる
+        Assert.True(BrowserPanelLayout.TagBoxWidth(true) <= Core.Layout.DockLayoutPlan.MinPanelSize + 16);
+    }
+}

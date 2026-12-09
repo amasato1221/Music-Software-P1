@@ -20,19 +20,25 @@ public sealed class FactoryTests
         // 定期処理で再生位置が画面に届く
         ((PlayerViewModel)factory.Module.ViewModel).AddFiles([TestPaths.Song(0)], playNow: true);
         f.Engine.Position = TimeSpan.FromSeconds(12);
-        RunLoop(TimeSpan.FromMilliseconds(300));
+        RunLoopUntil(() => ((PlayerViewModel)factory.Module.ViewModel).PositionSeconds >= 12);
 
         Assert.Equal(12, ((PlayerViewModel)factory.Module.ViewModel).PositionSeconds);
         factory.Dispose();
         Assert.False(factory.IsTicking);
     });
 
-    /// <summary>画面の処理（タイマーを含む）を決めた時間だけ回す。</summary>
-    private static void RunLoop(TimeSpan duration)
+    /// <summary>
+    /// 画面の処理（タイマーを含む）を、条件を満たすまで少しずつ回す（遅い CI でも通るよう、時間ではなく結果で待つ。最大 30 秒）。
+    /// </summary>
+    private static void RunLoopUntil(Func<bool> condition)
     {
-        var frame = new global::Avalonia.Threading.DispatcherFrame();
-        global::Avalonia.Threading.DispatcherTimer.RunOnce(() => frame.Continue = false, duration);
-        global::Avalonia.Threading.Dispatcher.UIThread.PushFrame(frame);
+        DateTime limit = DateTime.UtcNow.AddSeconds(30);
+        while (!condition() && DateTime.UtcNow < limit)
+        {
+            var frame = new global::Avalonia.Threading.DispatcherFrame();
+            global::Avalonia.Threading.DispatcherTimer.RunOnce(() => frame.Continue = false, TimeSpan.FromMilliseconds(50));
+            global::Avalonia.Threading.Dispatcher.UIThread.PushFrame(frame);
+        }
     }
 
     [Fact]

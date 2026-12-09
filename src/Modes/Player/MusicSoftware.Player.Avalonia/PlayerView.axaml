@@ -1,0 +1,224 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:player="clr-namespace:MusicSoftware.Player;assembly=MusicSoftware.Player"
+             xmlns:models="clr-namespace:MusicSoftware.Player.Models;assembly=MusicSoftware.Player"
+             xmlns:sc="clr-namespace:MusicSoftware.Shared.Avalonia.Controls;assembly=MusicSoftware.Shared.Avalonia"
+             xmlns:t="clr-namespace:MusicSoftware.Shared.Avalonia.Theme;assembly=MusicSoftware.Shared.Avalonia"
+             xmlns:conv="clr-namespace:MusicSoftware.Player.Avalonia.Converters"
+             xmlns:local="clr-namespace:MusicSoftware.Player.Avalonia.Controls"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+             x:Class="MusicSoftware.Player.Avalonia.PlayerView"
+             x:DataType="player:PlayerViewModel"
+             DragDrop.AllowDrop="True">
+    <!-- プレイヤー画面（Avalonia 版、WPF 版 PlayerView.xaml と同じ並び）。横スクロールは出さない -->
+    <UserControl.Styles>
+        <Style Selector="Button">
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="MinWidth" Value="32" />
+        </Style>
+        <Style Selector="Button.transport">
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="MinWidth" Value="44" />
+            <Setter Property="Height" Value="40" />
+        </Style>
+        <Style Selector="TextBlock.label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <!-- 再生中の曲の行は太字・強調色 -->
+        <Style Selector="Grid.current TextBlock">
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.Accent}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid Margin="8" ColumnDefinitions="3*,6,2*">
+        <!-- 左側：再生中の曲・操作・表示・イコライザー -->
+        <DockPanel Grid.Column="0" MinWidth="420">
+            <!-- 曲情報 -->
+            <Grid DockPanel.Dock="Top" Margin="0,0,0,8" ColumnDefinitions="120,*">
+                <Border Width="120" Height="120" Background="{x:Static t:ThemeBrushes.Input}" CornerRadius="4" ClipToBounds="True">
+                    <Grid>
+                        <Image x:Name="CoverImage" Source="{Binding CoverImage, Converter={x:Static conv:PlayerConverters.ImageBytes}}" Stretch="UniformToFill" />
+                        <TextBlock x:Name="CoverPlaceholder" Text="♪" FontSize="48" Foreground="{x:Static t:ThemeBrushes.TextDim}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   IsVisible="{Binding #CoverImage.Source, Converter={x:Static ObjectConverters.IsNull}}" />
+                    </Grid>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding NowPlayingTitle}" FontSize="20" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding NowPlayingSubtitle}" Classes="dim" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                    <WrapPanel Margin="0,8,0,0">
+                        <TextBlock Text="{Binding RepeatText}" Classes="dim" Margin="0,0,12,0" />
+                        <TextBlock Text="{Binding ABRepeatText}" Classes="dim" Margin="0,0,12,0" />
+                        <TextBlock Text="{Binding SleepTimerText}" Classes="dim" />
+                    </WrapPanel>
+                </StackPanel>
+            </Grid>
+
+            <!-- 再生位置と操作ボタン（DAW 風のツールバーの帯） -->
+            <Border DockPanel.Dock="Top" Classes="toolbarBand" BorderThickness="1" CornerRadius="4" Padding="6,4" Margin="0,0,0,6">
+                <StackPanel>
+                    <!-- 再生位置（今の位置は液晶風の表示） -->
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Classes="lcd" Margin="0,0,8,0">
+                            <TextBlock Text="{Binding PositionText}" Classes="lcdText" MinWidth="56" TextAlignment="Center" />
+                        </Border>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding DurationText}" Width="56" TextAlignment="Right" VerticalAlignment="Center"
+                                   Classes="dim" />
+                        <Slider x:Name="SeekSlider" Minimum="0" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds, Mode=TwoWay}"
+                                VerticalAlignment="Center" Focusable="False" ToolTip.Tip="シーク" />
+                    </DockPanel>
+
+                    <!-- 操作ボタン -->
+                    <WrapPanel Margin="0,4,0,0">
+                        <Button Classes="transport" Content="⏮" Command="{Binding PreviousCommand}" ToolTip.Tip="前の曲（Ctrl+←）" />
+                        <Button x:Name="PlayPauseButton" Classes="transport" Command="{Binding PlayPauseCommand}" ToolTip.Tip="再生／一時停止（Space）"
+                                Content="{Binding IsPlaying, Converter={x:Static conv:PlayerConverters.PlayPauseIcon}}" />
+                        <Button Classes="transport" Content="⏹" Command="{Binding StopCommand}" ToolTip.Tip="停止" />
+                        <Button Classes="transport" Content="⏭" Command="{Binding NextCommand}" ToolTip.Tip="次の曲（Ctrl+→）" />
+                        <ToggleButton Margin="12,2,2,2" Padding="8,3" IsChecked="{Binding Shuffle}" Content="🔀 シャッフル" Focusable="False" />
+                        <Button Content="🔁 リピート" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="なし → 全曲 → 1曲" />
+                        <Button Content="A-B" Command="{Binding ABRepeatCommand}" ToolTip.Tip="1回目：A 地点、2回目：B 地点、3回目：解除" />
+                        <TextBlock Text="音量" Margin="12,0,4,0" Classes="label" />
+                        <Slider Width="120" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" Focusable="False" ToolTip.Tip="音量（↑↓）" />
+                        <TextBlock Text="{Binding VolumePercent, StringFormat={}{0}%}" Width="40" Margin="4,0" Classes="label" />
+                        <ToggleButton Padding="6,3" Margin="2" IsChecked="{Binding IsMuted}" Content="🔇" ToolTip.Tip="ミュート（M）" Focusable="False" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- スリープタイマー（横幅に収まらないときは折り返す） -->
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <TextBlock Text="スリープタイマー：" Classes="label" />
+                <ItemsControl x:Name="SleepTimerButtons" ItemsSource="{Binding SleepTimerChoices}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="sys:Int32">
+                            <Button Content="{Binding Converter={x:Static conv:PlayerConverters.MinutesText}}" CommandParameter="{Binding}"
+                                    Command="{Binding $parent[UserControl].((player:PlayerViewModel)DataContext).StartSleepTimerCommand}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Content="取消" Command="{Binding CancelSleepTimerCommand}" />
+            </WrapPanel>
+
+            <!-- コード -->
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <CheckBox Content="コード表示" IsChecked="{Binding ShowChords}" VerticalAlignment="Center" Focusable="False"
+                          ToolTip.Tip="曲のコードを自動で判定して表示します（目安です。外れることがあります）" />
+                <TextBlock Text="{Binding CurrentChordText}" FontSize="26" FontWeight="Bold" MinWidth="90" Margin="12,0,0,0" Classes="label" />
+                <TextBlock Text="{Binding NextChordText, StringFormat=次：{0}}" Classes="dim label" Margin="8,0" />
+                <TextBlock Text="{Binding ChordStatusText}" Classes="dim label" />
+            </WrapPanel>
+
+            <!-- キーと速度（横幅に収まらないときは折り返す） -->
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <TextBlock Text="キー：" Classes="label" />
+                <Slider Width="140" Minimum="-12" Maximum="12" Value="{Binding PitchSemitones}"
+                        TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
+                        VerticalAlignment="Center" Focusable="False" ToolTip.Tip="半音単位（テンポは変わりません）" />
+                <TextBlock Text="{Binding PitchText}" Width="32" Margin="4,0" Classes="label" />
+                <Button Content="元に戻す" Command="{Binding ResetPitchCommand}" />
+                <TextBlock Text="速度：" Margin="16,0,0,0" Classes="label" />
+                <Slider Width="140" Minimum="0.5" Maximum="2" Value="{Binding Speed}"
+                        TickFrequency="0.05" IsSnapToTickEnabled="True"
+                        VerticalAlignment="Center" Focusable="False" ToolTip.Tip="0.5～2.0倍（キーは変わりません）" />
+                <TextBlock Text="{Binding SpeedText}" Width="52" Margin="4,0" Classes="label" />
+                <Button Content="元に戻す" Command="{Binding ResetSpeedCommand}" />
+            </WrapPanel>
+
+            <!-- イコライザー -->
+            <GroupBox DockPanel.Dock="Bottom" Header="イコライザー" Padding="6" Margin="0,6,0,0">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <CheckBox Content="使う" IsChecked="{Binding EqualizerEnabled}" VerticalAlignment="Center" Margin="0,0,12,0" Focusable="False" />
+                        <TextBlock Text="プリセット：" Classes="label" />
+                        <ComboBox Width="140" ItemsSource="{Binding EqualizerPresetNames}" SelectedItem="{Binding EqualizerPreset}" Focusable="False" />
+                        <TextBlock Text="{Binding EqualizerPreset}" Classes="dim label" Margin="8,0" />
+                    </WrapPanel>
+                    <ItemsControl x:Name="EqualizerBands" ItemsSource="{Binding EqualizerBands}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Rows="1" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="player:EqualizerBandViewModel">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="{Binding Gain, Converter={x:Static conv:PlayerConverters.GainText}}" HorizontalAlignment="Center" FontSize="11" />
+                                    <Slider Orientation="Vertical" Height="110" Minimum="-12" Maximum="12" Value="{Binding Gain}"
+                                            TickFrequency="3" TickPlacement="BottomRight" IsSnapToTickEnabled="False"
+                                            HorizontalAlignment="Center" Focusable="False" />
+                                    <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" FontSize="11" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </DockPanel>
+            </GroupBox>
+
+            <!-- 波形とスペクトラム -->
+            <Grid RowDefinitions="*,Auto,6,*">
+                <sc:WaveformView Grid.Row="0" MinHeight="60" Peaks="{Binding WaveformPeaks}" Progress="{Binding Progress}"
+                                 SeekCommand="{Binding SeekCommand}" ToolTip.Tip="クリックでその位置へ移動" />
+                <local:ChordLaneView x:Name="ChordLane" Grid.Row="1" Height="24" Items="{Binding ChordLane}" Progress="{Binding Progress}"
+                                     IsVisible="{Binding ShowChords}" />
+                <sc:SpectrumView Grid.Row="3" MinHeight="60" Values="{Binding SpectrumBars}" />
+            </Grid>
+        </DockPanel>
+
+        <GridSplitter Grid.Column="1" Width="6" ResizeDirection="Columns" />
+
+        <!-- 右側：プレイリスト（列幅は一覧の横幅に合わせ、横スクロールは出さない） -->
+        <DockPanel Grid.Column="2" MinWidth="280">
+            <WrapPanel DockPanel.Dock="Top">
+                <Button Content="＋ 曲" Command="{Binding AddFilesCommand}" ToolTip.Tip="ファイルを追加（Ctrl+O）" />
+                <Button Content="＋ フォルダ" Command="{Binding AddFolderCommand}" />
+                <Button x:Name="YouTubeButton" Content="＋ URL" Click="OnOpenYouTubeImport" ToolTip.Tip="YouTube のリンクから音声・動画を取り込む" />
+                <Button x:Name="StemSeparationButton" Content="パート分離" Click="OnOpenStemSeparation" ToolTip.Tip="選んだ曲をボーカル・ドラム・ベース・その他に分ける" />
+                <Button Content="削除" Command="{Binding RemoveSelectedCommand}" ToolTip.Tip="選択中の曲を削除（Delete）" />
+                <Button Content="全削除" Command="{Binding ClearCommand}" />
+                <Button Content="↑" Command="{Binding MoveUpCommand}" ToolTip.Tip="上へ" />
+                <Button Content="↓" Command="{Binding MoveDownCommand}" ToolTip.Tip="下へ" />
+                <Button Content="開く" Command="{Binding OpenPlaylistCommand}" ToolTip.Tip="M3U / M3U8 を開く" />
+                <Button Content="保存" Command="{Binding SavePlaylistCommand}" ToolTip.Tip="M3U8 で保存（Ctrl+S）" />
+            </WrapPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="2,4">
+                <TextBlock DockPanel.Dock="Left" Text="検索：" Classes="label" />
+                <TextBox x:Name="SearchBox" Text="{Binding SearchText}" ToolTip.Tip="タイトル・アーティスト・アルバム・ファイル名で絞り込み" />
+            </DockPanel>
+            <WrapPanel DockPanel.Dock="Top" Margin="2,0,2,4">
+                <TextBlock Text="並べ替え：" Classes="label" />
+                <Button Content="タイトル" Command="{Binding SortCommand}" CommandParameter="Title" />
+                <Button Content="アーティスト" Command="{Binding SortCommand}" CommandParameter="Artist" />
+                <Button Content="長さ" Command="{Binding SortCommand}" CommandParameter="Duration" />
+            </WrapPanel>
+            <TextBlock DockPanel.Dock="Bottom" Classes="dim" Margin="2,4" TextWrapping="Wrap"
+                       Text="ファイルやフォルダ、M3U をここへドラッグ＆ドロップで追加できます。曲はドラッグで並べ替えできます。" />
+            <!-- 一覧の見出し（行と同じ列幅） -->
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="24,3*,2*,56" Margin="4,0">
+                <TextBlock Grid.Column="1" Text="タイトル" Classes="dim" />
+                <TextBlock Grid.Column="2" Text="アーティスト" Classes="dim" />
+                <TextBlock Grid.Column="3" Text="長さ" Classes="dim" />
+            </Grid>
+            <ListBox x:Name="TrackList" SelectedItem="{Binding SelectedTrack}" SelectionMode="Single"
+                     DragDrop.AllowDrop="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="models:Track">
+                        <Grid ColumnDefinitions="24,3*,2*,56" Classes.current="{Binding IsCurrent}" Background="Transparent">
+                            <TextBlock Text="♪" IsVisible="{Binding IsCurrent}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="2" Text="{Binding Artist}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="3" Text="{Binding DurationText}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+    </Grid>
+</UserControl>

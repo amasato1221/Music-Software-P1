@@ -15,10 +15,12 @@
     <Project Path="src/Modes/AudioEdit/MusicSoftware.AudioEdit/MusicSoftware.AudioEdit.csproj" />
   </Folder>
   <Folder Name="/src/Modes/Browser/">
+    <Project Path="src/Modes/Browser/MusicSoftware.Browser.Avalonia/MusicSoftware.Browser.Avalonia.csproj" />
     <Project Path="src/Modes/Browser/MusicSoftware.Browser.Views/MusicSoftware.Browser.Views.csproj" />
     <Project Path="src/Modes/Browser/MusicSoftware.Browser/MusicSoftware.Browser.csproj" />
   </Folder>
   <Folder Name="/src/Modes/Player/">
+    <Project Path="src/Modes/Player/MusicSoftware.Player.Avalonia/MusicSoftware.Player.Avalonia.csproj" />
     <Project Path="src/Modes/Player/MusicSoftware.Player.Views/MusicSoftware.Player.Views.csproj" />
     <Project Path="src/Modes/Player/MusicSoftware.Player/MusicSoftware.Player.csproj" />
   </Folder>
@@ -45,10 +47,12 @@
     <Project Path="tests/MusicSoftware.Audio.Tests/MusicSoftware.Audio.Tests.csproj" />
     <Project Path="tests/MusicSoftware.AudioEdit.Tests/MusicSoftware.AudioEdit.Tests.csproj" />
     <Project Path="tests/MusicSoftware.AudioEdit.Avalonia.Tests/MusicSoftware.AudioEdit.Avalonia.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Browser.Avalonia.Tests/MusicSoftware.Browser.Avalonia.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Browser.Tests/MusicSoftware.Browser.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Core.Tests/MusicSoftware.Core.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Platform.Mac.Tests/MusicSoftware.Platform.Mac.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Platform.Windows.Tests/MusicSoftware.Platform.Windows.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Player.Avalonia.Tests/MusicSoftware.Player.Avalonia.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Player.Tests/MusicSoftware.Player.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Recorder.Tests/MusicSoftware.Recorder.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Recorder.Avalonia.Tests/MusicSoftware.Recorder.Avalonia.Tests.csproj" />

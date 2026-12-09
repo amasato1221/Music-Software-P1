@@ -15,6 +15,23 @@ public class OwnerActivationTests
     private static void Flush()
         => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));
 
+    /// <summary>親を前に出す処理を差し替え、呼ばれた窓を記録しながら test を実行する（CI では本当に前面にできないことがあるため）。</summary>
+    private static void WithRecorder(Action<List<Window>> test)
+    {
+        var activated = new List<Window>();
+        Action<Window> original = WindowTheme.ActivateOwner;
+        WindowTheme.ActivateOwner = activated.Add;
+        try
+        {
+            WindowTheme.Install();
+            test(activated);
+        }
+        finally
+        {
+            WindowTheme.ActivateOwner = original;
+        }
+    }
+
     private static Window NewWindow(string title) => new()
     {
         Title = title,
@@ -27,9 +44,8 @@ public class OwnerActivationTests
 
     [Fact]
     public void 親のある窓を閉じる_親の窓が前に出る()
-        => Sta.Run(() =>
+        => Sta.Run(() => WithRecorder(activated =>
         {
-            WindowTheme.Install();
             Window owner = NewWindow("親");
             owner.Show();
             Flush();
@@ -42,15 +58,14 @@ public class OwnerActivationTests
             child.Close();
             Flush();
 
-            Assert.True(owner.IsActive);
+            Assert.Equal(new[] { owner }, activated);
             owner.Close();
-        });
+        }));
 
     [Fact]
     public void 閉じるのを取り消した_子の窓は残り親は前に出ない()
-        => Sta.Run(() =>
+        => Sta.Run(() => WithRecorder(activated =>
         {
-            WindowTheme.Install();
             Window owner = NewWindow("親");
             owner.Show();
             Flush();
@@ -66,17 +81,16 @@ public class OwnerActivationTests
             Flush();
 
             Assert.True(child.IsVisible);
-            Assert.False(owner.IsActive);
+            Assert.Empty(activated);
             allowClose = true;
             child.Close();
             owner.Close();
-        });
+        }));
 
     [Fact]
     public void 親が最小化されている_最小化のまま戻さない()
-        => Sta.Run(() =>
+        => Sta.Run(() => WithRecorder(activated =>
         {
-            WindowTheme.Install();
             Window owner = NewWindow("親");
             owner.Show();
             Flush();
@@ -90,15 +104,15 @@ public class OwnerActivationTests
             child.Close();
             Flush();
 
+            Assert.Empty(activated);
             Assert.Equal(WindowState.Minimized, owner.WindowState);
             owner.Close();
-        });
+        }));
 
     [Fact]
     public void 親のない窓を閉じる_何も起きない()
-        => Sta.Run(() =>
+        => Sta.Run(() => WithRecorder(activated =>
         {
-            WindowTheme.Install();
             Window window = NewWindow("単独");
             window.Show();
             Flush();
@@ -107,5 +121,6 @@ public class OwnerActivationTests
             Flush();
 
             Assert.False(window.IsVisible);
-        });
+            Assert.Empty(activated);
+        }));
 }

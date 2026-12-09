@@ -17,6 +17,9 @@ public static class WindowTheme
     private const int DwmUseImmersiveDarkMode = 20;
     private static bool _installed;
 
+    /// <summary>親の窓を前に出す処理（テストでは差し替えて呼ばれたかを確かめる。CI では前面にできないことがあるため）</summary>
+    internal static Action<Window> ActivateOwner { get; set; } = owner => owner.Activate();
+
     /// <summary>アプリの起動時に 1 回呼ぶ（2 回目以降は何もしない）。</summary>
     public static void Install()
     {
@@ -78,7 +81,7 @@ public static class WindowTheme
             cancelled: e.Cancel);
         if (activate)
         {
-            owner!.Activate();
+            ActivateOwner(owner!);
         }
     }
 

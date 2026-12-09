@@ -144,6 +144,10 @@ IOException・UnauthorizedAccessException・FormatException・InvalidDataExcepti
 | MM-05 | 録音ファイルを削除 | ごみ箱に入り、Finder から戻せる | 未実施 |
 | MM-06 | 「フォルダを開く」 | Finder でファイルが選ばれた状態で開く | 未実施 |
 | MM-07 | スマホから m4a を受け取る | WAV に変わって取り込まれる | 未実施 |
+| MM-08 | シンセ（Mac版の画面）で画面の鍵盤・PC キーボード（A・W・S・E・D…、Z/X でオクターブ）を弾き、つまみを回す | 音が出て、つまみで音色が変わる。オシロスコープが動く。VST3 楽器の欄は出ない | 未実施 |
+| MM-09 | シンセでプリセットを保存・削除 | 名前を聞く画面が出て保存でき、一覧から選べる。組み込みのプリセットは削除できない | 未実施 |
+| MM-10 | サンプラー（Mac版の画面）で MP3・M4A を読み込み、パッドをクリック・PC キー（1234/QWER/ASDF/ZXCV）で鳴らす。波形のつまみで範囲・ループを変える | 鳴り、範囲どおりに鳴る。キットを保存して開き直せる | 未実施 |
+| MM-11 | サンプラーで内蔵マイクから録音 | 録音中は「■ 停止」と時間が出て、止めるとパッドに入る | 未実施 |
 
 ## 6. 段階3 PR 1a：Avalonia の画面の共通部品（`MusicSoftware.Shared.Avalonia`）
 
@@ -230,8 +234,6 @@ IOException・UnauthorizedAccessException・FormatException・InvalidDataExcepti
 | `SectionPager` の最初のセクション | `ページ番号 < ページ数 && そのページが空でない` | ページあり／セクションなし（`セクションがないときも動く`） |
 
 ## 9. 段階3 PR 4：録音・エフェクトとオーディオ編集の画面（`MusicSoftware.Recorder.Avalonia`・`MusicSoftware.AudioEdit.Avalonia`）
-
-章の番号は段階3の PR の番号に合わせる（7章 PR 2、8章 PR 3、10章 PR 5）。
 
 | 項目 | 内容 |
 |---|---|

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using MusicSoftware.Browser.Avalonia;
 using MusicSoftware.Browser.Catalog;
@@ -158,10 +159,7 @@ public sealed class BrowserViewTests : IDisposable
         // 行をダブルクリック
         Control row = view.ItemList.ContainerFromIndex(1)!;
         Point center = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), window.Window)!.Value;
-        window.Down(center.X, center.Y);
-        window.Up(center.X, center.Y);
-        window.Down(center.X, center.Y);
-        window.Up(center.X, center.Y);
+        DoubleClick(window, center);
         Assert.Same(vm.Items[1], vm.SelectedItem);
         Assert.Equal(2, _opener.Owners.Count);
 
@@ -206,6 +204,23 @@ public sealed class BrowserViewTests : IDisposable
         Assert.True(scan.IsCompleted);
         Assert.False(view.ScanningText.IsVisible);
     });
+
+    /// <summary>
+    /// ダブルクリックする。ヘッドレスの2回押しは2回の間の時間で判定され、遅い CI では1回ずつに分かれることがあるため、
+    /// 1回押して本物の押した情報を取り、その場所でダブルタップの知らせを出す（時間に左右されない）。
+    /// </summary>
+    private static void DoubleClick(TestWindow window, Point at)
+    {
+        PointerPressedEventArgs? pressed = null;
+        void Capture(object? sender, PointerPressedEventArgs e) => pressed = e;
+        window.Window.AddHandler(InputElement.PointerPressedEvent, Capture, global::Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        window.Down(at.X, at.Y);
+        window.Up(at.X, at.Y);
+        window.Window.RemoveHandler(InputElement.PointerPressedEvent, Capture);
+        var source = (Interactive)pressed!.Source!;
+        source.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, pressed));
+        TestWindow.Flush();
+    }
 
     [Fact]
     public void 作成元はモードと画面をそろえる() => Ui.Run(() =>

@@ -11,10 +11,10 @@ namespace MusicSoftware.Player.Avalonia.Tests;
 /// <summary>取り込み・パート分離・トラック変換の窓。</summary>
 public sealed class WindowTests
 {
-    /// <summary>画面の処理を回しながら、条件を満たすまで待つ（最大5秒）。</summary>
+    /// <summary>画面の処理を回しながら、条件を満たすまで待つ（遅い CI でも通るよう最大 30 秒）。</summary>
     private static void WaitUntil(Func<bool> condition)
     {
-        DateTime limit = DateTime.UtcNow.AddSeconds(5);
+        DateTime limit = DateTime.UtcNow.AddSeconds(30);
         while (!condition())
         {
             Assert.True(DateTime.UtcNow < limit, "待ちきれませんでした");

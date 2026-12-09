@@ -109,6 +109,7 @@ public partial class App : Application
         _modeMidiInput = new MusicSoftware.Audio.Midi.FilteringMidiInput(_midiInput);
 
         var playlistSink = new PlaylistSinkProxy(bridge);
+        var trackImportSink = new TrackImportSinkProxy();
         var synthFactory = new SynthesizerFactoryProxy();
         MainWindow? mainWindow = null;
         var context = new ModeContext
@@ -125,6 +126,7 @@ public partial class App : Application
             SynthesizerFactory = synthFactory,
             PlaylistSink = playlistSink,
             ProblemReporter = _crashReporter,
+            TrackImportSink = trackImportSink,
         };
 
         IReadOnlyList<IModeViewFactory> factories = ModeCatalog.CreateAll(context, _logger);
@@ -136,6 +138,11 @@ public partial class App : Application
             if (module is IPlaylistSink sink)
             {
                 playlistSink.Target = sink;
+            }
+
+            if (module is ITrackImportSink trackSink)
+            {
+                trackImportSink.Target = trackSink;
             }
 
             if (module is MusicSoftware.Audio.Abstractions.ISynthesizerFactory factory)

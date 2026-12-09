@@ -74,6 +74,59 @@ public class MidiFileConverterTests
         Assert.Equal(1, channels[15]);
     }
 
+    // GM 音色の音色番号（プログラムチェンジ）の書き出し。
+    // 条件: A=GM の音色名か、B=GM のドラムキットか、C=トラックのドラムの印（IsDrum）
+    // ドラムのチャンネル = C || (A && B)、音色番号を書く = A && (B == ドラムのチャンネル)
+    [Theory]
+    [InlineData("GM: エレキベース(指)", false, 1, 33)]      // A=T B=F C=F → 楽器のチャンネルに番号を書く
+    [InlineData("GM: エレキベース(指)", true, 10, null)]    // A=T B=F C=T → ドラムのチャンネル、楽器の番号は書かない
+    [InlineData("GMドラム: ジャズ", false, 10, 32)]         // A=T B=T C=F → ドラムのチャンネルにキット番号
+    [InlineData("GMドラム: ジャズ", true, 10, 32)]          // A=T B=T C=T → 同上
+    [InlineData("シンセベース", false, 1, null)]              // A=F C=F → 番号を書かない
+    [InlineData("ドラム: スタンダード", true, 10, null)]     // A=F C=T → 内蔵ドラムは番号を書かない
+    [InlineData(null, false, 1, null)]                        // 音色なし
+    public void 保存_GM音色は音色番号を書く(string? preset, bool isDrum, int channel, int? patch)
+    {
+        var p = new SequencerProject();
+        p.Tracks.Add(new SequencerTrack { Name = "T", InstrumentPreset = preset, IsDrum = isDrum });
+        p.Tracks[0].Notes.Add(new NoteEvent(0, 10, 36, 100));
+
+        var ms = new MemoryStream();
+        MidiFileConverter.Export(p, ms);
+        var file = new MidiFile(new MemoryStream(ms.ToArray()), false);
+        Assert.Equal(channel, file.Events[1].OfType<NoteOnEvent>().First().Channel);
+        PatchChangeEvent[] patches = file.Events[1].OfType<PatchChangeEvent>().ToArray();
+        if (patch is null)
+        {
+            Assert.Empty(patches);
+        }
+        else
+        {
+            PatchChangeEvent change = Assert.Single(patches);
+            Assert.Equal(patch.Value, change.Patch);
+            Assert.Equal(channel, change.Channel);
+            Assert.Equal(0, change.AbsoluteTime);
+        }
+    }
+
+    [Fact]
+    public void 保存_GMドラムキットのトラックは楽器のチャンネルを使わない()
+    {
+        var p = new SequencerProject();
+        p.Tracks.Add(new SequencerTrack { Name = "ドラム", InstrumentPreset = "GMドラム: スタンダード" });
+        p.Tracks.Add(new SequencerTrack { Name = "ピアノ", InstrumentPreset = "GM: アコースティックピアノ" });
+        foreach (SequencerTrack t in p.Tracks)
+        {
+            t.Notes.Add(new NoteEvent(0, 10, 60, 100));
+        }
+
+        var ms = new MemoryStream();
+        MidiFileConverter.Export(p, ms);
+        var file = new MidiFile(new MemoryStream(ms.ToArray()), false);
+        Assert.Equal(10, file.Events[1].OfType<NoteOnEvent>().First().Channel);
+        Assert.Equal(1, file.Events[2].OfType<NoteOnEvent>().First().Channel);
+    }
+
     [Fact]
     public void 読み込み_Type0をチャンネルごとに分け_チャンネル10はドラム()
     {

@@ -32,6 +32,16 @@ public class ShellViewModelTests
     private static KeyInput Key(string key, bool down = true, bool ctrl = true, bool shift = false, bool alt = false) =>
         new(key, down, false, ctrl, shift, alt);
 
+    /// <summary>タイトルの判定「開発者版の版数か」の真・偽。</summary>
+    [Theory]
+    [InlineData("0.11.0", "Music Software P1  v0.11.0")]
+    [InlineData("0.11.0-beta.1", "Music Software P1  v0.11.0-beta.1（開発者版）")]
+    public void タイトル_開発者版なら開発者版と付ける(string version, string expected)
+    {
+        var shell = new ShellViewModel(new[] { _player }, _settings, new UpdateCoordinator(_client), _dispatcher, _logger, version, _time);
+        Assert.Equal(expected, shell.WindowTitle);
+    }
+
     [Fact]
     public void 作成_Order順に並ぶ_タイトルにバージョン()
     {

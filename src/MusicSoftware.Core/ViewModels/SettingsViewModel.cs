@@ -1,5 +1,6 @@
 using MusicSoftware.Core.PhoneImport;
 using MusicSoftware.Core.Settings;
+using MusicSoftware.Core.Update;
 
 namespace MusicSoftware.Core.ViewModels;
 
@@ -20,6 +21,7 @@ public sealed class SettingsViewModel : ObservableObject
     private DeviceChoice _selectedMidi;
     private int _bufferMs;
     private bool _autoUpdate;
+    private UpdateChannelChoice _updateChannel;
     private bool _sendCrashReports;
     private PhoneImportDestinationChoice _phoneImportDestination;
     private bool _phoneImportAlwaysOn;
@@ -43,6 +45,7 @@ public sealed class SettingsViewModel : ObservableObject
         _selectedMidi = MidiDevices.FirstOrDefault(d => d.Id == current.MidiInputDevice) ?? MidiDevices[0];
         _bufferMs = AppSettings.BufferChoices.Contains(current.BufferMs) ? current.BufferMs : 50;
         _autoUpdate = current.AutoUpdate;
+        _updateChannel = UpdateChannelChoice.Find(current.UpdateChannel);
         _sendCrashReports = current.SendCrashReports == true;
         _phoneImportDestination = PhoneImportDestinationChoice.Find(current.PhoneImportDestination);
         _phoneImportAlwaysOn = current.PhoneImportAlwaysOn;
@@ -85,6 +88,19 @@ public sealed class SettingsViewModel : ObservableObject
         set => SetProperty(ref _autoUpdate, value);
     }
 
+    /// <summary>更新の系統の選択肢</summary>
+    public IReadOnlyList<UpdateChannelChoice> UpdateChannels => UpdateChannelChoice.All;
+
+    /// <summary>更新を受け取る系統</summary>
+    public UpdateChannelChoice UpdateChannel
+    {
+        get => _updateChannel;
+        set => SetProperty(ref _updateChannel, value ?? UpdateChannelChoice.All[0]);
+    }
+
+    /// <summary>更新の系統が変わったか（変わった場合は更新を確認し直す）</summary>
+    public bool UpdateChannelChanged => UpdateChannel.Value != _original.UpdateChannel;
+
     /// <summary>不具合の情報を作成者へ送るか（まだ聞いていない場合は OFF で表示）</summary>
     public bool SendCrashReports
     {
@@ -124,6 +140,7 @@ public sealed class SettingsViewModel : ObservableObject
         BufferMs = BufferMs,
         MidiInputDevice = SelectedMidi.Id,
         AutoUpdate = AutoUpdate,
+        UpdateChannel = UpdateChannel.Value,
         LastSeenVersion = _original.LastSeenVersion,
         SendCrashReports = SendCrashReports,
         KeyBindings = _original.KeyBindings,

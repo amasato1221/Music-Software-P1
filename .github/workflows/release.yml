@@ -1,5 +1,10 @@
-# タグ（例 v0.1.0）を push すると、インストーラーと更新パッケージを作って GitHub Releases に公開する。
+# タグ（例 v0.11.0）を push するか手動で実行すると、インストーラーと更新パッケージを作って GitHub Releases に公開する。
 # 公開されたリリースは、インストール済みのアプリが起動時に見つけて自動で更新する。
+#
+# 版数の形で、公開する系統が決まる（docs/リリース手順.md）。
+# - 安定版  0.11.0         … release ブランチの中のコミットだけ。通常のリリース。CHANGELOG.md の項目が必須。
+#                            安定版の利用者（チャネル win）と開発者版の利用者（チャネル dev）の両方に届く。
+# - 開発者版 0.11.0-beta.1 … main ブランチの中のコミットだけ。プレリリース。開発者版の利用者（チャネル dev）だけに届く。
 name: Release
 
 on:
@@ -8,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '公開するバージョン（例 0.1.0。先頭の v は付けない）'
+        description: '公開するバージョン（安定版 0.11.0 は release ブランチ、開発者版 0.11.0-beta.1 は main ブランチを選んで実行。先頭の v は付けない）'
         required: true
 
 permissions:
@@ -28,15 +33,29 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 公開してよいブランチの中のコミットかを確かめるため、履歴とタグをすべて取る
+          fetch-depth: 0
 
-      - name: バージョンを決める
+      - name: バージョンと系統（安定版／開発者版）を決める
         id: version
         shell: pwsh
         run: |
           if ("${{ github.event_name }}" -eq "workflow_dispatch") { $v = "${{ github.event.inputs.version }}" }
           else { $v = "${{ github.ref_name }}".TrimStart('v') }
-          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "バージョンの形式が正しくありません: $v" }
+          if ($v -match '^\d+\.\d+\.\d+$') { $stable = $true; $branch = 'release' }
+          elseif ($v -match '^\d+\.\d+\.\d+-beta\.\d+$') { $stable = $false; $branch = 'main' }
+          else { throw "バージョンの形式が正しくありません: $v（安定版は 0.11.0、開発者版は 0.11.0-beta.1 の形）" }
+          # 安定版は release ブランチ、開発者版は main ブランチに入っているコミットからだけ公開する
+          git fetch origin "+refs/heads/${branch}:refs/remotes/origin/${branch}"
+          if ($LASTEXITCODE -ne 0) { throw "$branch ブランチが見つかりません。" }
+          git merge-base --is-ancestor $env:GITHUB_SHA "origin/$branch"
+          if ($LASTEXITCODE -ne 0) {
+            $kind = if ($stable) { '安定版' } else { '開発者版' }
+            throw "$kind（$v）は $branch ブランチに入っているコミットからだけ公開できます。実行するブランチ（またはタグを付けたコミット）を確かめてください。"
+          }
           "value=$v" >> $env:GITHUB_OUTPUT
+          "stable=$($stable.ToString().ToLower())" >> $env:GITHUB_OUTPUT
 
       - name: .NET 10 を準備
         uses: actions/setup-dotnet@v4
@@ -60,11 +79,19 @@ jobs:
       - name: Velopack のツールを準備
         run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
 
-      - name: 前回のリリースを取得（差分の更新パッケージを作るため。初回はないので失敗してよい）
+      - name: 前回の安定版を取得（差分の更新パッケージを作るため。安定版のときだけ）
+        if: steps.version.outputs.stable == 'true'
         continue-on-error: true
-        run: vpk download github --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+        run: vpk download github --channel win --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
 
-      - name: CHANGELOG.md からこの版の更新内容を取り出す
+      # 安定版のときは取得しない（main で先に出した開発者版の方が版数が大きいと、安定版のパッケージを作れないため。安定版の dev チャネル分は差分なしの全体パッケージになる）
+      - name: 前回の開発者版を取得（差分の更新パッケージを作るため。開発者版のときだけ。初回はないので失敗してよい）
+        if: steps.version.outputs.stable != 'true'
+        continue-on-error: true
+        run: vpk download github --channel dev --pre --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      - name: CHANGELOG.md からこの版の更新内容を取り出す（安定版）
+        if: steps.version.outputs.stable == 'true'
         shell: pwsh
         run: |
           $v = "${{ steps.version.outputs.value }}"
@@ -81,8 +108,38 @@ jobs:
           if ($notes.Count -eq 0 -or -not ($notes -join '').Trim()) { throw "CHANGELOG.md に $v の項目がありません。先に書いてください。" }
           ($notes -join "`n").Trim() | Set-Content release-notes.md -Encoding utf8
 
-      - name: インストーラーと更新パッケージを作成
-        run: vpk pack --packId ${{ env.PACK_ID }} --packVersion ${{ steps.version.outputs.value }} --packDir publish --mainExe ${{ env.MAIN_EXE }} --packTitle "${{ env.PACK_TITLE }}" --icon src/MusicSoftware.App/Assets/app.ico --releaseNotes release-notes.md
+      - name: 開発者版の更新内容を作る（前の版からマージした PR の一覧。CHANGELOG.md は不要）
+        if: steps.version.outputs.stable != 'true'
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.value }}"
+          $sha = "$env:GITHUB_SHA".Substring(0, 7)
+          $notes = @("開発者向けのプレビュー版です（main の $sha）。不具合が残っていることがあります。", "")
+          $prev = git describe --tags --abbrev=0 --exclude "v$v" HEAD 2>$null
+          if ($LASTEXITCODE -eq 0 -and $prev) {
+            $titles = @(git log "$prev..HEAD" --merges --first-parent --pretty=format:'%b' | Where-Object { $_.Trim() } | ForEach-Object { "- $($_.Trim())" })
+            if ($titles.Count -gt 0) { $notes += "### $prev からの変更"; $notes += $titles }
+          }
+          ($notes -join "`n").Trim() | Set-Content release-notes.md -Encoding utf8
+          # 前の版のタグがない（git describe が失敗した）ときも、この手順は成功にする
+          exit 0
 
-      - name: GitHub Releases に公開
-        run: vpk upload github --repoUrl ${{ github.server_url }}/${{ github.repository }} --publish --releaseName "${{ env.PACK_TITLE }} ${{ steps.version.outputs.value }}" --tag v${{ steps.version.outputs.value }} --token ${{ secrets.GITHUB_TOKEN }}
+      - name: インストーラーと更新パッケージを作成（安定版のチャネル win）
+        if: steps.version.outputs.stable == 'true'
+        run: vpk pack --channel win --packId ${{ env.PACK_ID }} --packVersion ${{ steps.version.outputs.value }} --packDir publish --mainExe ${{ env.MAIN_EXE }} --packTitle "${{ env.PACK_TITLE }}" --icon src/MusicSoftware.App/Assets/app.ico --releaseNotes release-notes.md
+
+      # 安定版も開発者版のチャネルに入れて、開発者版の利用者に安定版が届くようにする（ファイル名に -dev が付くので混ざらない）
+      - name: インストーラーと更新パッケージを作成（開発者版のチャネル dev）
+        run: vpk pack --channel dev --packId ${{ env.PACK_ID }} --packVersion ${{ steps.version.outputs.value }} --packDir publish --mainExe ${{ env.MAIN_EXE }} --packTitle "${{ env.PACK_TITLE }}" --icon src/MusicSoftware.App/Assets/app.ico --releaseNotes release-notes.md
+
+      - name: GitHub Releases に公開（安定版。通常のリリース）
+        if: steps.version.outputs.stable == 'true'
+        run: vpk upload github --channel win --repoUrl ${{ github.server_url }}/${{ github.repository }} --publish --releaseName "${{ env.PACK_TITLE }} ${{ steps.version.outputs.value }}" --tag v${{ steps.version.outputs.value }} --targetCommitish ${{ github.sha }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 同じリリースに開発者版のチャネルの更新パッケージも追加（安定版）
+        if: steps.version.outputs.stable == 'true'
+        run: vpk upload github --channel dev --merge --repoUrl ${{ github.server_url }}/${{ github.repository }} --publish --releaseName "${{ env.PACK_TITLE }} ${{ steps.version.outputs.value }}" --tag v${{ steps.version.outputs.value }} --targetCommitish ${{ github.sha }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      - name: GitHub Releases に公開（開発者版。プレリリース）
+        if: steps.version.outputs.stable != 'true'
+        run: vpk upload github --channel dev --pre --repoUrl ${{ github.server_url }}/${{ github.repository }} --publish --releaseName "${{ env.PACK_TITLE }} ${{ steps.version.outputs.value }}（開発者版）" --tag v${{ steps.version.outputs.value }} --targetCommitish ${{ github.sha }} --token ${{ secrets.GITHUB_TOKEN }}

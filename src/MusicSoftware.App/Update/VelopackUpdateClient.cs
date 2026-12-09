@@ -14,15 +14,21 @@ public sealed class VelopackUpdateClient : IUpdateClient
     /// <summary>更新を取りに行くリポジトリ</summary>
     public const string RepositoryUrl = "https://github.com/amasato1221/Music-Software-P1";
 
-    private readonly UpdateManager _manager;
     private readonly IAppLogger _logger;
+    private readonly Func<UpdateChannel> _channel;
+    private UpdateManager _manager;
+    private UpdateFeed _feed;
     private UpdateInfo? _info;
 
     /// <summary>作成する。</summary>
-    public VelopackUpdateClient(IAppLogger logger)
+    /// <param name="logger">ログ</param>
+    /// <param name="channel">更新を受け取る系統を返す処理（設定で変えられるので、確認のたびに読む）</param>
+    public VelopackUpdateClient(IAppLogger logger, Func<UpdateChannel> channel)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _manager = new UpdateManager(new GithubSource(RepositoryUrl, null, false));
+        _channel = channel ?? throw new ArgumentNullException(nameof(channel));
+        _feed = UpdateChannelPolicy.GetFeed(channel());
+        _manager = CreateManager(_feed);
     }
 
     /// <inheritdoc />
@@ -35,6 +41,17 @@ public sealed class VelopackUpdateClient : IUpdateClient
     public async Task<UpdateCheckResult?> CheckForUpdateAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
+        // 設定で系統が変わっていたら、探し先を変えて作り直す
+        UpdateFeed feed = UpdateChannelPolicy.GetFeed(_channel());
+        if (feed != _feed)
+        {
+            _feed = feed;
+            _manager = CreateManager(feed);
+            _info = null;
+        }
+
+        _logger.Info($"更新の確認：チャネル {feed.VelopackChannel}（プレリリース{(feed.IncludePrerelease ? "を含む" : "を含まない")}）");
         _info = await _manager.CheckForUpdatesAsync().ConfigureAwait(false);
         if (_info is null)
         {
@@ -69,4 +86,13 @@ public sealed class VelopackUpdateClient : IUpdateClient
         _logger.Info($"終了後に更新を適用します（{info.TargetFullRelease.Version}）");
         _manager.WaitExitThenApplyUpdates(info.TargetFullRelease, silent: true, restart: false);
     }
+
+    /// <summary>
+    /// 探し先に合わせて UpdateManager を作る。チャネルは常に明示する
+    /// （開発者版から安定版に戻したとき、インストール時のチャネル（dev）のままにならないようにするため）。
+    /// 版の巻き戻しはしないので、開発者版から安定版に戻した場合は、次の安定版が出たときにそちらへ移る。
+    /// </summary>
+    private static UpdateManager CreateManager(UpdateFeed feed) => new(
+        new GithubSource(RepositoryUrl, null, feed.IncludePrerelease),
+        new UpdateOptions { ExplicitChannel = feed.VelopackChannel, AllowVersionDowngrade = false });
 }

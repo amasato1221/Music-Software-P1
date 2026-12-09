@@ -241,9 +241,9 @@ public class DialogTests
         f.Window.OpenPhoneImport();
         Assert.Same(first, f.Window.PhoneImportWindow);
         var vm = (PhoneImportViewModel)first.DataContext!;
-        Assert.False(first.HasQr);
 
-        // 受け付けを始めると QR コードを出す（ネットワークがなければ出さない）
+        // 開くと受け付けを始め、アドレスがあれば QR コードを出す（ネットワークのない環境では出さない）
+        Assert.Equal(vm.PageUrl is not null && vm.IsRunning, first.HasQr);
         vm.StartCommand.Execute(null);
         Ui.Flush();
         Assert.Equal(vm.PageUrl is not null && vm.IsRunning, first.HasQr);

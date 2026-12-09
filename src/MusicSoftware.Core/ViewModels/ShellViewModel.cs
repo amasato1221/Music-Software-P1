@@ -179,8 +179,10 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     /// <summary>アプリのバージョン</summary>
     public string AppVersion { get; }
 
-    /// <summary>ウィンドウのタイトル</summary>
-    public string WindowTitle => $"Music Software P1  v{AppVersion}";
+    /// <summary>ウィンドウのタイトル（開発者版の版数なら「開発者版」と付ける）</summary>
+    public string WindowTitle => UpdateChannelPolicy.IsPreviewVersion(AppVersion)
+        ? $"Music Software P1  v{AppVersion}（開発者版）"
+        : $"Music Software P1  v{AppVersion}";
 
     /// <summary>アプリ全体の設定（読み込み後）</summary>
     public AppSettings AppSettings => _appSettings;

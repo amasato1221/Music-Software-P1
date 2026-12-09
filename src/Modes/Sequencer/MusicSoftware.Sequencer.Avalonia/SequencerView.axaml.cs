@@ -134,10 +134,14 @@ public partial class SequencerView : UserControl
         if (ViewModel.IsPlaying)
         {
             Roll.FollowPlayhead(ViewModel.PositionTick);
+            Lanes.InvalidateVisual();
+            AudioLane.InvalidateVisual();
         }
         else if (wasPlaying)
         {
             Roll.InvalidateVisual();
+            Lanes.InvalidateVisual();
+            AudioLane.InvalidateVisual();
         }
     }
 
@@ -191,6 +195,7 @@ public partial class SequencerView : UserControl
         VerticalBar.Opacity = audio ? 0 : 1;
         VerticalBar.IsHitTestVisible = !audio;
         AudioLane.IsVisible = audio;
+        AudioLane.InvalidateVisual();
     }
 
     /// <summary>

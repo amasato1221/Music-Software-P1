@@ -1,0 +1,69 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using MusicSoftware.Sequencer.ViewModels.Mixer;
+
+namespace MusicSoftware.Sequencer.Avalonia.Controls;
+
+/// <summary>ミキサーの画面。DataContext は <see cref="MixerViewModel"/>。</summary>
+public partial class MixerView : UserControl
+{
+    /// <summary>帯1本の幅</summary>
+    public const double StripWidth = 118;
+
+    /// <summary>帯1本の余白込みの幅</summary>
+    public const double StripOuterWidth = StripWidth + 4;
+
+    /// <summary>作成する。</summary>
+    public MixerView()
+    {
+        InitializeComponent();
+        StripsHost.SizeChanged += (_, e) => ApplyStripsWidth(e.NewSize.Width);
+    }
+
+    /// <summary>最後に開いた「＋エフェクト」のメニュー（テスト用）</summary>
+    internal ContextMenu? LastInsertMenu { get; private set; }
+
+    private MixerViewModel? ViewModel => DataContext as MixerViewModel;
+
+    /// <summary>幅に入る帯の数（1以上）。横スクロールの代わりにページで切り替える。</summary>
+    public static int StripsPerPage(double width) => Math.Max(1, (int)(width / StripOuterWidth));
+
+    /// <inheritdoc />
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        ApplyStripsWidth(StripsHost.Bounds.Width);
+    }
+
+    /// <summary>帯を並べる欄の幅から、1ページの帯の数を決める。</summary>
+    internal void ApplyStripsWidth(double width)
+    {
+        if (ViewModel is { } vm && width > 0)
+        {
+            vm.StripsPerPage = StripsPerPage(width);
+        }
+    }
+
+    /// <summary>帯の「＋エフェクト」のメニューを開く。</summary>
+    internal void OpenInsertMenu(Control target, MixerStripViewModel strip)
+    {
+        if (ViewModel is not { } vm)
+        {
+            return;
+        }
+
+        var menu = new ContextMenu { ItemsSource = StepSequencerView.ToMenuItems(MixerInsertMenu.Build(vm, strip)) };
+        LastInsertMenu = menu;
+        menu.Open(target);
+    }
+
+    /// <summary>帯の「＋エフェクト」を押した（帯の部品からだけメニューを開く）。</summary>
+    internal void OnAddInsertClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: MixerStripViewModel strip } button)
+        {
+            OpenInsertMenu(button, strip);
+        }
+    }
+}

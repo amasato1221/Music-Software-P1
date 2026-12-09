@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using Avalonia.Controls.Primitives;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
@@ -124,7 +125,7 @@ public class SequencerViewTests
         var view = new SequencerView(vm);
         using var w = new TestWindow(view, 1400, 900);
         PianoRollControl roll = view.FindControl<PianoRollControl>("Roll")!;
-        Panel lane = view.FindControl<Panel>("AudioLane")!;
+        AudioClipLaneControl lane = view.FindControl<AudioClipLaneControl>("AudioLane")!;
         Assert.False(lane.IsVisible);
         Assert.Equal(1, roll.Opacity);
 
@@ -140,6 +141,37 @@ public class SequencerViewTests
         vm.SelectedTrack = vm.Tracks[0];
         Assert.False(lane.IsVisible);
         Assert.True(roll.IsHitTestVisible);
+    });
+
+    [Fact]
+    public void オートメーションの行でレーンを加え消せる() => Ui.Run(() =>
+    {
+        SequencerViewModel vm = TestVm.Create();
+        var view = new SequencerView(vm);
+        using var w = new TestWindow(view, 1400, 900);
+        WrapPanel bar = view.FindControl<WrapPanel>("AutomationBar")!;
+        Assert.Same(vm.Automation, bar.DataContext);
+        AutomationLanesControl lanes = view.FindControl<AutomationLanesControl>("Lanes")!;
+        Assert.Equal(0, lanes.Bounds.Height);
+
+        // パネルを出して「＋レーン」
+        bar.Children.OfType<CheckBox>().First().IsChecked = true;
+        Assert.True(vm.Automation.IsPanelVisible);
+        Button add = bar.Children.OfType<Button>().First(b => b.GetType() == typeof(Button));
+        add.Command!.Execute(add.CommandParameter);
+        w.Render();
+        Assert.Single(vm.Automation.Lanes);
+        Assert.Equal(AutomationLanesControl.LaneHeight, lanes.Bounds.Height);
+
+        // レーンの ✕ で消す（ボタンのコマンドは AutomationViewModel のもの）
+        Button remove = bar.GetLogicalDescendants().OfType<Button>().First(b => (string?)b.Content == "✕");
+        Assert.Same(vm.Automation.RemoveLaneCommand, remove.Command);
+        remove.Command!.Execute(remove.CommandParameter);
+        w.Render();
+        Assert.Empty(vm.Automation.Lanes);
+
+        // ミキサーの画面は Mixer を受け取る
+        Assert.Same(vm.Mixer, view.FindControl<MixerView>("MixerArea")!.DataContext);
     });
 
     [Fact]

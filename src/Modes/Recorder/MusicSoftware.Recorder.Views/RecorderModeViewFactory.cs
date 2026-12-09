@@ -2,7 +2,7 @@ using System.Windows;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Recorder.ViewModels;
-using MusicSoftware.Recorder.Views.Platform;
+using MusicSoftware.Recorder.Platform;
 using MusicSoftware.Shared.Wpf.Modes;
 
 namespace MusicSoftware.Recorder.Views;
@@ -16,7 +16,7 @@ public sealed class RecorderModeViewFactory : IModeViewFactory
     /// <summary>作成する。</summary>
     public RecorderModeViewFactory(ModeContext context)
     {
-        Module = RecorderMode.Create(context, WindowsRecorderPlatform.Create(context.Vst3Host));
+        Module = RecorderMode.Create(context, PlatformAdapters.CreateRecorderPlatform(context));
     }
 
     /// <inheritdoc />

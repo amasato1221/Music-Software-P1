@@ -34,6 +34,7 @@
     <PackageReference Include="Dirkster.AvalonDock.Themes.VS2013" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\MusicSoftware.Platform.Windows\MusicSoftware.Platform.Windows.csproj" />
     <ProjectReference Include="..\MusicSoftware.Shared.Wpf\MusicSoftware.Shared.Wpf.csproj" />
     <ProjectReference Include="..\Modes\Player\MusicSoftware.Player.Views\MusicSoftware.Player.Views.csproj" />
     <ProjectReference Include="..\Modes\Synth\MusicSoftware.Synth.Views\MusicSoftware.Synth.Views.csproj" />

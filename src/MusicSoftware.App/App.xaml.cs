@@ -7,17 +7,17 @@ using MusicSoftware.App.Services;
 using MusicSoftware.App.Update;
 using MusicSoftware.App.Views;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Platform;
 using MusicSoftware.Audio.Synthesis;
 using MusicSoftware.Core.Changelog;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.Update;
 using MusicSoftware.Core.Util;
 using MusicSoftware.Core.ViewModels;
-using MusicSoftware.Shared.Wpf.Audio;
-using MusicSoftware.Shared.Wpf.Midi;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Shared.Wpf.Services;
 using MusicSoftware.Shared.Wpf.Theme;
@@ -35,19 +35,19 @@ public partial class App : Application
     private IAppLogger _logger = NullLogger.Instance;
     private CrashReporter? _crashReporter;
     private ShellViewModel? _shell;
-    private WasapiAudioOutput? _audioOutput;
-    private WasapiAudioInput? _audioInput;
-    private NAudioMidiInput? _midiInput;
+    private IAudioOutputDevice? _audioOutput;
+    private IAudioInputDevice? _audioInput;
+    private IMidiInputDevice? _midiInput;
     private MusicSoftware.Audio.Midi.FilteringMidiInput? _modeMidiInput;
     private MusicSoftware.App.PhoneImport.PhoneImportComponents? _phoneImport;
 
     /// <summary>%APPDATA%\MusicSoftwareP1</summary>
     public static string RoamingDataFolder =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), DataFolderName);
+        AppPaths.Current.RoamingData;
 
     /// <summary>%LOCALAPPDATA%\MusicSoftwareP1</summary>
     public static string LocalDataFolder =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataFolderName);
+        AppPaths.Current.LocalData;
 
     /// <summary>アプリのバージョン（"0.1.0" など）</summary>
     public static string AppVersion
@@ -89,8 +89,11 @@ public partial class App : Application
         var dispatcher = new WpfUiDispatcher(Dispatcher);
         var bridge = new ShellBridge();
 
+        // OS ごとの部品（音声・MIDI デバイス、音声ファイルの読み書き、ごみ箱など）
+        PlatformServices platform = MusicSoftware.Platform.Windows.WindowsPlatform.Create(_logger);
+
         // 音声・MIDI デバイス。開けなくてもアプリは起動する
-        _audioOutput = new WasapiAudioOutput(_logger);
+        _audioOutput = platform.AudioOutput;
         try
         {
             _audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs);
@@ -101,8 +104,8 @@ public partial class App : Application
             bridge.Report("出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください");
         }
 
-        _audioInput = new WasapiAudioInput(_logger);
-        _midiInput = new NAudioMidiInput(_logger);
+        _audioInput = platform.AudioInput;
+        _midiInput = platform.MidiInput;
         _midiInput.Open(appSettings.MidiInputDevice);
 
         // モードへは MIDI コマンドに使ったメッセージを除いて渡す（判定はシェルを作った後でつなぐ）
@@ -127,6 +130,9 @@ public partial class App : Application
             PlaylistSink = playlistSink,
             ProblemReporter = _crashReporter,
             TrackImportSink = trackImportSink,
+            AudioFiles = platform.AudioFiles,
+            Mp3Encoder = platform.Mp3Encoder,
+            DesktopShell = platform.DesktopShell,
 
             // VST3 の読み込み・画面は UI スレッドで行う決まりのため、UI スレッドで作る
             Vst3Host = new MusicSoftware.Shared.Wpf.Audio.Vst3.WindowsVst3Host(System.Windows.Threading.Dispatcher.CurrentDispatcher),
@@ -186,6 +192,7 @@ public partial class App : Application
             playlistSink,
             dispatcher,
             bridge,
+            platform.WavConverter,
             _logger);
         _phoneImport.Coordinator.OnStartup();
 
@@ -308,7 +315,7 @@ public partial class App : Application
     {
         try
         {
-            return new FileLogger(Path.Combine(LocalDataFolder, "logs"));
+            return new FileLogger(AppPaths.Current.Logs);
         }
         catch (Exception)
         {
@@ -322,7 +329,7 @@ public partial class App : Application
         _logger.Error("想定外のエラーが発生しました", e.Exception);
         _crashReporter?.Capture(e.Exception);
         MessageBox.Show(
-            $"想定外のエラーが発生しました。\n\n{e.Exception.Message}\n\n詳しい内容はログに記録しました。\n{Path.Combine(LocalDataFolder, "logs")}",
+            $"想定外のエラーが発生しました。\n\n{e.Exception.Message}\n\n詳しい内容はログに記録しました。\n{AppPaths.Current.Logs}",
             "エラー",
             MessageBoxButton.OK,
             MessageBoxImage.Error);
@@ -336,9 +343,9 @@ public partial class App : Application
 /// <param name="MidiInput">MIDI 入力</param>
 /// <param name="Logger">ログ</param>
 public sealed record AppServices(
-    WasapiAudioOutput AudioOutput,
-    WasapiAudioInput AudioInput,
-    NAudioMidiInput MidiInput,
+    IAudioOutputDevice AudioOutput,
+    IAudioInputDevice AudioInput,
+    IMidiInputDevice MidiInput,
     IAppLogger Logger,
     MusicSoftware.App.PhoneImport.PhoneImportComponents PhoneImport)
 {

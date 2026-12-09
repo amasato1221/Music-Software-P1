@@ -22,4 +22,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/MusicSoftware.Audio/MusicSoftware.Audio.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- テスト用の音声ファイル（複数のテストで共用） -->
+    <Compile Include="../Shared/TestAudioFiles.cs" Link="Platform/TestAudioFiles.cs" />
+  </ItemGroup>
 </Project>

@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Sampler.IO;
 using MusicSoftware.Sampler.Kits;
 
@@ -35,5 +36,5 @@ public static class SamplerMode
 
     /// <summary>キットの置き場所（%APPDATA%\MusicSoftwareP1\samples）</summary>
     public static string KitDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MusicSoftwareP1", "samples");
+        AppPaths.Current.RoamingData, "samples");
 }

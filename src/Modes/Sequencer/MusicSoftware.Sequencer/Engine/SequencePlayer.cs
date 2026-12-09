@@ -2,6 +2,7 @@ using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Effects;
 using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Sequencer.Automation;
+using MusicSoftware.Sequencer.Export;
 using MusicSoftware.Sequencer.Mixing;
 using NAudio.Wave;
 
@@ -25,6 +26,7 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
     private readonly object _lock = new();
     private readonly TransportClock _clock;
     private readonly MetronomeClick _click;
+    private MasteringChain? _mastering;
     private readonly MixerEngine _mixer;
     private readonly MixerEngine.ReadTrack _readTrack;
     private float[] _temp = new float[4096];
@@ -76,6 +78,17 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
 
     /// <summary>最後のノートを過ぎたら自動で止めるか（録音中は false にする）</summary>
     public bool StopAtEnd { get; set; } = true;
+
+    /// <summary>
+    /// マスターの後にかけるマスタリング（再生中の試聴。null ならかけない）。
+    /// 画面のスレッドから差し替え、音のスレッドはブロックごとに1回だけ読む。差し替えた古いものは二度と使わない。
+    /// メトロノームにはかけない。
+    /// </summary>
+    public MasteringChain? Mastering
+    {
+        get => Volatile.Read(ref _mastering);
+        set => Volatile.Write(ref _mastering, value);
+    }
 
     /// <summary>現在のソングデータ</summary>
     public PlaybackSnapshot Snapshot
@@ -328,6 +341,7 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
         }
 
         _mixer.Render(output, _readTrack, _temp);
+        Volatile.Read(ref _mastering)?.Process(output);
         _click.MixInto(output);
     }
 

@@ -224,7 +224,7 @@ public sealed class ExportDialogViewModel : ObservableObject
         return settings.ExportFormat is null && settings.ExportBits == 24 ? AudioFormat.Wav24 : AudioFormat.Wav16;
     }
 
-    private static string TargetLabel(double lufs) => lufs switch
+    internal static string TargetLabel(double lufs) => lufs switch
     {
         -14 => "-14 LUFS（配信向け）",
         -11 => "-11 LUFS（やや大きめ）",

@@ -31,12 +31,32 @@ public sealed class StemTrackConverterTests
         Assert.Equal("keys-notes", registry.ForStem(StemKind.Other, notesOnly)[0].Id);
         Assert.Equal("melody-notes", registry.ForStem(StemKind.Vocals, notesOnly)[0].Id);
         Assert.DoesNotContain(registry.ForStem(StemKind.Vocals, notesOnly), c => c.Id == "audio");
-        Assert.Contains(registry.ForStem(StemKind.Vocals, _ => true), c => c.Id == "audio");
+        // 音声トラックを受け取れるなら、ボーカルは声のまま（音声）が先頭で、次にメロディ
+        Assert.Equal(["audio", "melody-notes", "drum-notes", "bass-notes", "keys-notes"], registry.ForStem(StemKind.Vocals, _ => true).Select(c => c.Id));
+        // ほかのパートでは音声のままは既定ではなく、登録順の最後
+        Assert.Equal(["bass-notes", "drum-notes", "keys-notes", "melody-notes", "audio"], registry.ForStem(StemKind.Bass, _ => true).Select(c => c.Id));
         Assert.Empty(registry.ForStem(StemKind.Vocals, _ => false));
 
         Assert.Equal("audio", registry.Find("audio")!.Id);
         Assert.Null(registry.Find("なし"));
         Assert.Null(registry.Find(null));
+    }
+
+    [Fact]
+    public void 既定が複数あれば後から登録した方を先にし_既定でないものは登録順()
+    {
+        // 判定: 既定か（真・偽）× 受け取れるか（真・偽）。既定どうし・既定でないものどうしの並び
+        var registry = new StemTrackConverterRegistry()
+            .Register(new FakeConverter("a"))
+            .Register(new FakeConverter("first", defaultFor: StemKind.Vocals))
+            .Register(new FakeConverter("b"))
+            .Register(new FakeConverter("later", TrackImportKind.Audio, StemKind.Vocals));
+
+        Assert.Equal(["later", "first", "a", "b"], registry.ForStem(StemKind.Vocals, _ => true).Select(c => c.Id));
+        // 後の既定を受け取れなければ前の既定が先頭
+        Assert.Equal(["first", "a", "b"], registry.ForStem(StemKind.Vocals, k => k == TrackImportKind.Notes).Select(c => c.Id));
+        // 既定がないパートは登録順のまま
+        Assert.Equal(["a", "first", "b", "later"], registry.ForStem(StemKind.Bass, _ => true).Select(c => c.Id));
     }
 
     [Fact]
@@ -143,7 +163,9 @@ public sealed class StemTrackConverterTests
     {
         var converter = new AudioStemConverter();
         Assert.Equal(("audio", "音声のまま", "音声", TrackImportKind.Audio, false), (converter.Id, converter.DisplayName, converter.ShortName, converter.OutputKind, converter.UsesAi));
-        Assert.False(converter.IsDefaultFor(StemKind.Vocals));
+        Assert.True(converter.IsDefaultFor(StemKind.Vocals));
+        Assert.False(converter.IsDefaultFor(StemKind.Drums));
+        Assert.False(converter.IsDefaultFor(StemKind.Other));
         var reports = new List<double>();
         var track = Assert.IsType<AudioTrackImport>(converter.Convert(
             new StemConversionRequest(StemKind.Vocals, "v.wav", 120, 0), new BasicPitchReferenceTests.SyncProgress(reports.Add), CancellationToken.None));

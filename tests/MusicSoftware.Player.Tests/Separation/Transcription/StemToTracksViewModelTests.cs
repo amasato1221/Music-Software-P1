@@ -56,6 +56,35 @@ public sealed class StemToTracksViewModelTests
     }
 
     [Fact]
+    public void 最初から入っている一覧では_ボーカルは声のままが最初に選ばれる()
+    {
+        var services = new TranscriptionServices { OpenNoteModel = () => new FakeNoteModel() };
+        (StemKind, string)[] stems = [(StemKind.Vocals, "vocals.wav"), (StemKind.Drums, "drums.wav"), (StemKind.Bass, "bass.wav"), (StemKind.Other, "other.wav")];
+
+        // 音声トラックを受け取れる → ボーカルは音声のまま、ほかは採譜
+        var f = new ConversionFixture { RegistryOverride = StemTrackConverterRegistry.CreateDefault(services) };
+        f.Sink.Kinds.Add(TrackImportKind.Audio);
+        using (var vm = f.Create(stems))
+        {
+            Assert.Equal(["audio", "drum-notes", "bass-notes", "keys-notes"], vm.Rows.Select(r => r.SelectedConverter!.Id));
+        }
+
+        // 前回メロディを選んでいれば、それを使う
+        f.StemSettings.TrackConverters["Vocals"] = "melody-notes";
+        using (var vm = f.Create(stems))
+        {
+            Assert.Equal("melody-notes", vm.Rows[0].SelectedConverter!.Id);
+        }
+
+        // 音声トラックを受け取れない → 前と同じくメロディ
+        var notesOnly = new ConversionFixture { RegistryOverride = StemTrackConverterRegistry.CreateDefault(services) };
+        using (var vm = notesOnly.Create(stems))
+        {
+            Assert.Equal("melody-notes", vm.Rows[0].SelectedConverter!.Id);
+        }
+    }
+
+    [Fact]
     public void 前回選んだ方法とグリッドを使う_使えないものは既定()
     {
         var f = new ConversionFixture();

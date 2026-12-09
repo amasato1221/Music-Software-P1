@@ -154,6 +154,18 @@ public partial class App : Application
             }
         }
 
+        // 同梱の生楽器の音源（GM 音色）を楽器の作成元の最後に足す（ファイルが無い・読めないときは足さない）
+        var soundFontBank = new MusicSoftware.Audio.SoundFonts.SoundFontBank(
+            System.IO.Path.Combine(AppContext.BaseDirectory, "SoundFonts", "GeneralUser-GS.sf2"));
+        if (instrumentSources.Count > 0 && soundFontBank.IsAvailable)
+        {
+            instrumentSources.Add(new MusicSoftware.Audio.SoundFonts.SoundFontSynthesizerFactory(soundFontBank));
+        }
+        else if (soundFontBank.LastError is not null)
+        {
+            _logger.Warn($"生楽器の音源を読み込めません: {soundFontBank.LastError}");
+        }
+
         // 楽器の作成元が複数（シンセとサンプラー）なら、音色の一覧を1つにまとめてシーケンサーへ渡す（先頭のシンセが既定）
         if (instrumentSources.Count > 0)
         {

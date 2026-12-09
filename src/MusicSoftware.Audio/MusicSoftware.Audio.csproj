@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="NAudio.Core" />
+    <!-- SoundFont（.sf2）の再生（MIT ライセンス） -->
+    <PackageReference Include="MeltySynth" />
     <ProjectReference Include="..\MusicSoftware.Core\MusicSoftware.Core.csproj" />
   </ItemGroup>
   <ItemGroup>

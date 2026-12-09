@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    サンプラーの画面（Avalonia 版）のテスト。画面は Avalonia のヘッドレス（画面を出さない）で動かし、Skia で実際に描く。
+    Linux・Windows・Mac のどれでも動く。共通サービスの偽物はロジックのテストのものを共用する。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>MusicSoftware.Sampler.Avalonia.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 共通サービスの偽物（ロジックのテストと共用） -->
+    <Compile Include="../MusicSoftware.Sampler.Tests/Fakes/Fakes.cs" Link="Fakes/Fakes.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Modes/Sampler/MusicSoftware.Sampler.Avalonia/MusicSoftware.Sampler.Avalonia.csproj" />
+  </ItemGroup>
+</Project>

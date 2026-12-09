@@ -26,6 +26,7 @@
     <Project Path="src/Modes/Recorder/MusicSoftware.Recorder/MusicSoftware.Recorder.csproj" />
   </Folder>
   <Folder Name="/src/Modes/Sampler/">
+    <Project Path="src/Modes/Sampler/MusicSoftware.Sampler.Avalonia/MusicSoftware.Sampler.Avalonia.csproj" />
     <Project Path="src/Modes/Sampler/MusicSoftware.Sampler.Views/MusicSoftware.Sampler.Views.csproj" />
     <Project Path="src/Modes/Sampler/MusicSoftware.Sampler/MusicSoftware.Sampler.csproj" />
   </Folder>
@@ -34,6 +35,7 @@
     <Project Path="src/Modes/Sequencer/MusicSoftware.Sequencer/MusicSoftware.Sequencer.csproj" />
   </Folder>
   <Folder Name="/src/Modes/Synth/">
+    <Project Path="src/Modes/Synth/MusicSoftware.Synth.Avalonia/MusicSoftware.Synth.Avalonia.csproj" />
     <Project Path="src/Modes/Synth/MusicSoftware.Synth.Views/MusicSoftware.Synth.Views.csproj" />
     <Project Path="src/Modes/Synth/MusicSoftware.Synth/MusicSoftware.Synth.csproj" />
   </Folder>
@@ -46,12 +48,14 @@
     <Project Path="tests/MusicSoftware.Platform.Windows.Tests/MusicSoftware.Platform.Windows.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Player.Tests/MusicSoftware.Player.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Recorder.Tests/MusicSoftware.Recorder.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Sampler.Avalonia.Tests/MusicSoftware.Sampler.Avalonia.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Sampler.Tests/MusicSoftware.Sampler.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Sequencer.Tests/MusicSoftware.Sequencer.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Sequencer.Views.Tests/MusicSoftware.Sequencer.Views.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Shared.Avalonia.Tests/MusicSoftware.Shared.Avalonia.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Shared.Wpf.Tests/MusicSoftware.Shared.Wpf.Tests.csproj" />
     <Project Path="tests/MusicSoftware.App.PreviewTests/MusicSoftware.App.PreviewTests.csproj" />
+    <Project Path="tests/MusicSoftware.Synth.Avalonia.Tests/MusicSoftware.Synth.Avalonia.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Synth.Tests/MusicSoftware.Synth.Tests.csproj" />
   </Folder>
 </Solution>

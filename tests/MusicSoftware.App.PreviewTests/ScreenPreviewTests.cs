@@ -247,6 +247,27 @@ public class ScreenPreviewTests
             Save(window, "09_シーケンサー_ステップ入力.png");
         }
 
+        // 意見・要望を送る画面（送り先は何もしない仮のもの。添える画面の画像も実際に作る）
+        _step = "意見・要望を送る画面の表示";
+        byte[]? snapshot = WindowSnapshot.ToPng(window);
+        Assert.NotNull(snapshot);
+        var feedbackVm = new FeedbackViewModel(
+            new PreviewFeedbackSender(),
+            new MusicSoftware.Core.Feedback.FeedbackSession(),
+            new MusicSoftware.Core.Diagnostics.PrivacyScrubber(null, null),
+            () => null,
+            snapshot)
+        {
+            Message = "録音したあとに再生ボタンが押せなくなることがあります。",
+            IncludeScreenshot = true,
+        };
+        var feedback = new FeedbackWindow(feedbackVm) { ShowActivated = false, Owner = window };
+        feedback.Show();
+        Pump();
+        Save(feedback, "10_意見・要望を送る.png");
+        feedback.Close();
+        Pump();
+
         _step = "終了処理";
         window.Close();
         Pump();
@@ -392,5 +413,11 @@ public class ScreenPreviewTests
         public void ApplyOnExit()
         {
         }
+    }
+
+    /// <summary>何も送らない意見の送り先（画面のプレビュー用）。</summary>
+    private sealed class PreviewFeedbackSender : MusicSoftware.Core.Feedback.IFeedbackSender
+    {
+        public Task<bool> SendAsync(MusicSoftware.Core.Feedback.FeedbackRequest request) => Task.FromResult(true);
     }
 }

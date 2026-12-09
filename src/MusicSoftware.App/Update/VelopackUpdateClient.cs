@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using MusicSoftware.Core.Logging;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Update;
 using Velopack;
 using Velopack.Sources;
@@ -23,11 +25,12 @@ public sealed class VelopackUpdateClient : IUpdateClient
     /// <summary>作成する。</summary>
     /// <param name="logger">ログ</param>
     /// <param name="channel">更新を受け取る系統を返す処理（設定で変えられるので、確認のたびに読む）</param>
+    /// <remarks>探し先は系統と OS・CPU の種類で決める（Mac は Intel 用と Apple シリコン用で別のチャネル）。</remarks>
     public VelopackUpdateClient(IAppLogger logger, Func<UpdateChannel> channel)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _channel = channel ?? throw new ArgumentNullException(nameof(channel));
-        _feed = UpdateChannelPolicy.GetFeed(channel());
+        _feed = UpdateChannelPolicy.GetFeed(channel(), OsInfo.Current, RuntimeInformation.ProcessArchitecture);
         _manager = CreateManager(_feed);
     }
 
@@ -43,7 +46,7 @@ public sealed class VelopackUpdateClient : IUpdateClient
         cancellationToken.ThrowIfCancellationRequested();
 
         // 設定で系統が変わっていたら、探し先を変えて作り直す
-        UpdateFeed feed = UpdateChannelPolicy.GetFeed(_channel());
+        UpdateFeed feed = UpdateChannelPolicy.GetFeed(_channel(), OsInfo.Current, RuntimeInformation.ProcessArchitecture);
         if (feed != _feed)
         {
             _feed = feed;

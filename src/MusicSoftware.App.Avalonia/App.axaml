@@ -1,0 +1,10 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="MusicSoftware.App.Avalonia.App"
+             RequestedThemeVariant="Dark">
+    <!-- 暗い配色（共通部品の DarkTheme）とドッキング部品の配色 -->
+    <Application.Styles>
+        <StyleInclude Source="avares://MusicSoftware.Shared.Avalonia/Theme/DarkTheme.axaml" />
+        <DockFluentTheme />
+    </Application.Styles>
+</Application>

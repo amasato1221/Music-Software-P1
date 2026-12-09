@@ -1,0 +1,1049 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Dock.Avalonia.Controls;
+using Dock.Model.Controls;
+using Dock.Model.Core;
+using Dock.Model.Core.Events;
+using MusicSoftware.App.Avalonia.Docking;
+using MusicSoftware.Core.Changelog;
+using MusicSoftware.Core.Diagnostics;
+using MusicSoftware.Core.Logging;
+using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
+using MusicSoftware.Core.Settings;
+using MusicSoftware.Core.Shortcuts;
+using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Player;
+using MusicSoftware.Shared.Avalonia.Input;
+using MusicSoftware.Shared.Avalonia.Modes;
+using MusicSoftware.Shared.Avalonia.Services;
+using MusicSoftware.Shared.Avalonia.Theme;
+
+namespace MusicSoftware.App.Avalonia.Views;
+
+/// <summary>
+/// メイン画面（シェル、Avalonia 版）。モード画面とパネルの配置（ドッキング）、メニュー、ステータスバーを持つ。
+/// WPF 版の MainWindow と同じ動きにする。違い：配置は別の名前で保存する（<see cref="DockLayoutState.SettingsId"/>）、
+/// Mac では ⌘ を Ctrl として扱う、全画面の間も切り離したウィンドウはそのまま。
+/// </summary>
+public sealed class MainWindow : Window
+{
+    /// <summary>「操作の履歴」に並べる最大件数</summary>
+    internal const int HistoryMenuMax = 30;
+
+    /// <summary>不具合の情報を送るかの問い（初回だけ）</summary>
+    internal const string CrashConsentMessage =
+        "アプリで不具合やクラッシュが起きたとき、その情報を作成者に自動で送ってもよいですか？\n\n"
+        + "送るもの：エラーの内容、アプリと OS の版、直前のログ（50行まで）\n"
+        + "YouTube の取り込みに失敗したときは、そのリンクと取り込みの記録も送ります\n"
+        + "送らないもの：ユーザー名、PC 名、IP アドレス、ファイルの名前と場所（拡張子だけ残します）\n\n"
+        + "あとから「ツール > 設定」でいつでも変えられます。";
+
+    private static MainWindow? s_current;
+
+    private readonly ShellViewModel _shell;
+    private readonly AppServices _services;
+    private readonly ISettingsStore _settings;
+    private readonly OsKind _os;
+    private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly WindowCloseGuard _closeGuard = new();
+    private readonly KeyRepeatTracker _keyRepeat = new();
+    private readonly Dictionary<string, DockItem> _dockItems = new(StringComparer.Ordinal);
+    private readonly DockLayoutBuilder _dockBuilder;
+    private readonly Dock.Model.Mvvm.Factory _factory = new() { HideToolsOnClose = true, HideDocumentsOnClose = false };
+    private bool _syncingDock;
+    private IRootDock _root;
+
+    // 全画面表示の前のウィンドウの状態と、全画面用の置き場所へ移した中身
+    private bool _isFullScreen;
+    private WindowState _savedState;
+    private IModeDockable? _fullScreenDockable;
+
+    // 最大化・全画面の間も「元に戻したときの位置」を保存するため、通常の状態のときの位置と大きさを覚えておく
+    private Rect _normalBounds;
+
+    static MainWindow()
+    {
+        // 切り離したウィンドウでもキー操作（再生・ショートカット）が効くよう、メイン画面と同じ振り分けへ渡す
+        KeyDownEvent.AddClassHandler<HostWindow>((_, e) => OnFloatingKey(e, isDown: true), RoutingStrategies.Tunnel);
+        KeyUpEvent.AddClassHandler<HostWindow>((_, e) => OnFloatingKey(e, isDown: false), RoutingStrategies.Tunnel);
+    }
+
+    /// <summary>作成する。</summary>
+    /// <param name="shell">シェル</param>
+    /// <param name="factories">全モード</param>
+    /// <param name="services">デバイス類</param>
+    /// <param name="settings">設定の保存先（画面の配置を保存する）</param>
+    internal MainWindow(ShellViewModel shell, IReadOnlyList<IModeViewFactory> factories, AppServices services, ISettingsStore settings)
+        : this(shell, factories, services, settings, OsInfo.Current)
+    {
+    }
+
+    /// <summary>OS を指定して作成する（テスト用）。</summary>
+    internal MainWindow(ShellViewModel shell, IReadOnlyList<IModeViewFactory> factories, AppServices services, ISettingsStore settings, OsKind os)
+    {
+        _shell = shell ?? throw new ArgumentNullException(nameof(shell));
+        _services = services ?? throw new ArgumentNullException(nameof(services));
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        ArgumentNullException.ThrowIfNull(factories);
+        _os = os;
+        s_current = this;
+
+        Title = shell.WindowTitle;
+        Width = 1200;
+        Height = 800;
+        MinWidth = 800;
+        MinHeight = 600;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Icon = LoadIcon(IconUri);
+
+        BuildDockItems(factories);
+        _dockBuilder = new DockLayoutBuilder(shell.DockPlan, _dockItems, services.Logger, _factory);
+        DockHost = new DockControl { Factory = _factory, InitializeFactory = true, InitializeLayout = false };
+        DockHost.DataTemplates.Add(DockableViewHost.ViewTemplate);
+        _root = _dockBuilder.Restore(LoadDockLayout(), null, out _);
+        DockHost.Layout = _root;
+
+        MainMenu = BuildMenu();
+        StatusBar = BuildStatusBar();
+        FullScreenHost = new ContentControl { IsVisible = false, Focusable = false };
+        var body = new Grid();
+        body.Children.Add(DockHost);
+        body.Children.Add(FullScreenHost);
+        var root = new DockPanel();
+        DockPanel.SetDock(MainMenu, global::Avalonia.Controls.Dock.Top);
+        DockPanel.SetDock(StatusBar, global::Avalonia.Controls.Dock.Bottom);
+        root.Children.Add(MainMenu);
+        root.Children.Add(StatusBar);
+        root.Children.Add(body);
+        Content = root;
+
+        _factory.ActiveDockableChanged += OnActiveDockableChanged;
+        _factory.DockableHidden += (_, e) => SyncPanelVisible(e.Dockable);
+        _factory.DockableRestored += (_, e) => SyncPanelVisible(e.Dockable);
+        _factory.DockableClosed += (_, e) => SyncPanelVisible(e.Dockable);
+        AfterLayoutChanged();
+        RestorePlacement(shell.AppSettings.Window);
+
+        shell.PanelRequested += (_, id) => ShowPanel(id);
+        shell.ResetLayoutRequested += (_, _) => ResetLayout();
+        shell.SettingsRequested += (_, _) => _ = OpenSettingsAsync();
+        shell.KeyAssignRequested += (_, _) => _ = OpenKeyAssignAsync();
+        shell.ShortcutsChanged += (_, _) => UpdateMenuGestures();
+        shell.AboutRequested += (_, _) => _ = new AboutWindow(shell).ShowDialog<bool>(this);
+        shell.ReleaseNotesRequested += (_, _) => _ = new ReleaseNotesWindow(shell).ShowDialog<bool>(this);
+        shell.ChangelogRequested += (_, _) => _ = new ChangelogWindow("更新履歴", shell.Changelog).ShowDialog<bool>(this);
+        shell.ExitRequested += (_, _) => Close();
+        shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.IsFullScreen))
+            {
+                ApplyFullScreen(_shell.IsFullScreen);
+            }
+            else if (e.PropertyName == nameof(ShellViewModel.SelectedIndex))
+            {
+                ActivateDocument(_shell.CurrentModeId);
+            }
+
+            RefreshStatus();
+        };
+        UpdateMenuGestures();
+        RefreshStatus();
+
+        // ステータスメッセージを一定時間で消すためのタイマー
+        _statusTimer.Tick += (_, _) => _shell.ClearExpiredStatus();
+        _statusTimer.Start();
+
+        AddHandler(KeyDownEvent, (_, e) => e.Handled = RouteKey(e, isDown: true), RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) => e.Handled = RouteKey(e, isDown: false), RoutingStrategies.Tunnel);
+        Deactivated += (_, _) => _keyRepeat.Reset();
+        PositionChanged += (_, _) => RememberNormalBounds();
+        Resized += (_, _) => RememberNormalBounds();
+    }
+
+    /// <summary>ドッキング部品</summary>
+    internal DockControl DockHost { get; }
+
+    /// <summary>全画面表示の間だけ表示中のモード画面を置く場所</summary>
+    internal ContentControl FullScreenHost { get; }
+
+    /// <summary>メニュー</summary>
+    internal Menu MainMenu { get; }
+
+    /// <summary>ステータスバー</summary>
+    internal Border StatusBar { get; }
+
+    /// <summary>ステータスメッセージ</summary>
+    internal TextBlock StatusText { get; private set; } = null!;
+
+    /// <summary>更新の状態</summary>
+    internal TextBlock UpdateStatusText { get; private set; } = null!;
+
+    /// <summary>「更新内容」ボタン</summary>
+    internal Button ReleaseNotesButton { get; private set; } = null!;
+
+    /// <summary>「再起動して更新」ボタン</summary>
+    internal Button ApplyUpdateButton { get; private set; } = null!;
+
+    /// <summary>出力デバイスのボタン（押すと一覧を出す）</summary>
+    internal Button OutputDeviceButton { get; private set; } = null!;
+
+    /// <summary>出力デバイスの一覧（開いている間）</summary>
+    internal ContextMenu? OutputDeviceMenu { get; private set; }
+
+    /// <summary>編集メニュー</summary>
+    internal MenuItem EditMenu { get; private set; } = null!;
+
+    /// <summary>元に戻す</summary>
+    internal MenuItem UndoMenuItem { get; private set; } = null!;
+
+    /// <summary>やり直し</summary>
+    internal MenuItem RedoMenuItem { get; private set; } = null!;
+
+    /// <summary>操作の履歴</summary>
+    internal MenuItem HistoryMenu { get; private set; } = null!;
+
+    /// <summary>表示メニュー</summary>
+    internal MenuItem ViewMenu { get; private set; } = null!;
+
+    /// <summary>設定</summary>
+    internal MenuItem SettingsMenuItem { get; private set; } = null!;
+
+    /// <summary>キー割り当て</summary>
+    internal MenuItem KeyAssignMenuItem { get; private set; } = null!;
+
+    /// <summary>意見・要望を送る</summary>
+    internal MenuItem FeedbackMenuItem { get; private set; } = null!;
+
+    /// <summary>今の配置</summary>
+    internal IRootDock Layout => _root;
+
+    /// <summary>開いている「スマホから取り込み」画面</summary>
+    internal PhoneImportWindow? PhoneImportWindow { get; private set; }
+
+    /// <summary>全画面表示中か</summary>
+    internal bool IsInFullScreen => _isFullScreen;
+
+    /// <summary>更新して最初の起動なら、この版の変更点を見せる（失敗してもログに残すだけ）。</summary>
+    public async Task ShowWhatsNewAsync()
+    {
+        try
+        {
+            ChangelogEntry? entry = _shell.TakeWhatsNew();
+            if (entry is not null)
+            {
+                await new ChangelogWindow("新しいバージョンの変更点", new[] { entry }).ShowDialog<bool>(this);
+            }
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("変更点の表示に失敗しました", ex);
+        }
+    }
+
+    /// <summary>まだ聞いていなければ、不具合の情報を作成者へ送るかを聞く（初回だけ）。</summary>
+    public async Task AskCrashReportConsentAsync()
+    {
+        if (!_shell.NeedsCrashReportConsent)
+        {
+            return;
+        }
+
+        bool answer = await MessageWindow.ShowAsync(this, "不具合の情報の送信", CrashConsentMessage, MessageKind.Question);
+        _shell.SetCrashReportConsent(answer);
+    }
+
+    /// <inheritdoc />
+    protected override async void OnClosing(global::Avalonia.Controls.WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        CloseRequestAction action = _closeGuard.OnCloseRequested();
+        if (action == CloseRequestAction.Allow)
+        {
+            return;
+        }
+
+        // 未保存のデータがあるモードに確認してから閉じる（確認中に重ねて押された場合は止めるだけ）
+        e.Cancel = true;
+        if (action == CloseRequestAction.CancelOnly)
+        {
+            return;
+        }
+
+        bool canClose;
+        try
+        {
+            canClose = await _shell.CanCloseAsync();
+        }
+        catch (Exception ex)
+        {
+            // 確認中の状態のままだと二度と閉じられなくなるため、未確認に戻してからログに残す
+            _closeGuard.CompleteCheck(false);
+            _services.Logger.Error("閉じる前の確認に失敗しました", ex);
+            return;
+        }
+
+        if (!_closeGuard.CompleteCheck(canClose))
+        {
+            return;
+        }
+
+        _statusTimer.Stop();
+
+        // 全画面のままだと位置が「画面いっぱい」で保存されるため、先に元の状態へ戻す
+        _shell.ExitFullScreen();
+        SaveDockLayout();
+        _shell.Shutdown(CapturePlacement());
+
+        // Closing の処理が終わってから閉じ直す。その間に閉じていれば呼ばない
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_closeGuard.ShouldInvokeClose)
+            {
+                Close();
+            }
+        });
+    }
+
+    /// <inheritdoc />
+    protected override void OnClosed(EventArgs e)
+    {
+        _closeGuard.MarkClosed();
+        _statusTimer.Stop();
+        if (ReferenceEquals(s_current, this))
+        {
+            s_current = null;
+        }
+
+        base.OnClosed(e);
+    }
+
+    // ---- 配置（ドッキング） ----
+
+    private void BuildDockItems(IReadOnlyList<IModeViewFactory> factories)
+    {
+        // シェルと同じ並び（Order 順）にする
+        foreach (IModeModule module in _shell.Modes)
+        {
+            IModeViewFactory factory = factories.First(f => ReferenceEquals(f.Module, module));
+            Control view;
+            try
+            {
+                view = factory.CreateView();
+            }
+            catch (Exception ex)
+            {
+                _services.Logger.Error($"モード「{module.DisplayName}」の画面を作成できませんでした", ex);
+                view = new PlaceholderView(new PlaceholderViewModel(module.DisplayName, "画面の読み込みに失敗しました（ログを確認してください）"));
+            }
+
+            view.DataContext ??= module.ViewModel;
+            _dockItems[module.Id] = new DockItem(module, view);
+        }
+    }
+
+    private DockLayoutState? LoadDockLayout()
+    {
+        try
+        {
+            return DockLayoutState.FromJson(_settings.Load<DockLayoutSettings>(DockLayoutState.SettingsId).Layout);
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("画面の配置を読めませんでした", ex);
+            return null;
+        }
+    }
+
+    // 終了時に配置を保存する（シェルの終了処理がまとめて書き込む）。保存できなくても終了は続ける
+    private void SaveDockLayout()
+    {
+        try
+        {
+            _settings.Save(DockLayoutState.SettingsId, new DockLayoutSettings { Layout = DockLayoutBuilder.Capture(_root).ToJson() });
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("画面の配置を保存できませんでした", ex);
+        }
+    }
+
+    /// <summary>「配置を元に戻す」。全画面なら先に終えてから初期配置にする。</summary>
+    internal void ResetLayout()
+    {
+        _shell.ExitFullScreen();
+        WithDockSync(() =>
+        {
+            _root = _dockBuilder.CreateDefault(_root);
+            DockHost.Layout = _root;
+        });
+        AfterLayoutChanged();
+        _shell.Report("画面の配置を元に戻しました");
+    }
+
+    // 配置を作り直したあと：パネルの表示状態をシェルに伝え、今のモード画面を前に出す
+    private void AfterLayoutChanged()
+    {
+        foreach (ModePanel panel in DockLayoutBuilder.AllDockables(_root).OfType<ModePanel>())
+        {
+            _shell.SetPanelVisible(panel.Module.Id, IsShown(panel));
+        }
+
+        ActivateDocument(_shell.CurrentModeId);
+    }
+
+    private void SyncPanelVisible(IDockable? dockable)
+    {
+        if (dockable is ModePanel panel)
+        {
+            _shell.SetPanelVisible(panel.Module.Id, IsShown(panel));
+        }
+    }
+
+    // 配置の中にあり、隠していないか（自動で隠している間も表示中とみなす。WPF 版と同じ）
+    private bool IsShown(IModeDockable dockable) =>
+        !(_root.HiddenDockables?.Contains((IDockable)dockable) ?? false)
+        && DockLayoutBuilder.AllDockables(_root).Contains((IDockable)dockable);
+
+    // 画面でモード画面を選んだら、シェルの「今のモード」を合わせる（パネルを選んでも今のモードは変えない）
+    private void OnActiveDockableChanged(object? sender, ActiveDockableChangedEventArgs e)
+    {
+        if (!_syncingDock && e.Dockable is ModeDocument document)
+        {
+            _shell.SwitchTo(document.Module.Id);
+        }
+    }
+
+    // シェルの「今のモード」を画面に合わせる（そのモード画面のタブを選んで前に出す）
+    private void ActivateDocument(string modeId)
+    {
+        if (DockLayoutBuilder.Find(_root, modeId) is not ModeDocument document) // パネルと、配置にないモードは選ばない
+        {
+            return;
+        }
+
+        WithDockSync(() => _factory.SetActiveDockable(document));
+    }
+
+    /// <summary>パネルを表示して前に出す（隠していれば戻す）。</summary>
+    internal void ShowPanel(string modeId)
+    {
+        if (DockLayoutBuilder.Find(_root, modeId) is not ModePanel panel)
+        {
+            return;
+        }
+
+        if (!IsShown(panel))
+        {
+            _factory.RestoreDockable(panel);
+        }
+
+        _factory.SetActiveDockable(panel);
+        SyncPanelVisible(panel);
+    }
+
+    /// <summary>パネルの表示・非表示を切り替える（表示メニュー）。</summary>
+    internal void TogglePanel(string modeId)
+    {
+        if (DockLayoutBuilder.Find(_root, modeId) is ModePanel panel && IsShown(panel))
+        {
+            _factory.HideDockable(panel);
+            SyncPanelVisible(panel);
+        }
+        else
+        {
+            ShowPanel(modeId);
+        }
+    }
+
+    private void WithDockSync(Action action)
+    {
+        bool previous = _syncingDock;
+        _syncingDock = true;
+        try
+        {
+            action();
+        }
+        finally
+        {
+            _syncingDock = previous;
+        }
+    }
+
+    // ---- メニュー ----
+
+    private Menu BuildMenu()
+    {
+        var menu = new Menu();
+
+        var file = new MenuItem { Header = "ファイル(_F)" };
+        file.Items.Add(new MenuItem
+        {
+            Header = "終了(_X)",
+            Command = _shell.ExitCommand,
+            InputGesture = MenuGesture.From(_os == OsKind.MacOS ? new KeyChord("Q", Ctrl: true) : new KeyChord("F4", Alt: true), _os),
+        });
+        menu.Items.Add(file);
+
+        // 元に戻す・やり直しは表示中のモードの履歴に対して行う（対応していないモードでは押せない）
+        EditMenu = new MenuItem { Header = "編集(_E)" };
+        UndoMenuItem = new MenuItem { Command = _shell.UndoCommand };
+        RedoMenuItem = new MenuItem { Command = _shell.RedoCommand };
+        HistoryMenu = new MenuItem { Header = "操作の履歴(_H)" };
+        EditMenu.Items.Add(UndoMenuItem);
+        EditMenu.Items.Add(RedoMenuItem);
+        EditMenu.Items.Add(new Separator());
+        EditMenu.Items.Add(HistoryMenu);
+        EditMenu.SubmenuOpened += (_, e) =>
+        {
+            // 「操作の履歴」を開いたときもここへ届く（イベントが親へ伝わる）ので、編集メニュー自身のときだけ作り直す
+            if (ReferenceEquals(e.Source, EditMenu))
+            {
+                RebuildHistoryMenu();
+            }
+        };
+        RebuildHistoryMenu();
+        menu.Items.Add(EditMenu);
+
+        ViewMenu = new MenuItem { Header = "表示(_V)" };
+        BuildViewMenu();
+        ViewMenu.SubmenuOpened += (_, _) => UpdateViewMenuChecks();
+        menu.Items.Add(ViewMenu);
+
+        var tools = new MenuItem { Header = "ツール(_T)" };
+        SettingsMenuItem = new MenuItem { Header = "設定(_S)…", Command = _shell.OpenSettingsCommand };
+        KeyAssignMenuItem = new MenuItem { Header = "キー割り当て(_K)…", Command = _shell.OpenKeyAssignCommand };
+        var phone = new MenuItem { Header = "スマホから取り込み(_P)…" };
+        ToolTip.SetTip(phone, "iPhone などで録音したファイルを、同じ Wi-Fi から受け取ります");
+        phone.Click += (_, _) => OpenPhoneImport();
+        tools.Items.Add(SettingsMenuItem);
+        tools.Items.Add(KeyAssignMenuItem);
+        tools.Items.Add(new Separator());
+        tools.Items.Add(phone);
+        menu.Items.Add(tools);
+
+        var help = new MenuItem { Header = "ヘルプ(_H)" };
+        help.Items.Add(new MenuItem { Header = "更新履歴(_H)…", Command = _shell.ShowChangelogCommand });
+        help.Items.Add(new MenuItem { Header = "更新を確認(_U)", Command = _shell.CheckUpdateCommand });
+
+        // 意見・要望を送る（Sentry のユーザーフィードバック）。送り先がないときは隠す
+        FeedbackMenuItem = new MenuItem { Header = "意見・要望を送る(_F)…", IsVisible = _services.Feedback is not null };
+        ToolTip.SetTip(FeedbackMenuItem, "不具合の報告や要望を作成者へ送ります（匿名で送れます）");
+        FeedbackMenuItem.Click += (_, _) => _ = OpenFeedbackAsync();
+        help.Items.Add(FeedbackMenuItem);
+        help.Items.Add(new Separator());
+        var notices = new MenuItem { Header = "利用上の注意(_N)…" };
+        ToolTip.SetTip(notices, "URLから取り込み（YouTube）とパート分離の注意書きを読みます");
+        notices.Click += (_, _) => _ = new UsageNoticesWindow(PlayerUsageNotices.All).ShowDialog<bool>(this);
+        help.Items.Add(notices);
+        help.Items.Add(new MenuItem { Header = "バージョン情報(_A)…", Command = _shell.OpenAboutCommand });
+        menu.Items.Add(help);
+        return menu;
+    }
+
+    private void BuildViewMenu()
+    {
+        foreach (IModeModule module in _shell.Modes)
+        {
+            string id = module.Id;
+            var item = new MenuItem { Header = module.DisplayName, Tag = $"App.Mode.{id}" };
+            if (_shell.IsPanel(id))
+            {
+                // パネルはチェックで表示・非表示を切り替える
+                item.ToggleType = MenuItemToggleType.CheckBox;
+                item.Click += (_, _) => TogglePanel(id);
+            }
+            else
+            {
+                item.Command = _shell.SwitchModeCommand;
+                item.CommandParameter = id;
+            }
+
+            ViewMenu.Items.Add(item);
+        }
+
+        ViewMenu.Items.Add(new Separator());
+        var reset = new MenuItem { Header = "配置を元に戻す(_R)", Command = _shell.ResetLayoutCommand };
+        ToolTip.SetTip(reset, "モード画面とパネルの並び・大きさ・切り離しを最初の状態に戻します");
+        ViewMenu.Items.Add(reset);
+    }
+
+    /// <summary>表示メニューのパネルのチェックを今の表示状態に合わせる。</summary>
+    internal void UpdateViewMenuChecks()
+    {
+        foreach (MenuItem item in ViewMenu.Items.OfType<MenuItem>().Where(m => m.ToggleType == MenuItemToggleType.CheckBox))
+        {
+            string id = ((string)item.Tag!)["App.Mode.".Length..];
+            item.IsChecked = _shell.IsPanelVisible(id);
+        }
+    }
+
+    /// <summary>メニューに出すキーを、今のキー割り当てに合わせる。</summary>
+    internal void UpdateMenuGestures()
+    {
+        foreach (MenuItem item in ViewMenu.Items.OfType<MenuItem>().Where(m => m.Tag is string))
+        {
+            item.InputGesture = GestureOf((string)item.Tag!);
+        }
+
+        SettingsMenuItem.InputGesture = GestureOf("App.Settings");
+        KeyAssignMenuItem.InputGesture = GestureOf("App.KeyAssign");
+        UndoMenuItem.InputGesture = GestureOf("Edit.Undo");
+        RedoMenuItem.InputGesture = GestureOf("Edit.Redo");
+    }
+
+    // 操作に割り当てた先頭のキー（メニューに出す）
+    private KeyGesture? GestureOf(string commandId) => MenuGesture.From(_shell.Shortcuts.KeysOf(commandId).FirstOrDefault(), _os);
+
+    /// <summary>
+    /// 「操作の履歴」を作り直す。新しい順に最大 <see cref="HistoryMenuMax"/> 件並べ、
+    /// 選ぶとその操作まで（その操作を含めて）元に戻す。
+    /// </summary>
+    internal void RebuildHistoryMenu()
+    {
+        HistoryMenu.Items.Clear();
+        IReadOnlyList<string> names = _shell.CurrentHistory?.UndoNames ?? Array.Empty<string>();
+        for (int i = 0; i < names.Count && i < HistoryMenuMax; i++)
+        {
+            int steps = i + 1;
+            var item = new MenuItem { Header = $"{steps}. {names[i]}" };
+            item.Click += (_, _) => _shell.UndoSteps(steps);
+            HistoryMenu.Items.Add(item);
+        }
+
+        HistoryMenu.IsEnabled = HistoryMenu.Items.Count > 0;
+    }
+
+    // ---- ステータスバー ----
+
+    private Border BuildStatusBar()
+    {
+        UpdateStatusText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0) };
+        ReleaseNotesButton = new Button { Content = "更新内容", Command = _shell.ShowReleaseNotesCommand, Classes = { "small" } };
+        ApplyUpdateButton = new Button { Content = "再起動して更新", Command = _shell.ApplyUpdateCommand, FontWeight = FontWeight.Bold, Classes = { "small" } };
+        var update = new StackPanel { Orientation = global::Avalonia.Layout.Orientation.Horizontal, Spacing = 4 };
+        update.Children.Add(UpdateStatusText);
+        update.Children.Add(ReleaseNotesButton);
+        update.Children.Add(ApplyUpdateButton);
+
+        // 押すと出力デバイスの一覧を出し、その場で切り替える
+        OutputDeviceButton = new Button
+        {
+            Margin = new Thickness(8, 0),
+            Padding = new Thickness(6, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        ToolTip.SetTip(OutputDeviceButton, "クリックして出力デバイス（スピーカー）を選ぶ");
+        OutputDeviceButton.Click += (_, _) => OpenOutputDeviceMenu();
+
+        StatusText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        var panel = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(update, global::Avalonia.Controls.Dock.Right);
+        DockPanel.SetDock(OutputDeviceButton, global::Avalonia.Controls.Dock.Right);
+        panel.Children.Add(update);
+        panel.Children.Add(OutputDeviceButton);
+        panel.Children.Add(StatusText);
+        return new Border
+        {
+            Child = panel,
+            Padding = new Thickness(4, 2),
+            Background = ThemeBrushes.Surface,
+            BorderBrush = ThemeBrushes.Border,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+        };
+    }
+
+    // シェルの状態を画面に写す（WPF 版のバインディングに当たる）
+    private void RefreshStatus()
+    {
+        Title = _shell.WindowTitle;
+        StatusText.Text = _shell.StatusMessage;
+        UpdateStatusText.Text = _shell.UpdateStatus;
+        ReleaseNotesButton.IsVisible = _shell.HasReleaseNotes;
+        ApplyUpdateButton.IsVisible = _shell.CanApplyUpdate;
+        OutputDeviceButton.Content = $"出力: {_shell.OutputDeviceName} ▾";
+        UndoMenuItem.Header = _shell.UndoText;
+        RedoMenuItem.Header = _shell.RedoText;
+    }
+
+    /// <summary>出力デバイスの一覧を出す（抜き差ししたデバイスも出るように、開くたびに一覧を取り直す）。</summary>
+    internal void OpenOutputDeviceMenu()
+    {
+        var menu = new ContextMenu { Placement = PlacementMode.Top };
+        foreach (OutputDeviceMenuItem item in Core.ViewModels.OutputDeviceMenu.Build(ReadOutputDevices("出力デバイスの一覧を取得できませんでした"), _shell.AppSettings.OutputDeviceId))
+        {
+            var menuItem = new MenuItem { Header = item.Name, ToggleType = MenuItemToggleType.CheckBox, IsChecked = item.IsSelected };
+            string? id = item.Id;
+            menuItem.Click += (_, _) => _ = ChangeOutputDeviceAsync(id);
+            menu.Items.Add(menuItem);
+        }
+
+        OutputDeviceMenu = menu;
+        menu.Open(OutputDeviceButton);
+    }
+
+    /// <summary>
+    /// 出力デバイスを切り替える。同じ項目を選んだ場合も開き直す（抜いたデバイスを挿し直したときに既定のデバイスから戻すため）。
+    /// </summary>
+    internal async Task ChangeOutputDeviceAsync(string? deviceId)
+    {
+        _shell.ChangeOutputDevice(deviceId);
+        try
+        {
+            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs);
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
+            await MessageWindow.ShowAsync(this, "出力デバイス", $"出力デバイスを開けませんでした。\n{ex.Message}", MessageKind.Warning);
+        }
+    }
+
+    private List<DeviceChoice> ReadOutputDevices(string failureMessage)
+    {
+        try
+        {
+            return _services.AudioOutput.GetDevices().Select(d => new DeviceChoice(d.Id, d.Name)).ToList();
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn(failureMessage, ex);
+            return new List<DeviceChoice>();
+        }
+    }
+
+    // ---- ダイアログ ----
+
+    /// <summary>設定画面を開き、OK なら反映する。</summary>
+    internal async Task OpenSettingsAsync()
+    {
+        List<DeviceChoice> devices = ReadOutputDevices("デバイスの一覧を取得できませんでした");
+        IReadOnlyList<string> midi;
+        try
+        {
+            midi = _services.MidiInput.GetDevices();
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("デバイスの一覧を取得できませんでした", ex);
+            midi = Array.Empty<string>();
+        }
+
+        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi);
+        if (!await new SettingsWindow(vm).ShowDialog<bool>(this))
+        {
+            return;
+        }
+
+        AppSettings updated = vm.ToSettings();
+        if (vm.AudioChanged)
+        {
+            try
+            {
+                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs);
+            }
+            catch (Exception ex)
+            {
+                _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
+                await MessageWindow.ShowAsync(this, "設定", $"出力デバイスを開けませんでした。\n{ex.Message}", MessageKind.Warning);
+            }
+        }
+
+        if (vm.MidiChanged)
+        {
+            _services.MidiInput.Open(updated.MidiInputDevice);
+        }
+
+        _shell.ApplySettings(updated);
+        _services.PhoneImport.Coordinator.OnSettingsChanged();
+
+        // 更新の系統（安定版／開発者版）を変えたら、新しい系統で確認し直す（自動更新が OFF なら確認しない）
+        if (vm.UpdateChannelChanged)
+        {
+            _ = _shell.CheckForUpdateAsync(manual: false);
+        }
+    }
+
+    /// <summary>キー割り当て画面を開き、OK なら反映する。</summary>
+    internal async Task OpenKeyAssignAsync()
+    {
+        var vm = new ShortcutSettingsViewModel(_shell.Shortcuts, _shell.MidiShortcuts, new AvaloniaUiDispatcher(Dispatcher.UIThread));
+        if (await new KeyAssignWindow(vm, _os).ShowDialog<bool>(this))
+        {
+            _shell.ApplyShortcuts(vm.Bindings);
+        }
+    }
+
+    /// <summary>「スマホから取り込み」画面を開く（開いていれば前に出す）。</summary>
+    internal void OpenPhoneImport()
+    {
+        if (PhoneImportWindow is not null)
+        {
+            PhoneImportWindow.Activate();
+            return;
+        }
+
+        var vm = new PhoneImportViewModel(
+            _services.PhoneImport.Service,
+            _services.PhoneImport.Coordinator,
+            new AvaloniaUiDispatcher(Dispatcher.UIThread),
+            TimeProvider.System,
+            (title, message) => ModalRunner.Run(() => MessageWindow.ShowAsync(this, title, message, MessageKind.Question)),
+            text => _ = Clipboard?.SetTextAsync(text));
+        PhoneImportWindow = new PhoneImportWindow(vm);
+        PhoneImportWindow.Closed += (_, _) => PhoneImportWindow = null;
+        PhoneImportWindow.Show(this);
+    }
+
+    /// <summary>「意見・要望を送る」画面を開く。開く前のアプリの画面を撮っておき、添えるかは利用者が選ぶ。</summary>
+    internal async Task OpenFeedbackAsync()
+    {
+        if (_services.Feedback is null)
+        {
+            return;
+        }
+
+        var vm = new FeedbackViewModel(
+            _services.Feedback,
+            _services.FeedbackSession,
+            new PrivacyScrubber(Environment.UserName, Environment.MachineName),
+            _services.ReadLog,
+            CaptureScreenshot());
+        await new FeedbackWindow(vm).ShowDialog<bool>(this);
+    }
+
+    /// <summary>このウィンドウの中身を PNG にする（大きさがない・撮れなければ null）。ほかのアプリやデスクトップは写らない。</summary>
+    internal byte[]? CaptureScreenshot() => Capture(this, Bounds.Size, RenderScaling, _services.Logger);
+
+    /// <summary>部品の見た目を PNG にする（大きさがない・撮れなければ null）。</summary>
+    internal static byte[]? Capture(Visual visual, Size size, double scaling, IAppLogger logger)
+    {
+        try
+        {
+            var pixels = new PixelSize((int)Math.Ceiling(size.Width * scaling), (int)Math.Ceiling(size.Height * scaling));
+            if (pixels.Width < 1 || pixels.Height < 1)
+            {
+                return null;
+            }
+
+            using var bitmap = new RenderTargetBitmap(pixels, new Vector(96 * scaling, 96 * scaling));
+            bitmap.Render(visual);
+            using var stream = new MemoryStream();
+            bitmap.Save(stream, new PngBitmapEncoderOptions());
+            return stream.ToArray();
+        }
+        catch (Exception ex)
+        {
+            logger.Warn("意見に添える画面の画像を作れませんでした", ex);
+            return null;
+        }
+    }
+
+    // ---- キー入力 ----
+
+    /// <summary>キー入力をシェルへ渡す。文字入力欄にフォーカスがあるときは渡さない。</summary>
+    internal bool RouteKey(KeyEventArgs e, bool isDown)
+    {
+        bool isRepeat = false;
+        if (isDown)
+        {
+            isRepeat = _keyRepeat.OnDown(e.Key);
+        }
+        else
+        {
+            _keyRepeat.OnUp(e.Key);
+        }
+
+        if (FocusManager.GetFocusedElement() is TextBox)
+        {
+            return false;
+        }
+
+        return _shell.HandleKey(KeyMapping.ToKeyInput(e.Key, e.KeyModifiers, isDown, isRepeat, _os), FocusedPanelId());
+    }
+
+    // 文字入力以外のフォーカスがパネル（素材ブラウザなど）の中にあれば、そのモードID
+    private string? FocusedPanelId()
+    {
+        if (FocusManager.GetFocusedElement() is not Visual focused)
+        {
+            return null;
+        }
+
+        foreach (DockItem item in _dockItems.Values)
+        {
+            if (_shell.IsPanel(item.Module.Id) && (ReferenceEquals(item.View, focused) || item.View.IsVisualAncestorOf(focused)))
+            {
+                return item.Module.Id;
+            }
+        }
+
+        return null;
+    }
+
+    // 切り離したウィンドウで押したキーを、メイン画面へ渡す（処理済みのキーはクラスの受け取り口に届かない）
+    private static void OnFloatingKey(KeyEventArgs e, bool isDown)
+    {
+        if (s_current is { } main)
+        {
+            e.Handled = main.RouteKey(e, isDown);
+        }
+    }
+
+    // ---- 全画面・ウィンドウの位置 ----
+
+    /// <summary>
+    /// 全画面表示にする・やめる。全画面中はメニュー・ステータスバー・配置を隠し、表示中のモード画面だけを画面いっぱいに出す。
+    /// やめるときは前のウィンドウの状態に戻す。
+    /// </summary>
+    internal void ApplyFullScreen(bool fullScreen)
+    {
+        if (fullScreen == _isFullScreen)
+        {
+            return;
+        }
+
+        _isFullScreen = fullScreen;
+        MainMenu.IsVisible = !fullScreen;
+        StatusBar.IsVisible = !fullScreen;
+        WithDockSync(() =>
+        {
+            if (fullScreen)
+            {
+                _fullScreenDockable = DockLayoutBuilder.Find(_root, _shell.CurrentModeId);
+                Control? view = _fullScreenDockable?.View;
+                if (_fullScreenDockable is not null)
+                {
+                    _fullScreenDockable.View = null;
+                }
+
+                FullScreenHost.Content = view;
+                FullScreenHost.IsVisible = true;
+                DockHost.IsVisible = false;
+                _savedState = WindowState;
+                WindowState = WindowState.FullScreen;
+                return;
+            }
+
+            object? moved = FullScreenHost.Content;
+            FullScreenHost.Content = null;
+            FullScreenHost.IsVisible = false;
+            DockHost.IsVisible = true;
+            if (_fullScreenDockable is not null)
+            {
+                _fullScreenDockable.View = moved as Control;
+                _fullScreenDockable = null;
+            }
+
+            WindowState = _savedState;
+        });
+
+        if (!fullScreen)
+        {
+            ActivateDocument(_shell.CurrentModeId);
+        }
+    }
+
+    // 通常の状態のときだけ、位置と大きさ（論理ピクセル）を覚える
+    private void RememberNormalBounds()
+    {
+        if (WindowState == WindowState.Normal)
+        {
+            double scaling = DesktopScaling;
+            _normalBounds = new Rect(Position.X / scaling, Position.Y / scaling, ClientSize.Width, ClientSize.Height);
+        }
+    }
+
+    /// <summary>前回の位置に戻す（画面の外にはみ出すときは画面の中へ寄せる）。</summary>
+    internal void RestorePlacement(WindowPlacement? saved) =>
+        RestorePlacement(saved, VirtualScreen(Screens.All.Select(s => (s.Bounds, s.Scaling)).ToList()));
+
+    /// <summary>前回の位置に戻す（画面の範囲を指定する。範囲がわからなければ戻さない）。</summary>
+    internal void RestorePlacement(WindowPlacement? saved, Rect? screen)
+    {
+        if (screen is not Rect area)
+        {
+            return;
+        }
+
+        WindowPlacement? placement = WindowPlacementValidator.Validate(saved, area.X, area.Y, area.Width, area.Height);
+        if (placement is null)
+        {
+            return;
+        }
+
+        double scaling = DesktopScaling;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Position = new PixelPoint((int)Math.Round(placement.Left * scaling), (int)Math.Round(placement.Top * scaling));
+        Width = placement.Width;
+        Height = placement.Height;
+        _normalBounds = new Rect(placement.Left, placement.Top, placement.Width, placement.Height);
+        if (placement.Maximized)
+        {
+            WindowState = WindowState.Maximized;
+        }
+    }
+
+    /// <summary>今の位置（最大化中は「元に戻したときの位置」）。</summary>
+    internal WindowPlacement CapturePlacement()
+    {
+        RememberNormalBounds();
+        return new WindowPlacement
+        {
+            Left = _normalBounds.X,
+            Top = _normalBounds.Y,
+            Width = _normalBounds.Width,
+            Height = _normalBounds.Height,
+            Maximized = WindowState == WindowState.Maximized,
+        };
+    }
+
+    /// <summary>すべての画面（大きさは物理ピクセルと拡大率）を合わせた範囲（論理ピクセル）。画面の情報がなければ null。</summary>
+    internal static Rect? VirtualScreen(IReadOnlyList<(PixelRect Bounds, double Scaling)>? screens)
+    {
+        if (screens is null || screens.Count == 0)
+        {
+            return null;
+        }
+
+        Rect union = default;
+        bool first = true;
+        foreach ((PixelRect bounds, double rawScaling) in screens)
+        {
+            double scaling = rawScaling > 0 ? rawScaling : 1;
+            var rect = new Rect(bounds.X / scaling, bounds.Y / scaling, bounds.Width / scaling, bounds.Height / scaling);
+            union = first ? rect : union.Union(rect);
+            first = false;
+        }
+
+        return union;
+    }
+
+    /// <summary>ウィンドウのアイコンの場所</summary>
+    internal static readonly Uri IconUri = new("avares://MusicSoftware.App.Avalonia/Assets/app.ico");
+
+    /// <summary>アイコンを読む。読めなくても起動は続ける（null）。</summary>
+    internal static WindowIcon? LoadIcon(Uri uri)
+    {
+        try
+        {
+            return new WindowIcon(AssetLoader.Open(uri));
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+}

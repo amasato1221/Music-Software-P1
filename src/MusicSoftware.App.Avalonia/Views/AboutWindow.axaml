@@ -1,0 +1,24 @@
+<v:DialogWindow xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:v="using:MusicSoftware.App.Avalonia.Views"
+                xmlns:vm="using:MusicSoftware.Core.ViewModels"
+                x:Class="MusicSoftware.App.Avalonia.Views.AboutWindow"
+                x:DataType="vm:ShellViewModel"
+                Title="バージョン情報" Width="480" SizeToContent="Height" CanResize="False">
+    <StackPanel Margin="20">
+        <TextBlock Text="Music Software P1" FontSize="22" FontWeight="Bold" />
+        <TextBlock Margin="0,6,0,0">
+            <Run Text="バージョン " /><Run Text="{Binding AppVersion, Mode=OneWay}" />
+        </TextBlock>
+        <TextBlock Text="{Binding UpdateStatus}" Classes="dim" Margin="0,4,0,0" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+            <Button Content="更新を確認" Command="{Binding CheckUpdateCommand}" />
+        </StackPanel>
+        <Button x:Name="LinkButton" Classes="link" Margin="0,16,0,0" Padding="0" Background="Transparent" BorderThickness="0"
+                Foreground="{DynamicResource SystemAccentColor}" Cursor="Hand" Click="OnLinkClick" />
+        <GroupBox Header="使用しているライブラリ" Margin="0,12,0,0">
+            <TextBlock x:Name="LibrariesText" TextWrapping="Wrap" Classes="dim" />
+        </GroupBox>
+        <Button x:Name="CloseButton" Content="閉じる" IsCancel="True" IsDefault="True" HorizontalAlignment="Right" Margin="0,16,0,0" Click="OnCancel" />
+    </StackPanel>
+</v:DialogWindow>

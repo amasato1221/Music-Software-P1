@@ -201,7 +201,11 @@ public partial class App : Application
             _logger);
         _phoneImport.Coordinator.OnStartup();
 
-        var services = new AppServices(_audioOutput, _audioInput, _midiInput, _logger, _phoneImport);
+        var services = new AppServices(_audioOutput, _audioInput, _midiInput, _logger, _phoneImport)
+        {
+            Feedback = new MusicSoftware.App.Diagnostics.SentryFeedbackSender(_logger),
+            ReadLog = ReadTodayLog,
+        };
         mainWindow = new MainWindow(shell, factories, services);
         MainWindow = mainWindow;
         mainWindow.Show();
@@ -348,4 +352,14 @@ public sealed record AppServices(
     WasapiAudioInput AudioInput,
     NAudioMidiInput MidiInput,
     IAppLogger Logger,
-    MusicSoftware.App.PhoneImport.PhoneImportComponents PhoneImport);
+    MusicSoftware.App.PhoneImport.PhoneImportComponents PhoneImport)
+{
+    /// <summary>意見の送り先（null なら「意見・要望を送る」を出さない。画面プレビューのテストなど）</summary>
+    public MusicSoftware.Core.Feedback.IFeedbackSender? Feedback { get; init; }
+
+    /// <summary>今日のログを読む（意見に添える。読めなければ null）</summary>
+    public Func<string?> ReadLog { get; init; } = () => null;
+
+    /// <summary>この起動で送った意見の数</summary>
+    public MusicSoftware.Core.Feedback.FeedbackSession FeedbackSession { get; } = new();
+}

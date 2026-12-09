@@ -257,7 +257,7 @@ IOException・UnauthorizedAccessException・FormatException・InvalidDataExcepti
 
 - 行（C0）・分岐（C1）は自作のコード（`.cs` 1,503 行・分岐 360）すべてで 100%。カバレッジの表で 100% にならないのは、Avalonia が各 `.axaml` から自動で作る読み込み用のコード（分岐 50%）だけ。
 - 起動の入口（`Program`・`App.axaml.cs`・`PlatformFactory.Create`）は本物のデバイス・Velopack・OS の部品を作るため `ExcludeFromCodeCoverage` とし、中身の組み立ては `AppHost` に分けてテストした。WPF 版からリンクして使う部品（`CrashReporter`・`SentryFeedbackSender`・`VelopackUpdateClient`・`PhoneImportComponents`・`ShellBridge`）は WPF 版のテストで確認済みのため、ここでは数えない。
-- `dotnet build MusicSoftware.slnx --no-incremental -warnaserror` で警告 0。全体（Linux）：Core 1,013件・Audio 530件・Player 899件・Synth 236件・Sequencer 1,285件・Recorder 622件・Sampler 194件・AudioEdit 160件・Browser 168件・Platform.Mac 63件・Shared.Avalonia 124件・App.Avalonia 105件、すべて成功。
+- `dotnet build MusicSoftware.slnx --no-incremental -warnaserror` で警告 0。全体（Linux、main の PR #76 取り込み後）：Core 1,023件・Audio 530件・Player 909件・Synth 236件・Sequencer 1,285件・Recorder 622件・Sampler 194件・AudioEdit 160件・Browser 168件・Platform.Mac 63件・Shared.Avalonia 124件・App.Avalonia 105件、すべて成功。
 - ヘッドレスでは画面の切り替え（非アクティブ化）が起きないため、テストではウィンドウの非アクティブ化の通知を直接呼んで確かめた。
 
 #### 6.7.2 MenuGesture.From（`キーなし || Avalonia のキー名でない || 数字だけの名前` なら表記しない）

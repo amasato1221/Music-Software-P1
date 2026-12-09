@@ -75,13 +75,18 @@ public sealed class StemTrackConverterRegistry
 
     /// <summary>
     /// パートに使える方法。受け取り先が受け取れる種類だけを、そのパートの既定を先頭にして返す。
+    /// 既定が複数あるときは、後から登録した方を先にする（あとで足した方法が前の既定より優先される。
+    /// 受け取り先が後の方を受け取れなければ、前の既定が先頭になる）。既定でないものは登録順。
     /// </summary>
     public IReadOnlyList<IStemTrackConverter> ForStem(StemKind stem, Func<TrackImportKind, bool> canImport)
     {
         ArgumentNullException.ThrowIfNull(canImport);
         return _converters
-            .Where(c => canImport(c.OutputKind))
-            .OrderBy(c => c.IsDefaultFor(stem) ? 0 : 1)
+            .Select((c, index) => (Converter: c, Index: index, IsDefault: c.IsDefaultFor(stem)))
+            .Where(x => canImport(x.Converter.OutputKind))
+            .OrderBy(x => x.IsDefault ? 0 : 1)
+            .ThenBy(x => x.IsDefault ? -x.Index : x.Index)
+            .Select(x => x.Converter)
             .ToList();
     }
 
@@ -285,7 +290,8 @@ public sealed class AudioStemConverter : IStemTrackConverter
     public bool UsesAi => false;
 
     /// <inheritdoc />
-    public bool IsDefaultFor(StemKind stem) => false;
+    /// <remarks>ボーカルは声をそのまま使うのを既定にする（メロディの採譜より後に登録するので、こちらが先頭になる）。</remarks>
+    public bool IsDefaultFor(StemKind stem) => stem == StemKind.Vocals;
 
     /// <inheritdoc />
     public ImportedTrack Convert(StemConversionRequest request, IProgress<double>? progress, CancellationToken cancel)

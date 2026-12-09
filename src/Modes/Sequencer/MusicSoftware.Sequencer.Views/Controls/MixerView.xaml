@@ -156,6 +156,22 @@
                 <TextBlock Text="{Binding PageText}" Margin="6,0" />
                 <Button Content="▶" Command="{Binding NextPageCommand}" ToolTip="次の帯" />
             </StackPanel>
+
+            <!-- マスタリングの試聴（書き出しのマスタリング補助と同じ処理を再生音にかける。設定は書き出しと共有） -->
+            <StackPanel Orientation="Horizontal" Margin="16,0,0,0" DataContext="{Binding MasteringPreview}"
+                        Visibility="{Binding DataContext.HasMasteringPreview, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
+                <CheckBox Content="マスタリング試聴" IsChecked="{Binding IsEnabled}" VerticalAlignment="Center" FontWeight="Bold"
+                          ToolTip="書き出しのマスタリング補助と同じ処理を再生音にかけて聴く。オン／オフで聴き比べられる（メトロノームにはかけない）" />
+                <ComboBox ItemsSource="{Binding Characters}" SelectedItem="{Binding Character}" Width="90" Margin="8,0,0,0"
+                          ToolTip="キャラクター（書き出しダイアログと共通）" />
+                <TextBlock Text="かかり具合" Margin="8,0,4,0" />
+                <Slider Minimum="0" Maximum="100" Value="{Binding Amount, Delay=300}" Width="90" VerticalAlignment="Center"
+                        IsSnapToTickEnabled="True" TickFrequency="5" SmallChange="5" LargeChange="10" />
+                <TextBlock Text="{Binding AmountText}" Width="36" Margin="4,0,0,0" />
+                <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" Width="150" Margin="4,0,0,0"
+                          ToolTip="目標のラウドネス（書き出しダイアログと共通）" />
+                <TextBlock Text="{Binding Status}" Margin="8,0,0,0" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
+            </StackPanel>
         </WrapPanel>
 
         <!-- エフェクトのつまみ（帯のエフェクト名をクリックすると出る） -->

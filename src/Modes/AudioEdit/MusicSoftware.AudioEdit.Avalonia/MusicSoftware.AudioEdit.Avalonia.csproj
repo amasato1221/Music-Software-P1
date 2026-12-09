@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    オーディオ編集モードの Avalonia 版の画面（Windows・Mac 共通、Mac対応設計書 3.3）。
+    WPF 版（MusicSoftware.AudioEdit.Views）と同じ見た目・操作。ロジックは MusicSoftware.AudioEdit をそのまま使う。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MusicSoftware.AudioEdit.Avalonia</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <ProjectReference Include="..\MusicSoftware.AudioEdit\MusicSoftware.AudioEdit.csproj" />
+    <ProjectReference Include="..\..\..\MusicSoftware.Shared.Avalonia\MusicSoftware.Shared.Avalonia.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MusicSoftware.AudioEdit.Avalonia.Tests" />
+  </ItemGroup>
+</Project>

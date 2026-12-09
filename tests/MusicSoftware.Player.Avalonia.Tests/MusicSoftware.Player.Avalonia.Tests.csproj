@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    プレイヤーの Avalonia 版の画面のテスト。画面は Avalonia のヘッドレス（画面を出さない）で動かし、Skia で実際に描く。
+    Linux・Windows・Mac のどれでも動く。偽物の部品はプレイヤーのロジックのテストのものを共用する。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>MusicSoftware.Player.Avalonia.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="MusicSoftware.Tests.Fakes" />
+    <Using Include="MusicSoftware.Player.Tests.Fakes" />
+    <Using Include="MusicSoftware.Player.Tests.Download" />
+    <Using Include="MusicSoftware.Player.Tests.Separation" />
+    <Using Include="MusicSoftware.Player.Tests.Separation.Transcription" />
+    <Using Include="MusicSoftware.Shared.Avalonia.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Modes/Player/MusicSoftware.Player.Avalonia/MusicSoftware.Player.Avalonia.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- ヘッドレスの準備とテスト用ウィンドウ（共通部品のテストのものを共用） -->
+    <Compile Include="../MusicSoftware.Shared.Avalonia.Tests/Headless.cs" Link="Shared/Headless.cs" />
+    <Compile Include="../MusicSoftware.Shared.Avalonia.Tests/TestWindow.cs" Link="Shared/TestWindow.cs" />
+    <!-- プレイヤーのロジックのテストの偽物 -->
+    <Compile Include="../MusicSoftware.Player.Tests/Fakes/Fakes.cs" Link="Fakes/Fakes.cs" />
+    <Compile Include="../MusicSoftware.Player.Tests/Download/YouTubeFakes.cs" Link="Fakes/YouTubeFakes.cs" />
+    <Compile Include="../MusicSoftware.Player.Tests/Separation/SeparationFakes.cs" Link="Fakes/SeparationFakes.cs" />
+    <Compile Include="../MusicSoftware.Player.Tests/Separation/Transcription/TranscriptionFakes.cs" Link="Fakes/TranscriptionFakes.cs" />
+    <Compile Include="../Shared/TestAudioFiles.cs" Link="Fakes/TestAudioFiles.cs" />
+  </ItemGroup>
+</Project>

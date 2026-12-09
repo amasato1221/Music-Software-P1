@@ -1,0 +1,52 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dl="clr-namespace:MusicSoftware.Player.Download;assembly=MusicSoftware.Player"
+        xmlns:conv="clr-namespace:MusicSoftware.Player.Avalonia.Converters"
+        x:Class="MusicSoftware.Player.Avalonia.YouTubeImportWindow"
+        x:DataType="dl:YouTubeImportViewModel"
+        Title="URLから取り込み" Width="560" MinWidth="380" SizeToContent="Height"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner" CanResize="True">
+    <Window.Styles>
+        <Style Selector="Button">
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Padding" Value="10,3" />
+        </Style>
+    </Window.Styles>
+
+    <!-- 横スクロールは使わない（文は折り返し、ボタンの行は WrapPanel） -->
+    <StackPanel Margin="12">
+        <!-- 利用上の注意は初回の同意のあとは出さない（「ヘルプ → 利用上の注意」で読める） -->
+        <TextBlock Text="YouTube のリンク" Margin="0,0,0,2" />
+        <TextBox x:Name="UrlBox" Text="{Binding Url}" />
+        <TextBlock Text="{Binding UrlError}" Classes="error" TextWrapping="Wrap" Margin="0,2,0,0" />
+
+        <WrapPanel Margin="0,8,0,0">
+            <TextBlock Text="形式" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <ComboBox x:Name="FormatBox" ItemsSource="{Binding FormatChoices}" SelectedItem="{Binding Format}" MinWidth="140">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="dl:DownloadFormat">
+                        <TextBlock Text="{Binding Converter={x:Static conv:PlayerConverters.FormatName}}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="音声はプレイリストに追加、動画は保存のみ" Classes="dim" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap" />
+        </WrapPanel>
+
+        <TextBlock Text="保存先" Margin="0,8,0,2" />
+        <TextBlock Text="{Binding SaveFolder}" TextWrapping="Wrap" />
+        <WrapPanel>
+            <Button Content="保存先を変更…" Command="{Binding ChangeFolderCommand}" />
+            <Button Content="保存先を開く" Command="{Binding OpenFolderCommand}" />
+        </WrapPanel>
+
+        <WrapPanel Margin="0,10,0,0">
+            <Button Content="取り込む" Command="{Binding DownloadCommand}" IsDefault="True" FontWeight="Bold" />
+            <Button Content="中止" Command="{Binding CancelCommand}" />
+            <Button Content="yt-dlp を更新" Command="{Binding UpdateNowCommand}" ToolTip.Tip="YouTube 側の変更で取り込めなくなったときに押してください" />
+        </WrapPanel>
+
+        <ProgressBar Height="14" Margin="0,8,0,0" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay}" IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}" />
+        <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+        <TextBlock Text="{Binding VersionText}" Classes="dim" FontSize="11" Margin="0,8,0,0" />
+    </StackPanel>
+</Window>

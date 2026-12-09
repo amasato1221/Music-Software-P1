@@ -1,0 +1,64 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:tr="clr-namespace:MusicSoftware.Player.Separation.Transcription;assembly=MusicSoftware.Player"
+        x:Class="MusicSoftware.Player.Avalonia.StemToTracksWindow"
+        x:DataType="tr:StemToTracksViewModel"
+        Title="トラックに変換" Width="560" MinWidth="380" SizeToContent="Height"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner" CanResize="True">
+    <Window.Styles>
+        <Style Selector="Button">
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Padding" Value="10,3" />
+        </Style>
+    </Window.Styles>
+
+    <!-- 横スクロールは使わない（文は折り返し、ボタンの行は WrapPanel、パートの行は幅に合わせて伸び縮みする） -->
+    <StackPanel Margin="12">
+        <TextBlock Text="{Binding SongName, StringFormat=元の曲：{0}}" TextWrapping="Wrap" FontWeight="Bold" />
+        <TextBlock TextWrapping="Wrap" Classes="dim" Margin="0,4,0,8"
+                   Text="選んだパートを、シーケンサーの新しいトラックとして追加します（元に戻せます）。音符への変換は AI の推定なので、和音や音の重なりは取りこぼすことがあります。" />
+
+        <!-- パートごとの変換の方法 -->
+        <ItemsControl x:Name="RowList" ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="tr:StemTrackRowViewModel">
+                    <Grid Margin="0,2" ColumnDefinitions="96,*">
+                        <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1" MinWidth="120" HorizontalAlignment="Stretch" ItemsSource="{Binding Options}" SelectedItem="{Binding SelectedConverter}"
+                                  ToolTip.Tip="変換の方法">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="tr:IStemTrackConverter">
+                                    <TextBlock Text="{Binding DisplayName}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- テンポとグリッド -->
+        <WrapPanel Margin="0,10,0,0">
+            <TextBlock Text="テンポ (BPM)" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <TextBox x:Name="TempoBox" Text="{Binding Tempo, UpdateSourceTrigger=LostFocus}" Width="64" VerticalAlignment="Center" />
+            <Button Content="推定する" Command="{Binding EstimateTempoCommand}" ToolTip.Tip="ドラムのパート（なければ最初のパート）からテンポを推定します" />
+            <TextBlock Text="音符を揃える" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <ComboBox ItemsSource="{Binding GridOptions}" SelectedItem="{Binding Grid}" MinWidth="100" VerticalAlignment="Center">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="tr:GridOption">
+                        <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+        </WrapPanel>
+
+        <WrapPanel Margin="0,10,0,0">
+            <Button Content="シーケンサーへ送る" Command="{Binding SendCommand}" IsDefault="True" FontWeight="Bold" />
+            <Button Content="MIDI ファイルに保存…" Command="{Binding SaveMidiCommand}" ToolTip.Tip="音符にしたパートを標準 MIDI ファイル（.mid）に保存します" />
+            <Button Content="中止" Command="{Binding CancelCommand}" />
+            <Button x:Name="CloseButton" Content="閉じる" IsCancel="True" Click="OnClose" />
+        </WrapPanel>
+        <ProgressBar Height="14" Margin="0,8,0,0" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay}" />
+        <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+    </StackPanel>
+</Window>

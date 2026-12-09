@@ -1,0 +1,242 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
+             xmlns:c="using:MusicSoftware.Shared.Avalonia.Controls"
+             xmlns:sc="using:MusicSoftware.Synth.Avalonia.Controls"
+             xmlns:vm="using:MusicSoftware.Synth.ViewModels"
+             x:Class="MusicSoftware.Synth.Avalonia.Views.SynthView"
+             x:DataType="vm:SynthViewModel"
+             Focusable="True">
+    <!-- シンセサイザー画面（画面遷移図 M-02。WPF 版 SynthView.xaml と同じ並び。VST3 楽器の欄は Avalonia 版では出さない） -->
+    <UserControl.Styles>
+        <Style Selector="StackPanel.knobBox">
+            <Setter Property="Margin" Value="4,2" />
+            <Setter Property="Width" Value="68" />
+        </Style>
+        <Style Selector="TextBlock.knobLabel">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+        <Style Selector="TextBlock.knobValue">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.TextDim}" />
+        </Style>
+        <Style Selector="TextBlock.comboLabel">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Margin" Value="0,4,0,2" />
+        </Style>
+        <Style Selector="c|KnobControl">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="GroupBox ComboBox">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+    </UserControl.Styles>
+    <Grid RowDefinitions="Auto,*,130">
+        <!-- 上段：プリセット・オクターブ・コード演奏・MIDI（横幅に収まらないときは次の行へ折り返す。DAW 風のツールバーの帯） -->
+        <Border Grid.Row="0" Classes="toolbarBand" Padding="8,6">
+            <WrapPanel>
+                <TextBlock Text="プリセット" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <ComboBox x:Name="PresetBox" ItemsSource="{Binding PresetNames}" SelectedItem="{Binding SelectedPreset}" Width="180" />
+                <TextBlock x:Name="ModifiedMark" Text="＊編集中" Foreground="{x:Static t:ThemeBrushes.Warning}" VerticalAlignment="Center" Margin="6,0,0,0"
+                           IsVisible="{Binding IsModified}" />
+                <Button x:Name="SaveButton" Content="保存" Command="{Binding SavePresetCommand}" Margin="8,0,0,0" Padding="10,2" />
+                <Button x:Name="DeleteButton" Content="削除" Command="{Binding DeletePresetCommand}" Margin="4,0,0,0" Padding="10,2" />
+                <TextBlock Text="オクターブ" VerticalAlignment="Center" Margin="24,0,6,0" />
+                <Button x:Name="OctaveDownButton" Content="−" Command="{Binding OctaveDownCommand}" Width="24" MinWidth="24" Padding="0" ToolTip.Tip="オクターブを下げる（Z）" />
+                <TextBlock x:Name="OctaveText" Text="{Binding Octave}" VerticalAlignment="Center" Width="20" TextAlignment="Center" />
+                <Button x:Name="OctaveUpButton" Content="+" Command="{Binding OctaveUpCommand}" Width="24" MinWidth="24" Padding="0" ToolTip.Tip="オクターブを上げる（X）" />
+                <CheckBox x:Name="ChordCheck" Content="コード演奏" IsChecked="{Binding ChordEnabled}" VerticalAlignment="Center" Margin="24,0,6,0"
+                          ToolTip.Tip="オンにすると、押した鍵盤をルートにして選んだコードが鳴ります" />
+                <ComboBox x:Name="ChordTypeBox" ItemsSource="{x:Static vm:SynthViewModel.ChordTypeChoices}" DisplayMemberBinding="{ReflectionBinding Label}" SelectedValueBinding="{ReflectionBinding Value}"
+                          SelectedValue="{Binding ChordType}" Width="170" IsEnabled="{Binding ChordEnabled}" />
+                <ComboBox x:Name="ChordInversionBox" ItemsSource="{x:Static vm:SynthViewModel.ChordInversions}" DisplayMemberBinding="{ReflectionBinding Label}" SelectedValueBinding="{ReflectionBinding Value}"
+                          SelectedValue="{Binding ChordInversion}" Width="90" Margin="4,0,0,0" IsEnabled="{Binding ChordEnabled}" />
+                <TextBlock Text="{Binding CurrentChordName}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" Margin="8,0,0,0" MinWidth="60" />
+                <TextBlock Text="{Binding MidiStatus}" VerticalAlignment="Center" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="24,0,0,0" />
+            </WrapPanel>
+        </Border>
+
+        <!-- 中段：音作りのパラメーター（横幅に収まらないときは切替ボタンでページを切り替える。横スクロールはしない） -->
+        <c:SectionPager x:Name="Pager" Grid.Row="1">
+        <GroupBox Header="オシレーター" Margin="4">
+            <StackPanel>
+                <TextBlock Text="OSC1 波形" Classes="comboLabel" />
+                <ComboBox ItemsSource="{x:Static vm:SynthViewModel.OscWaveforms}" DisplayMemberBinding="{ReflectionBinding Label}" SelectedValueBinding="{ReflectionBinding Value}" SelectedValue="{Binding Osc1Waveform}" Margin="0,0,0,4" />
+                <TextBlock Text="OSC2 波形" Classes="comboLabel" />
+                <ComboBox ItemsSource="{x:Static vm:SynthViewModel.OscWaveforms}" DisplayMemberBinding="{ReflectionBinding Label}" SelectedValueBinding="{ReflectionBinding Value}" SelectedValue="{Binding Osc2Waveform}" Margin="0,0,0,4" />
+                <WrapPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="音程" Classes="knobLabel" />
+                        <c:KnobControl Minimum="-24" Maximum="24" DefaultValue="0" SmallChange="1" Value="{Binding Osc2Semitone, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding Osc2Semitone, StringFormat='{}{0:+0;-0;0} 半音'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="デチューン" Classes="knobLabel" />
+                        <c:KnobControl Minimum="-100" Maximum="100" DefaultValue="7" Value="{Binding Osc2Detune, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding Osc2Detune, StringFormat='{}{0:+0;-0;0} セント'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="ミックス" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding OscMix, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding OscMix, StringFormat='{}{0:P0}'}" Classes="knobValue" />
+                    </StackPanel>
+                </WrapPanel>
+            </StackPanel>
+        </GroupBox>
+        <GroupBox Header="フィルター" Margin="4">
+            <StackPanel>
+                <TextBlock Text="種類" Classes="comboLabel" />
+                <ComboBox ItemsSource="{x:Static vm:SynthViewModel.FilterModes}" DisplayMemberBinding="{ReflectionBinding Label}" SelectedValueBinding="{ReflectionBinding Value}" SelectedValue="{Binding FilterMode}" Margin="0,0,0,4" />
+                <WrapPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="カットオフ" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.86" Value="{Binding FilterCutoffKnob, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding FilterCutoff, StringFormat='{}{0:0} Hz'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="レゾナンス" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.2" Value="{Binding FilterResonance, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding FilterResonance, StringFormat='{}{0:P0}'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="エンベロープ量" Classes="knobLabel" />
+                        <c:KnobControl Minimum="-1" Maximum="1" DefaultValue="0" Value="{Binding FilterEnvAmount, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding FilterEnvAmount, StringFormat='{}{0:+0.00;-0.00;0}'}" Classes="knobValue" />
+                    </StackPanel>
+                </WrapPanel>
+                <TextBlock Text="フィルター ADSR" Classes="comboLabel" />
+                <WrapPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="A" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.3" Value="{Binding FilterAttackKnob, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding FilterAttack, StringFormat='{}{0:0.###} 秒'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="D" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.6" Value="{Binding FilterDecayKnob, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding FilterDecay, StringFormat='{}{0:0.###} 秒'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="S" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding FilterSustain, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding FilterSustain, StringFormat='{}{0:P0}'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="R" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.6" Value="{Binding FilterReleaseKnob, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding FilterRelease, StringFormat='{}{0:0.###} 秒'}" Classes="knobValue" />
+                    </StackPanel>
+                </WrapPanel>
+            </StackPanel>
+        </GroupBox>
+        <GroupBox Header="音量 ADSR・発音" Margin="4">
+            <StackPanel>
+                <WrapPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="A" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.3" Value="{Binding AmpAttackKnob, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding AmpAttack, StringFormat='{}{0:0.###} 秒'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="D" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.6" Value="{Binding AmpDecayKnob, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding AmpDecay, StringFormat='{}{0:0.###} 秒'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="S" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.8" Value="{Binding AmpSustain, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding AmpSustain, StringFormat='{}{0:P0}'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="R" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.6" Value="{Binding AmpReleaseKnob, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding AmpRelease, StringFormat='{}{0:0.###} 秒'}" Classes="knobValue" />
+                    </StackPanel>
+                </WrapPanel>
+                <TextBlock Text="発音" Classes="comboLabel" />
+                <ComboBox ItemsSource="{x:Static vm:SynthViewModel.VoiceModes}" DisplayMemberBinding="{ReflectionBinding Label}" SelectedValueBinding="{ReflectionBinding Value}" SelectedValue="{Binding VoiceMode}" Margin="0,0,0,4" />
+                <WrapPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="ポルタメント" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0" Maximum="2" DefaultValue="0" Value="{Binding Portamento, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding Portamento, StringFormat='{}{0:0.00} 秒'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="ベンド幅" Classes="knobLabel" />
+                        <c:KnobControl Minimum="1" Maximum="12" DefaultValue="2" SmallChange="1" Value="{Binding PitchBendRange, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding PitchBendRange, StringFormat='{}{0} 半音'}" Classes="knobValue" />
+                    </StackPanel>
+                </WrapPanel>
+            </StackPanel>
+        </GroupBox>
+        <GroupBox Header="LFO" Margin="4">
+            <StackPanel>
+                <TextBlock Text="波形" Classes="comboLabel" />
+                <ComboBox ItemsSource="{x:Static vm:SynthViewModel.LfoWaveforms}" DisplayMemberBinding="{ReflectionBinding Label}" SelectedValueBinding="{ReflectionBinding Value}" SelectedValue="{Binding LfoWaveform}" Margin="0,0,0,4" />
+                <TextBlock Text="適用先" Classes="comboLabel" />
+                <ComboBox ItemsSource="{x:Static vm:SynthViewModel.LfoTargets}" DisplayMemberBinding="{ReflectionBinding Label}" SelectedValueBinding="{ReflectionBinding Value}" SelectedValue="{Binding LfoTarget}" Margin="0,0,0,4" />
+                <WrapPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="速さ" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.8" Value="{Binding LfoRateKnob, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding LfoRate, StringFormat='{}{0:0.00} Hz'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="深さ" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0" Value="{Binding LfoDepth, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding LfoDepth, StringFormat='{}{0:P0}'}" Classes="knobValue" />
+                    </StackPanel>
+                </WrapPanel>
+            </StackPanel>
+        </GroupBox>
+        <GroupBox Header="アルペジエーター" Margin="4">
+            <StackPanel>
+                <CheckBox Content="アルペジエーターを使う" IsChecked="{Binding ArpEnabled}" Margin="0,0,0,4" />
+                <TextBlock Text="並び順" Classes="comboLabel" />
+                <ComboBox ItemsSource="{x:Static vm:SynthViewModel.ArpModes}" DisplayMemberBinding="{ReflectionBinding Label}" SelectedValueBinding="{ReflectionBinding Value}" SelectedValue="{Binding ArpMode}" Margin="0,0,0,4" />
+                <TextBlock Text="音符" Classes="comboLabel" />
+                <ComboBox ItemsSource="{x:Static vm:SynthViewModel.ArpDivisions}" DisplayMemberBinding="{ReflectionBinding Label}" SelectedValueBinding="{ReflectionBinding Value}" SelectedValue="{Binding ArpStepsPerBeat}" Margin="0,0,0,4" />
+                <WrapPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="テンポ" Classes="knobLabel" />
+                        <c:KnobControl Minimum="40" Maximum="300" DefaultValue="120" SmallChange="1" Value="{Binding ArpTempo, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding ArpTempo, StringFormat='{}{0:0} BPM'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="オクターブ" Classes="knobLabel" />
+                        <c:KnobControl Minimum="1" Maximum="3" DefaultValue="1" SmallChange="1" Value="{Binding ArpOctaves, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding ArpOctaves, StringFormat='{}{0}'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="ゲート" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0.1" Maximum="1" DefaultValue="0.5" Value="{Binding ArpGate, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding ArpGate, StringFormat='{}{0:P0}'}" Classes="knobValue" />
+                    </StackPanel>
+                </WrapPanel>
+            </StackPanel>
+        </GroupBox>
+        <GroupBox Header="マスター" Margin="4">
+            <StackPanel>
+                <WrapPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="音量" Classes="knobLabel" />
+                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.7" Value="{Binding MasterVolume, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding MasterVolume, StringFormat='{}{0:P0}'}" Classes="knobValue" />
+                    </StackPanel>
+                </WrapPanel>
+                <TextBlock Text="オシロスコープ" Classes="comboLabel" />
+                <sc:ScopeView x:Name="Scope" Samples="{Binding ScopeSamples}" Height="90" MinWidth="160" />
+            </StackPanel>
+        </GroupBox>
+        </c:SectionPager>
+
+        <!-- 下段：画面の鍵盤（3オクターブ） -->
+        <c:PianoKeyboardView x:Name="PianoKeys" Grid.Row="2" Margin="8,4,8,8"
+                             LowestNote="{Binding KeyboardLowestNote}" OctaveCount="3"
+                             PressedNotes="{Binding PressedNotes}" />
+    </Grid>
+</UserControl>

@@ -1,0 +1,156 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
+             xmlns:c="using:MusicSoftware.Shared.Avalonia.Controls"
+             xmlns:vm="using:MusicSoftware.AudioEdit.ViewModels"
+             xmlns:pages="using:MusicSoftware.AudioEdit.Pages"
+             xmlns:timing="using:MusicSoftware.AudioEdit.Timing"
+             xmlns:tv="using:MusicSoftware.AudioEdit.Avalonia.Timing"
+             xmlns:pitch="using:MusicSoftware.AudioEdit.Pitch"
+             xmlns:pitchViews="using:MusicSoftware.AudioEdit.Avalonia.Pitch"
+             x:Class="MusicSoftware.AudioEdit.Avalonia.AudioEditView"
+             x:DataType="vm:AudioEditViewModel"
+             Focusable="True">
+    <!-- オーディオ編集画面（画面遷移図 M-06、Avalonia 版）。上：ファイル・保存、中：波形と試聴、下：切替ページ（タイミング／音程） -->
+    <UserControl.Styles>
+        <Style Selector="TextBlock.label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="12,0,6,0" />
+        </Style>
+        <Style Selector="TextBlock.group">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+        <Style Selector="TextBlock.inline">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+        </Style>
+        <Style Selector="TextBox.number">
+            <Setter Property="Width" Value="64" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <!-- この画面のボタン（WPF 版と同じ余白。小さいボタンは最小幅を外す） -->
+        <Style Selector="Button">
+            <Setter Property="Padding" Value="10,2" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+            <Setter Property="MinWidth" Value="0" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.DataTemplates>
+        <!-- ページ「タイミング」（テンポ検出・打点・クオンタイズ・伸縮） -->
+        <DataTemplate DataType="timing:TimingPageViewModel" x:DataType="timing:TimingPageViewModel">
+            <Grid Margin="4" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+                <WrapPanel Grid.Row="0" Margin="0,2">
+                    <TextBlock Text="テンポ" Classes="group" />
+                    <TextBlock Text="検出" Classes="inline" />
+                    <TextBlock Text="{Binding DetectedText}" VerticalAlignment="Center" Foreground="{x:Static t:ThemeBrushes.Accent}" Margin="0,0,12,0" />
+                    <TextBlock Text="テンポ" Classes="inline" />
+                    <TextBox Text="{Binding Bpm, StringFormat=0.0}" Classes="number" ToolTip.Tip="グリッドの元になるテンポ（20～300 BPM）" />
+                    <Button Content="½" Command="{Binding HalveTempoCommand}" Margin="4,0,0,0" ToolTip.Tip="テンポを半分にする" />
+                    <Button Content="×2" Command="{Binding DoubleTempoCommand}" ToolTip.Tip="テンポを倍にする" />
+                    <TextBlock Text="最初の拍" VerticalAlignment="Center" Margin="12,0,4,0" />
+                    <TextBox Text="{Binding FirstBeatSeconds, StringFormat=0.000}" Classes="number" ToolTip.Tip="最初の拍の位置（秒）" />
+                    <TextBlock Text="秒" VerticalAlignment="Center" Margin="2,0,4,0" />
+                    <Button Content="検出した値に戻す" Command="{Binding RedetectCommand}" />
+                </WrapPanel>
+                <WrapPanel Grid.Row="1" Margin="0,2">
+                    <TextBlock Text="打点" Classes="group" />
+                    <TextBlock Text="感度" Classes="inline" />
+                    <Slider Value="{Binding Sensitivity, Delay=300}" Minimum="0" Maximum="1" Width="120" VerticalAlignment="Center"
+                            ToolTip.Tip="大きいほど小さな音の頭も拾う（変えると印を検出し直します）" />
+                    <TextBlock Text="{Binding MarkerSummary}" VerticalAlignment="Center" Margin="12,0" />
+                    <Button Content="選んだ印を元の位置に" Command="{Binding ResetSelectedCommand}" />
+                    <Button Content="選んだ印を消す" Command="{Binding RemoveSelectedCommand}" ToolTip.Tip="Delete キーでも消せます" />
+                </WrapPanel>
+                <WrapPanel Grid.Row="2" Margin="0,2">
+                    <TextBlock Text="クオンタイズ" Classes="group" />
+                    <TextBlock Text="グリッド" Classes="inline" />
+                    <ComboBox ItemsSource="{Binding GridChoices}" SelectedItem="{Binding SelectedGrid}" Width="80">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="timing:GridChoice">
+                                <TextBlock Text="{Binding Name}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <CheckBox Content="3連符" IsChecked="{Binding Triplet}" VerticalAlignment="Center" Margin="8,0" />
+                    <TextBlock Text="強さ" VerticalAlignment="Center" Margin="4,0" />
+                    <Slider Value="{Binding StrengthPercent}" Minimum="0" Maximum="100" Width="100" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding StrengthPercent, StringFormat={}{0:0}%}" VerticalAlignment="Center" Width="40" Margin="4,0" />
+                    <Button Content="クオンタイズ" Command="{Binding QuantizeCommand}" ToolTip.Tip="選んだ印（なければ全部）をグリッドへ寄せる" />
+                </WrapPanel>
+                <WrapPanel Grid.Row="3" Margin="0,2">
+                    <TextBlock Text="伸縮" Classes="group" />
+                    <TextBlock Text="長さ" Classes="inline" />
+                    <Slider Value="{Binding LengthPercent}" Minimum="50" Maximum="200" Width="120" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding LengthPercent, StringFormat={}{0:0.0}%}" VerticalAlignment="Center" Width="50" Margin="4,0" />
+                    <TextBlock Text="合わせるテンポ" VerticalAlignment="Center" Margin="8,0,4,0" />
+                    <TextBox Text="{Binding TargetBpm, StringFormat=0.0}" Classes="number" ToolTip.Tip="例：シーケンサーの曲のテンポ" />
+                    <Button Content="このテンポに合わせる" Command="{Binding MatchTempoCommand}" Margin="4,0" />
+                    <TextBlock VerticalAlignment="Center" Margin="8,0">
+                        <Run Text="伸縮後のテンポ" />
+                        <Run Text="{Binding ResultBpm, StringFormat=0.0, Mode=OneWay}" />
+                        <Run Text="BPM" />
+                    </TextBlock>
+                    <Button Content="すべて元に戻す" Command="{Binding ResetAllCommand}" Margin="8,0,0,0" ToolTip.Tip="印の移動と伸縮をすべて取り消す" />
+                </WrapPanel>
+                <tv:TimingEditorView Grid.Row="4" Margin="0,4,0,0" MinHeight="120" Page="{Binding}" />
+                <WrapPanel Grid.Row="5" Margin="0,4,0,0">
+                    <Button Content="全体を表示" Command="{Binding ShowAllCommand}" />
+                    <TextBlock Foreground="{x:Static t:ThemeBrushes.TextDim}" VerticalAlignment="Center" Margin="8,0" TextWrapping="Wrap"
+                               Text="{x:Static tv:TimingEditorView.HelpText}" />
+                </WrapPanel>
+            </Grid>
+        </DataTemplate>
+        <!-- 準備中のページ -->
+        <DataTemplate DataType="pages:PlaceholderEditPage" x:DataType="pages:PlaceholderEditPage">
+            <TextBlock Text="{Binding Message}" Margin="16" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" />
+        </DataTemplate>
+        <!-- 音程ページ -->
+        <DataTemplate DataType="pitch:PitchEditPage">
+            <pitchViews:PitchEditView />
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
+    <Grid RowDefinitions="Auto,110,Auto,*">
+        <!-- 上段：開く・保存・最初に戻す（横幅に収まらないときは折り返す） -->
+        <Border Grid.Row="0" Classes="toolbarBand" Padding="8,6">
+            <WrapPanel>
+                <Button Content="開く…" Command="{Binding OpenCommand}" ToolTip.Tip="WAV・MP3 などの音声ファイルを開く（10 分まで）" />
+                <TextBlock Text="{Binding FileName}" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,0,0" />
+                <TextBlock Text="長さ" Classes="label" />
+                <TextBlock Text="{Binding DurationText}" VerticalAlignment="Center" />
+                <TextBlock x:Name="DirtyMark" Text="＊未保存" Foreground="{x:Static t:ThemeBrushes.Warning}" VerticalAlignment="Center" Margin="8,0,0,0"
+                           IsVisible="{Binding IsDirty}" />
+                <Button Content="WAV で保存…" Command="{Binding SaveAsCommand}" Margin="16,0,4,0"
+                        ToolTip.Tip="編集した音を新しい WAV ファイルに保存（元のファイルは変えません）" />
+                <Button Content="最初に戻す" Command="{Binding RevertCommand}" ToolTip.Tip="すべての編集を捨てて、開いたときの音に戻す" />
+                <TextBlock x:Name="BusyText" Text="{Binding BusyMessage}" Foreground="{x:Static t:ThemeBrushes.Accent}" VerticalAlignment="Center" Margin="8,0,0,0"
+                           IsVisible="{Binding IsBusy}" />
+            </WrapPanel>
+        </Border>
+
+        <!-- 波形（クリックで再生位置を移動） -->
+        <c:WaveformView Grid.Row="1" Margin="8,0" Peaks="{Binding Peaks}" Progress="{Binding Progress}" SeekCommand="{Binding SeekCommand}" />
+
+        <!-- 試聴と確定 -->
+        <WrapPanel Grid.Row="2" Margin="8,6">
+            <Button Content="▶ 試聴（編集後）" Command="{Binding PlayCommand}" ToolTip.Tip="今のページの編集をかけた音を鳴らす（Space）" />
+            <Button Content="▶ 試聴（編集前）" Command="{Binding PlayOriginalCommand}" ToolTip.Tip="編集をかける前の音を鳴らす" />
+            <Button Content="■ 停止" Command="{Binding StopCommand}" />
+            <TextBlock Text="{Binding PositionText}" VerticalAlignment="Center" Margin="8,0,0,0" />
+            <Button Content="編集を確定" Command="{Binding ApplyCommand}" Margin="16,0,4,0"
+                    ToolTip.Tip="今のページの編集を音に書き込む（別のページで続けて編集できます）" />
+        </WrapPanel>
+
+        <!-- 切替ページ（タイミング／音程） -->
+        <TabControl x:Name="PageTabs" Grid.Row="3" Margin="8,0,8,8" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}">
+            <TabControl.ItemTemplate>
+                <DataTemplate x:DataType="pages:IAudioEditPage">
+                    <TextBlock Text="{Binding Title}" />
+                </DataTemplate>
+            </TabControl.ItemTemplate>
+        </TabControl>
+    </Grid>
+</UserControl>

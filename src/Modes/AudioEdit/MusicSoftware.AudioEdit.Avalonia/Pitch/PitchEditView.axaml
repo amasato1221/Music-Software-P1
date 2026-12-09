@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pitch="using:MusicSoftware.AudioEdit.Pitch"
+             xmlns:local="using:MusicSoftware.AudioEdit.Avalonia.Pitch"
+             x:Class="MusicSoftware.AudioEdit.Avalonia.Pitch.PitchEditView"
+             x:DataType="pitch:PitchEditPage"
+             Focusable="True">
+    <!-- 音程ページ（Flex Pitch 風、Avalonia 版）。上：説明と一括操作、中：ピアノロール、下：選んだ音の編集 -->
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="Up" Command="{Binding ShiftUpCommand}" />
+        <KeyBinding Gesture="Down" Command="{Binding ShiftDownCommand}" />
+    </UserControl.KeyBindings>
+    <UserControl.Styles>
+        <Style Selector="Button">
+            <Setter Property="Padding" Value="10,2" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+            <Setter Property="MinWidth" Value="0" />
+        </Style>
+        <Style Selector="TextBlock.label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="12,0,6,0" />
+        </Style>
+    </UserControl.Styles>
+    <Grid Margin="4" RowDefinitions="Auto,*,Auto">
+        <!-- 説明と一括操作（横幅に収まらないときは折り返す） -->
+        <WrapPanel Grid.Row="0" Margin="0,0,0,4">
+            <Button Content="すべて正しい音に寄せる" Command="{Binding CorrectAllCommand}"
+                    ToolTip.Tip="すべての音の中心を、一番近い半音の位置へ 100% 寄せる" />
+            <Button Content="すべて元に戻す" Command="{Binding ResetAllCommand}" />
+            <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap" />
+        </WrapPanel>
+
+        <!-- ピアノロール -->
+        <local:PitchRollView x:Name="Roll" Grid.Row="1" MinHeight="160" Page="{Binding}" />
+
+        <!-- 選んだ音の編集（音を選んでいないときは操作できない） -->
+        <WrapPanel x:Name="SelectionPanel" Grid.Row="2" Margin="0,6,0,0" IsEnabled="{Binding HasSelection}">
+            <TextBlock Text="元の音" Classes="label" Margin="0,0,6,0" />
+            <TextBlock Text="{Binding SelectedNote.OriginalText, FallbackValue=－}" VerticalAlignment="Center" MinWidth="110" />
+            <TextBlock Text="目標" Classes="label" />
+            <TextBlock Text="{Binding SelectedNote.TargetName, FallbackValue=－}" VerticalAlignment="Center" FontWeight="Bold" MinWidth="36" />
+            <Button Content="▲ 半音上" Command="{Binding ShiftUpCommand}" ToolTip.Tip="選んだ音を半音上げる（↑キー）" Margin="8,0,4,0" />
+            <Button Content="▼ 半音下" Command="{Binding ShiftDownCommand}" ToolTip.Tip="選んだ音を半音下げる（↓キー）" />
+            <TextBlock Text="正しい音に寄せる" Classes="label" />
+            <Slider Width="120" Minimum="0" Maximum="100" VerticalAlignment="Center" SmallChange="5" LargeChange="25"
+                    Value="{Binding SelectedNote.CorrectionPercent, FallbackValue=0}"
+                    ToolTip.Tip="0% で元のまま、100% で音の中心がちょうど半音の位置になる" />
+            <TextBlock Text="{Binding SelectedNote.CorrectionPercent, StringFormat={}{0:0}%, FallbackValue=－}" VerticalAlignment="Center" MinWidth="40" Margin="4,0,0,0" />
+            <TextBlock Text="ビブラート" Classes="label" />
+            <Slider Width="120" Minimum="0" Maximum="200" VerticalAlignment="Center" SmallChange="10" LargeChange="50"
+                    Value="{Binding SelectedNote.VibratoPercent, FallbackValue=100}"
+                    ToolTip.Tip="音程の揺れの大きさ。100% で元のまま、0% で揺れなし、200% で 2 倍" />
+            <TextBlock Text="{Binding SelectedNote.VibratoPercent, StringFormat={}{0:0}%, FallbackValue=－}" VerticalAlignment="Center" MinWidth="40" Margin="4,0,0,0" />
+            <Button Content="この音を元に戻す" Command="{Binding ResetSelectedCommand}" Margin="12,0,4,0" />
+        </WrapPanel>
+    </Grid>
+</UserControl>

@@ -25,6 +25,10 @@
     <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CHANGELOG.md" Link="CHANGELOG.md" />
   </ItemGroup>
   <ItemGroup>
+    <!-- 生楽器の音源（GeneralUser GS、GM 音色）。アプリと同じフォルダの SoundFonts に置く（出どころは Assets/SoundFonts/CREDITS.md） -->
+    <Content Include="Assets\SoundFonts\**\*" Link="SoundFonts\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Velopack" />
     <PackageReference Include="Sentry" />
     <!-- スマホから取り込みの QR コード（MIT ライセンス） -->

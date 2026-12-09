@@ -80,7 +80,14 @@ public sealed class PlayerModeViewFactory : IModeViewFactory
     private static (StemTrackConverterRegistry, TranscriptionServices) CreateTrackConversion()
     {
         string modelPath = Path.Combine(AppContext.BaseDirectory, "Models", "BasicPitch", BasicPitch.ModelFileName);
-        var services = new TranscriptionServices { OpenNoteModel = () => OnnxBasicPitchModel.Open(modelPath) };
+        // 生楽器の音源（App が楽器の作成元につなぐものと同じファイル）。見出しだけを読むので軽い。読めなければ内蔵の音色にする
+        var soundFont = new MusicSoftware.Audio.SoundFonts.SoundFontBank(
+            Path.Combine(AppContext.BaseDirectory, "SoundFonts", "GeneralUser-GS.sf2"));
+        var services = new TranscriptionServices
+        {
+            OpenNoteModel = () => OnnxBasicPitchModel.Open(modelPath),
+            IsPresetAvailable = soundFont.Contains,
+        };
         return (StemTrackConverterRegistry.CreateDefault(services), services);
     }
 

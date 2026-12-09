@@ -1,4 +1,5 @@
 using System.Text;
+using MusicSoftware.Audio.SoundFonts;
 using MusicSoftware.Sequencer.Drums;
 using MusicSoftware.Sequencer.Model;
 using NAudio.Midi;
@@ -92,7 +93,10 @@ public static class MidiFileConverter
         return new MidiImportResult(project, skipped);
     }
 
-    /// <summary>MIDI ファイル（Type 1）として書き出す。音声トラックは MIDI にできないので書かない。</summary>
+    /// <summary>
+    /// MIDI ファイル（Type 1）として書き出す。音声トラックは MIDI にできないので書かない。
+    /// GM 音色（「GM: 」「GMドラム: 」）のトラックは音色番号（プログラムチェンジ）も書く。
+    /// </summary>
     public static void Export(SequencerProject project, Stream stream)
     {
         ArgumentNullException.ThrowIfNull(project);
@@ -111,10 +115,21 @@ public static class MidiFileConverter
         for (int i = 0; i < midiTracks.Count; i++)
         {
             SequencerTrack track = midiTracks[i];
-            int channel = track.IsDrum ? DrumChannel : MelodicChannels[melodic++ % MelodicChannels.Length];
+            bool hasGm = GmPresets.TryParse(track.InstrumentPreset, out GmPreset gm);
+
+            // GM のドラムキットを選んだトラックは、ドラムの印が無くてもドラムのチャンネルにする
+            bool drumChannel = track.IsDrum || (hasGm && gm.IsDrumKit);
+            int channel = drumChannel ? DrumChannel : MelodicChannels[melodic++ % MelodicChannels.Length];
             int index = i + 1;
             collection.AddTrack();
             collection.AddEvent(new TextEvent(string.Empty, MetaEventType.SequenceTrackName, 0) { Data = Encoding.UTF8.GetBytes(track.Name) }, index);
+
+            // GM 音色なら音色番号を書く（他のソフトでも同じ楽器で鳴るように）。ドラムのチャンネルにはキットだけを書く
+            if (hasGm && gm.IsDrumKit == drumChannel)
+            {
+                collection.AddEvent(new PatchChangeEvent(0, channel, gm.Number), index);
+            }
+
             collection.AddEvent(new ControlChangeEvent(0, channel, MidiController.MainVolume, ToMidi(track.Volume)), index);
             collection.AddEvent(new ControlChangeEvent(0, channel, MidiController.Pan, ToMidi(track.Pan)), index);
             foreach (NoteEvent note in track.Notes.OrderBy(n => n.StartTick))

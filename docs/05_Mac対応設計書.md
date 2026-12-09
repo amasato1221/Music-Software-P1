@@ -3,10 +3,10 @@
 | 項目 | 内容 |
 |---|---|
 | 文書番号 | DOC-07 |
-| 版数 | 1.1 |
+| 版数 | 1.2 |
 | 作成日 | 2026-12-09 |
 | 対象 | Mac 版の追加（Windows・Mac の両方のインストーラーを用意する） |
-| 関連文書 | [01_基本設計書](01_基本設計書.md) / [02_詳細設計書](02_詳細設計書.md) / [リリース手順](リリース手順.md) / [インストール手順](インストール手順.md) |
+| 関連文書 | [01_基本設計書](01_基本設計書.md) / [02_詳細設計書](02_詳細設計書.md) / [リリース手順](リリース手順.md) / [インストール手順](インストール手順.md) / [インストール手順 Mac 版](インストール手順_Mac.md) |
 
 ---
 
@@ -140,9 +140,11 @@ Mac には MP3 を作る仕組みが入っていない。次のどちらかに�
 |---|---|
 | yt-dlp | 公式の `yt-dlp_macos`（Apple シリコン・Intel 両用） |
 | Deno | 公式の macOS 用（arm64 / x64） |
-| ffmpeg | LGPL 版の Mac 用の配布元を段階4で確認する。安全に入手できない場合は、Mac 版の YouTube 取り込みを「音声のみ・変換なし」に絞るか後回しにする（本人に確認） |
+| ffmpeg | Mac 用の LGPL 版の配布元がない（Windows で使う BtbN の配布は Windows・Linux のみ）ため、ffmpeg.org の公式ソース（`ffmpeg-<版>.tar.xz`）を FFmpeg のリリース署名鍵（指紋を固定）で確かめてから、`build/build-ffmpeg-mac.sh` で組み立てる（2026-12-09 本人決定）。GPL・nonfree を無効、外部ライブラリの自動検出を止め（ランナーの Homebrew の GPL 部品が入らないように）、静的リンクで ffmpeg・ffprobe だけを作る。できあがりの license 行が LGPL でなければ止める |
 
-取得スクリプトは `build/Get-YouTubeTools.ps1` を変えず、Mac 用の `build/get-youtube-tools-mac.sh` を新しく作る。
+取得スクリプトは `build/Get-YouTubeTools.ps1` を変えず、Mac 用の `build/get-youtube-tools-mac.sh` を新しく作る（yt-dlp・Deno は公式のチェックサムで確認、ffmpeg は上の組み立て結果を置く）。実行ファイル名は Mac では拡張子なし（`YouTubeToolPaths.FromFolders` に OS を渡す。省くと Windows の名前）。
+
+Mac の ffmpeg には MP3 の作成部品（LAME）を入れないため、YouTube 取り込みの「音声（MP3）」は Mac では使えない（M4A・MP4 は使える）。
 
 ### 3.7 データの保存場所
 
@@ -160,7 +162,7 @@ CoreMIDI を直接呼ぶ（追加の同梱物なし）。届いたパケット�
 
 ### 3.9 マイクの許可（Mac）
 
-macOS は録音の前にマイクの使用許可を利用者に求める。アプリの Info.plist に `NSMicrophoneUsageDescription`（使う理由の文）がないと許可を求められず録音できないため、段階4のパッケージ作成で入れる。
+macOS は録音の前にマイクの使用許可を利用者に求める。アプリの Info.plist に `NSMicrophoneUsageDescription`（使う理由の文）がないと許可を求められず録音できないため、段階4のパッケージ作成で入れる。Info.plist は `build/mac/Info.plist.template` から `build/mac/make-info-plist.sh` が版数と実行ファイル名を入れて作り、`vpk pack --plist` に渡す。さらに、署名（Hardened Runtime）のもとでマイクを使うには権限 `com.apple.security.device.audio-input` が要り、vpk の既定の権限には含まれないため、`build/mac/MusicSoftware.entitlements` を `--signEntitlements` に渡す。
 
 ### 3.11 AI の実行（ONNX Runtime、Intel Mac）
 
@@ -187,7 +189,7 @@ macOS は録音の前にマイクの使用許可を利用者に求める。ア�
 | VST3 プラグイン（TONE3000 等） | 最初は外す（メニューに「Mac では未対応」と出す。`UnsupportedVst3Host` を使う） | Mac の VST3 は読み込み方とプラグイン画面の出し方が Windows と全く違い、別に作る必要がある。要望があれば後から追加する |
 | 楽譜の印刷 | 「PDF に書き出す」に変える（PDF を開いて Mac の印刷機能で印刷できる） | Avalonia には印刷機能がない。Windows も段階5で同じ方式になる |
 | MP3 書き出し | 3.5 の案A/案B（本人確認） | Mac に MP3 作成機能がない |
-| YouTube 取り込み | 3.6 のとおり ffmpeg 次第 | Mac 用 LGPL 版 ffmpeg の入手先が未確認 |
+| YouTube 取り込み | 「音声（MP3）」だけ使えない（M4A・MP4 は使える） | 3.6 のとおり ffmpeg に MP3 の作成部品を入れないため |
 | VC++ ランタイムの確認 | 行わない | Mac では不要 |
 
 上記以外（プレイヤー、シンセ、シーケンサー、録音・エフェクト、サンプラー、オーディオ編集、素材ブラウザ、パート分離、スマホ取り込み、クラッシュ報告、自動更新）は Windows と同じに使えるようにする。
@@ -225,7 +227,26 @@ macOS は録音の前にマイクの使用許可を利用者に求める。ア�
 | まとめ | `vpk pack`（Setup.exe・更新パッケージ） | `vpk pack`（.app を含む .pkg またはそのまま開ける .zip・更新パッケージ）。.app にはアドホック署名（無料、Apple シリコンで動かすのに必要）だけを付ける |
 | 置き場所 | 同じ GitHub Release に両 OS のファイルを並べる（版数は共通） | 同左 |
 
-Velopack は Mac の未署名パッケージの扱い（.pkg が作れるか、更新が通るか）を段階4で実際に確かめ、.pkg が使えない場合は .zip で配布する。
+段階4の調査で分かったこと（vpk 1.2.161）:
+
+- Mac の `vpk pack` は macOS の上でしか動かない（Linux からは upload・download だけ使える）。そのため Mac 用は macOS のランナーで作る。
+- 証明書を指定しないと vpk は署名をしない。アドホック署名は `--signAppIdentity "-"`（codesign の「-」）で付ける。公証（`--notaryProfile`）は指定しない。
+- `--plist` で独自の Info.plist を使える（`--bundleId` とは一緒に使えない）。`--icon` には .icns が要る（`build/mac/MusicSoftware.icns`、アプリのアイコンの SVG から作成）。
+- 出来上がるのは、インストーラー（`<packId>-<チャネル>-Setup.pkg`）、そのまま開ける .zip（`-Portable.zip`）、更新パッケージ。利用者には .pkg を案内する（.pkg で入れたアプリには「確認できません」の印が付かないため、許可は .pkg を開くときの1回で済む見込み）。
+
+Intel 用はランナー macos-15-intel（2027年8〜秋に終了予定）で作る。終了後は Apple シリコンのランナーから `-r osx-x64` で発行し、ffmpeg はクロスコンパイル（`build/build-ffmpeg-mac.sh --arch x86_64`）で作る（Intel 上でのテストはできなくなる）。
+
+### 6.3 更新のチャネル
+
+Velopack のチャネルは OS・CPU で中身が違うものを分ける。Mac は Intel 用と Apple シリコン用でチャネルを分け、それぞれに安定版と開発者版を用意する（`UpdateChannelPolicy.GetFeed(系統, OS, CPU)`）。Windows のチャネル名は今までと同じ。
+
+| | 安定版 | 開発者版 |
+|---|---|---|
+| Windows | `win` | `dev` |
+| Mac（Intel） | `osx-x64` | `osx-x64-dev` |
+| Mac（Apple シリコン） | `osx-arm64` | `osx-arm64-dev` |
+
+Intel 用のアプリを Apple シリコンの Mac で（Rosetta で）動かしている場合は、アプリの CPU（Intel）で判断し、Intel 用のまま更新する。安定版は各 OS・CPU の安定版と開発者版の両方のチャネルに入れる（Windows と同じ考え方）。
 
 ### 6.2 署名なしの影響（Mac）
 
@@ -255,7 +276,7 @@ Velopack は Mac の未署名パッケージの扱い（.pkg が作れるか、�
 |---|---|---|
 | U-01 | 利用者の Mac のチップ | 解決（2026-12-09、Intel。Intel 版は必須） |
 | U-02 | Mac 版の MP3 書き出し | 解決（2026-12-09、Mac では外す。MP3 書き出しは「使えない」扱い） |
-| U-03 | Mac 用 LGPL 版 ffmpeg の入手先と、見つからない場合の YouTube 取り込みの扱い | 調査後に本人、段階4 |
+| U-03 | Mac 用 LGPL 版 ffmpeg の入手先と、見つからない場合の YouTube 取り込みの扱い | 解決（2026-12-09、公式ソースから自前で組み立てる。3.6） |
 | U-04 | Mac の手動テストを誰がいつ行うか | 本人 |
 
 ---
@@ -266,3 +287,4 @@ Velopack は Mac の未署名パッケージの扱い（.pkg が作れるか、�
 |---|---|---|
 | 1.0 | 2026-12-09 | 初版 |
 | 1.1 | 2026-12-09 | 段階2の実装に合わせて更新（1.4 利用者の Mac は Intel、3.3 約束事の置き場所、3.4 afconvert の使い方、3.8 MIDI、3.9 マイクの許可、3.11 Intel Mac の ONNX Runtime、7章 macOS の CI、U-01・U-02 解決） |
+| 1.2 | 2026-12-09 | 段階4の調査と実装に合わせて更新（3.6 Mac の同梱ツールと ffmpeg の組み立て、3.9 Info.plist と権限、4章 YouTube 取り込み、6.1 vpk の Mac の扱い、6.3 更新のチャネル、U-03 解決） |

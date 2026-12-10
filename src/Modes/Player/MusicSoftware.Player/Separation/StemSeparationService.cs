@@ -7,11 +7,11 @@ namespace MusicSoftware.Player.Separation;
 /// <summary>分離の結果（パートとファイルの組）。</summary>
 /// <param name="Folder">保存したフォルダ</param>
 /// <param name="Files">パートごとのファイル（モデルの出力の順）</param>
-/// <param name="VocalsMerged">ボーカルを「その他」にまとめて3つで保存したか（ボーカルなし、または自動判定でボーカルが見つからなかった）</param>
+/// <param name="VocalsMerged">ボーカルを「その他」にまとめて保存したか（ボーカルなし、または自動判定でボーカルが見つからなかった）</param>
 public sealed record StemSeparationResult(string Folder, IReadOnlyList<(StemKind Kind, string Path)> Files, bool VocalsMerged = false);
 
 /// <summary>
-/// 曲を4パート（ボーカルなしなら3パート）に分けて WAV に保存する処理と、保存先の名前の決め方、パートを混ぜた書き出し。
+/// 曲を4パートか6パート（ボーカルなしならそれより1つ少ない）に分けて WAV に保存する処理と、保存先の名前の決め方、パートを混ぜた書き出し。
 /// 画面には依存しない（ViewModel から裏のスレッドで呼ぶ）。
 /// </summary>
 public sealed class StemSeparationService : IDisposable
@@ -22,6 +22,7 @@ public sealed class StemSeparationService : IDisposable
     private readonly StemSeparationDependencies _deps;
     private readonly object _modelLock = new();
     private IStemModel? _model;
+    private StemModelSpec? _modelSpec;
 
     /// <summary>作成する。</summary>
     public StemSeparationService(StemSeparationDependencies deps)
@@ -67,9 +68,15 @@ public sealed class StemSeparationService : IDisposable
     /// <param name="outputFolder">保存するフォルダ（無ければ作る）</param>
     /// <param name="progress">進み具合（0～1）。曲の長さが分からなければ呼ばない。</param>
     /// <param name="cancellationToken">中止</param>
-    /// <param name="vocalMode">ボーカルの扱い（省略時は「あり」＝いつも4つ）</param>
+    /// <param name="vocalMode">ボーカルの扱い（省略時は「あり」＝パートを全部残す）</param>
+    /// <param name="layout">分ける細かさ（省略時は 4パート）</param>
     public StemSeparationResult Separate(
-        string sourcePath, string outputFolder, Action<double>? progress, CancellationToken cancellationToken, StemVocalMode vocalMode = StemVocalMode.Present)
+        string sourcePath,
+        string outputFolder,
+        Action<double>? progress,
+        CancellationToken cancellationToken,
+        StemVocalMode vocalMode = StemVocalMode.Present,
+        StemLayout layout = StemLayout.Four)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputFolder);
@@ -77,19 +84,20 @@ public sealed class StemSeparationService : IDisposable
         // 分離中にモデルを破棄しないよう、分離の間はモデルの鍵を持つ（Dispose は分離が止まるまで待つ）
         lock (_modelLock)
         {
-            return SeparateCore(sourcePath, outputFolder, progress, cancellationToken, vocalMode);
+            return SeparateCore(sourcePath, outputFolder, progress, cancellationToken, vocalMode, StemLayouts.Spec(layout));
         }
     }
 
     private StemSeparationResult SeparateCore(
-        string sourcePath, string outputFolder, Action<double>? progress, CancellationToken cancellationToken, StemVocalMode vocalMode)
+        string sourcePath, string outputFolder, Action<double>? progress, CancellationToken cancellationToken, StemVocalMode vocalMode, StemModelSpec spec)
     {
-        IStemModel model = GetModel();
-        var allFiles = StemKinds.All.Select(k => (Kind: k, Path: Path.Combine(outputFolder, StemKinds.FileName(k)))).ToList();
+        IStemModel model = GetModel(spec);
+        var allFiles = spec.Kinds.Select(k => (Kind: k, Path: Path.Combine(outputFolder, StemKinds.FileName(k)))).ToList();
+        var withoutVocals = allFiles.Where(f => f.Kind != StemKind.Vocals).ToList();
         string mergedTemp = Path.Combine(outputFolder, MergedTempFileName);
 
-        // 書き込み先：ありは4つ、なしはドラム・ベース・その他（＝その他＋ボーカル）の3つ、自動は4つ＋まとめた分
-        var outputs = allFiles.Take(VocalMergeSink.OutputCount(vocalMode)).Select(f => f.Path).ToList();
+        // 書き込み先：ありは全部、なしはボーカル以外（その他＝その他＋ボーカル）、自動は全部＋まとめた分
+        var outputs = (vocalMode == StemVocalMode.Absent ? withoutVocals : allFiles).Select(f => f.Path).ToList();
         if (vocalMode == StemVocalMode.Auto)
         {
             outputs.Add(mergedTemp);
@@ -111,7 +119,7 @@ public sealed class StemSeparationService : IDisposable
             VocalMergeSink merger;
             using (var sink = new WavStemSink(streams, StemModelInfo.SampleRate))
             {
-                merger = new VocalMergeSink(sink, vocalMode);
+                merger = new VocalMergeSink(sink, vocalMode, spec.StemCount);
                 var source = new SampleProviderStereoSource(decoder, StemModelInfo.SampleRate);
                 Action<long>? onFrames = progress is null || totalFrames <= 0
                     ? null
@@ -126,7 +134,7 @@ public sealed class StemSeparationService : IDisposable
                 FinishAuto(allFiles, mergedTemp, merged);
             }
 
-            return new StemSeparationResult(outputFolder, merged ? allFiles.Take(3).ToList() : allFiles, merged);
+            return new StemSeparationResult(outputFolder, merged ? withoutVocals : allFiles, merged);
         }
         catch
         {
@@ -167,12 +175,12 @@ public sealed class StemSeparationService : IDisposable
     }
 
     /// <summary>
-    /// フォルダにある分離済みのファイル（drums.wav など）を探す。1つも無ければ空。
+    /// フォルダにある分離済みのファイル（drums.wav など。6パート版の guitar.wav・piano.wav も）を探す。1つも無ければ空。
     /// </summary>
     public IReadOnlyList<(StemKind Kind, string Path)> FindStemFiles(string folder)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
-        return StemKinds.All
+        return StemKinds.Six
             .Select(k => (Kind: k, Path: Path.Combine(folder, StemKinds.FileName(k))))
             .Where(f => _deps.FileExists(f.Path))
             .ToList();
@@ -254,12 +262,24 @@ public sealed class StemSeparationService : IDisposable
         }
     }
 
-    /// <summary>モデルを開く（2回目以降は開いたものを使う）。_modelLock を持って呼ぶ。</summary>
-    private IStemModel GetModel()
+    /// <summary>
+    /// モデルを開く（同じモデルなら開いたものを使う。違うモデルなら、メモリを空けるため前のモデルを閉じてから開く）。_modelLock を持って呼ぶ。
+    /// </summary>
+    private IStemModel GetModel(StemModelSpec spec)
     {
+        if (_model is not null && _modelSpec == spec)
+        {
+            return _model;
+        }
+
+        _model?.Dispose();
+        _model = null;
+        _modelSpec = null;
         try
         {
-            return _model ??= _deps.OpenModel(_deps.ModelPath, StemModelInfo.StemCount);
+            _model = _deps.OpenModel(_deps.ModelPathFor(spec), spec.StemCount);
+            _modelSpec = spec;
+            return _model;
         }
         catch (InvalidDataException ex)
         {
@@ -289,6 +309,7 @@ public sealed class StemSeparationService : IDisposable
         {
             _model?.Dispose();
             _model = null;
+            _modelSpec = null;
         }
     }
 }

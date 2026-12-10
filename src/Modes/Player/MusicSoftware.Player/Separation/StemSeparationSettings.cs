@@ -6,6 +6,9 @@ public sealed class StemSeparationSettings
     /// <summary>保存先（空なら既定のミュージック\MusicSoftwareP1\パート分離）</summary>
     public string SaveFolder { get; set; } = string.Empty;
 
+    /// <summary>ボーカルの扱い（自動判定・あり・なし）。前回選んだものを次も使う。</summary>
+    public StemVocalMode VocalMode { get; set; } = StemVocalMode.Auto;
+
     /// <summary>トラックに変換するときに音符を揃えるグリッド（拍。0 は揃えない）</summary>
     public double TrackGridBeats { get; set; } = 0.25;
 

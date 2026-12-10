@@ -106,6 +106,38 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public void パート分離の窓_ボーカルの扱いを選べ_分離中は選べない() => Ui.Run(() =>
+    {
+        var f = new SeparationFixture();
+        f.InstallModel();
+        f.AddSong(SeparationFixture.Song, 300);
+        using StemSeparationViewModel vm = f.CreateViewModel();
+        var window = new StemSeparationWindow(vm, () => null);
+        var duringRun = new List<bool>();
+        f.ModelFactory = _ => new FakeStemModel { OnRun = _ => duringRun.Add(window.VocalModeBox.IsEnabled) };
+        window.Show();
+        TestWindow.Flush();
+
+        Assert.Equal(3, window.VocalModeBox.ItemCount);
+        Assert.Equal(StemVocalMode.Auto, ((VocalModeOption)window.VocalModeBox.SelectedItem!).Mode);
+        Assert.True(window.VocalModeBox.IsEnabled);
+
+        window.VocalModeBox.SelectedIndex = 2;   // なし（インスト曲）
+        TestWindow.Flush();
+        Assert.Equal(StemVocalMode.Absent, vm.SelectedVocalMode.Mode);
+
+        vm.SetSource(SeparationFixture.Song);
+        vm.SeparateCommand.Execute(null);
+        WaitUntil(() => !vm.IsBusy && duringRun.Count > 0);
+        TestWindow.Flush();
+
+        Assert.All(duringRun, Assert.False);
+        Assert.True(window.VocalModeBox.IsEnabled);
+        Assert.Equal(3, vm.Stems.Count);
+        window.Close();
+    });
+
+    [Fact]
     public void パート分離の窓_分離中は曲の切り替えを止め_終わったら戻す() => Ui.Run(() =>
     {
         var f = new SeparationFixture();

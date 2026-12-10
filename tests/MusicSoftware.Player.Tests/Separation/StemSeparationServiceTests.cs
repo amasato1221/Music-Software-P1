@@ -235,6 +235,108 @@ public class StemSeparationServiceTests
         Assert.Throws<ArgumentException>(() => service.Separate("a.mp3", " ", null, CancellationToken.None));
     }
 
+    // ───────────── ボーカルのない曲 ─────────────
+
+    private static string Temp(string folder) => Path.Combine(folder, StemSeparationService.MergedTempFileName);
+
+    private static SeparationFixture WithVocalGain(float vocalGain)
+    {
+        var f = new SeparationFixture { ModelFactory = _ => new FakeStemModel { StemGain = s => s == 3 ? vocalGain : s + 1 } };
+        f.AddSong(SeparationFixture.Song, 300);
+        return f;
+    }
+
+    [Fact]
+    public void ボーカルなしはその他にボーカルを足して3つで保存する()
+    {
+        var f = WithVocalGain(4f);
+        using var service = new StemSeparationService(f.Deps);
+
+        StemSeparationResult result = service.Separate(SeparationFixture.Song, Out, null, CancellationToken.None, StemVocalMode.Absent);
+
+        Assert.True(result.VocalsMerged);
+        Assert.Equal(new[] { StemKind.Drums, StemKind.Bass, StemKind.Other }, result.Files.Select(x => x.Kind));
+        Assert.False(f.Files.ContainsKey(StemPath(Out, StemKind.Vocals)));
+        Assert.False(f.Files.ContainsKey(Temp(Out)));
+        Assert.Empty(f.Moves);
+        float[] song = SeparationFixture.MakeStereo(300);
+        float[] other = SeparationFixture.ReadWav(f.Files[StemPath(Out, StemKind.Other)]);
+        Assert.Equal(song[201] * 7, other[201], 4);   // その他 3 倍＋ボーカル 4 倍
+    }
+
+    [Fact]
+    public void 自動判定でボーカルが大きければ4つのまま一時ファイルを消す()
+    {
+        var f = WithVocalGain(4f);
+        using var service = new StemSeparationService(f.Deps);
+
+        StemSeparationResult result = service.Separate(SeparationFixture.Song, Out, null, CancellationToken.None, StemVocalMode.Auto);
+
+        Assert.False(result.VocalsMerged);
+        Assert.Equal(StemKinds.All, result.Files.Select(x => x.Kind));
+        Assert.Contains(Temp(Out), f.Deleted);
+        Assert.False(f.Files.ContainsKey(Temp(Out)));
+        Assert.All(StemKinds.All, k => Assert.True(f.Files.ContainsKey(StemPath(Out, k))));
+        float[] song = SeparationFixture.MakeStereo(300);
+        Assert.Equal(song[201] * 3, SeparationFixture.ReadWav(f.Files[StemPath(Out, StemKind.Other)])[201], 4);
+    }
+
+    [Fact]
+    public void 自動判定でボーカルがとても小さければその他にまとめて3つにする()
+    {
+        var f = WithVocalGain(0.01f);
+        using var service = new StemSeparationService(f.Deps);
+
+        StemSeparationResult result = service.Separate(SeparationFixture.Song, Out, null, CancellationToken.None, StemVocalMode.Auto);
+
+        Assert.True(result.VocalsMerged);
+        Assert.Equal(new[] { StemKind.Drums, StemKind.Bass, StemKind.Other }, result.Files.Select(x => x.Kind));
+        Assert.Equal(new[] { (Temp(Out), StemPath(Out, StemKind.Other)) }, f.Moves);
+        Assert.False(f.Files.ContainsKey(StemPath(Out, StemKind.Vocals)));
+        Assert.False(f.Files.ContainsKey(Temp(Out)));
+        float[] song = SeparationFixture.MakeStereo(300);
+        Assert.Equal(song[201] * 3.01f, SeparationFixture.ReadWav(f.Files[StemPath(Out, StemKind.Other)])[201], 4);
+    }
+
+    [Fact]
+    public void ボーカルの扱いを省略するとありと同じで一時ファイルを作らない()
+    {
+        var f = WithVocalGain(0f);   // ボーカルが無音でも、ありなら4つのまま
+        using var service = new StemSeparationService(f.Deps);
+
+        StemSeparationResult result = service.Separate(SeparationFixture.Song, Out, null, CancellationToken.None);
+
+        Assert.False(result.VocalsMerged);
+        Assert.Equal(StemKinds.All, result.Files.Select(x => x.Kind));
+        Assert.DoesNotContain(Temp(Out), f.Deleted);
+        Assert.Empty(f.Moves);
+    }
+
+    [Fact]
+    public void 自動判定で一時ファイルを作れなければ作った分を消す()
+    {
+        var f = WithVocalGain(4f);
+        f.OpenWriteThrows = p => p == Temp(Out);
+        using var service = new StemSeparationService(f.Deps);
+
+        Assert.Throws<IOException>(() => service.Separate(SeparationFixture.Song, Out, null, CancellationToken.None, StemVocalMode.Auto));
+
+        Assert.All(StemKinds.All, k => Assert.Contains(StemPath(Out, k), f.Deleted));
+        Assert.Contains(Temp(Out), f.Deleted);
+        Assert.DoesNotContain(f.Files.Keys, k => k.StartsWith(Out, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void 自動判定の後始末に失敗したら例外を返す()
+    {
+        var f = WithVocalGain(0.01f);
+        f.DeleteThrows = new IOException("消せません");
+        using var service = new StemSeparationService(f.Deps);
+
+        var ex = Assert.Throws<IOException>(() => service.Separate(SeparationFixture.Song, Out, null, CancellationToken.None, StemVocalMode.Auto));
+        Assert.Equal("消せません", ex.Message);
+    }
+
     // ───────────── 分離済みのファイルを探す ─────────────
 
     [Fact]

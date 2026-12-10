@@ -8,15 +8,22 @@ public sealed class StemModelDownloader
 {
     private const int BufferSize = 81920;
     private readonly StemSeparationDependencies _deps;
+    private readonly StemModelSpec _spec;
 
     /// <summary>作成する。</summary>
-    public StemModelDownloader(StemSeparationDependencies deps)
+    /// <param name="deps">部品</param>
+    /// <param name="spec">取得するモデル（省略時は 4パート版）</param>
+    public StemModelDownloader(StemSeparationDependencies deps, StemModelSpec? spec = null)
     {
         _deps = deps ?? throw new ArgumentNullException(nameof(deps));
+        _spec = spec ?? StemModelInfo.Four;
     }
 
+    /// <summary>取得するモデル</summary>
+    public StemModelSpec Spec => _spec;
+
     /// <summary>取得済みか</summary>
-    public bool IsInstalled => _deps.FileExists(_deps.ModelPath);
+    public bool IsInstalled => _deps.FileExists(_deps.ModelPathFor(_spec));
 
     /// <summary>
     /// 取得する。
@@ -29,7 +36,7 @@ public sealed class StemModelDownloader
     public async Task DownloadAsync(string url, Action<long, long?>? progress, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(url);
-        string target = _deps.ModelPath;
+        string target = _deps.ModelPathFor(_spec);
         string part = target + ".part";
         _deps.CreateDirectory(_deps.ModelFolder);
         try
@@ -58,7 +65,7 @@ public sealed class StemModelDownloader
             }
 
             // モデルとして開けるか（形も含めて）確かめる
-            _deps.OpenModel(part, StemModelInfo.StemCount).Dispose();
+            _deps.OpenModel(part, _spec.StemCount).Dispose();
             _deps.MoveFile(part, target);
         }
         catch

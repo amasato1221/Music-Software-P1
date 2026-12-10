@@ -6,7 +6,7 @@ using MusicSoftware.Player.Models;
 namespace MusicSoftware.Player.Separation;
 
 /// <summary>
-/// 「パート分離」画面の ViewModel。曲をボーカル・ドラム・ベース・その他に分けて保存し、パートごとにミュート・ソロ・音量を変えて再生する。
+/// 「パート分離」画面の ViewModel。曲をボーカル・ドラム・ベース・その他（6パートならギター・ピアノも）に分けて保存し、パートごとにミュート・ソロ・音量を変えて再生する。
 /// UI スレッドからだけ呼ぶこと（裏のスレッドの進み具合は UI スレッドへ移してから反映する）。
 /// </summary>
 public sealed class StemSeparationViewModel : ObservableObject, IDisposable
@@ -29,12 +29,13 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     private readonly Action _pauseMainPlayer;
     private readonly StemSeparationSettings _settings;
     private readonly StemSeparationService _service;
-    private readonly StemModelDownloader _downloader;
+    private readonly Dictionary<StemLayout, StemModelDownloader> _downloaders;
     private readonly StemMixPlayer _player;
     private CancellationTokenSource? _cancel;
     private string? _sourcePath;
     private string _saveFolder;
     private StemVocalMode _vocalMode;
+    private StemLayout _layout;
     private bool _isBusy;
     private double _progressPercent;
     private bool _isIndeterminate;
@@ -54,13 +55,14 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         _addToPlaylist = addToPlaylist ?? throw new ArgumentNullException(nameof(addToPlaylist));
         _pauseMainPlayer = pauseMainPlayer ?? throw new ArgumentNullException(nameof(pauseMainPlayer));
         _service = new StemSeparationService(deps);
-        _downloader = new StemModelDownloader(deps);
+        _downloaders = StemLayouts.All.ToDictionary(l => l, l => new StemModelDownloader(deps, StemLayouts.Spec(l)));
         _player = new StemMixPlayer(context.AudioOutput, deps.OpenDecoder);
         _player.PlaybackEnded += OnPlaybackEnded;
 
         _settings = context.Settings.Load<StemSeparationSettings>(SettingsSection);
         _saveFolder = string.IsNullOrWhiteSpace(_settings.SaveFolder) ? deps.DefaultSaveFolder : _settings.SaveFolder;
         _vocalMode = Enum.IsDefined(_settings.VocalMode) ? _settings.VocalMode : StemVocalMode.Auto;
+        _layout = Enum.IsDefined(_settings.Layout) ? _settings.Layout : StemLayout.Four;
 
         ChooseFileCommand = new RelayCommand(ChooseFile, () => !_isBusy);
         SeparateCommand = new RelayCommand(() => _ = SeparateAsync(), () => CanSeparate);
@@ -122,13 +124,39 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>モデルを取得済みか</summary>
-    public bool IsModelInstalled => _downloader.IsInstalled;
+    /// <summary>分ける細かさの選択肢（4パート・6パート）</summary>
+    public IReadOnlyList<StemLayoutOption> LayoutOptions { get; } = StemLayouts.All.Select(l => new StemLayoutOption(l)).ToList();
+
+    /// <summary>
+    /// 選んでいる分ける細かさ。変えると設定に保存し、モデルの状態の表示も変える（処理中は変えられない）。
+    /// </summary>
+    public StemLayoutOption SelectedLayout
+    {
+        get => LayoutOptions.First(o => o.Layout == _layout);
+        set
+        {
+            if (value is null || _isBusy || value.Layout == _layout)
+            {
+                return;
+            }
+
+            _layout = value.Layout;
+            OnPropertyChanged();
+            NotifyModelState();
+            SaveState();
+        }
+    }
+
+    /// <summary>選んでいる細かさのモデル</summary>
+    private StemModelSpec ModelSpec => StemLayouts.Spec(_layout);
+
+    /// <summary>選んでいる細かさのモデルを取得済みか</summary>
+    public bool IsModelInstalled => _downloaders[_layout].IsInstalled;
 
     /// <summary>モデルの状態の説明</summary>
     public string ModelStatusText => IsModelInstalled
-        ? $"AI モデル：{StemModelInfo.DisplayName}（取得済み）"
-        : $"AI モデル：{StemModelInfo.DisplayName}（未取得。初めて分離するときに取得します）";
+        ? $"AI モデル：{ModelSpec.DisplayName}（取得済み）"
+        : $"AI モデル：{ModelSpec.DisplayName}（未取得。初めて分離するときに取得します）";
 
     /// <summary>処理中か（モデルの取得・分離・書き出し）</summary>
     public bool IsBusy
@@ -145,6 +173,9 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
 
     /// <summary>ボーカルの扱いを変えられるか（処理中でない）</summary>
     public bool CanChangeVocalMode => !_isBusy;
+
+    /// <summary>分ける細かさを変えられるか（処理中でない）</summary>
+    public bool CanChangeLayout => !_isBusy;
 
     /// <summary>分離を始められるか（処理中でなく、曲を選んでいる）</summary>
     public bool CanSeparate => !_isBusy && _sourcePath is not null;
@@ -264,6 +295,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
 
         string source = _sourcePath!;
         StemVocalMode vocalMode = _vocalMode;
+        StemLayout layout = _layout;
         string folder = _service.MakeOutputFolder(_saveFolder, source);
         UnloadStems();
         CancellationToken token = Begin("分離の準備をしています…（AI モデルの読み込みに少し時間がかかります）");
@@ -276,7 +308,8 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
                 folder,
                 p => _context.Dispatcher.Post(() => ReportSeparation(p, started)),
                 token,
-                vocalMode)).ConfigureAwait(true);
+                vocalMode,
+                layout)).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -287,7 +320,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         {
             // 壊れたモデルは消して、次に分離するときに取得し直す
             _context.Logger.Error("パート分離のモデルを開けませんでした", ex);
-            _deps.DeleteFile(_deps.ModelPath);
+            _deps.DeleteFile(_deps.ModelPathFor(StemLayouts.Spec(layout)));
             NotifyModelState();
             End("AI モデルを開けませんでした。");
             _context.Dialogs.ShowError(DialogTitle, ex.Message + "\nもう一度「分離する」を押すと、モデルを取得し直します。");
@@ -302,7 +335,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         }
 
         TimeSpan elapsed = _deps.Time.GetUtcNow() - started;
-        End($"分離しました（{TimeFormat.Format(elapsed)} かかりました）。" + MergedNote(vocalMode, result!.VocalsMerged));
+        End($"分離しました（{TimeFormat.Format(elapsed)} かかりました）。" + MergedNote(vocalMode, result!.VocalsMerged, layout));
         _context.Status.Report("パート分離が終わりました");
         LoadStems(result!.Folder, result.Files);
     }
@@ -310,7 +343,8 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     /// <summary>モデルを取得する（確認あり）。取得できたら true。</summary>
     public async Task<bool> DownloadModelAsync()
     {
-        if (_isBusy || !EnsureRuntime() || !_context.Dialogs.Confirm(DialogTitle, StemModelInfo.DownloadConfirmMessage))
+        StemModelDownloader downloader = _downloaders[_layout];
+        if (_isBusy || !EnsureRuntime() || !_context.Dialogs.Confirm(DialogTitle, downloader.Spec.DownloadConfirmMessage))
         {
             return false;
         }
@@ -318,8 +352,8 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         CancellationToken token = Begin("AI モデルを取得しています…");
         try
         {
-            await _downloader.DownloadAsync(
-                StemModelInfo.DownloadUrl,
+            await downloader.DownloadAsync(
+                downloader.Spec.DownloadUrl,
                 (received, total) => _context.Dispatcher.Post(() => ReportDownload(received, total)),
                 token).ConfigureAwait(true);
         }
@@ -454,10 +488,11 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     /// <summary>
     /// ボーカルを「その他」にまとめたときの説明（自動判定で見つからなかった・なしを選んだ）。まとめていなければ空。
     /// </summary>
-    internal static string MergedNote(StemVocalMode mode, bool merged) => (merged, mode) switch
+    internal static string MergedNote(StemVocalMode mode, bool merged, StemLayout layout = StemLayout.Four) => (merged, mode, layout) switch
     {
-        (false, _) => string.Empty,
-        (true, StemVocalMode.Auto) => "ボーカルは見つからなかったので、その他にまとめました。",
+        (false, _, _) => string.Empty,
+        (true, StemVocalMode.Auto, _) => "ボーカルは見つからなかったので、その他にまとめました。",
+        (true, _, StemLayout.Six) => "ボーカルなしの曲として、ドラム・ベース・その他・ギター・ピアノの5つに分けました。",
         _ => "ボーカルなしの曲として、ドラム・ベース・その他の3つに分けました。",
     };
 
@@ -476,6 +511,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     {
         _settings.SaveFolder = _saveFolder;
         _settings.VocalMode = _vocalMode;
+        _settings.Layout = _layout;
         _context.Settings.Save(SettingsSection, _settings);
     }
 
@@ -561,7 +597,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         IReadOnlyList<(StemKind Kind, string Path)> files = _service.FindStemFiles(folder);
         if (files.Count == 0)
         {
-            _context.Dialogs.ShowError(DialogTitle, "このフォルダには分離したファイル（drums.wav・bass.wav・other.wav・vocals.wav）がありません。");
+            _context.Dialogs.ShowError(DialogTitle, "このフォルダには分離したファイル（drums.wav・bass.wav・other.wav・vocals.wav・guitar.wav・piano.wav）がありません。");
             return;
         }
 
@@ -718,6 +754,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(CanSeparate));
         OnPropertyChanged(nameof(CanChangeVocalMode));
+        OnPropertyChanged(nameof(CanChangeLayout));
         OnPropertyChanged(nameof(CanConvertToTracks));
         OnPropertyChanged(nameof(CanSliceSamples));
         ChooseFileCommand.RaiseCanExecuteChanged();

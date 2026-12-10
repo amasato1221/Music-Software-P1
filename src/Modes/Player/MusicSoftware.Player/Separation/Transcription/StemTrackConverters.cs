@@ -94,7 +94,7 @@ public sealed class StemTrackConverterRegistry
 
     /// <summary>
     /// 最初から入っている方法を登録した一覧を作る。
-    /// ドラム（MIDI）・ベース（MIDI）・鍵盤（MIDI）・メロディ（MIDI）・音声のまま。
+    /// ドラム（MIDI）・ベース（MIDI）・鍵盤（MIDI）・メロディ（MIDI）・ギター（MIDI）・ピアノ（MIDI）・音声のまま。
     /// </summary>
     public static StemTrackConverterRegistry CreateDefault(TranscriptionServices services)
     {
@@ -162,12 +162,16 @@ public sealed record PitchedProfile(
         return BuiltIn.FirstOrDefault(p => p.InstrumentPreset == presetName)?.GmProgram;
     }
 
-    /// <summary>最初から入っている設定（ベース・鍵盤・メロディ）</summary>
+    /// <summary>最初から入っている設定（ベース・鍵盤・メロディ・ギター・ピアノ）</summary>
     public static IReadOnlyList<PitchedProfile> BuiltIn { get; } =
     [
         new("bass-notes", "ベース（MIDI・単音）", "ベース", "シンセベース", 28, 67, true, StemKind.Bass, 33),      // エレキベース(指)
         new("keys-notes", "鍵盤（MIDI・和音）", "鍵盤", "プラック", 21, 108, false, StemKind.Other, 0),           // アコースティックピアノ
         new("melody-notes", "メロディ（MIDI・単音）", "メロディ", "リード", 40, 96, true, StemKind.Vocals, 52),   // コーラス(アー)
+
+        // 6パート版で分けたギター・ピアノ用（後から足したので、既存の設定の並びは変えない）
+        new("guitar-notes", "ギター（MIDI・和音）", "ギター", "プラック", 40, 88, false, StemKind.Guitar, 27),     // クリーンギター
+        new("piano-notes", "ピアノ（MIDI・和音）", "ピアノ", "プラック", 21, 108, false, StemKind.Piano, 0),       // アコースティックピアノ
     ];
 }
 

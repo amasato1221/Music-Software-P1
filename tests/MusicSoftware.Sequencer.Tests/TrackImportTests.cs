@@ -54,6 +54,17 @@ public sealed class TrackImportTests
         Assert.Equal(isDrum, track.IsDrum);
     }
 
+    [Theory]
+    [InlineData(null, 0.8f)]   // 希望なし → トラックの既定
+    [InlineData(0.35, 0.35f)]  // 範囲内 → そのまま
+    [InlineData(1.5, 1f)]      // 上限を超える → 1
+    [InlineData(-0.2, 0f)]     // 下限を下回る → 0
+    public void 音量の希望があれば範囲に収めて使う(double? volume, float expected)
+    {
+        SequencerTrack track = ImportedTrackConverter.ToTrack(new NoteTrackImport("V", null, false, [], volume), 480);
+        Assert.Equal(expected, track.Volume, 4);
+    }
+
     [Fact]
     public void 名前が空なら既定の名前_引数の確認()
     {

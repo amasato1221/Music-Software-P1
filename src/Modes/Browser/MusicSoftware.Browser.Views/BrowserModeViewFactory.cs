@@ -1,7 +1,7 @@
 using System.Windows;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Browser.Preview;
 using MusicSoftware.Browser.ViewModels;
-using MusicSoftware.Browser.Views.Platform;
 using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Shared.Wpf.Modes;
@@ -19,7 +19,7 @@ public sealed class BrowserModeViewFactory : IModeViewFactory
     /// <param name="router">読み込み先・素材の知らせ元（ModeCatalog が全モードを作ったあとに登録する）</param>
     public BrowserModeViewFactory(ModeContext context, AssetLoadRouter router)
     {
-        var audio = new MediaFoundationAudio();
+        var audio = new PlatformAudioFiles(context.AudioFiles);
         Module = BrowserMode.Create(context, router, new BrowserPlatform { InfoReader = audio, FileOpener = audio });
     }
 

@@ -38,10 +38,16 @@
         <WrapPanel Margin="0,10,0,0">
             <TextBlock Text="テンポ (BPM)" VerticalAlignment="Center" Margin="0,0,6,0" />
             <TextBox Text="{Binding Tempo, UpdateSourceTrigger=LostFocus}" Width="64" VerticalAlignment="Center" />
-            <Button Content="推定する" Command="{Binding EstimateTempoCommand}" ToolTip="ドラムのパート（なければ最初のパート）からテンポを推定します" />
+            <Button Content="推定する" Command="{Binding EstimateTempoCommand}" ToolTip="ドラムのパート（なければ最初のパート）からテンポと最初の拍の位置を推定します" />
+            <TextBlock Text="最初の拍 (秒)" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <TextBox Text="{Binding FirstBeatSeconds, UpdateSourceTrigger=LostFocus}" Width="64" VerticalAlignment="Center"
+                     ToolTip="曲の頭からいちばん近い拍の頭の位置。音符を揃えるグリッドをここに合わせます" />
             <TextBlock Text="音符を揃える" VerticalAlignment="Center" Margin="12,0,6,0" />
             <ComboBox ItemsSource="{Binding GridOptions}" SelectedItem="{Binding Grid}" DisplayMemberPath="Name" MinWidth="100" VerticalAlignment="Center" />
         </WrapPanel>
+
+        <CheckBox Content="元のパートも音声トラックで重ねる（聞き比べ用）" IsChecked="{Binding IncludeOriginal}" IsEnabled="{Binding CanIncludeOriginal}"
+                  Margin="0,8,0,0" ToolTip="MIDI にしたパートの元の音も、同じ位置に音声トラックとして入れます（シーケンサーへ送るときだけ）" />
 
         <WrapPanel Margin="0,10,0,0">
             <Button Content="シーケンサーへ送る" Command="{Binding SendCommand}" IsDefault="True" FontWeight="Bold" />

@@ -12,4 +12,8 @@
     <PackageReference Include="NAudio.Vst3" />
     <ProjectReference Include="..\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- 窓の処理の差し替え口（WindowTheme.ActivateOwner）をテストから使う -->
+    <InternalsVisibleTo Include="MusicSoftware.Shared.Wpf.Tests" />
+  </ItemGroup>
 </Project>

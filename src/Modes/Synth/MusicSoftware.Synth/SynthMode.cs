@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Synth.Presets;
 
 namespace MusicSoftware.Synth;
@@ -29,5 +30,5 @@ public static class SynthMode
 
     /// <summary>利用者のプリセットの置き場所（%APPDATA%\MusicSoftwareP1\presets\synth）</summary>
     public static string PresetDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MusicSoftwareP1", "presets", "synth");
+        AppPaths.Current.RoamingData, "presets", "synth");
 }

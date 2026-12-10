@@ -11,6 +11,7 @@ using MusicSoftware.App.Services;
 using MusicSoftware.App.Views;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Platform;
 using MusicSoftware.Audio.Synthesis;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
@@ -20,8 +21,7 @@ using MusicSoftware.Core.Update;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.ViewModels;
-using MusicSoftware.Shared.Wpf.Audio;
-using MusicSoftware.Shared.Wpf.Midi;
+using MusicSoftware.Platform.Windows;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Shared.Wpf.Services;
 using MusicSoftware.Shared.Wpf.Theme;
@@ -156,9 +156,10 @@ public class ScreenPreviewTests
         var settings = new JsonSettingsStore(Path.Combine(dataDir, "settings.json"), logger);
         var dispatcher = new WpfUiDispatcher(Dispatcher.CurrentDispatcher);
         var bridge = new ShellBridge();
-        var output = new WasapiAudioOutput(logger);
-        var input = new WasapiAudioInput(logger);
-        var midi = new NAudioMidiInput(logger);
+        PlatformServices platform = WindowsPlatform.Create(logger);
+        IAudioOutputDevice output = platform.AudioOutput;
+        IAudioInputDevice input = platform.AudioInput;
+        IMidiInputDevice midi = platform.MidiInput;
         var playlistSink = new PlaylistSinkProxy(bridge);
         var synthFactory = new SynthesizerFactoryProxy();
         MainWindow? window = null;
@@ -201,7 +202,7 @@ public class ScreenPreviewTests
         shell.Initialize();
         // スマホから取り込み（受け付けは始めない）
         var phoneImport = MusicSoftware.App.PhoneImport.PhoneImportComponents.Create(
-            () => shell.AppSettings, () => { }, factories.Select(f => f.Module), playlistSink, dispatcher, bridge, logger);
+            () => shell.AppSettings, () => { }, factories.Select(f => f.Module), playlistSink, dispatcher, bridge, platform.WavConverter, logger);
         _step = "MainWindow の作成";
         window = new MainWindow(shell, factories, new AppServices(output, input, midi, logger, phoneImport))
         {

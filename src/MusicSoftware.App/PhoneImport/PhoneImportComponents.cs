@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.PhoneImport;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Settings;
 
@@ -37,6 +38,7 @@ public sealed class PhoneImportComponents : IDisposable
         IPlaylistSink playlist,
         IUiDispatcher dispatcher,
         IStatusReporter status,
+        IAudioFileConverter converter,
         IAppLogger logger)
     {
         // 取り込み先になれるモード（録音・エフェクト、サンプラー）をつなぐ
@@ -58,8 +60,8 @@ public sealed class PhoneImportComponents : IDisposable
 
         var coordinator = new PhoneImportCoordinator(settings, save);
         var router = new PhoneImportRouter(() => coordinator.Destination, dispatcher, status, playlist, targets);
-        string inbox = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), App.DataFolderName, "スマホから");
-        var receiver = new PhoneImportReceiver(inbox, new MediaFoundationConverter(), router.Deliver);
+        string inbox = Path.Combine(AppPaths.Current.Music, "スマホから");
+        var receiver = new PhoneImportReceiver(inbox, converter, router.Deliver);
         var service = new PhoneImportService(() => coordinator.Key, receiver, logger, GetLocalAddresses, Environment.MachineName);
         coordinator.Service = service;
         return new PhoneImportComponents(service, coordinator, inbox);

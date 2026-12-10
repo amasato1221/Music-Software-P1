@@ -5,6 +5,7 @@ using MusicSoftware.Browser.Preview;
 using MusicSoftware.Browser.ViewModels;
 using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
 
 namespace MusicSoftware.Browser;
 
@@ -24,9 +25,6 @@ public static class BrowserMode
 
     /// <summary>タブの並び順（オーディオ編集の右）</summary>
     public const int Order = 70;
-
-    /// <summary>アプリのデータの置き場所の名前</summary>
-    private const string DataFolderName = "MusicSoftwareP1";
 
     /// <summary>
     /// モードを作る。プレイヤーへの読み込み先（プレイリスト）はここで登録する。
@@ -59,7 +57,7 @@ public static class BrowserMode
 
     /// <summary>保存データの置き場所（%APPDATA%\MusicSoftwareP1\browser）</summary>
     public static string LibraryDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), DataFolderName, "browser");
+        AppPaths.Current.RoamingData, "browser");
 
     /// <summary>
     /// アプリが決めた音声フォルダ。録音・YouTube 取り込みは既定の場所（設定で変えた場合は「フォルダを追加」で足す）。
@@ -67,8 +65,8 @@ public static class BrowserMode
     /// </summary>
     public static IReadOnlyList<AssetFolder> DefaultFolders()
     {
-        string music = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), DataFolderName);
-        string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), DataFolderName);
+        string music = AppPaths.Current.Music;
+        string appData = AppPaths.Current.RoamingData;
         return new[]
         {
             new AssetFolder("録音", Path.Combine(music, "録音"), IsBuiltIn: true),

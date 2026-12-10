@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
 
 namespace MusicSoftware.Sequencer;
 
@@ -30,5 +31,5 @@ public static class SequencerMode
 
     /// <summary>取り込んだドラムの音の置き場所（%APPDATA%\MusicSoftwareP1\drums）</summary>
     public static string UserDrumDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MusicSoftwareP1", "drums");
+        AppPaths.Current.RoamingData, "drums");
 }

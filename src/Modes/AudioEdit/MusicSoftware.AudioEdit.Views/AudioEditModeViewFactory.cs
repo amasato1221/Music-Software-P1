@@ -1,7 +1,7 @@
 using System.Windows;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.AudioEdit.ViewModels;
-using MusicSoftware.AudioEdit.Views.Platform;
+using MusicSoftware.AudioEdit.Audio;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Shared.Wpf.Modes;
 
@@ -16,7 +16,7 @@ public sealed class AudioEditModeViewFactory : IModeViewFactory
     /// <summary>作成する。</summary>
     public AudioEditModeViewFactory(ModeContext context)
     {
-        Module = AudioEditMode.Create(context, new AudioFileClipDecoder());
+        Module = AudioEditMode.Create(context, new PlatformAudioClipDecoder(context.AudioFiles));
     }
 
     /// <inheritdoc />

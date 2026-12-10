@@ -1,3 +1,4 @@
+using MusicSoftware.Audio.SoundFonts;
 using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Player.Separation.Transcription;
@@ -7,7 +8,8 @@ namespace MusicSoftware.Player.Separation.Transcription;
 /// <param name="FilePath">分離した WAV</param>
 /// <param name="Tempo">テンポ（BPM）</param>
 /// <param name="GridBeats">音符を揃えるグリッドの拍数（0 は揃えない）</param>
-public sealed record StemConversionRequest(StemKind Stem, string FilePath, double Tempo, double GridBeats);
+/// <param name="LeadInBeats">曲の頭の前に足す拍数（<see cref="BeatGrid.LeadInBeats"/>。すべてのパートで同じ値にする）</param>
+public sealed record StemConversionRequest(StemKind Stem, string FilePath, double Tempo, double GridBeats, double LeadInBeats = 0);
 
 /// <summary>
 /// パートをトラックに変える方法1つ。種類を増やすときは、これを実装して <see cref="StemTrackConverterRegistry"/> に登録する。
@@ -117,26 +119,55 @@ public sealed class TranscriptionServices
 
     /// <summary>採譜モデル（Basic Pitch）を開く（使い終わったら Dispose する）</summary>
     public required Func<INotePosteriorModel> OpenNoteModel { get; init; }
+
+    /// <summary>
+    /// その音色名（「GM: …」など）が今の環境で鳴らせるか。生楽器の音源（SoundFont）が読めないときは false を返し、
+    /// 変換は内蔵の音色に戻す。既定は false（音源を使わない）。
+    /// </summary>
+    public Func<string, bool> IsPresetAvailable { get; init; } = _ => false;
 }
 
 /// <summary>音程のあるパートの採譜の設定。</summary>
 /// <param name="Id">保存に使う名前</param>
 /// <param name="DisplayName">画面に出す名前</param>
 /// <param name="ShortName">トラック名に付ける短い名前</param>
-/// <param name="InstrumentPreset">シーケンサーの音色名の希望</param>
+/// <param name="InstrumentPreset">生楽器の音源が使えないときの音色名（内蔵のシンセ）</param>
 /// <param name="MinNote">いちばん低いノート番号</param>
 /// <param name="MaxNote">いちばん高いノート番号</param>
 /// <param name="Monophonic">同時に1音だけにするか</param>
 /// <param name="DefaultStem">最初に選ぶパート（null はなし）</param>
+/// <param name="GmProgram">GM の音色番号（0～127）。生楽器の音源が使えればこの音色にし、.mid にも書く</param>
 public sealed record PitchedProfile(
-    string Id, string DisplayName, string ShortName, string? InstrumentPreset, int MinNote, int MaxNote, bool Monophonic, StemKind? DefaultStem)
+    string Id, string DisplayName, string ShortName, string? InstrumentPreset, int MinNote, int MaxNote, bool Monophonic, StemKind? DefaultStem,
+    int GmProgram)
 {
+    /// <summary>GM の音色名（「GM: エレキベース(指)」など）</summary>
+    public string GmPreset => GmPresets.MelodicName(GmProgram);
+
+    /// <summary>使う音色名。生楽器の音源で鳴らせれば GM の音色、だめなら <see cref="InstrumentPreset"/>。</summary>
+    public string? ChoosePreset(Func<string, bool> isAvailable)
+    {
+        ArgumentNullException.ThrowIfNull(isAvailable);
+        return isAvailable(GmPreset) ? GmPreset : InstrumentPreset;
+    }
+
+    /// <summary>音色名から GM の音色番号を求める（GM の音色名ならその番号、最初から入っている設定の内蔵の音色名ならその設定の番号、どちらでもなければ null）。</summary>
+    public static int? GmProgramFor(string? presetName)
+    {
+        if (GmPresets.TryParse(presetName, out GmPreset preset))
+        {
+            return preset.IsDrumKit ? null : preset.Number;
+        }
+
+        return BuiltIn.FirstOrDefault(p => p.InstrumentPreset == presetName)?.GmProgram;
+    }
+
     /// <summary>最初から入っている設定（ベース・鍵盤・メロディ）</summary>
     public static IReadOnlyList<PitchedProfile> BuiltIn { get; } =
     [
-        new("bass-notes", "ベース（MIDI・単音）", "ベース", "シンセベース", 28, 67, true, StemKind.Bass),
-        new("keys-notes", "鍵盤（MIDI・和音）", "鍵盤", "プラック", 21, 108, false, StemKind.Other),
-        new("melody-notes", "メロディ（MIDI・単音）", "メロディ", "リード", 40, 96, true, StemKind.Vocals),
+        new("bass-notes", "ベース（MIDI・単音）", "ベース", "シンセベース", 28, 67, true, StemKind.Bass, 33),      // エレキベース(指)
+        new("keys-notes", "鍵盤（MIDI・和音）", "鍵盤", "プラック", 21, 108, false, StemKind.Other, 0),           // アコースティックピアノ
+        new("melody-notes", "メロディ（MIDI・単音）", "メロディ", "リード", 40, 96, true, StemKind.Vocals, 52),   // コーラス(アー)
     ];
 }
 
@@ -192,14 +223,15 @@ public sealed class PitchedStemConverter : IStemTrackConverter
             notes = NoteCleanup.MakeMonophonic(notes, MinMonophonicSeconds);
         }
 
+        double loudest = notes.Count == 0 ? 0 : notes.Max(n => n.Amplitude);
         var imported = notes
             .Select(n =>
             {
-                (double start, double length) = BeatPlacement.Place(n.StartSeconds, n.EndSeconds, request.Tempo, request.GridBeats);
-                return new ImportedNote(start, length, n.Note, BeatPlacement.ToVelocity(n.Amplitude));
+                (double start, double length) = BeatPlacement.Place(n.StartSeconds, n.EndSeconds, request.Tempo, request.GridBeats, request.LeadInBeats);
+                return new ImportedNote(start, length, n.Note, BeatPlacement.ToVelocity(BeatPlacement.RelativeStrength(n.Amplitude, loudest)));
             })
             .ToList();
-        return new NoteTrackImport(StemTrackNames.For(request.Stem, this), _profile.InstrumentPreset, false, imported);
+        return new NoteTrackImport(StemTrackNames.For(request.Stem, this), _profile.ChoosePreset(_services.IsPresetAvailable), false, imported);
     }
 }
 
@@ -214,6 +246,9 @@ public sealed class DrumStemConverter : IStemTrackConverter
 
     /// <summary>強さの下限（弱い音も聞こえるように）</summary>
     public const double MinVelocityStrength = 0.3;
+
+    /// <summary>生楽器の音源が使えるときのドラムの音色（GM ドラム「スタンダード」）</summary>
+    public static string GmDrumKit => GmPresets.DrumKitName(0);
 
     private readonly TranscriptionServices _services;
 
@@ -252,7 +287,7 @@ public sealed class DrumStemConverter : IStemTrackConverter
         var notes = hits
             .Select(h =>
             {
-                double start = Math.Max(0, BeatPlacement.ToBeats(h.Seconds, request.Tempo));
+                double start = Math.Max(0, BeatPlacement.ToBeats(h.Seconds, request.Tempo) + request.LeadInBeats);
                 if (grid > 0)
                 {
                     start = Math.Round(start / grid) * grid;
@@ -267,7 +302,9 @@ public sealed class DrumStemConverter : IStemTrackConverter
             .OrderBy(n => n.StartBeat)
             .ThenBy(n => n.Note)
             .ToList();
-        return new NoteTrackImport(StemTrackNames.For(request.Stem, this), null, true, notes);
+        // 生楽器の音源の GM ドラムが鳴らせればそれを、だめなら null（シーケンサーの内蔵キット）
+        string? preset = _services.IsPresetAvailable(GmDrumKit) ? GmDrumKit : null;
+        return new NoteTrackImport(StemTrackNames.For(request.Stem, this), preset, true, notes);
     }
 }
 
@@ -298,6 +335,6 @@ public sealed class AudioStemConverter : IStemTrackConverter
     {
         ArgumentNullException.ThrowIfNull(request);
         progress?.Report(1);
-        return new AudioTrackImport(StemTrackNames.For(request.Stem, this), request.FilePath);
+        return new AudioTrackImport(StemTrackNames.For(request.Stem, this), request.FilePath, request.LeadInBeats);
     }
 }

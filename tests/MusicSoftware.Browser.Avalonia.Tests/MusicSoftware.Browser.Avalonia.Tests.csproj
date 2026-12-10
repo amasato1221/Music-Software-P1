@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    素材ブラウザの Avalonia 版の画面のテスト。画面は Avalonia のヘッドレス（画面を出さない）で動かし、Skia で実際に描く。
+    Linux・Windows・Mac のどれでも動く。偽物の部品は素材ブラウザのロジックのテストのものを共用する。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>MusicSoftware.Browser.Avalonia.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="MusicSoftware.Shared.Avalonia.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Modes/Browser/MusicSoftware.Browser.Avalonia/MusicSoftware.Browser.Avalonia.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- ヘッドレスの準備とテスト用ウィンドウ（共通部品のテストのものを共用） -->
+    <Compile Include="../MusicSoftware.Shared.Avalonia.Tests/Headless.cs" Link="Shared/Headless.cs" />
+    <Compile Include="../MusicSoftware.Shared.Avalonia.Tests/TestWindow.cs" Link="Shared/TestWindow.cs" />
+    <!-- 素材ブラウザのロジックのテストの偽物 -->
+    <Compile Include="../MusicSoftware.Browser.Tests/Fakes/Fakes.cs" Link="Fakes/Fakes.cs" />
+  </ItemGroup>
+</Project>

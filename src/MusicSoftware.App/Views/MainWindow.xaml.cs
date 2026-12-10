@@ -13,7 +13,6 @@ using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Player;
-using MusicSoftware.Shared.Wpf.Audio;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Shared.Wpf.Services;
 
@@ -529,7 +528,7 @@ public partial class MainWindow : Window
         IReadOnlyList<string> midi = Array.Empty<string>();
         try
         {
-            devices.AddRange(WasapiAudioOutput.GetDevices().Select(d => new DeviceChoice(d.Id, d.Name)));
+            devices.AddRange(_services.AudioOutput.GetDevices().Select(d => new DeviceChoice(d.Id, d.Name)));
             midi = _services.MidiInput.GetDevices();
         }
         catch (Exception ex)
@@ -564,6 +563,12 @@ public partial class MainWindow : Window
 
         _shell.ApplySettings(updated);
         _services.PhoneImport.Coordinator.OnSettingsChanged();
+
+        // 更新の系統（安定版／開発者版）を変えたら、新しい系統で確認し直す（自動更新が OFF なら確認しない）
+        if (vm.UpdateChannelChanged)
+        {
+            _ = _shell.CheckForUpdateAsync(manual: false);
+        }
     }
 
     private void OnOutputDeviceClick(object sender, RoutedEventArgs e)
@@ -572,7 +577,7 @@ public partial class MainWindow : Window
         var devices = new List<DeviceChoice>();
         try
         {
-            devices.AddRange(WasapiAudioOutput.GetDevices().Select(d => new DeviceChoice(d.Id, d.Name)));
+            devices.AddRange(_services.AudioOutput.GetDevices().Select(d => new DeviceChoice(d.Id, d.Name)));
         }
         catch (Exception ex)
         {

@@ -1,0 +1,93 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sep="clr-namespace:MusicSoftware.Player.Separation;assembly=MusicSoftware.Player"
+        xmlns:conv="clr-namespace:MusicSoftware.Player.Avalonia.Converters"
+        x:Class="MusicSoftware.Player.Avalonia.StemSeparationWindow"
+        x:DataType="sep:StemSeparationViewModel"
+        Title="パート分離" Width="600" MinWidth="400" SizeToContent="Height"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner" CanResize="True">
+    <Window.Styles>
+        <Style Selector="Button">
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Padding" Value="10,3" />
+        </Style>
+        <Style Selector="ToggleButton">
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+    </Window.Styles>
+
+    <!-- 横スクロールは使わない（文は折り返し、ボタンの行は WrapPanel、パートの行は幅に合わせて伸び縮みする） -->
+    <StackPanel Margin="12">
+        <!-- 利用上の注意は初回の同意のあとは出さない（「ヘルプ → 利用上の注意」で読める） -->
+        <!-- 1. 分離する -->
+        <TextBlock Text="分離する曲" FontWeight="Bold" />
+        <TextBlock Text="{Binding SourceName}" TextWrapping="Wrap" Margin="0,2,0,0" ToolTip.Tip="{Binding SourcePath}" />
+        <WrapPanel>
+            <Button Content="曲を選ぶ…" Command="{Binding ChooseFileCommand}" />
+            <Button x:Name="UseSelectedButton" Content="プレイヤーで選んだ曲にする" Click="OnUseSelectedTrack" />
+        </WrapPanel>
+
+        <TextBlock Text="保存先" Margin="0,8,0,2" />
+        <TextBlock Text="{Binding SaveFolder}" TextWrapping="Wrap" />
+        <WrapPanel>
+            <Button Content="保存先を変更…" Command="{Binding ChangeFolderCommand}" />
+            <Button Content="フォルダを開く" Command="{Binding OpenFolderCommand}" />
+        </WrapPanel>
+
+        <!-- ボーカルのない曲（インスト曲）は「その他」にまとめて3つで保存する -->
+        <WrapPanel Margin="0,8,0,0">
+            <TextBlock Text="ボーカル" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <ComboBox x:Name="VocalModeBox" ItemsSource="{Binding VocalModeOptions}" SelectedItem="{Binding SelectedVocalMode}" MinWidth="160"
+                      IsEnabled="{Binding CanChangeVocalMode}"
+                      ToolTip.Tip="自動判定：分離したあとボーカルがとても小さければ、その他にまとめて3つで保存します。なし：ボーカルのない曲として、ギターソロなどの主旋律もその他に入れて3つで保存します" />
+        </WrapPanel>
+        <WrapPanel Margin="0,10,0,0">
+            <Button Content="分離する" Command="{Binding SeparateCommand}" IsDefault="True" FontWeight="Bold" ToolTip.Tip="ボーカル・ドラム・ベース・その他の4つ（ボーカルなしならドラム・ベース・その他の3つ）に分けて WAV で保存します" />
+            <Button Content="中止" Command="{Binding CancelCommand}" />
+            <Button Content="AI モデルを取得" Command="{Binding DownloadModelCommand}" ToolTip.Tip="初回だけ必要です（分離するときにも自動で確認します）" />
+        </WrapPanel>
+        <ProgressBar Height="14" Margin="0,8,0,0" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay}" IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}" />
+        <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+        <TextBlock Text="{Binding ModelStatusText}" Classes="dim" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
+
+        <!-- 2. パートごとに聞く -->
+        <Separator Margin="0,10" />
+        <DockPanel>
+            <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="分離したフォルダを開く…" Command="{Binding OpenResultCommand}" ToolTip.Tip="前に分離した結果（drums.wav などがあるフォルダ）を読み込みます" />
+            <TextBlock Text="パートごとに聞く" FontWeight="Bold" VerticalAlignment="Center" />
+        </DockPanel>
+        <TextBlock x:Name="NoStemsHint" Text="分離するか、分離したフォルダを開くと、ここでパートごとに鳴らし分けられます。" Classes="dim" TextWrapping="Wrap"
+                   IsVisible="{Binding !HasStems}" />
+
+        <StackPanel x:Name="StemsPanel" IsVisible="{Binding HasStems}">
+            <TextBlock Text="{Binding ResultFolder}" Classes="dim" FontSize="11" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding Stems}" Margin="0,4,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="sep:StemChannelViewModel">
+                        <Grid Margin="0,2" ColumnDefinitions="72,Auto,Auto,*">
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                            <ToggleButton Grid.Column="1" Content="ミュート" IsChecked="{Binding IsMuted}" ToolTip.Tip="このパートを消す" />
+                            <ToggleButton Grid.Column="2" Content="ソロ" IsChecked="{Binding IsSolo}" ToolTip.Tip="ソロのパートだけ鳴らす" />
+                            <Slider Grid.Column="3" MinWidth="60" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" Margin="6,0,0,0" ToolTip.Tip="音量" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <DockPanel Margin="0,6,0,0">
+                <TextBlock DockPanel.Dock="Left" Text="{Binding PositionText}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <Slider Minimum="0" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds, Mode=TwoWay}"
+                        VerticalAlignment="Center" ToolTip.Tip="シーク" />
+            </DockPanel>
+            <WrapPanel Margin="0,4,0,0">
+                <Button Command="{Binding PlayPauseCommand}" MinWidth="90"
+                        Content="{Binding IsPlaying, Converter={x:Static conv:PlayerConverters.StemPlayPauseText}}" />
+                <Button Content="⏹ 停止" Command="{Binding StopCommand}" />
+                <Button Content="今の聞こえ方で書き出す…" Command="{Binding ExportMixCommand}" ToolTip.Tip="ミュート・ソロ・音量を反映して1つの WAV にし、プレイリストに追加します（カラオケ用の伴奏など）" />
+                <Button x:Name="ConvertButton" Content="トラックに変換…" Click="OnConvertToTracks" IsEnabled="{Binding CanConvertToTracks}"
+                        ToolTip.Tip="パートを音符（MIDI）などにして、シーケンサーのトラックとして追加します" />
+            </WrapPanel>
+        </StackPanel>
+    </StackPanel>
+</Window>

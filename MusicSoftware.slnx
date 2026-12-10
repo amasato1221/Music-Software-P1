@@ -3,49 +3,71 @@
     <Project Path="src/MusicSoftware.App/MusicSoftware.App.csproj" />
     <Project Path="src/MusicSoftware.Audio/MusicSoftware.Audio.csproj" />
     <Project Path="src/MusicSoftware.Core/MusicSoftware.Core.csproj" />
+    <Project Path="src/MusicSoftware.Platform.Mac/MusicSoftware.Platform.Mac.csproj" />
+    <Project Path="src/MusicSoftware.Platform.Windows/MusicSoftware.Platform.Windows.csproj" />
+    <Project Path="src/MusicSoftware.Shared.Avalonia/MusicSoftware.Shared.Avalonia.csproj" />
+    <Project Path="src/MusicSoftware.App.Avalonia/MusicSoftware.App.Avalonia.csproj" />
     <Project Path="src/MusicSoftware.Shared.Wpf/MusicSoftware.Shared.Wpf.csproj" />
   </Folder>
   <Folder Name="/src/Modes/" />
   <Folder Name="/src/Modes/AudioEdit/">
     <Project Path="src/Modes/AudioEdit/MusicSoftware.AudioEdit.Views/MusicSoftware.AudioEdit.Views.csproj" />
+    <Project Path="src/Modes/AudioEdit/MusicSoftware.AudioEdit.Avalonia/MusicSoftware.AudioEdit.Avalonia.csproj" />
     <Project Path="src/Modes/AudioEdit/MusicSoftware.AudioEdit/MusicSoftware.AudioEdit.csproj" />
   </Folder>
   <Folder Name="/src/Modes/Browser/">
+    <Project Path="src/Modes/Browser/MusicSoftware.Browser.Avalonia/MusicSoftware.Browser.Avalonia.csproj" />
     <Project Path="src/Modes/Browser/MusicSoftware.Browser.Views/MusicSoftware.Browser.Views.csproj" />
     <Project Path="src/Modes/Browser/MusicSoftware.Browser/MusicSoftware.Browser.csproj" />
   </Folder>
   <Folder Name="/src/Modes/Player/">
+    <Project Path="src/Modes/Player/MusicSoftware.Player.Avalonia/MusicSoftware.Player.Avalonia.csproj" />
     <Project Path="src/Modes/Player/MusicSoftware.Player.Views/MusicSoftware.Player.Views.csproj" />
     <Project Path="src/Modes/Player/MusicSoftware.Player/MusicSoftware.Player.csproj" />
   </Folder>
   <Folder Name="/src/Modes/Recorder/">
     <Project Path="src/Modes/Recorder/MusicSoftware.Recorder.Views/MusicSoftware.Recorder.Views.csproj" />
+    <Project Path="src/Modes/Recorder/MusicSoftware.Recorder.Avalonia/MusicSoftware.Recorder.Avalonia.csproj" />
     <Project Path="src/Modes/Recorder/MusicSoftware.Recorder/MusicSoftware.Recorder.csproj" />
   </Folder>
   <Folder Name="/src/Modes/Sampler/">
+    <Project Path="src/Modes/Sampler/MusicSoftware.Sampler.Avalonia/MusicSoftware.Sampler.Avalonia.csproj" />
     <Project Path="src/Modes/Sampler/MusicSoftware.Sampler.Views/MusicSoftware.Sampler.Views.csproj" />
     <Project Path="src/Modes/Sampler/MusicSoftware.Sampler/MusicSoftware.Sampler.csproj" />
   </Folder>
   <Folder Name="/src/Modes/Sequencer/">
+    <Project Path="src/Modes/Sequencer/MusicSoftware.Sequencer.Avalonia/MusicSoftware.Sequencer.Avalonia.csproj" />
     <Project Path="src/Modes/Sequencer/MusicSoftware.Sequencer.Views/MusicSoftware.Sequencer.Views.csproj" />
     <Project Path="src/Modes/Sequencer/MusicSoftware.Sequencer/MusicSoftware.Sequencer.csproj" />
   </Folder>
   <Folder Name="/src/Modes/Synth/">
+    <Project Path="src/Modes/Synth/MusicSoftware.Synth.Avalonia/MusicSoftware.Synth.Avalonia.csproj" />
     <Project Path="src/Modes/Synth/MusicSoftware.Synth.Views/MusicSoftware.Synth.Views.csproj" />
     <Project Path="src/Modes/Synth/MusicSoftware.Synth/MusicSoftware.Synth.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MusicSoftware.Audio.Tests/MusicSoftware.Audio.Tests.csproj" />
     <Project Path="tests/MusicSoftware.AudioEdit.Tests/MusicSoftware.AudioEdit.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.AudioEdit.Avalonia.Tests/MusicSoftware.AudioEdit.Avalonia.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Browser.Avalonia.Tests/MusicSoftware.Browser.Avalonia.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Browser.Tests/MusicSoftware.Browser.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Core.Tests/MusicSoftware.Core.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Platform.Mac.Tests/MusicSoftware.Platform.Mac.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Platform.Windows.Tests/MusicSoftware.Platform.Windows.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Player.Avalonia.Tests/MusicSoftware.Player.Avalonia.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Player.Tests/MusicSoftware.Player.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Recorder.Tests/MusicSoftware.Recorder.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Recorder.Avalonia.Tests/MusicSoftware.Recorder.Avalonia.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Sampler.Avalonia.Tests/MusicSoftware.Sampler.Avalonia.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Sampler.Tests/MusicSoftware.Sampler.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Sequencer.Avalonia.Tests/MusicSoftware.Sequencer.Avalonia.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Sequencer.Tests/MusicSoftware.Sequencer.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Sequencer.Views.Tests/MusicSoftware.Sequencer.Views.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.Shared.Avalonia.Tests/MusicSoftware.Shared.Avalonia.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.App.Avalonia.Tests/MusicSoftware.App.Avalonia.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Shared.Wpf.Tests/MusicSoftware.Shared.Wpf.Tests.csproj" />
     <Project Path="tests/MusicSoftware.App.PreviewTests/MusicSoftware.App.PreviewTests.csproj" />
+    <Project Path="tests/MusicSoftware.Synth.Avalonia.Tests/MusicSoftware.Synth.Avalonia.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Synth.Tests/MusicSoftware.Synth.Tests.csproj" />
   </Folder>
 </Solution>

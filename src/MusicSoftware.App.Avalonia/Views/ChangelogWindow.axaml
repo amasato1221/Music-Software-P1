@@ -1,0 +1,25 @@
+<v:DialogWindow xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:v="using:MusicSoftware.App.Avalonia.Views"
+                xmlns:c="using:MusicSoftware.Core.Changelog"
+                x:Class="MusicSoftware.App.Avalonia.Views.ChangelogWindow"
+                Width="560" Height="480" MinWidth="360" MinHeight="240">
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="CloseButton" Content="閉じる" IsDefault="True" IsCancel="True" MinWidth="80" Click="OnCancel" />
+        </StackPanel>
+        <TextBlock x:Name="EmptyText" DockPanel.Dock="Top" Text="更新履歴はまだありません。" Classes="dim" IsVisible="False" />
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="EntryList">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="c:ChangelogEntry">
+                        <StackPanel Margin="0,0,0,16">
+                            <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="Bold" />
+                            <TextBlock Text="{Binding Body}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</v:DialogWindow>

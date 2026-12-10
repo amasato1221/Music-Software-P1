@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Plugins;
+using MusicSoftware.Core.Platform;
 using NAudio.Wave;
 
 namespace MusicSoftware.Recorder.Platform;
@@ -147,7 +148,7 @@ public sealed class RecorderPlatform
         FileOpener = new WaveFileOpener(),
         Mp3Encoder = new UnsupportedMp3Encoder(),
         Clock = () => DateTime.Now,
-        DefaultRecordingFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "MusicSoftwareP1", "録音"),
-        PresetFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MusicSoftwareP1", "presets", "effects"),
+        DefaultRecordingFolder = Path.Combine(AppPaths.Current.Music, "録音"),
+        PresetFolder = Path.Combine(AppPaths.Current.RoamingData, "presets", "effects"),
     };
 }

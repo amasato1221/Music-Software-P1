@@ -7,14 +7,18 @@ namespace MusicSoftware.Player.Separation;
 /// <summary>分離の結果（パートとファイルの組）。</summary>
 /// <param name="Folder">保存したフォルダ</param>
 /// <param name="Files">パートごとのファイル（モデルの出力の順）</param>
-public sealed record StemSeparationResult(string Folder, IReadOnlyList<(StemKind Kind, string Path)> Files);
+/// <param name="VocalsMerged">ボーカルを「その他」にまとめて3つで保存したか（ボーカルなし、または自動判定でボーカルが見つからなかった）</param>
+public sealed record StemSeparationResult(string Folder, IReadOnlyList<(StemKind Kind, string Path)> Files, bool VocalsMerged = false);
 
 /// <summary>
-/// 曲を4パートに分けて WAV に保存する処理と、保存先の名前の決め方、パートを混ぜた書き出し。
+/// 曲を4パート（ボーカルなしなら3パート）に分けて WAV に保存する処理と、保存先の名前の決め方、パートを混ぜた書き出し。
 /// 画面には依存しない（ViewModel から裏のスレッドで呼ぶ）。
 /// </summary>
 public sealed class StemSeparationService : IDisposable
 {
+    /// <summary>自動判定のとき、「その他＋ボーカル」を一時的に書くファイル名（分離が終わると消すか other.wav にする）</summary>
+    public const string MergedTempFileName = "other+vocals.tmp.wav";
+
     private readonly StemSeparationDependencies _deps;
     private readonly object _modelLock = new();
     private IStemModel? _model;
@@ -63,7 +67,9 @@ public sealed class StemSeparationService : IDisposable
     /// <param name="outputFolder">保存するフォルダ（無ければ作る）</param>
     /// <param name="progress">進み具合（0～1）。曲の長さが分からなければ呼ばない。</param>
     /// <param name="cancellationToken">中止</param>
-    public StemSeparationResult Separate(string sourcePath, string outputFolder, Action<double>? progress, CancellationToken cancellationToken)
+    /// <param name="vocalMode">ボーカルの扱い（省略時は「あり」＝いつも4つ）</param>
+    public StemSeparationResult Separate(
+        string sourcePath, string outputFolder, Action<double>? progress, CancellationToken cancellationToken, StemVocalMode vocalMode = StemVocalMode.Present)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputFolder);
@@ -71,14 +77,24 @@ public sealed class StemSeparationService : IDisposable
         // 分離中にモデルを破棄しないよう、分離の間はモデルの鍵を持つ（Dispose は分離が止まるまで待つ）
         lock (_modelLock)
         {
-            return SeparateCore(sourcePath, outputFolder, progress, cancellationToken);
+            return SeparateCore(sourcePath, outputFolder, progress, cancellationToken, vocalMode);
         }
     }
 
-    private StemSeparationResult SeparateCore(string sourcePath, string outputFolder, Action<double>? progress, CancellationToken cancellationToken)
+    private StemSeparationResult SeparateCore(
+        string sourcePath, string outputFolder, Action<double>? progress, CancellationToken cancellationToken, StemVocalMode vocalMode)
     {
         IStemModel model = GetModel();
-        var files = StemKinds.All.Select(k => (Kind: k, Path: Path.Combine(outputFolder, StemKinds.FileName(k)))).ToList();
+        var allFiles = StemKinds.All.Select(k => (Kind: k, Path: Path.Combine(outputFolder, StemKinds.FileName(k)))).ToList();
+        string mergedTemp = Path.Combine(outputFolder, MergedTempFileName);
+
+        // 書き込み先：ありは4つ、なしはドラム・ベース・その他（＝その他＋ボーカル）の3つ、自動は4つ＋まとめた分
+        var outputs = allFiles.Take(VocalMergeSink.OutputCount(vocalMode)).Select(f => f.Path).ToList();
+        if (vocalMode == StemVocalMode.Auto)
+        {
+            outputs.Add(mergedTemp);
+        }
+
         using IAudioDecoder decoder = _deps.OpenDecoder(sourcePath);
         double totalFrames = decoder.TotalTime.TotalSeconds * StemModelInfo.SampleRate;
         bool createdFolder = !_deps.DirectoryExists(outputFolder);
@@ -87,21 +103,30 @@ public sealed class StemSeparationService : IDisposable
         var streams = new List<Stream>();
         try
         {
-            foreach (var file in files)
+            foreach (string output in outputs)
             {
-                streams.Add(_deps.OpenWrite(file.Path));
+                streams.Add(_deps.OpenWrite(output));
             }
 
+            VocalMergeSink merger;
             using (var sink = new WavStemSink(streams, StemModelInfo.SampleRate))
             {
+                merger = new VocalMergeSink(sink, vocalMode);
                 var source = new SampleProviderStereoSource(decoder, StemModelInfo.SampleRate);
                 Action<long>? onFrames = progress is null || totalFrames <= 0
                     ? null
                     : frames => progress(Math.Min(1.0, frames / totalFrames));
-                OverlapAddSeparator.Separate(model, source, sink, onFrames, cancellationToken);
+                OverlapAddSeparator.Separate(model, source, merger, onFrames, cancellationToken);
             }
 
-            return new StemSeparationResult(outputFolder, files);
+            bool merged = vocalMode == StemVocalMode.Absent
+                || (vocalMode == StemVocalMode.Auto && StemVocalModes.IsVocalAbsent(merger.VocalEnergy, merger.TotalEnergy));
+            if (vocalMode == StemVocalMode.Auto)
+            {
+                FinishAuto(allFiles, mergedTemp, merged);
+            }
+
+            return new StemSeparationResult(outputFolder, merged ? allFiles.Take(3).ToList() : allFiles, merged);
         }
         catch
         {
@@ -110,9 +135,9 @@ public sealed class StemSeparationService : IDisposable
                 stream.Dispose();
             }
 
-            foreach (var file in files)
+            foreach (string output in outputs)
             {
-                TryRun(() => _deps.DeleteFile(file.Path));
+                TryRun(() => _deps.DeleteFile(output));
             }
 
             if (createdFolder)
@@ -122,6 +147,23 @@ public sealed class StemSeparationService : IDisposable
 
             throw;
         }
+    }
+
+    /// <summary>
+    /// 自動判定の後始末。ボーカルなしなら、その他とボーカルを消して「その他＋ボーカル」をその他にする。ありなら「その他＋ボーカル」を消す。
+    /// </summary>
+    private void FinishAuto(IReadOnlyList<(StemKind Kind, string Path)> allFiles, string mergedTemp, bool merged)
+    {
+        if (!merged)
+        {
+            _deps.DeleteFile(mergedTemp);
+            return;
+        }
+
+        string other = allFiles[(int)StemKind.Other].Path;
+        _deps.DeleteFile(allFiles[(int)StemKind.Vocals].Path);
+        _deps.DeleteFile(other);
+        _deps.MoveFile(mergedTemp, other);
     }
 
     /// <summary>

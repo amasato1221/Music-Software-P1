@@ -1,0 +1,132 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
+using MusicSoftware.App.Avalonia.Views;
+using MusicSoftware.App.Diagnostics;
+using MusicSoftware.App.Update;
+using MusicSoftware.Core.Logging;
+using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
+using MusicSoftware.Core.Settings;
+using MusicSoftware.Core.Util;
+using MusicSoftware.Shared.Avalonia.Services;
+
+namespace MusicSoftware.App.Avalonia;
+
+/// <summary>
+/// アプリ本体（Avalonia 版）。共通サービスを組み立て（<see cref="AppHost"/>）、メイン画面を表示する。
+/// </summary>
+[ExcludeFromCodeCoverage(Justification = "本物のデバイス・Sentry・Velopack をつなぐ起動処理。組み立ては AppHost、画面は MainWindow のテストで確かめる")]
+public partial class App : Application
+{
+    private IAppLogger _logger = NullLogger.Instance;
+    private CrashReporter? _crashReporter;
+    private AppHost? _host;
+
+    /// <summary>アプリのバージョン（"0.1.0" など）</summary>
+    public static string AppVersion
+    {
+        get
+        {
+            Assembly assembly = typeof(App).Assembly;
+            string? info = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            return VersionFormatter.Format(info, assembly.GetName().Version);
+        }
+    }
+
+    /// <inheritdoc />
+    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+
+    /// <inheritdoc />
+    public override void OnFrameworkInitializationCompleted()
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            Startup(desktop);
+        }
+
+        base.OnFrameworkInitializationCompleted();
+    }
+
+    private void Startup(IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        // Windows では同梱の Visual C++ ランタイムを最初に読み込む（ほかのソフトの古い版で AI が落ちるのを防ぐ。VcRuntimeLoader）
+        IReadOnlyList<VcRuntimePreloadEntry> vcRuntime = VcRuntimeLoader.PreloadFromAppFolder();
+        _logger = AppFiles.CreateLogger();
+        _logger.Info($"起動しました（バージョン {AppVersion}、Avalonia 版）");
+        if (VcRuntimeLoader.Describe(vcRuntime) is { } vcRuntimeText)
+        {
+            _logger.Info(vcRuntimeText);
+        }
+        Dispatcher.UIThread.UnhandledException += OnUnhandledException;
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            _logger.Error("裏の処理で想定外のエラーが発生しました", args.Exception);
+            args.SetObserved();
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            _logger.Error("想定外のエラーでアプリが終了します", args.ExceptionObject as Exception);
+
+        var settings = new JsonSettingsStore(Path.Combine(AppPaths.Current.RoamingData, "settings.json"), _logger);
+        AppSettings startSettings = settings.Load<AppSettings>(ModeIds.App);
+
+        // 不具合の送信。同意は設定画面で変わるので、送るたびにそのときの値を見る
+        _crashReporter = new CrashReporter(
+            AppVersion,
+            () => (_host?.Shell.AppSettings ?? startSettings).SendCrashReports,
+            () => AppFiles.ReadTodayLog(_logger),
+            _logger);
+
+        MainWindow? mainWindow = null;
+        _host = AppHost.Start(new AppHostOptions
+        {
+            Logger = _logger,
+            Settings = settings,
+            Platform = PlatformFactory.Create(_logger),
+            Dispatcher = AvaloniaUiDispatcher.UIThread,
+            Dialogs = new AvaloniaDialogService(() => mainWindow),
+            Problems = _crashReporter,
+            CreateUpdateClient = channel => new VelopackUpdateClient(_logger, channel),
+            AppVersion = AppVersion,
+            Changelog = AppFiles.ReadEmbeddedChangelog(typeof(App).Assembly, _logger),
+            Feedback = new SentryFeedbackSender(_logger),
+            ReadLog = () => AppFiles.ReadTodayLog(_logger),
+        });
+
+        mainWindow = new MainWindow(_host.Shell, _host.Factories, _host.Services, settings);
+        desktop.MainWindow = mainWindow;
+        desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+        desktop.Exit += (_, _) => OnExit();
+        mainWindow.Opened += async (_, _) =>
+        {
+            await mainWindow.ShowWhatsNewAsync();
+            await mainWindow.AskCrashReportConsentAsync();
+        };
+
+        // 起動の邪魔をしないよう、更新の確認は裏で行う
+        _ = _host.Shell.CheckForUpdateAsync(manual: false);
+    }
+
+    private void OnExit()
+    {
+        _host?.Dispose();
+        _logger.Info("終了しました");
+        _crashReporter?.Dispose();
+    }
+
+    private void OnUnhandledException(object? sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        _logger.Error("想定外のエラーが発生しました", e.Exception);
+        _crashReporter?.Capture(e.Exception);
+        _ = MessageWindow.ShowAsync(
+            (ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow,
+            "エラー",
+            $"想定外のエラーが発生しました。\n\n{e.Exception.Message}\n\n詳しい内容はログに記録しました。\n{AppPaths.Current.Logs}",
+            MessageKind.Error);
+        e.Handled = true;
+    }
+}

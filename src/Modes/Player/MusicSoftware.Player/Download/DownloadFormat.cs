@@ -1,3 +1,5 @@
+using MusicSoftware.Core.Platform;
+
 namespace MusicSoftware.Player.Download;
 
 /// <summary>取り込む形式</summary>
@@ -18,6 +20,13 @@ public static class DownloadFormats
 {
     /// <summary>選択肢の並び</summary>
     public static IReadOnlyList<DownloadFormat> All { get; } = [DownloadFormat.AudioM4a, DownloadFormat.AudioMp3, DownloadFormat.VideoMp4];
+
+    /// <summary>Mac の選択肢。Mac の ffmpeg には MP3 の作成部品を入れないため MP3 を除く（設計書 05 の 3.6）</summary>
+    private static readonly IReadOnlyList<DownloadFormat> MacChoices = [DownloadFormat.AudioM4a, DownloadFormat.VideoMp4];
+
+    /// <summary>OS ごとの選択肢。Mac は MP3 を除き、それ以外は <see cref="All"/>。</summary>
+    /// <param name="os">動いている OS</param>
+    public static IReadOnlyList<DownloadFormat> ChoicesFor(OsKind os) => os == OsKind.MacOS ? MacChoices : All;
 
     /// <summary>音声か（保存後にプレイリストへ追加する）</summary>
     public static bool IsAudio(this DownloadFormat format) => format != DownloadFormat.VideoMp4;

@@ -1,0 +1,84 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:MusicSoftware.Core.ViewModels"
+        x:Class="MusicSoftware.App.Avalonia.Views.PhoneImportWindow"
+        x:DataType="vm:PhoneImportViewModel"
+        Title="スマホから取り込み" Width="600" Height="720" MinWidth="480" MinHeight="400"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <!-- WPF 版と同じ項目。開いたまま他の画面も使える（モードレス） -->
+    <DockPanel Margin="16">
+        <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="受け付けを始める" Command="{Binding StartCommand}" Margin="0,0,8,0" Padding="10,4" />
+            <Button Content="受け付けを止める" Command="{Binding StopCommand}" Margin="0,0,8,0" Padding="10,4" />
+            <Button Content="合言葉を作り直す" Command="{Binding RegenerateKeyCommand}" Margin="0,0,8,0" Padding="10,4" />
+            <Button x:Name="CloseButton" Content="閉じる" IsCancel="True" Click="OnCloseClick" Padding="10,4" />
+        </WrapPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" FontWeight="Bold" />
+                <TextBlock Text="{Binding RemainingText}" TextWrapping="Wrap" Classes="dim" Margin="0,4,0,0" />
+                <TextBlock TextWrapping="Wrap" Margin="0,4,0,0">
+                    <Run Text="取り込み先：" /><Run Text="{Binding DestinationName, Mode=OneWay}" />
+                    <Run Text="（ツール → 設定 で変えられます）" />
+                </TextBlock>
+
+                <GroupBox Header="ブラウザから送る（iPhone のカメラで読む）" Margin="0,12,0,0">
+                    <Grid ColumnDefinitions="Auto,*">
+                        <Border Width="200" Height="200" Background="White" Padding="6">
+                            <Image x:Name="QrImage" RenderOptions.BitmapInterpolationMode="None" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                            <TextBlock TextWrapping="Wrap" Text="1. iPhone のカメラで左の QR コードを読み、表示されたリンクを開きます。" />
+                            <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Text="2. 「録音ファイルを選んで送る」を押して、録音を選びます。" />
+                            <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Classes="dim"
+                                       Text="ボイスメモの録音は、先に「&quot;ファイル&quot;に保存」するか、下のショートカットを使ってください。" />
+                            <TextBlock x:Name="NoNetworkText" TextWrapping="Wrap" Margin="0,8,0,0" Classes="error" IsVisible="False"
+                                       Text="ネットワーク（Wi-Fi・有線 LAN）が見つかりません。PC をスマホと同じ Wi-Fi につないでください。" />
+                        </StackPanel>
+                    </Grid>
+                </GroupBox>
+
+                <GroupBox Header="ボイスメモから直接送る（iPhone のショートカット）" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap"
+                                   Text="一度ショートカットを作っておくと、ボイスメモの「共有」から「音楽ソフトへ送る」を選ぶだけで届きます。" />
+                        <TextBlock Text="ショートカット用の URL（PC 名）" Margin="0,8,0,2" />
+                        <TextBox Text="{Binding ShortcutUrl, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" />
+                        <Button Content="URL をコピー" Command="{Binding CopyShortcutUrlCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" Padding="8,2" />
+                        <TextBlock Text="PC 名で届かないとき用（IP アドレス。変わったら貼り直しが必要）" Margin="0,8,0,2" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding ShortcutUrlByAddress, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" />
+                        <Button Content="URL をコピー" Command="{Binding CopyShortcutUrlByAddressCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" Padding="8,2" />
+                        <Expander Header="ショートカットの作り方" Margin="0,8,0,0" HorizontalAlignment="Stretch">
+                            <ItemsControl x:Name="StepsList" Margin="8,4,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Expander>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="受け取ったもの" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock x:Name="EmptyText" Text="まだありません" Classes="dim" />
+                        <ItemsControl ItemsSource="{Binding Received}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PhoneImportResultItem">
+                                    <TextBlock TextWrapping="Wrap" Margin="0,2">
+                                        <Run Text="{Binding Mark, Mode=OneWay}" />
+                                        <Run Text="{Binding Time, Mode=OneWay}" />
+                                        <Run Text="{Binding Name, Mode=OneWay}" FontWeight="Bold" />
+                                        <Run Text="{Binding Message, Mode=OneWay}" />
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

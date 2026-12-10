@@ -1,0 +1,20 @@
+<v:DialogWindow xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:v="using:MusicSoftware.App.Avalonia.Views"
+                xmlns:vm="using:MusicSoftware.Core.ViewModels"
+                x:Class="MusicSoftware.App.Avalonia.Views.ReleaseNotesWindow"
+                x:DataType="vm:ShellViewModel"
+                Title="更新内容" Width="560" Height="460">
+    <DockPanel Margin="16">
+        <TextBlock DockPanel.Dock="Top" FontSize="16" FontWeight="Bold">
+            <Run Text="バージョン " /><Run Text="{Binding AvailableVersion, Mode=OneWay}" /><Run Text=" の更新内容" />
+        </TextBlock>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
+            <Button Content="再起動して更新" Command="{Binding ApplyUpdateCommand}" IsDefault="True" FontWeight="Bold" />
+            <Button x:Name="LaterButton" Content="あとで" IsCancel="True" Click="OnCancel" />
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Bottom" Classes="dim" Margin="0,8,0,0" TextWrapping="Wrap"
+                   Text="「あとで」を選んでも、アプリを終了すると自動で更新されます。" />
+        <TextBox Text="{Binding ReleaseNotes, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Margin="0,8,0,0" />
+    </DockPanel>
+</v:DialogWindow>

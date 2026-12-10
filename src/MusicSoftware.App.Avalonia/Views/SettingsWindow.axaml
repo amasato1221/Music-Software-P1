@@ -1,0 +1,57 @@
+<v:DialogWindow xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:v="using:MusicSoftware.App.Avalonia.Views"
+                xmlns:vm="using:MusicSoftware.Core.ViewModels"
+                x:Class="MusicSoftware.App.Avalonia.Views.SettingsWindow"
+                x:DataType="vm:SettingsViewModel"
+                Title="設定" Width="520" SizeToContent="Height" CanResize="False">
+    <!-- WPF 版の設定画面と同じ項目 -->
+    <StackPanel Margin="16">
+        <GroupBox Header="音声出力">
+            <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto">
+                <TextBlock Text="出力デバイス" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding OutputDevices}" SelectedItem="{Binding SelectedOutput}" HorizontalAlignment="Stretch" Margin="0,2" />
+                <TextBlock Grid.Row="1" Text="バッファ（ミリ秒）" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding BufferChoices}" SelectedItem="{Binding BufferMs}" HorizontalAlignment="Stretch" Margin="0,2" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Classes="dim" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="小さいほど遅れが少なくなりますが、音が途切れやすくなります。途切れる場合は大きくしてください。" />
+            </Grid>
+        </GroupBox>
+        <GroupBox Header="MIDI 入力" Margin="0,8,0,0">
+            <Grid ColumnDefinitions="140,*">
+                <TextBlock Text="MIDI キーボード" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding MidiDevices}" SelectedItem="{Binding SelectedMidi}" HorizontalAlignment="Stretch" />
+            </Grid>
+        </GroupBox>
+        <GroupBox Header="スマホから取り込み" Margin="0,8,0,0">
+            <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto">
+                <TextBlock Text="取り込み先" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding PhoneImportDestinations}" SelectedItem="{Binding PhoneImportDestination}" HorizontalAlignment="Stretch" Margin="0,2" />
+                <CheckBox Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" IsChecked="{Binding PhoneImportAlwaysOn}"
+                          Content="アプリの起動中は、受け取り画面を開いていなくても受け付ける" />
+                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="dim" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="オンにすると、ボイスメモのショートカットからいつでも送れます。同じ Wi-Fi の中で、合言葉を知っている機器からだけ受け付けます。" />
+            </Grid>
+        </GroupBox>
+        <GroupBox Header="自動更新" Margin="0,8,0,0">
+            <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto">
+                <CheckBox Grid.ColumnSpan="2" Content="起動時に新しいバージョンを確認して自動で更新する" IsChecked="{Binding AutoUpdate}" />
+                <TextBlock Grid.Row="1" Text="受け取る版" VerticalAlignment="Center" Margin="0,6,0,0" />
+                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding UpdateChannels}" SelectedItem="{Binding UpdateChannel}" HorizontalAlignment="Stretch" Margin="0,6,0,0" />
+                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="dim" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="開発者版は、安定版より先に新しい機能を試せる版です。不具合が残っていることがあります。開発者版から安定版に戻した場合は、版を戻さず、次の安定版が出たときに安定版へ切り替わります。" />
+            </Grid>
+        </GroupBox>
+        <GroupBox Header="不具合の情報" Margin="0,8,0,0">
+            <StackPanel>
+                <CheckBox Content="不具合やクラッシュの情報を作成者に送る" IsChecked="{Binding SendCrashReports}" />
+                <TextBlock Classes="dim" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Text="ユーザー名、PC 名、IP アドレス、ファイルの名前と場所は送りません。YouTube の取り込みに失敗したときは、そのリンクと取り込みの記録も送ります。" />
+            </StackPanel>
+        </GroupBox>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
+            <Button x:Name="OkButton" Content="OK" IsDefault="True" MinWidth="80" Click="OnOk" />
+            <Button x:Name="CancelButton" Content="キャンセル" IsCancel="True" MinWidth="80" Click="OnCancel" />
+        </StackPanel>
+    </StackPanel>
+</v:DialogWindow>

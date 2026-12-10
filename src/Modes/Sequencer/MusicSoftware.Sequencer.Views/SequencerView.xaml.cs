@@ -44,8 +44,13 @@ public partial class SequencerView : UserControl
             {
                 ApplyAudioLane(viewModel.IsAudioTrackSelected);
             }
+            else if (e.PropertyName == nameof(SequencerViewModel.ShowRackBelowRoll))
+            {
+                ApplyRack();
+            }
         };
         ApplyAudioLane(viewModel.IsAudioTrackSelected);
+        ApplyRack();
     }
 
     /// <summary>画面の状態</summary>
@@ -56,6 +61,7 @@ public partial class SequencerView : UserControl
         bool wasPlaying = ViewModel.IsPlaying;
         ViewModel.RefreshPosition();
         StepsView.UpdatePlayhead();
+        RackBelow.UpdatePlayhead();
         ViewModel.UpdateMixerMeters();
         if (ViewModel.IsPlaying)
         {
@@ -72,6 +78,19 @@ public partial class SequencerView : UserControl
             Lanes.InvalidateVisual();
         }
     }
+
+    // ピアノロールの下のチャンネルラック：表示するときは保存した高さ、隠すときは仕切りごと畳む
+    private void ApplyRack()
+    {
+        bool show = ViewModel.ShowRackBelowRoll;
+        RackRow.Height = new GridLength(show ? ViewModel.RackHeight : 0);
+        RackSplitterRow.Height = new GridLength(show ? 4 : 0);
+        RackBelow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        RackSplitter.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // 仕切りを動かし終えたら、チャンネルラックの高さを設定に残す
+    private void OnRackSplitterDragCompleted(object sender, DragCompletedEventArgs e) => ViewModel.RackHeight = RackRow.ActualHeight;
 
     // 音声トラックのときは波形の欄を出す。ピアノロールは横スクロールバーの計算に大きさを使うので、畳まずに隠す
     private void ApplyAudioLane(bool audio)

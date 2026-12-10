@@ -15,6 +15,15 @@ public sealed class SequencerSettings
     /// <summary>ピアノロールの鍵盤と選んだ音にノート番号（C4＝60）を表示するか</summary>
     public bool ShowNoteNumbers { get; set; }
 
+    /// <summary>ピアノロールに他のトラックを薄く重ねる範囲（GhostTrackMode の名前。null・不明なら「ドラム以外」）</summary>
+    public string? GhostTracks { get; set; }
+
+    /// <summary>ピアノロールの下にチャンネルラックを並べて表示するか</summary>
+    public bool ShowRackBelowRoll { get; set; } = true;
+
+    /// <summary>ピアノロールの下のチャンネルラックの高さ（画面の単位）</summary>
+    public double RackHeight { get; set; } = 180;
+
     /// <summary>グリッドの番号（Quantizer.Grids の位置）</summary>
     public int GridIndex { get; set; } = 2;
 

@@ -6,11 +6,14 @@ using MusicSoftware.Sequencer.ViewModels;
 
 namespace MusicSoftware.Sequencer.Views.Controls;
 
-/// <summary>ステップ入力の画面。DataContext は <see cref="SequencerViewModel"/>。</summary>
+/// <summary>チャンネルラック（ステップ入力）の画面。DataContext は <see cref="SequencerViewModel"/>。</summary>
 public partial class StepSequencerView : UserControl
 {
-    /// <summary>行の頭（ミュート・音量・名前）の幅</summary>
-    public const double HeaderWidth = 290;
+    /// <summary>行の頭（選択の印・ミュート・音量・行き先・名前）の幅</summary>
+    public const double HeaderWidth = 334;
+
+    /// <summary>ホイール1目盛りで変える強さ</summary>
+    public const int WheelVelocityStep = 8;
 
     /// <summary>作成する。</summary>
     public StepSequencerView()
@@ -127,6 +130,17 @@ public partial class StepSequencerView : UserControl
         if (!vm.RemoveTrack())
         {
             MessageBox.Show(Window.GetWindow(this), "最後の1つのトラックは削除できません。", "シーケンサー");
+        }
+    }
+
+    /// <summary>マス目の上のホイールで強さを変える（オフのマス目では何もしない）。</summary>
+    private void OnStepWheel(object sender, MouseWheelEventArgs e)
+    {
+        // オンのマス目ではラックをスクロールさせない（強さが上限・下限でも）
+        if ((sender as FrameworkElement)?.DataContext is StepCellViewModel { IsOn: true } cell)
+        {
+            cell.ChangeVelocity(Math.Sign(e.Delta) * WheelVelocityStep);
+            e.Handled = true;
         }
     }
 

@@ -6,11 +6,14 @@ using MusicSoftware.Shared.Avalonia.Services;
 
 namespace MusicSoftware.Sequencer.Avalonia.Controls;
 
-/// <summary>ステップ入力の画面。DataContext は <see cref="SequencerViewModel"/>（WPF 版と同じ操作）。</summary>
+/// <summary>チャンネルラック（ステップ入力）の画面。DataContext は <see cref="SequencerViewModel"/>（WPF 版と同じ操作）。</summary>
 public partial class StepSequencerView : UserControl
 {
-    /// <summary>行の頭（ミュート・音量・名前）の幅</summary>
-    public const double HeaderWidth = 290;
+    /// <summary>行の頭（選択の印・ミュート・音量・行き先・名前）の幅</summary>
+    public const double HeaderWidth = 334;
+
+    /// <summary>ホイール1目盛りで変える強さ</summary>
+    public const int WheelVelocityStep = 8;
 
     /// <summary>最後の1行を消そうとしたときの知らせ</summary>
     public const string LastRowMessage = "最後の1つのトラックは削除できません。";
@@ -133,6 +136,21 @@ public partial class StepSequencerView : UserControl
         }
     }
 
+    /// <summary>
+    /// マス目の上のホイールで強さを変える。オンのマス目なら変えて true（ラックをスクロールさせない）、
+    /// オフのマス目・マス目でないなら何もせず false。
+    /// </summary>
+    internal static bool WheelStep(object? sender, double deltaY)
+    {
+        if ((sender as Control)?.DataContext is not StepCellViewModel { IsOn: true } cell)
+        {
+            return false;
+        }
+
+        cell.ChangeVelocity(Math.Sign(deltaY) * WheelVelocityStep);
+        return true;
+    }
+
     /// <summary>押された部品の行（部品でない・行でなければ null）。</summary>
     internal static StepRowViewModel? RowOf(object? sender) => (sender as Control)?.DataContext as StepRowViewModel;
 
@@ -149,4 +167,12 @@ public partial class StepSequencerView : UserControl
     }
 
     private void OnRemoveRowClick(object? sender, RoutedEventArgs e) => RemoveRow(RowOf(sender));
+
+    private void OnStepWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (WheelStep(sender, e.Delta.Y))
+        {
+            e.Handled = true;
+        }
+    }
 }

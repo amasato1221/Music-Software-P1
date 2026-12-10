@@ -710,4 +710,160 @@ public class StemSeparationViewModelTests
         Assert.Contains("著作権", StemSeparationViewModel.NoticeText);
         Assert.Contains("商用", StemModelInfo.DownloadConfirmMessage);
     }
+
+    // ───────────── ボーカルのない曲 ─────────────
+
+    private static SeparationFixture ReadyWithVocalGain(float vocalGain)
+    {
+        var f = Ready();
+        f.ModelFactory = _ => new FakeStemModel { StemGain = s => s == 3 ? vocalGain : s + 1 };
+        return f;
+    }
+
+    private static StemSeparationSettings SavedSettings(SeparationFixture f) =>
+        (StemSeparationSettings)f.Settings.Sections[StemSeparationViewModel.SettingsSection];
+
+    [Fact]
+    public void ボーカルの扱いははじめ自動判定で3つの選択肢がある()
+    {
+        var f = new SeparationFixture();
+        using var vm = f.CreateViewModel();
+
+        Assert.Equal(new[] { "自動判定", "あり", "なし（インスト曲）" }, vm.VocalModeOptions.Select(o => o.Name));
+        Assert.Equal(new[] { "自動判定", "あり", "なし（インスト曲）" }, vm.VocalModeOptions.Select(o => o.ToString()));
+        Assert.Equal(StemVocalMode.Auto, vm.SelectedVocalMode.Mode);
+        Assert.True(vm.CanChangeVocalMode);
+    }
+
+    [Theory]
+    [InlineData(StemVocalMode.Absent, StemVocalMode.Absent)]
+    [InlineData(StemVocalMode.Present, StemVocalMode.Present)]
+    [InlineData((StemVocalMode)99, StemVocalMode.Auto)]   // 壊れた設定は自動判定
+    public void 前回のボーカルの扱いを読み込む(StemVocalMode saved, StemVocalMode expected)
+    {
+        var f = new SeparationFixture();
+        f.Settings.Sections[StemSeparationViewModel.SettingsSection] = new StemSeparationSettings { VocalMode = saved };
+        using var vm = f.CreateViewModel();
+
+        Assert.Equal(expected, vm.SelectedVocalMode.Mode);
+    }
+
+    [Fact]
+    public void ボーカルの扱いを変えると保存し同じ値やnullは無視する()
+    {
+        var f = new SeparationFixture();
+        using var vm = f.CreateViewModel();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        vm.SelectedVocalMode = vm.VocalModeOptions[2];
+        Assert.Equal(StemVocalMode.Absent, vm.SelectedVocalMode.Mode);
+        Assert.Equal(StemVocalMode.Absent, SavedSettings(f).VocalMode);
+        Assert.Equal(new[] { nameof(vm.SelectedVocalMode) }, changed);
+
+        changed.Clear();
+        vm.SelectedVocalMode = new VocalModeOption(StemVocalMode.Absent);   // 同じ値
+        vm.SelectedVocalMode = null!;
+        Assert.Empty(changed);
+        Assert.Equal(StemVocalMode.Absent, vm.SelectedVocalMode.Mode);
+    }
+
+    [Fact]
+    public async Task 処理中はボーカルの扱いを変えられない()
+    {
+        var f = Ready();
+        StemSeparationViewModel? vm = null;
+        var during = new List<bool>();
+        f.ModelFactory = _ => new FakeStemModel
+        {
+            OnRun = _ =>
+            {
+                during.Add(vm!.CanChangeVocalMode);
+                during.Add(vm.DownloadModelCommand.CanExecute(null));   // 処理中はモデルも取得できない
+                vm.SelectedVocalMode = vm.VocalModeOptions[2];
+            },
+        };
+        vm = f.CreateViewModel();
+        vm.SetSource(SeparationFixture.Song);
+
+        await vm.SeparateAsync();
+
+        Assert.False(during[0]);
+        Assert.False(during[1]);
+        Assert.Equal(StemVocalMode.Auto, vm.SelectedVocalMode.Mode);
+        Assert.True(vm.CanChangeVocalMode);
+        vm.Dispose();
+    }
+
+    [Fact]
+    public async Task ボーカルなしを選ぶと3つに分けて知らせる()
+    {
+        var f = ReadyWithVocalGain(4f);
+        using var vm = f.CreateViewModel();
+        vm.SelectedVocalMode = vm.VocalModeOptions[2];
+        vm.SetSource(SeparationFixture.Song);
+
+        await vm.SeparateAsync();
+
+        Assert.Equal(new[] { "ドラム", "ベース", "その他" }, vm.Stems.Select(s => s.Name));
+        Assert.Contains("ボーカルなしの曲として", vm.StatusText);
+        Assert.False(f.Files.ContainsKey(StemPath(Out, StemKind.Vocals)));
+        Assert.Equal("曲_全パート.wav", vm.MixFileName(anySolo: false));
+    }
+
+    [Fact]
+    public async Task 自動判定でボーカルが見つからなければその他にまとめたと知らせる()
+    {
+        var f = ReadyWithVocalGain(0f);
+        using var vm = f.CreateViewModel();
+        vm.SetSource(SeparationFixture.Song);
+
+        await vm.SeparateAsync();
+
+        Assert.Equal(new[] { "ドラム", "ベース", "その他" }, vm.Stems.Select(s => s.Name));
+        Assert.Contains("ボーカルは見つからなかったので", vm.StatusText);
+    }
+
+    [Fact]
+    public async Task 自動判定でボーカルがあれば4つのまま説明を足さない()
+    {
+        var f = ReadyWithVocalGain(4f);
+        using var vm = f.CreateViewModel();
+        vm.SetSource(SeparationFixture.Song);
+
+        await vm.SeparateAsync();
+
+        Assert.Equal(4, vm.Stems.Count);
+        Assert.EndsWith("かかりました）。", vm.StatusText);
+    }
+
+    /// <summary>判定条件網羅：まとめたか × ボーカルの扱い（switch の3つの分かれ道）。</summary>
+    [Theory]
+    [InlineData(false, StemVocalMode.Auto, "")]
+    [InlineData(false, StemVocalMode.Absent, "")]
+    [InlineData(true, StemVocalMode.Auto, "ボーカルは見つからなかったので、その他にまとめました。")]
+    [InlineData(true, StemVocalMode.Absent, "ボーカルなしの曲として、ドラム・ベース・その他の3つに分けました。")]
+    [InlineData(true, StemVocalMode.Present, "ボーカルなしの曲として、ドラム・ベース・その他の3つに分けました。")]
+    public void まとめたときの説明(bool merged, StemVocalMode mode, string expected)
+    {
+        Assert.Equal(expected, StemSeparationViewModel.MergedNote(mode, merged));
+    }
+
+    [Fact]
+    public async Task 前に3つで分けたフォルダも開ける()
+    {
+        var f = ReadyWithVocalGain(4f);
+        using (var first = f.CreateViewModel())
+        {
+            first.SelectedVocalMode = first.VocalModeOptions[2];
+            first.SetSource(SeparationFixture.Song);
+            await first.SeparateAsync();
+        }
+
+        using var vm = f.CreateViewModel();
+        f.Dialogs.FolderResult = Out;
+        vm.OpenResultCommand.Execute(null);
+
+        Assert.Equal(new[] { "ドラム", "ベース", "その他" }, vm.Stems.Select(s => s.Name));
+    }
 }

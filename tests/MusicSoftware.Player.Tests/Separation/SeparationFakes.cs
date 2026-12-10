@@ -28,6 +28,9 @@ public sealed class FakeStemModel : IStemModel
     /// <summary>Run の中で呼ぶ処理（中止のテスト用）</summary>
     public Action<int>? OnRun { get; set; }
 
+    /// <summary>パートごとの倍率（null ならパート番号＋1 倍。ボーカルなしの曲のテスト用）</summary>
+    public Func<int, float>? StemGain { get; set; }
+
     public void Run(ReadOnlySpan<float> mix, Span<float> stems)
     {
         if (ThrowOnRun is not null && Runs >= ThrowAfterRuns)
@@ -40,9 +43,10 @@ public sealed class FakeStemModel : IStemModel
         int length = 2 * SegmentLength;
         for (int s = 0; s < StemCount; s++)
         {
+            float gain = StemGain?.Invoke(s) ?? s + 1;
             for (int i = 0; i < length; i++)
             {
-                stems[s * length + i] = mix[i] * (s + 1);
+                stems[s * length + i] = mix[i] * gain;
             }
         }
     }

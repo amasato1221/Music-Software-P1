@@ -25,6 +25,10 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
     /// <summary>失敗したときに添える助言</summary>
     public const string FailureHint = "YouTube 側の変更が原因のことがあります。「yt-dlp を更新」を押してからもう一度試してください。";
 
+    /// <summary>年齢制限のある動画で取り込めなかったときの知らせ</summary>
+    public const string AgeRestrictedMessage =
+        "年齢制限のある動画は取り込めません（YouTube へのログインが必要なため）。";
+
     /// <summary>失敗の報告の種類（Sentry のタグ category）</summary>
     public const string ReportCategory = "youtube-import";
 
@@ -420,6 +424,15 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
     /// <summary>終わった後の処理。成功しても失敗しても入力欄は空にする。</summary>
     private void Finish(YtDlpDownloadResult result, string videoId, string url, DownloadFormat format)
     {
+        if (!result.Success && DownloadRules.IsAgeRestricted(result.Error))
+        {
+            // YouTube 側の制限で不具合ではないため、更新の助言は出さず、報告もしない
+            StatusText = AgeRestrictedMessage;
+            Url = string.Empty;
+            _context.Dialogs.ShowError(DialogTitle, StatusText);
+            return;
+        }
+
         if (!result.Success)
         {
             StatusText = $"ダウンロードできませんでした。{result.Error ?? "原因は分かりませんでした。"}\n{FailureHint}";

@@ -287,4 +287,22 @@ public class DownloadLogicTests
     {
         Assert.Equal(expected, DownloadRules.ReportSummary(new string('x', length), "dQw4w9WgXcQ").Length);
     }
+
+    // ───────────── 年齢制限の判定（MCC: A=空でない、B=confirm your age、C=age-restrict） ─────────────
+
+    [Theory]
+    [InlineData(null, false)]                                                       // A偽（null）
+    [InlineData("", false)]                                                         // A偽（空）
+    [InlineData("[youtube] x: Video unavailable", false)]                           // A真 B偽 C偽
+    [InlineData("[youtube] x: Sign in to confirm your age. This video may be inappropriate for some users.", true)] // A真 B真 C偽
+    [InlineData("[youtube] x: This video is age-restricted", true)]                 // A真 B偽 C真
+    [InlineData("Sign in to confirm your age (age-restricted)", true)]              // A真 B真 C真
+    [InlineData("SIGN IN TO CONFIRM YOUR AGE", true)]                               // 大文字小文字を区別しない（B）
+    [InlineData("AGE-RESTRICTED", true)]                                            // 大文字小文字を区別しない（C）
+    [InlineData("confirm your agent", true)]                                        // 部分一致（「confirm your age」を含む）
+    [InlineData("age restricted", false)]                                           // ハイフンなしは対象外
+    public void 年齢制限の判定(string? error, bool expected)
+    {
+        Assert.Equal(expected, DownloadRules.IsAgeRestricted(error));
+    }
 }

@@ -293,6 +293,25 @@ public class YouTubeImportViewModelTests
     }
 
     [Theory]
+    [InlineData("ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm your age. This video may be inappropriate for some users. Use --cookies-from-browser or --cookies for the authentication.")]
+    [InlineData("ERROR: [youtube] dQw4w9WgXcQ: This video is age-restricted")]
+    public async Task 取り込み_年齢制限_はっきり知らせて報告しない(string line)
+    {
+        YouTubeImportViewModel vm = _f.CreateReady();
+        _f.Runner.DownloadLines = [line];
+        _f.Runner.DownloadExit = 1;
+
+        await vm.DownloadAsync();
+
+        Assert.Equal(YouTubeImportViewModel.AgeRestrictedMessage, vm.StatusText);   // 更新の助言は付けない
+        Assert.Equal([vm.StatusText], Dialogs.Errors);
+        Assert.Empty(_f.AddedToPlaylist);
+        Assert.Equal(string.Empty, vm.Url);                 // ほかの失敗と同じく入力欄は空にする
+        Assert.Empty(_f.Player.Problems.Reports);          // 不具合ではないので報告しない
+        Assert.False(vm.IsBusy);
+    }
+
+    [Theory]
     [InlineData(new[] { "MSP-PROGRESS 1 4 NA", "[youtube] dQw4w9WgXcQ: x", "ERROR: [youtube] dQw4w9WgXcQ: Sign in" },
         "YouTube取り込みの失敗: [youtube] （動画ID）: Sign in", "[youtube] dQw4w9WgXcQ: Sign in", "[youtube] dQw4w9WgXcQ: x\nERROR: [youtube] dQw4w9WgXcQ: Sign in")]
     [InlineData(new string[0], "YouTube取り込みの失敗: 原因不明", null, "")]

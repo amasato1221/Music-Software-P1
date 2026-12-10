@@ -34,6 +34,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _cancel;
     private string? _sourcePath;
     private string _saveFolder;
+    private StemVocalMode _vocalMode;
     private bool _isBusy;
     private double _progressPercent;
     private bool _isIndeterminate;
@@ -59,6 +60,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
 
         _settings = context.Settings.Load<StemSeparationSettings>(SettingsSection);
         _saveFolder = string.IsNullOrWhiteSpace(_settings.SaveFolder) ? deps.DefaultSaveFolder : _settings.SaveFolder;
+        _vocalMode = Enum.IsDefined(_settings.VocalMode) ? _settings.VocalMode : StemVocalMode.Auto;
 
         ChooseFileCommand = new RelayCommand(ChooseFile, () => !_isBusy);
         SeparateCommand = new RelayCommand(() => _ = SeparateAsync(), () => CanSeparate);
@@ -98,6 +100,28 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _saveFolder, value);
     }
 
+    /// <summary>ボーカルの扱いの選択肢（自動判定・あり・なし）</summary>
+    public IReadOnlyList<VocalModeOption> VocalModeOptions { get; } = StemVocalModes.All.Select(m => new VocalModeOption(m)).ToList();
+
+    /// <summary>
+    /// 選んでいるボーカルの扱い。変えると設定に保存する（処理中は変えられない）。
+    /// </summary>
+    public VocalModeOption SelectedVocalMode
+    {
+        get => VocalModeOptions.First(o => o.Mode == _vocalMode);
+        set
+        {
+            if (value is null || _isBusy || value.Mode == _vocalMode)
+            {
+                return;
+            }
+
+            _vocalMode = value.Mode;
+            OnPropertyChanged();
+            SaveState();
+        }
+    }
+
     /// <summary>モデルを取得済みか</summary>
     public bool IsModelInstalled => _downloader.IsInstalled;
 
@@ -118,6 +142,9 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
             RaiseCommands();
         }
     }
+
+    /// <summary>ボーカルの扱いを変えられるか（処理中でない）</summary>
+    public bool CanChangeVocalMode => !_isBusy;
 
     /// <summary>分離を始められるか（処理中でなく、曲を選んでいる）</summary>
     public bool CanSeparate => !_isBusy && _sourcePath is not null;
@@ -236,6 +263,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         }
 
         string source = _sourcePath!;
+        StemVocalMode vocalMode = _vocalMode;
         string folder = _service.MakeOutputFolder(_saveFolder, source);
         UnloadStems();
         CancellationToken token = Begin("分離の準備をしています…（AI モデルの読み込みに少し時間がかかります）");
@@ -247,7 +275,8 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
                 source,
                 folder,
                 p => _context.Dispatcher.Post(() => ReportSeparation(p, started)),
-                token)).ConfigureAwait(true);
+                token,
+                vocalMode)).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -273,7 +302,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         }
 
         TimeSpan elapsed = _deps.Time.GetUtcNow() - started;
-        End($"分離しました（{TimeFormat.Format(elapsed)} かかりました）。");
+        End($"分離しました（{TimeFormat.Format(elapsed)} かかりました）。" + MergedNote(vocalMode, result!.VocalsMerged));
         _context.Status.Report("パート分離が終わりました");
         LoadStems(result!.Folder, result.Files);
     }
@@ -394,6 +423,16 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         return $"{song}_{parts}.wav";
     }
 
+    /// <summary>
+    /// ボーカルを「その他」にまとめたときの説明（自動判定で見つからなかった・なしを選んだ）。まとめていなければ空。
+    /// </summary>
+    internal static string MergedNote(StemVocalMode mode, bool merged) => (merged, mode) switch
+    {
+        (false, _) => string.Empty,
+        (true, StemVocalMode.Auto) => "ボーカルは見つからなかったので、その他にまとめました。",
+        _ => "ボーカルなしの曲として、ドラム・ベース・その他の3つに分けました。",
+    };
+
     /// <summary>位置の表示を更新する（画面の定期処理から呼ぶ）。</summary>
     public void Tick()
     {
@@ -408,6 +447,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     public void SaveState()
     {
         _settings.SaveFolder = _saveFolder;
+        _settings.VocalMode = _vocalMode;
         _context.Settings.Save(SettingsSection, _settings);
     }
 
@@ -648,6 +688,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     private void RaiseCommands()
     {
         OnPropertyChanged(nameof(CanSeparate));
+        OnPropertyChanged(nameof(CanChangeVocalMode));
         OnPropertyChanged(nameof(CanConvertToTracks));
         ChooseFileCommand.RaiseCanExecuteChanged();
         SeparateCommand.RaiseCanExecuteChanged();
@@ -657,4 +698,15 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         OpenResultCommand.RaiseCanExecuteChanged();
         ExportMixCommand.RaiseCanExecuteChanged();
     }
+}
+
+/// <summary>ボーカルの扱いの選択肢1つ（画面の一覧に出す）。</summary>
+/// <param name="Mode">ボーカルの扱い</param>
+public sealed record VocalModeOption(StemVocalMode Mode)
+{
+    /// <summary>画面に出す名前</summary>
+    public string Name => StemVocalModes.DisplayName(Mode);
+
+    /// <inheritdoc />
+    public override string ToString() => Name;
 }

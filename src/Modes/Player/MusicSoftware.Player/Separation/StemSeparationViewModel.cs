@@ -369,6 +369,34 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         });
     }
 
+    /// <summary>分離したパートから音を切り出せるか（パートを読み込んでいて、処理中でない）</summary>
+    public bool CanSliceSamples => HasStems && !_isBusy;
+
+    /// <summary>
+    /// 分離したパートから1音ずつ切り出してサンプラーへ送る画面の状態を作る。切り出せないときは null。
+    /// 切り出した WAV は分離の結果のフォルダの「サンプル」に保存する。
+    /// </summary>
+    public Slicing.SampleSlicerViewModel? CreateSampleSlicer()
+    {
+        if (!CanSliceSamples)
+        {
+            return null;
+        }
+
+        // パートを読み込んでいるときは結果のフォルダも決まっている
+        string folder = _resultFolder!;
+        return new Slicing.SampleSlicerViewModel(_context, new Slicing.SampleSlicerOptions
+        {
+            Stems = Stems.Select(s => (s.Kind, s.Path)).ToList(),
+            SongName = ResultSongName(),
+            OutputFolder = Path.Combine(folder, "サンプル"),
+            RunInBackground = _deps.RunInBackground,
+            OpenWrite = _deps.OpenWrite,
+            FileExists = _deps.FileExists,
+            CreateDirectory = _deps.CreateDirectory,
+        });
+    }
+
     /// <summary>今の聞こえ方で1つの WAV に書き出し、プレイリストに追加する。</summary>
     public async Task ExportMixAsync()
     {
@@ -676,6 +704,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(HasStems));
         OnPropertyChanged(nameof(CanConvertToTracks));
+        OnPropertyChanged(nameof(CanSliceSamples));
         OnPropertyChanged(nameof(IsPlaying));
         OnPropertyChanged(nameof(DurationSeconds));
         OnPropertyChanged(nameof(PositionSeconds));
@@ -690,6 +719,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanSeparate));
         OnPropertyChanged(nameof(CanChangeVocalMode));
         OnPropertyChanged(nameof(CanConvertToTracks));
+        OnPropertyChanged(nameof(CanSliceSamples));
         ChooseFileCommand.RaiseCanExecuteChanged();
         SeparateCommand.RaiseCanExecuteChanged();
         CancelCommand.RaiseCanExecuteChanged();

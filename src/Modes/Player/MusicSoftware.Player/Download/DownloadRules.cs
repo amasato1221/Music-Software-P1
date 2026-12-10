@@ -42,6 +42,16 @@ public static partial class DownloadRules
     }
 
     /// <summary>
+    /// 年齢制限のため取り込めなかったか。yt-dlp のエラー文に「confirm your age」（ログインして年齢を確かめる）
+    /// または「age-restrict」（age-restricted など）が含まれるとき true（大文字小文字は区別しない）。
+    /// YouTube へのログインが要るため、このソフトでは取り込めない（不具合ではないので報告もしない）。
+    /// </summary>
+    public static bool IsAgeRestricted(string? error) =>
+        !string.IsNullOrEmpty(error)
+        && (error.Contains("confirm your age", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("age-restrict", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
     /// 中止したときに残る作りかけのファイルか。ファイル名に「[動画ID]」があり、
     /// .part / .ytdl / .temp で終わるか、映像と音声を分けて取った途中のファイル（.f137.mp4 など）のとき true。
     /// </summary>

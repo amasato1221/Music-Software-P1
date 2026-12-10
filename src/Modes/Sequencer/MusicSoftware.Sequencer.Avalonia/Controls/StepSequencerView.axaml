@@ -5,7 +5,8 @@
              xmlns:c="using:MusicSoftware.Sequencer.Avalonia.Controls"
              x:Class="MusicSoftware.Sequencer.Avalonia.Controls.StepSequencerView"
              x:DataType="vm:SequencerViewModel">
-  <!-- ステップ入力（1行＝1トラック）。DataContext は SequencerViewModel。横スクロールは使わず、ステップの幅を画面に合わせる（WPF 版と同じ） -->
+  <!-- チャンネルラック（ステップ入力。1行＝1トラック）。DataContext は SequencerViewModel。横スクロールは使わず、ステップの幅を画面に合わせる（WPF 版と同じ）。
+       「チャンネルラック」表示とピアノロールの下の2か所で同じものを使う -->
   <UserControl.Styles>
     <!-- ステップのボタン：オン＝アクセント色、オフ＝拍ごとに明るさを変えた暗い灰色 -->
     <Style Selector="Button.step">
@@ -16,8 +17,12 @@
       <Setter Property="VerticalAlignment" Value="Stretch" />
       <Setter Property="Template">
         <ControlTemplate>
-          <Border Name="Face" CornerRadius="2" Background="{x:Static t:ThemeBrushes.Control}"
-                  BorderBrush="{x:Static t:ThemeBrushes.Border}" BorderThickness="1" />
+          <Panel>
+            <Border Name="Face" CornerRadius="2" Background="{x:Static t:ThemeBrushes.Control}"
+                    BorderBrush="{x:Static t:ThemeBrushes.Border}" BorderThickness="1" />
+            <!-- オンのステップ：強さが強いほど濃いアクセント色 -->
+            <Border Name="Lit" CornerRadius="2" Background="{x:Static t:ThemeBrushes.Accent}" IsVisible="False" Opacity="{ReflectionBinding Level}" />
+          </Panel>
         </ControlTemplate>
       </Setter>
     </Style>
@@ -25,8 +30,17 @@
       <Setter Property="Background" Value="{x:Static t:ThemeBrushes.SurfaceRaised}" />
     </Style>
     <Style Selector="Button.step.on /template/ Border#Face">
-      <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Accent}" />
       <Setter Property="BorderBrush" Value="{x:Static t:ThemeBrushes.Accent}" />
+    </Style>
+    <Style Selector="Button.step.on /template/ Border#Lit">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <!-- 選択中のトラックの行の印 -->
+    <Style Selector="Border.selmark">
+      <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Control}" />
+    </Style>
+    <Style Selector="Border.selmark.selected">
+      <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Accent}" />
     </Style>
     <Style Selector="Button.step:pointerover /template/ Border#Face">
       <Setter Property="BorderBrush" Value="{x:Static t:ThemeBrushes.TextDim}" />
@@ -44,7 +58,12 @@
       <Button Content="◀" Command="{Binding Steps.PreviousPageCommand}" Margin="2" Padding="8,3" ToolTip.Tip="前の小節へ" />
       <TextBlock Text="{Binding Steps.PageText}" VerticalAlignment="Center" MinWidth="80" TextAlignment="Center" />
       <Button Content="▶" Command="{Binding Steps.NextPageCommand}" Margin="2" Padding="8,3" ToolTip.Tip="次の小節へ" />
-      <TextBlock Text="マス目をクリックでオン・オフ。名前をクリックでピアノロールを開く（右クリックで削除）" Classes="dim"
+      <TextBlock Text="スイング" VerticalAlignment="Center" Margin="12,0,3,0" />
+      <Slider x:Name="SwingSlider" Minimum="0" Maximum="100" Value="{Binding Swing}" Width="80" VerticalAlignment="Center"
+              IsSnapToTickEnabled="True" TickFrequency="1"
+              ToolTip.Tip="ステップ入力の行の裏の16分音符を遅らせてハネさせる（0%＝まっすぐ、約67%＝3連、100%＝付点）" />
+      <TextBlock Text="{Binding Swing, StringFormat={}{0}%}" VerticalAlignment="Center" MinWidth="34" Margin="3,0,0,0" />
+      <TextBlock Text="マス目をクリックでオン・オフ、ホイールで強さ。名前をクリックでピアノロール（右クリックで並べ替え・削除）" Classes="dim"
                  VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
     </WrapPanel>
 
@@ -53,19 +72,28 @@
         <ItemsControl x:Name="RowList" ItemsSource="{Binding Steps.Rows}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:StepRowViewModel">
-              <Grid Height="30" Margin="0,1" ColumnDefinitions="290,*">
-                <!-- 行の頭：ミュート・ソロ・音量・パン・名前 -->
+              <Grid Height="30" Margin="0,1" ColumnDefinitions="334,*">
+                <!-- 行の頭：選択中の印・ミュート・ソロ・音量・パン・ミキサーの行き先・名前 -->
                 <DockPanel Grid.Column="0" Margin="0,0,4,0">
+                  <Border DockPanel.Dock="Left" Width="4" Margin="0,3,3,3" CornerRadius="2" Classes="selmark" Classes.selected="{Binding IsSelected}"
+                          ToolTip.Tip="選択中のトラック（ピアノロールで編集中）" />
                   <ToggleButton DockPanel.Dock="Left" Content="M" Classes="small mute" IsChecked="{Binding Track.Mute}" ToolTip.Tip="ミュート" Margin="0,2" />
                   <ToggleButton DockPanel.Dock="Left" Content="S" Classes="small solo" IsChecked="{Binding Track.Solo}" ToolTip.Tip="ソロ" Margin="2,2" />
                   <Slider DockPanel.Dock="Left" Minimum="0" Maximum="1" Value="{Binding Track.Volume}" Width="52" VerticalAlignment="Center"
                           ToolTip.Tip="音量" />
                   <Slider DockPanel.Dock="Left" Minimum="0" Maximum="1" Value="{Binding Track.Pan}" Width="38" VerticalAlignment="Center"
                           Margin="4,0" ToolTip.Tip="パン（左～右）" />
+                  <Border DockPanel.Dock="Left" Width="34" Margin="0,3,4,3" CornerRadius="2" Background="{x:Static t:ThemeBrushes.LcdBackground}"
+                          ToolTip.Tip="{Binding RouteToolTip}">
+                    <TextBlock Text="{Binding RouteText}" Foreground="{x:Static t:ThemeBrushes.LcdText}" FontSize="10"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
                   <Button Click="OnRowNameClick" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch" Padding="4,0" ToolTip.Tip="{Binding SoundText}">
                     <Button.ContextMenu>
                       <ContextMenu>
                         <MenuItem Header="ピアノロールで開く" Click="OnRowNameClick" />
+                        <MenuItem Header="上へ移動" Command="{Binding MoveUpCommand}" />
+                        <MenuItem Header="下へ移動" Command="{Binding MoveDownCommand}" />
                         <MenuItem Header="この行（トラック）を削除" Click="OnRemoveRowClick" />
                       </ContextMenu>
                     </Button.ContextMenu>
@@ -81,7 +109,8 @@
                   </ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:StepCellViewModel">
-                      <Button Classes="step" Classes.on="{Binding IsOn}" Classes.shaded="{Binding IsShaded}" Command="{Binding ToggleCommand}" />
+                      <Button Classes="step" Classes.on="{Binding IsOn}" Classes.shaded="{Binding IsShaded}" Command="{Binding ToggleCommand}"
+                              ToolTip.Tip="{Binding ToolTip}" PointerWheelChanged="OnStepWheel" />
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>

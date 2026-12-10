@@ -106,10 +106,16 @@
                           SelectedValue="{Binding Display}" Width="104" VerticalAlignment="Center" Margin="2,0"
                           IsEnabled="{Binding IsPianoRollView}"
                           ToolTip="ピアノロールの欄を、楽譜（五線譜）・TAB譜で表示する" />
-                <RadioButton Content="ステップ入力" IsChecked="{Binding IsStepView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}"
-                             ToolTip="ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
+                <RadioButton Content="チャンネルラック" IsChecked="{Binding IsStepView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}"
+                             ToolTip="チャンネルラックを大きく表示する。ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
                 <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}" Margin="0,2,6,2"
                              ToolTip="全トラックの音量・パン・エフェクト・送り・グループをまとめて調整する" />
+                <CheckBox Content="下にチャンネルラック" IsChecked="{Binding ShowRackBelowRoll}" VerticalAlignment="Center" Margin="0,0,6,0"
+                          ToolTip="ピアノロールの下にチャンネルラック（ドラムなどの行）を並べて表示する" />
+                <TextBlock Text="他のトラック" Margin="0,0,3,0" />
+                <ComboBox ItemsSource="{Binding GhostTrackChoices}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                          SelectedValue="{Binding GhostTrackMode}" Width="90" VerticalAlignment="Center" Margin="0,0,6,0"
+                          ToolTip="ピアノロールに、選んでいないトラックのノートを薄く重ねる範囲（ドラム以外：ドラムはチャンネルラックで見る）" />
                 <Button Content="⛶ 全画面" Command="{Binding ToggleFullScreenCommand}" Margin="0,2,12,2"
                         ToolTip="打ち込み欄（ピアノロール・楽譜・ステップ入力）を画面いっぱいに表示する（F11。Esc でも戻る）" />
                 <TextBlock Text="ツール" Margin="0,0,4,0" />
@@ -207,7 +213,18 @@
                 <c:StepSequencerView x:Name="StepsView"
                                      Visibility="{Binding IsStepView, Converter={StaticResource BoolToVisibility}}" />
 
+                <!-- ピアノロール表示：上にトラック一覧とピアノロール、下にチャンネルラック（仕切りで高さを変えられる。ドラムはここで見る） -->
                 <Grid Visibility="{Binding IsPianoRollView, Converter={StaticResource BoolToVisibility}}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" MinHeight="120" />
+                        <RowDefinition x:Name="RackSplitterRow" Height="4" />
+                        <RowDefinition x:Name="RackRow" Height="180" />
+                    </Grid.RowDefinitions>
+                    <GridSplitter x:Name="RackSplitter" Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                  ResizeDirection="Rows" DragCompleted="OnRackSplitterDragCompleted" ToolTip="ドラッグでチャンネルラックの高さを変える" />
+                    <c:StepSequencerView x:Name="RackBelow" Grid.Row="2" Margin="0,2,0,0" />
+
+                <Grid Grid.Row="0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="TrackColumn" Width="220" MinWidth="160" />
                         <ColumnDefinition x:Name="SplitterColumn" Width="4" />
@@ -361,6 +378,7 @@
                             <c:ScoreControl x:Name="ScoreCanvas" />
                         </ScrollViewer>
                     </DockPanel>
+                </Grid>
                 </Grid>
 
             </Grid>

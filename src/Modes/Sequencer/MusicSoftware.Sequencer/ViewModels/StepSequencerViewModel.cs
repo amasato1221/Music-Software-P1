@@ -7,14 +7,20 @@ using MusicSoftware.Sequencer.Model;
 namespace MusicSoftware.Sequencer.ViewModels;
 
 /// <summary>
-/// ステップ入力の画面（1行＝1トラック）。ステップ入力の行（<see cref="SequencerTrack.StepNote"/> があるトラック）は
-/// ボタンで 16 分音符のノートをオン・オフし、それ以外の行はノートを小さく表示する。
-/// 表示する範囲は「先頭の小節」から「表示する小節数」（1・2・4）。
+/// チャンネルラック（ステップ入力の画面。1行＝1トラック）。ステップ入力の行（<see cref="SequencerTrack.StepNote"/> があるトラック）は
+/// ボタンで 16 分音符のノートをオン・オフし（強さも変えられる）、それ以外の行はノートを小さく表示する。
+/// 表示する範囲は「先頭の小節」から「表示する小節数」（1・2・4）。行の並べ替えと、選択中の行の印も扱う。
 /// </summary>
 public sealed class StepSequencerViewModel : ObservableObject
 {
     /// <summary>新しく置くノートの強さ</summary>
     public const int DefaultVelocity = 100;
+
+    /// <summary>ステップの強さの最小</summary>
+    public const int MinVelocity = 1;
+
+    /// <summary>ステップの強さの最大</summary>
+    public const int MaxVelocity = 127;
 
     private readonly SequencerDocument _document;
     private readonly Func<IReadOnlyList<TrackViewModel>> _tracks;
@@ -149,8 +155,91 @@ public sealed class StepSequencerViewModel : ObservableObject
         return true;
     }
 
-    /// <summary>ステップがオンか。</summary>
-    internal bool IsOn(SequencerTrack track, int note, int index) => NotesInStep(track, note, StepStartTick(index)).Count > 0;
+    /// <summary>
+    /// ステップの強さを変える（元に戻せる。続けて変えた分は1つの操作にまとめる）。強さは 1～127 に丸める。
+    /// ステップ入力の行でない・範囲外・オフのステップ・強さが変わらないなら false。
+    /// </summary>
+    /// <param name="row">行</param>
+    /// <param name="index">ステップの番号</param>
+    /// <param name="delta">増やす量（マイナスで減らす）</param>
+    public bool ChangeVelocity(StepRowViewModel row, int index, int delta)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        SequencerTrack track = row.Track.Model;
+        if (track.StepNote is not int note || index < 0 || index >= StepCount)
+        {
+            return false;
+        }
+
+        long start = StepStartTick(index);
+        NoteEvent[] notes = NotesInStep(track, note, start).ToArray();
+        if (notes.Length == 0)
+        {
+            return false;
+        }
+
+        int[] before = notes.Select(n => n.Velocity).ToArray();
+        int[] after = before.Select(v => Math.Clamp(v + delta, MinVelocity, MaxVelocity)).ToArray();
+        if (before.SequenceEqual(after))
+        {
+            return false;
+        }
+
+        void Apply(int[] values)
+        {
+            for (int i = 0; i < notes.Length; i++)
+            {
+                notes[i].Velocity = values[i];
+            }
+        }
+
+        Apply(after);
+        _document.History.RecordChange("ステップの強さ", before, after, Apply, (this, track, start));
+        return true;
+    }
+
+    /// <summary>
+    /// 行（トラック）を上下に動かす（元に戻せる）。選択中のトラックは動かした後も選んだままにする。
+    /// 端を越える・行が見つからないなら false。
+    /// </summary>
+    /// <param name="row">行</param>
+    /// <param name="offset">動かす量（-1 で上へ、1 で下へ）</param>
+    public bool MoveRow(StepRowViewModel row, int offset)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        List<SequencerTrack> tracks = _document.Project.Tracks;
+        int from = tracks.IndexOf(row.Track.Model);
+        int to = from + offset;
+        if (from < 0 || offset == 0 || to < 0 || to >= tracks.Count)
+        {
+            return false;
+        }
+
+        SequencerTrack? selected = _document.SelectedTrack;
+        _document.History.Execute(new MoveTrackCommand(_document.Project, row.Track.Model, to));
+        if (selected is not null)
+        {
+            _document.SelectedTrackIndex = tracks.IndexOf(selected);
+        }
+
+        return true;
+    }
+
+    /// <summary>選択中の行の印を更新する（選択中のトラックが変わったときに呼ぶ）。</summary>
+    public void UpdateSelection()
+    {
+        foreach (StepRowViewModel row in Rows)
+        {
+            row.UpdateSelection();
+        }
+    }
+
+    /// <summary>そのトラックが選択中か。</summary>
+    internal bool IsSelected(SequencerTrack track) => ReferenceEquals(_document.SelectedTrack, track);
+
+    /// <summary>ステップの強さ（オフなら 0。同じステップに複数あれば最大）。</summary>
+    internal int VelocityAt(SequencerTrack track, int note, int index) =>
+        NotesInStep(track, note, StepStartTick(index)).Select(n => n.Velocity).DefaultIfEmpty(0).Max();
 
     private List<NoteEvent> NotesInStep(SequencerTrack track, int note, long start)
     {
@@ -164,13 +253,51 @@ public sealed class StepRowViewModel : ObservableObject
 {
     private readonly StepSequencerViewModel _owner;
     private IReadOnlyList<MiniNote> _miniNotes = Array.Empty<MiniNote>();
+    private bool _isSelected;
 
     /// <summary>作成する。</summary>
     public StepRowViewModel(StepSequencerViewModel owner, TrackViewModel track)
     {
         _owner = owner ?? throw new ArgumentNullException(nameof(owner));
         Track = track ?? throw new ArgumentNullException(nameof(track));
+        MoveUpCommand = new RelayCommand(() => _owner.MoveRow(this, -1));
+        MoveDownCommand = new RelayCommand(() => _owner.MoveRow(this, 1));
     }
+
+    /// <summary>選択中のトラックの行か（行の頭に印を出す）</summary>
+    public bool IsSelected
+    {
+        get => _isSelected;
+        private set => SetProperty(ref _isSelected, value);
+    }
+
+    /// <summary>ミキサーの行き先の短い表示（送りが無ければ「―」、あれば「B1」「B1+3」など、送り量が 0 のバスは除く）</summary>
+    public string RouteText
+    {
+        get
+        {
+            int[] buses = SendBuses();
+            return buses.Length == 0 ? "―" : "B" + string.Join("+", buses.Select(b => b + 1));
+        }
+    }
+
+    /// <summary>ミキサーの行き先の説明</summary>
+    public string RouteToolTip
+    {
+        get
+        {
+            int[] buses = SendBuses();
+            return buses.Length == 0
+                ? "ミキサー：マスターへ出す（バスへの送りなし）"
+                : $"ミキサー：マスターへ出し、{string.Join("・", buses.Select(b => $"バス{b + 1}"))}へも送る";
+        }
+    }
+
+    /// <summary>上へ動かす</summary>
+    public RelayCommand MoveUpCommand { get; }
+
+    /// <summary>下へ動かす</summary>
+    public RelayCommand MoveDownCommand { get; }
 
     /// <summary>トラック（名前・ミュート・ソロ・音量・パン）</summary>
     public TrackViewModel Track { get; }
@@ -199,6 +326,9 @@ public sealed class StepRowViewModel : ObservableObject
         SequencerTrack model = Track.Model;
         OnPropertyChanged(nameof(IsStepRow));
         OnPropertyChanged(nameof(SoundText));
+        OnPropertyChanged(nameof(RouteText));
+        OnPropertyChanged(nameof(RouteToolTip));
+        UpdateSelection();
         if (model.StepNote is int note)
         {
             int count = _owner.StepCount;
@@ -214,7 +344,7 @@ public sealed class StepRowViewModel : ObservableObject
 
             foreach (StepCellViewModel cell in Cells)
             {
-                cell.Update(_owner.IsOn(model, note, cell.Index), IsShaded(cell.Index));
+                cell.Update(_owner.VelocityAt(model, note, cell.Index), IsShaded(cell.Index));
             }
 
             MiniNotes = Array.Empty<MiniNote>();
@@ -229,6 +359,15 @@ public sealed class StepRowViewModel : ObservableObject
     /// <summary>ステップをオン・オフする。</summary>
     internal bool Toggle(int index) => _owner.Toggle(this, index);
 
+    /// <summary>ステップの強さを変える。</summary>
+    internal bool ChangeVelocity(int index, int delta) => _owner.ChangeVelocity(this, index, delta);
+
+    /// <summary>選択中の印を更新する。</summary>
+    internal void UpdateSelection() => IsSelected = _owner.IsSelected(Track.Model);
+
+    /// <summary>送り量が 0 より大きいバスの番号（0 から、重複なし、小さい順）。</summary>
+    private int[] SendBuses() => Track.Model.Sends.Where(s => s.Level > 0).Select(s => s.Bus).Distinct().Order().ToArray();
+
     /// <summary>拍ごとに色を変える（1拍おきに濃くする）。</summary>
     private bool IsShaded(int index) => (index / _owner.StepsPerBeat) % 2 == 1;
 }
@@ -237,7 +376,7 @@ public sealed class StepRowViewModel : ObservableObject
 public sealed class StepCellViewModel : ObservableObject
 {
     private readonly StepRowViewModel _row;
-    private bool _isOn;
+    private int _velocity;
     private bool _isShaded;
 
     /// <summary>作成する。</summary>
@@ -252,11 +391,33 @@ public sealed class StepCellViewModel : ObservableObject
     public int Index { get; }
 
     /// <summary>ノートがあるか</summary>
-    public bool IsOn
+    public bool IsOn => _velocity > 0;
+
+    /// <summary>ノートの強さ（オフなら 0）</summary>
+    public int Velocity
     {
-        get => _isOn;
-        private set => SetProperty(ref _isOn, value);
+        get => _velocity;
+        private set
+        {
+            if (SetProperty(ref _velocity, value))
+            {
+                OnPropertyChanged(nameof(IsOn));
+                OnPropertyChanged(nameof(Level));
+                OnPropertyChanged(nameof(ToolTip));
+            }
+        }
     }
+
+    /// <summary>強さの表示の濃さ（オフなら 0、オンは 0.35～1。強いほど濃い）</summary>
+    public double Level => _velocity <= 0 ? 0 : 0.35 + (0.65 * _velocity / StepSequencerViewModel.MaxVelocity);
+
+    /// <summary>マス目の説明（オンなら強さ）</summary>
+    public string ToolTip => IsOn
+        ? $"強さ {_velocity}（ホイールで変える。クリックで消す）"
+        : "クリックで置く";
+
+    /// <summary>強さを変える（ホイール用）。オフ・変わらないなら false。</summary>
+    public bool ChangeVelocity(int delta) => _row.ChangeVelocity(Index, delta);
 
     /// <summary>拍の色分けで濃くするか</summary>
     public bool IsShaded
@@ -269,9 +430,9 @@ public sealed class StepCellViewModel : ObservableObject
     public RelayCommand ToggleCommand { get; }
 
     /// <summary>表示を更新する。</summary>
-    internal void Update(bool isOn, bool isShaded)
+    internal void Update(int velocity, bool isShaded)
     {
-        IsOn = isOn;
+        Velocity = velocity;
         IsShaded = isShaded;
     }
 }

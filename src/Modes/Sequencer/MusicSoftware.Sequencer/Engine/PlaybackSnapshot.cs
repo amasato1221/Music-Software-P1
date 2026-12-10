@@ -113,6 +113,7 @@ public sealed class PlaybackSnapshot
         }
 
         bool anySolo = project.Tracks.Any(t => t.Solo);
+        long stepTicks = StepSwing.StepTicks(project);
         var tracks = new PlaybackTrack[project.Tracks.Count];
         var events = new List<ScheduledEvent>();
         for (int i = 0; i < tracks.Length; i++)
@@ -126,9 +127,11 @@ public sealed class PlaybackSnapshot
                     continue;
                 }
 
+                // チャンネルラックのスイング：ステップ入力の行の裏の 16 分音符を、長さを保ったまま遅らせる
+                long delay = StepSwing.Delay(track, note.StartTick, stepTicks, project.Swing);
                 float velocity = Math.Clamp(note.Velocity, 1, 127) / 127f;
-                events.Add(new ScheduledEvent(note.StartTick, i, note.Note, velocity, true));
-                events.Add(new ScheduledEvent(note.EndTick, i, note.Note, 0, false));
+                events.Add(new ScheduledEvent(note.StartTick + delay, i, note.Note, velocity, true));
+                events.Add(new ScheduledEvent(note.EndTick + delay, i, note.Note, 0, false));
             }
         }
 
@@ -138,7 +141,9 @@ public sealed class PlaybackSnapshot
         LoopRange loop = project.Loop;
         bool loopActive = !ignoreLoop && loop.IsActive;
         MixerSnapshot mixer = MixerSnapshot.Build(project, tracks.Select(t => t.Audible).ToArray());
-        return new PlaybackSnapshot(tracks, events.ToArray(), project.EndTick, loopActive, loop.StartTick, loop.EndTick, mixer);
+        // スイングで遅らせたノートが曲の終わりを越える場合は、そこまでを曲の長さにする
+        long endTick = events.Count == 0 ? project.EndTick : Math.Max(project.EndTick, events[^1].Tick);
+        return new PlaybackSnapshot(tracks, events.ToArray(), endTick, loopActive, loop.StartTick, loop.EndTick, mixer);
     }
 
     /// <summary>音声トラックのクリップのうち、読み込めたものを位置の順に並べる（MIDI トラック・読み込み手段がなければ空）。</summary>

@@ -59,6 +59,12 @@ public sealed class SequencerProject
     /// <summary>ミキサーの全体設定（バス・マスター）</summary>
     public MixerSettings Mixer { get; set; } = new();
 
+    /// <summary>
+    /// チャンネルラックのスイング（0～100%）。ステップ入力の行の裏の 16 分音符を遅らせる（<see cref="Engine.StepSwing"/>）。
+    /// 旧ファイルには無く 0（まっすぐ）になる
+    /// </summary>
+    public int Swing { get; set; }
+
     /// <summary>1拍のティック数（分母が8なら8分音符が1拍）</summary>
     public long TicksPerBeat => (long)TicksPerQuarter * 4 / Denominator;
 

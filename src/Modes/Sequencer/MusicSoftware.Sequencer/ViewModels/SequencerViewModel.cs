@@ -47,6 +47,12 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     private const int SamplerFirstPadNote = 36;
     private const int SamplerPadCount = 16;
 
+    /// <summary>ピアノロールの下のチャンネルラックの最小の高さ</summary>
+    public const double MinRackHeight = 60;
+
+    /// <summary>ピアノロールの下のチャンネルラックの最大の高さ</summary>
+    public const double MaxRackHeight = 2000;
+
     private readonly ModeContext _context;
     private readonly Dictionary<SequencerTrack, ISynthesizer> _synths = new();
     private readonly SequencerInstrumentFactory _instruments;
@@ -587,6 +593,73 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 OnPropertyChanged();
                 PianoRoll.Invalidate();
             }
+        }
+    }
+
+    /// <summary>ピアノロールに他のトラックを薄く重ねる範囲の選択肢</summary>
+    public IReadOnlyList<KeyValuePair<GhostTrackMode, string>> GhostTrackChoices => ViewModels.GhostTracks.Choices;
+
+    /// <summary>ピアノロールに他のトラックを薄く重ねる範囲（設定に保存する。既定は「ドラム以外」）</summary>
+    public GhostTrackMode GhostTrackMode
+    {
+        get => ViewModels.GhostTracks.Parse(_settings.GhostTracks);
+        set
+        {
+            if (GhostTrackMode != value)
+            {
+                _settings.GhostTracks = value.ToString();
+                OnPropertyChanged();
+                PianoRoll.Invalidate();
+            }
+        }
+    }
+
+    /// <summary>ピアノロールの下にチャンネルラックを並べて表示するか（設定に保存する）</summary>
+    public bool ShowRackBelowRoll
+    {
+        get => _settings.ShowRackBelowRoll;
+        set
+        {
+            if (_settings.ShowRackBelowRoll != value)
+            {
+                _settings.ShowRackBelowRoll = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>ピアノロールの下のチャンネルラックの高さ（60～2000 に丸めて設定に保存する。仕切りを動かしたときに画面から入れる）</summary>
+    public double RackHeight
+    {
+        get => _settings.RackHeight;
+        set
+        {
+            double height = double.IsFinite(value) ? Math.Clamp(Math.Round(value), MinRackHeight, MaxRackHeight) : _settings.RackHeight;
+            if (Math.Abs(_settings.RackHeight - height) > 1e-9)
+            {
+                _settings.RackHeight = height;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    /// チャンネルラックのスイング（0～100%）。ステップ入力の行の裏の 16 分音符を遅らせる。元に戻せる。
+    /// </summary>
+    public int Swing
+    {
+        get => Document.Project.Swing;
+        set
+        {
+            int swing = StepSwing.Clamp(value);
+            int before = Document.Project.Swing;
+            if (swing != before)
+            {
+                Document.Project.Swing = swing;
+                RecordSetting("スイングの変更", before, swing, v => Document.Project.Swing = v, nameof(Swing));
+            }
+
+            OnPropertyChanged();
         }
     }
 
@@ -2010,6 +2083,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(KeyRoot));
         OnPropertyChanged(nameof(SelectedScale));
         OnPropertyChanged(nameof(PlacementLimit));
+        OnPropertyChanged(nameof(Swing));
         foreach (TrackViewModel track in Tracks)
         {
             track.Refresh();
@@ -2129,6 +2203,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(KeyRoot));
         OnPropertyChanged(nameof(SelectedScale));
         OnPropertyChanged(nameof(PlacementLimit));
+        OnPropertyChanged(nameof(Swing));
     }
 
     private void OnDocumentChanged()
@@ -2290,6 +2365,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     private void SyncSelectedTrack()
     {
         UpdateInputSynth();
+        Steps.UpdateSelection();
         OnPropertyChanged(nameof(IsAudioTrackSelected));
         int index = Document.SelectedTrackIndex;
         TrackViewModel? selected = index >= 0 && index < Tracks.Count ? Tracks[index] : null;

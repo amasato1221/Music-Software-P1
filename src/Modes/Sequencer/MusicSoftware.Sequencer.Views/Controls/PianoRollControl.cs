@@ -491,11 +491,11 @@ public sealed class PianoRollControl : FrameworkElement
     {
         SequencerTrack? selected = vm.Document.SelectedTrack;
 
-        // 他のトラックのノートは、そのトラックの色で薄く表示する
+        // 他のトラックのノートは、そのトラックの色で薄く表示する（範囲は「他のトラックの表示」。既定はドラム以外）
         for (int t = 0; t < project.Tracks.Count; t++)
         {
             SequencerTrack track = project.Tracks[t];
-            if (ReferenceEquals(track, selected))
+            if (!GhostTracks.ShouldShow(track, selected, vm.GhostTrackMode))
             {
                 continue;
             }

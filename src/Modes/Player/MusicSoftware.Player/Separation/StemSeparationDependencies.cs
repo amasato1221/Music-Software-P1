@@ -63,6 +63,14 @@ public sealed class StemSeparationDependencies
     /// <summary>時刻（経過時間・残り時間の表示用）</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;
 
+    /// <summary>モデルのファイルの場所（4パート版）</summary>
+    public string ModelPath => ModelPathFor(StemModelInfo.Four);
+
     /// <summary>モデルのファイルの場所</summary>
-    public string ModelPath => Path.Combine(ModelFolder, StemModelInfo.FileName);
+    /// <param name="spec">使うモデル</param>
+    public string ModelPathFor(StemModelSpec spec)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        return Path.Combine(ModelFolder, spec.FileName);
+    }
 }

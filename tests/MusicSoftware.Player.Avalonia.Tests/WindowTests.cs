@@ -138,6 +138,39 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public void パート分離の窓_細かさを選ぶと6パートに分かれ_分離中は選べない() => Ui.Run(() =>
+    {
+        var f = new SeparationFixture();
+        f.InstallSixModel();
+        f.AddSong(SeparationFixture.Song, 300);
+        using StemSeparationViewModel vm = f.CreateViewModel();
+        var window = new StemSeparationWindow(vm, () => null);
+        var duringRun = new List<bool>();
+        f.ModelFactory = _ => new FakeStemModel(stemCount: 6) { OnRun = _ => duringRun.Add(window.LayoutBox.IsEnabled) };
+        window.Show();
+        TestWindow.Flush();
+
+        Assert.Equal(2, window.LayoutBox.ItemCount);
+        Assert.Equal(StemLayout.Four, ((StemLayoutOption)window.LayoutBox.SelectedItem!).Layout);
+        Assert.True(window.LayoutBox.IsEnabled);
+
+        window.LayoutBox.SelectedIndex = 1;   // 6パート
+        window.VocalModeBox.SelectedIndex = 1;   // あり
+        TestWindow.Flush();
+        Assert.Equal(StemLayout.Six, vm.SelectedLayout.Layout);
+
+        vm.SetSource(SeparationFixture.Song);
+        vm.SeparateCommand.Execute(null);
+        WaitUntil(() => !vm.IsBusy && duringRun.Count > 0);
+        TestWindow.Flush();
+
+        Assert.All(duringRun, Assert.False);
+        Assert.True(window.LayoutBox.IsEnabled);
+        Assert.Equal(6, vm.Stems.Count);
+        window.Close();
+    });
+
+    [Fact]
     public void パート分離の窓_分離中は曲の切り替えを止め_終わったら戻す() => Ui.Run(() =>
     {
         var f = new SeparationFixture();

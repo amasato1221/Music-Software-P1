@@ -143,6 +143,7 @@ internal sealed class AppHost : IDisposable
 
         IReadOnlyList<IModeViewFactory> factories = options.CreateModes(context, logger);
         ConnectModes(factories, playlistSink, trackImportSink, synthFactory, options.SoundFontPath, logger);
+        context.SamplerImport.Connect(factories.Select(f => f.Module));
 
         // 更新の系統は設定画面で変えられるので、確認のたびに今の設定を読む（シェルを作る前は安定版）
         ShellViewModel? shellForUpdate = null;

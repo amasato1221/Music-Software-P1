@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using MusicSoftware.Player.Separation;
+using MusicSoftware.Player.Separation.Slicing;
 using MusicSoftware.Player.Separation.Transcription;
 
 namespace MusicSoftware.Player.Views;
@@ -49,6 +50,17 @@ public partial class StemSeparationWindow : Window
         }
 
         new StemToTracksWindow(conversion) { Owner = this }.ShowDialog();
+    }
+
+    private void OnSliceSamples(object sender, RoutedEventArgs e)
+    {
+        using SampleSlicerViewModel? slicer = _viewModel.CreateSampleSlicer();
+        if (slicer is null)
+        {
+            return;
+        }
+
+        new SampleSlicerWindow(slicer) { Owner = this }.ShowDialog();
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)

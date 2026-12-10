@@ -54,8 +54,14 @@ public partial class App : Application
 
     private void Startup(IClassicDesktopStyleApplicationLifetime desktop)
     {
+        // Windows では同梱の Visual C++ ランタイムを最初に読み込む（ほかのソフトの古い版で AI が落ちるのを防ぐ。VcRuntimeLoader）
+        IReadOnlyList<VcRuntimePreloadEntry> vcRuntime = VcRuntimeLoader.PreloadFromAppFolder();
         _logger = AppFiles.CreateLogger();
         _logger.Info($"起動しました（バージョン {AppVersion}、Avalonia 版）");
+        if (VcRuntimeLoader.Describe(vcRuntime) is { } vcRuntimeText)
+        {
+            _logger.Info(vcRuntimeText);
+        }
         Dispatcher.UIThread.UnhandledException += OnUnhandledException;
         TaskScheduler.UnobservedTaskException += (_, args) =>
         {

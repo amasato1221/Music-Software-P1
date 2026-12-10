@@ -69,7 +69,11 @@ public sealed class PlayerModeViewFactory : IModeViewFactory
         ModelFolder = Path.Combine(AppPaths.Current.LocalData, "models"),
         DefaultSaveFolder = Path.Combine(AppPaths.Current.Music, "パート分離"),
         OpenInExplorer = context.DesktopShell.Reveal,
-        CheckRuntime = () => VcRuntimeCheck.FindProblem(NativeFileVersion, AppContext.BaseDirectory, Environment.SystemDirectory),
+        CheckRuntime = () => VcRuntimeCheck.FindProblem(
+            NativeFileVersion,
+            AppContext.BaseDirectory,
+            Environment.SystemDirectory,
+            VcRuntimeLoader.LoadedPath(VcRuntimeCheck.DllName)),
         TrackConversion = CreateTrackConversion(),
     };
 

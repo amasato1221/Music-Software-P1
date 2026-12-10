@@ -63,11 +63,18 @@ public partial class App : Application
     /// <inheritdoc />
     protected override void OnStartup(StartupEventArgs e)
     {
+        // 同梱の Visual C++ ランタイムを最初に読み込む。ファイルを開く画面などからほかのソフトの古い版が先に入ると、
+        // パート分離・変換の AI（ONNX Runtime）がそれを使ってアプリごと落ちるため（VcRuntimeLoader）
+        IReadOnlyList<VcRuntimePreloadEntry> vcRuntime = VcRuntimeLoader.PreloadFromAppFolder();
         base.OnStartup(e);
         WindowTheme.Install(); // すべてのウィンドウを暗い配色にする
 
         _logger = CreateLogger();
         _logger.Info($"起動しました（バージョン {AppVersion}）");
+        if (VcRuntimeLoader.Describe(vcRuntime) is { } vcRuntimeText)
+        {
+            _logger.Info(vcRuntimeText);
+        }
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         TaskScheduler.UnobservedTaskException += (_, args) =>
         {

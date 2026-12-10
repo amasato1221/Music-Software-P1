@@ -39,6 +39,50 @@ public class VcRuntimeCheckTests
         }
     }
 
+    private static readonly string Other = Path.Combine(Path.GetTempPath(), "LAN DISK CONNECT", VcRuntimeCheck.DllName);
+
+    private static Func<string, Version?> VersionsWithLoaded(string? app, string? system, string? loaded) => path =>
+        path == Other ? (loaded is null ? null : Version.Parse(loaded)) : Versions(app, system)(path);
+
+    // すでに読み込まれている DLL（ほかのソフトのもの）の版を最優先で見る。
+    // 判定: A=読み込まれた DLL の版が分かる（パスあり かつ 版あり）、B=その版が古い
+    // 読み込みパスの有無, 読み込まれた版, 同梱の版, System32 の版 → 問題の種類（null は問題なし）
+    [Theory]
+    [InlineData(false, null, "14.52.37029.0", null, null)]                 // 読み込まれていない → 同梱で判定（A 偽）
+    [InlineData(false, null, null, "14.36.32532.0", "古い")]               // 読み込まれていない → PC の版で判定（A 偽、従来どおり）
+    [InlineData(true, null, "14.52.37029.0", null, null)]                  // パスはあるが版が取れない → 同梱で判定（A 偽）
+    [InlineData(true, null, "14.43.0.0", null, "古い")]                    // パスはあるが版が取れない → 同梱が古い
+    [InlineData(true, "14.16.27033.0", "14.52.37029.0", null, "ほかのソフト")] // 今回の不具合: 同梱は新しいが、古い版が読み込まれている（A 真・B 真）
+    [InlineData(true, "14.44.0.0", "14.43.0.0", null, null)]               // 読み込まれている版がちょうど必要な版（A 真・B 偽）→ 同梱が古くても問題なし
+    [InlineData(true, "14.52.37029.0", null, null, null)]                  // 読み込まれている版が新しい（同梱・PC になくても問題なし）
+    public void 読み込まれているランタイムの版を優先して確かめる(bool hasLoaded, string? loaded, string? app, string? system, string? problem)
+    {
+        string? result = VcRuntimeCheck.FindProblem(VersionsWithLoaded(app, system, loaded), App, Sys, hasLoaded ? Other : null);
+
+        if (problem is null)
+        {
+            Assert.Null(result);
+        }
+        else
+        {
+            Assert.NotNull(result);
+            Assert.Contains(problem, result);
+            Assert.Contains(VcRuntimeCheck.DownloadUrl, result);
+        }
+    }
+
+    [Fact]
+    public void 古い版が読み込まれているときは場所と版と起動し直す案内を出す()
+    {
+        string? result = VcRuntimeCheck.FindProblem(VersionsWithLoaded("14.52.37029.0", null, "14.16.27033.0"), App, Sys, Other);
+
+        Assert.NotNull(result);
+        Assert.Contains(Other, result);
+        Assert.Contains("14.16.27033.0", result);
+        Assert.Contains("14.44", result);
+        Assert.Contains("起動し直して", result);
+    }
+
     [Fact]
     public void 古いときは今の版と必要な版を出す()
     {

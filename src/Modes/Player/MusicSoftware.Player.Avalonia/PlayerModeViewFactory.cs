@@ -98,7 +98,11 @@ public sealed class PlayerModeViewFactory : IModeViewFactory, IDisposable
         DefaultSaveFolder = Path.Combine(AppPaths.Current.Music, "パート分離"),
         OpenInExplorer = context.DesktopShell.Reveal,
         CheckRuntime = isWindows
-            ? () => VcRuntimeCheck.FindProblem(NativeFileVersion, AppContext.BaseDirectory, Environment.SystemDirectory)
+            ? () => VcRuntimeCheck.FindProblem(
+                NativeFileVersion,
+                AppContext.BaseDirectory,
+                Environment.SystemDirectory,
+                VcRuntimeLoader.LoadedPath(VcRuntimeCheck.DllName))
             : () => null,
         TrackConversion = CreateTrackConversion(),
     };

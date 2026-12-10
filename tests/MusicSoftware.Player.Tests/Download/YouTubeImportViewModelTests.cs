@@ -292,6 +292,23 @@ public class YouTubeImportViewModelTests
         Assert.Single(_f.Player.Problems.Reports);
     }
 
+    [Fact]
+    public async Task 取り込み_失敗_ffmpegを起動できないときはウイルス対策の案内を出す()
+    {
+        YouTubeImportViewModel vm = _f.CreateReady();
+        _f.Runner.DownloadLines = ["MSP-PP ExtractAudio", "ERROR: Postprocessing: ffmpeg not found. Please install or provide the path using --ffmpeg-location"];
+        _f.Runner.DownloadExit = 1;
+
+        await vm.DownloadAsync();
+
+        Assert.Equal(
+            "ダウンロードできませんでした。Postprocessing: ffmpeg not found. Please install or provide the path using --ffmpeg-location\n"
+            + DownloadRules.ToolBlockedHint,
+            vm.StatusText);
+        Assert.Equal([vm.StatusText], Dialogs.Errors);
+        Assert.Single(_f.Player.Problems.Reports);   // 報告はこれまでどおり送る
+    }
+
     [Theory]
     [InlineData("ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm your age. This video may be inappropriate for some users. Use --cookies-from-browser or --cookies for the authentication.")]
     [InlineData("ERROR: [youtube] dQw4w9WgXcQ: This video is age-restricted")]

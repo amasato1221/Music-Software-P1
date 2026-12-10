@@ -43,7 +43,7 @@ public class YtDlpServiceTests
         }
         else
         {
-            Assert.Equal($"取り込みに必要なツール（{missing}）が見つかりません。アプリを入れ直してください。", problem);
+            Assert.Equal($"取り込みに必要なツール（{missing}）が見つかりません。アプリを入れ直してください。ウイルス対策ソフトに消された場合は、先に許可してから入れ直してください。", problem);
             Assert.Empty(_f.Runner.Calls);
         }
     }

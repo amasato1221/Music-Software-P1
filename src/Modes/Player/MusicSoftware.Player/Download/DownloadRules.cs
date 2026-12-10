@@ -41,6 +41,27 @@ public static partial class DownloadRules
         return line.Length <= ReportSummaryMaxLength ? line : line[..ReportSummaryMaxLength];
     }
 
+    /// <summary>ffmpeg を起動できなかったときの案内（ウイルス対策ソフトに止められたことが多い）</summary>
+    public const string ToolBlockedHint =
+        "音声・動画の変換に使う同梱ツール（ffmpeg）を起動できませんでした。ウイルス対策ソフトに止められた可能性があります。"
+        + "セキュリティソフトの記録を確かめて、アプリの tools フォルダの ffmpeg を許可してください（会社や学校の PC は管理者に依頼してください）。";
+
+    /// <summary>
+    /// 失敗したときに添える案内を選ぶ。エラー文に「ffmpeg not found」か「ffprobe not found」（大文字小文字は問わない）が
+    /// あれば <see cref="ToolBlockedHint"/>、それ以外（エラー文が空のときも）は <paramref name="defaultHint"/>。
+    /// </summary>
+    public static string FailureHintFor(string? error, string defaultHint)
+    {
+        if (error is not null
+            && (error.Contains("ffmpeg not found", StringComparison.OrdinalIgnoreCase)
+                || error.Contains("ffprobe not found", StringComparison.OrdinalIgnoreCase)))
+        {
+            return ToolBlockedHint;
+        }
+
+        return defaultHint;
+    }
+
     /// <summary>
     /// 中止したときに残る作りかけのファイルか。ファイル名に「[動画ID]」があり、
     /// .part / .ytdl / .temp で終わるか、映像と音声を分けて取った途中のファイル（.f137.mp4 など）のとき true。

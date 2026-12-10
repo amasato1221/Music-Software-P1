@@ -292,6 +292,23 @@ public class YouTubeImportViewModelTests
         Assert.Single(_f.Player.Problems.Reports);
     }
 
+    [Fact]
+    public async Task 取り込み_失敗_ffmpegを起動できないときはウイルス対策の案内を出す()
+    {
+        YouTubeImportViewModel vm = _f.CreateReady();
+        _f.Runner.DownloadLines = ["MSP-PP ExtractAudio", "ERROR: Postprocessing: ffmpeg not found. Please install or provide the path using --ffmpeg-location"];
+        _f.Runner.DownloadExit = 1;
+
+        await vm.DownloadAsync();
+
+        Assert.Equal(
+            "ダウンロードできませんでした。Postprocessing: ffmpeg not found. Please install or provide the path using --ffmpeg-location\n"
+            + DownloadRules.ToolBlockedHint,
+            vm.StatusText);
+        Assert.Equal([vm.StatusText], Dialogs.Errors);
+        Assert.Single(_f.Player.Problems.Reports);   // 報告はこれまでどおり送る
+    }
+
     [Theory]
     [InlineData(new[] { "MSP-PROGRESS 1 4 NA", "[youtube] dQw4w9WgXcQ: x", "ERROR: [youtube] dQw4w9WgXcQ: Sign in" },
         "YouTube取り込みの失敗: [youtube] （動画ID）: Sign in", "[youtube] dQw4w9WgXcQ: Sign in", "[youtube] dQw4w9WgXcQ: x\nERROR: [youtube] dQw4w9WgXcQ: Sign in")]

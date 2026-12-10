@@ -422,7 +422,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
     {
         if (!result.Success)
         {
-            StatusText = $"ダウンロードできませんでした。{result.Error ?? "原因は分かりませんでした。"}\n{FailureHint}";
+            StatusText = $"ダウンロードできませんでした。{result.Error ?? "原因は分かりませんでした。"}\n{DownloadRules.FailureHintFor(result.Error, FailureHint)}";
             ReportFailure(videoId, url, format, result.Error, result.OutputTail);
             _context.Dialogs.ShowError(DialogTitle, StatusText);
             return;

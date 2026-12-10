@@ -287,4 +287,22 @@ public class DownloadLogicTests
     {
         Assert.Equal(expected, DownloadRules.ReportSummary(new string('x', length), "dQw4w9WgXcQ").Length);
     }
+
+    // FailureHintFor の条件: A=エラー文がある、B=「ffmpeg not found」を含む、C=「ffprobe not found」を含む（B・C は大文字小文字を問わない）
+    [Theory]
+    [InlineData(null, false)]                                                    // A偽
+    [InlineData("", false)]                                                      // A真・B偽・C偽（空）
+    [InlineData("ERROR: Video unavailable", false)]                              // A真・B偽・C偽
+    [InlineData("Postprocessing: ffmpeg not found. Please install", true)]       // A真・B真・C偽
+    [InlineData("Postprocessing: ffprobe not found. Please install", true)]      // A真・B偽・C真
+    [InlineData("ffmpeg not found / ffprobe not found", true)]                   // A真・B真・C真
+    [InlineData("FFMPEG NOT FOUND", true)]                                       // 大文字でも見つける
+    [InlineData("FFprobe Not Found", true)]
+    [InlineData("ffmpeg found", false)]                                          // 似ているが違う
+    public void 失敗の案内_ffmpegを起動できないときだけウイルス対策の案内(string? error, bool blocked)
+    {
+        string hint = DownloadRules.FailureHintFor(error, "既定の案内");
+
+        Assert.Equal(blocked ? DownloadRules.ToolBlockedHint : "既定の案内", hint);
+    }
 }

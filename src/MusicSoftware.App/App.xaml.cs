@@ -167,6 +167,9 @@ public partial class App : Application
             }
         }
 
+        // パート分離の「音の切り出し」などからサンプラーのパッドへ送れるようにする
+        context.SamplerImport.Connect(factories.Select(f => f.Module));
+
         // 同梱の生楽器の音源（GM 音色）を楽器の作成元の最後に足す（ファイルが無い・読めないときは足さない）
         var soundFontBank = new MusicSoftware.Audio.SoundFonts.SoundFontBank(
             System.IO.Path.Combine(AppContext.BaseDirectory, "SoundFonts", "GeneralUser-GS.sf2"));

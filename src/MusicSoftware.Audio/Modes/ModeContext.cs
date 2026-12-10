@@ -57,6 +57,9 @@ public sealed class ModeContext
     /// <summary>シーケンサーへのトラックの追加（指定しなければ受け取り先なし）</summary>
     public ITrackImportSink TrackImportSink { get; init; } = new TrackImportSinkProxy();
 
+    /// <summary>サンプラーのパッドへの音声ファイルの送り先（App がサンプラーにつなぐ。つながなければ送れない）</summary>
+    public SamplerImportProxy SamplerImport { get; init; } = new();
+
     /// <summary>音声ファイルの読み込み（OS ごとの実装。既定は WAV・AIFF のみ）</summary>
     public IAudioFileReaders AudioFiles { get; init; } = BasicAudioFileReaders.Instance;
 

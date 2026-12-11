@@ -133,7 +133,7 @@
             </WrapPanel>
 
             <!-- イコライザー -->
-            <GroupBox DockPanel.Dock="Bottom" Header="イコライザー" Padding="6" Margin="0,6,0,0">
+            <GroupBox DockPanel.Dock="Bottom" Header="イコライザー" Padding="6" Margin="0,6,0,0" sc:CoachMark.Id="player.equalizer">
                 <DockPanel>
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <CheckBox Content="使う" IsChecked="{Binding EqualizerEnabled}" VerticalAlignment="Center" Margin="0,0,12,0" Focusable="False" />
@@ -177,10 +177,10 @@
         <!-- 右側：プレイリスト（列幅は一覧の横幅に合わせ、横スクロールは出さない） -->
         <DockPanel Grid.Column="2" MinWidth="280">
             <WrapPanel DockPanel.Dock="Top">
-                <Button Content="＋ 曲" Command="{Binding AddFilesCommand}" ToolTip.Tip="ファイルを追加（Ctrl+O）" />
+                <Button Content="＋ 曲" Command="{Binding AddFilesCommand}" ToolTip.Tip="ファイルを追加（Ctrl+O）" sc:CoachMark.Id="player.add" />
                 <Button Content="＋ フォルダ" Command="{Binding AddFolderCommand}" />
                 <Button x:Name="YouTubeButton" Content="＋ URL" Click="OnOpenYouTubeImport" ToolTip.Tip="YouTube のリンクから音声・動画を取り込む" />
-                <Button x:Name="StemSeparationButton" Content="パート分離" Click="OnOpenStemSeparation" ToolTip.Tip="選んだ曲をボーカル・ドラム・ベース・その他に分ける" />
+                <Button x:Name="StemSeparationButton" sc:CoachMark.Id="player.stems" Content="パート分離" Click="OnOpenStemSeparation" ToolTip.Tip="選んだ曲をボーカル・ドラム・ベース・その他に分ける" />
                 <Button Content="削除" Command="{Binding RemoveSelectedCommand}" ToolTip.Tip="選択中の曲を削除（Delete）" />
                 <Button Content="全削除" Command="{Binding ClearCommand}" />
                 <Button Content="↑" Command="{Binding MoveUpCommand}" ToolTip.Tip="上へ" />

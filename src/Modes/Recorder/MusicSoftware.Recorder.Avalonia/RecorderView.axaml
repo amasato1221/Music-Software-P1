@@ -165,7 +165,7 @@
                         <TextBlock Grid.Column="2" Grid.RowSpan="3" Text="{Binding LevelText}" Width="150" Margin="8,0" VerticalAlignment="Center" />
                     </Grid>
                     <WrapPanel Margin="0,8,0,0" IsVisible="{Binding !IsTakeMode}">
-                        <Button Content="⏺ 録音" Width="80" Classes="transport" Command="{Binding RecordCommand}"
+                        <Button Content="⏺ 録音" Width="80" Classes="transport" c:CoachMark.Id="recorder.record" Command="{Binding RecordCommand}"
                                 Foreground="{x:Static t:ThemeBrushes.Record}" FontWeight="Bold" />
                         <Button Content="⏸ 一時停止" Width="80" Margin="4,2" Classes="transport" Command="{Binding PauseCommand}" />
                         <Button Content="⏹ 停止" Width="80" Classes="transport" Command="{Binding StopCommand}" />
@@ -180,7 +180,7 @@
 
             <!-- 下段：左にエフェクトチェーン、右に録音一覧（テイク録音のときはテイク録音の画面） -->
             <Grid Margin="0,8,0,0" ColumnDefinitions="*,6,*">
-                <GroupBox x:Name="EffectChainGroup" Header="エフェクトチェーン（上から順にかかります）" Padding="6" IsVisible="{Binding !IsTakeMode}">
+                <GroupBox x:Name="EffectChainGroup" c:CoachMark.Id="recorder.effects" Header="エフェクトチェーン（上から順にかかります）" Padding="6" IsVisible="{Binding !IsTakeMode}">
                     <DockPanel>
                         <!-- エフェクトが効く場面の説明 -->
                         <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{x:Static t:ThemeBrushes.TextDim}" Classes="small" Margin="0,0,0,6"

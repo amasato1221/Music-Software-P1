@@ -1,0 +1,28 @@
+<v:DialogWindow xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:v="using:MusicSoftware.App.Avalonia.Views"
+                xmlns:h="using:MusicSoftware.Core.Help"
+                x:Class="MusicSoftware.App.Avalonia.Views.UserGuideWindow"
+                Title="使い方" Width="760" Height="560" MinWidth="480" MinHeight="320">
+    <!-- 使い方の手引き（docs/使い方/ を埋め込んだもの、Issue #107）。左でページを選び、右で読む。横スクロールは使わない -->
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="CloseButton" Content="閉じる" IsDefault="True" IsCancel="True" MinWidth="80" Click="OnCancel" />
+        </StackPanel>
+        <TextBlock x:Name="EmptyText" DockPanel.Dock="Top" Text="使い方の手引きがありません。" Classes="dim" IsVisible="False" />
+        <ListBox x:Name="PageList" DockPanel.Dock="Left" Width="170" Margin="0,0,12,0" SelectionChanged="OnPageChanged"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="h:UserGuidePage">
+                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <ScrollViewer x:Name="BodyScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <TextBlock x:Name="PageTitle" FontSize="17" FontWeight="Bold" TextWrapping="Wrap" />
+                <TextBlock x:Name="PageBody" TextWrapping="Wrap" Margin="0,8,0,0" />
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</v:DialogWindow>

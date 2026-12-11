@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Text.Json;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Effects;
@@ -76,6 +76,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     private string? _noteNumberError;
     private SequencerViewKind _view;
     private bool _isFullScreen;
+    private bool _isAssistPanelOpen;
     private bool _disposed;
     private SequencerDisplay _display = SequencerDisplay.PianoRoll;
     private AudioClipLibrary _audioClips = new();
@@ -149,6 +150,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         QuantizeCommand = new RelayCommand(() => PianoRoll.Quantize());
         ToggleFullScreenCommand = new RelayCommand(() => ToggleFullScreen(), () => IsFullScreen || !IsMixerView);
         ExitFullScreenCommand = new RelayCommand(ExitFullScreen);
+        ToggleAssistPanelCommand = new RelayCommand(() => IsAssistPanelOpen = !IsAssistPanelOpen);
         PlayCommand = new RelayCommand(TogglePlay);
         StopCommand = new RelayCommand(StopTransport);
         RewindCommand = new RelayCommand(Rewind);
@@ -893,10 +895,36 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _isFullScreen, value))
             {
                 ToggleFullScreenCommand.RaiseCanExecuteChanged();
+                OnPropertyChanged(nameof(IsAssistPanelVisible));
                 FullScreenChanged?.Invoke(this, EventArgs.Empty);
             }
         }
     }
+
+    /// <summary>入力補助パネル（コード・キー・番号で入力・コードトラック・自動伴奏）の開閉を切り替える</summary>
+    public RelayCommand ToggleAssistPanelCommand { get; }
+
+    /// <summary>
+    /// 入力補助パネルを開いているか（利用者の開閉ボタンの状態）。初期は閉じる（打ち込み欄を広く取るため）。状態は保存しない。
+    /// </summary>
+    public bool IsAssistPanelOpen
+    {
+        get => _isAssistPanelOpen;
+        set
+        {
+            if (SetProperty(ref _isAssistPanelOpen, value))
+            {
+                OnPropertyChanged(nameof(IsAssistPanelVisible));
+                OnPropertyChanged(nameof(AssistPanelArrow));
+            }
+        }
+    }
+
+    /// <summary>入力補助パネルを実際に表示するか。開いていて、かつ全画面表示でないときだけ表示する</summary>
+    public bool IsAssistPanelVisible => IsAssistPanelOpen && !IsFullScreen;
+
+    /// <summary>入力補助パネルの開閉ボタン（右端の縦のつまみ）の矢印。閉じているときは開く向き（◀）、開いているときは閉じる向き（▶）</summary>
+    public string AssistPanelArrow => IsAssistPanelOpen ? "▶" : "◀";
 
     /// <summary>全画面表示を切り替える。</summary>
     /// <returns>切り替えたら true。ミキサー表示中で全画面にできないときは false</returns>

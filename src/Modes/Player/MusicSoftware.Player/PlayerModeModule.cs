@@ -43,7 +43,7 @@ public sealed class PlayerModeModule : IModeModule, IPlaylistSink, ISoundSourceM
     public void OnActivated() => IsActive = true;
 
     /// <inheritdoc />
-    public void OnDeactivated() => IsActive = false;   // 曲を流すモードなので、別のタブでも再生は続ける（詳細設計書 2.20）
+    public void OnDeactivated() => IsActive = false;   // 曲を流すモードなので、別のタブでも再生は続ける（詳細設計書 2.21）
 
     /// <inheritdoc />
     public bool HandleKey(KeyInput key) => _viewModel.HandleKey(key);

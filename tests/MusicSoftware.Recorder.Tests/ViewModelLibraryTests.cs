@@ -571,7 +571,7 @@ public class ViewModelLibraryTests : ViewModelTestBase
         Assert.True(source.IsSounding);
         Assert.Equal(1, changed);
 
-        module.OnDeactivated();   // 今までどおり、録音の再生は表示から外れても続ける（詳細設計書 2.20）
+        module.OnDeactivated();   // 今までどおり、録音の再生は表示から外れても続ける（詳細設計書 2.21）
         Assert.True(source.IsSounding);
 
         source.StopSound();

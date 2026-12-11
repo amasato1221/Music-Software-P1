@@ -116,7 +116,7 @@ public class SequencerModeTests
         Assert.Equal(1, changed);
 
         module.OnActivated();
-        module.OnDeactivated();   // 曲を流すモードなので続ける（詳細設計書 2.20）
+        module.OnDeactivated();   // 曲を流すモードなので続ける（詳細設計書 2.21）
         Assert.True(module.Sequencer.Player.IsPlaying);
 
         source.StopSound();

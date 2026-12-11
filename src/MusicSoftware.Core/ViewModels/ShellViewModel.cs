@@ -526,7 +526,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
 
                 return target.HandleKey(key);
             case KeyRouteKind.AppCommand when route.CommandId == StopAllSoundId:
-                // すべての音を止めるは、鍵盤に使うモードでも必ず効くよう、モードより先に処理する（詳細設計書 2.20）。
+                // すべての音を止めるは、鍵盤に使うモードでも必ず効くよう、モードより先に処理する（詳細設計書 2.21）。
                 // 離したときはモードへそのまま渡す
                 if (key.IsDown)
                 {

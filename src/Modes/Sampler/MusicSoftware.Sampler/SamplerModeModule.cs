@@ -160,7 +160,7 @@ public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizer
         return AssetKinds.IsAudio(asset.Kind) && asset.FilePath is not null && SamplerViewModel.LoadFileToSelectedPad(asset.FilePath);
     }
 
-    /// <summary>鍵盤・パッドを押している間だけ鳴る音なので、ステータスバーの「再生中」には出さない（詳細設計書 2.20）。</summary>
+    /// <summary>鍵盤・パッドを押している間だけ鳴る音なので、ステータスバーの「再生中」には出さない（詳細設計書 2.21）。</summary>
     public bool IsSounding => false;
 
     /// <inheritdoc />

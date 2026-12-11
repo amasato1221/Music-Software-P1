@@ -79,7 +79,7 @@ public class PlayerModeTests
         Assert.True(source.IsSounding);
         Assert.Equal(1, changed);
 
-        module.OnDeactivated();   // 曲を流すモードなので、表示から外れても続ける（詳細設計書 2.20）
+        module.OnDeactivated();   // 曲を流すモードなので、表示から外れても続ける（詳細設計書 2.21）
         Assert.True(source.IsSounding);
 
         source.StopSound();

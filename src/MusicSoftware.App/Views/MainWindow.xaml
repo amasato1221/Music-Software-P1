@@ -77,7 +77,7 @@
                                 Visibility="{Binding CanApplyUpdate, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
                 </StatusBarItem>
-                <!-- 音を出しているモード（詳細設計書 2.20）。名前を押すとそのモードへ移り、■ ですべての音を止める -->
+                <!-- 音を出しているモード（詳細設計書 2.21）。名前を押すとそのモードへ移り、■ ですべての音を止める -->
                 <StatusBarItem DockPanel.Dock="Right"
                                Visibility="{Binding HasSoundingMode, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel Orientation="Horizontal">

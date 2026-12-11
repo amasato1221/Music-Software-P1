@@ -153,7 +153,7 @@ public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFa
         return asset.Kind == AssetKind.SynthPreset && SynthViewModel.LoadPreset(asset.Name);
     }
 
-    /// <summary>鍵盤・パッドを押している間だけ鳴る音なので、ステータスバーの「再生中」には出さない（詳細設計書 2.20）。</summary>
+    /// <summary>鍵盤・パッドを押している間だけ鳴る音なので、ステータスバーの「再生中」には出さない（詳細設計書 2.21）。</summary>
     public bool IsSounding => false;
 
     /// <inheritdoc />

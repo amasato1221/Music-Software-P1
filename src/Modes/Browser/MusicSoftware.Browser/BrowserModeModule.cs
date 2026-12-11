@@ -55,7 +55,7 @@ public sealed class BrowserModeModule : IModeModule, IDockPanelMode, ISoundSourc
     public void OnActivated() => _ = BrowserViewModel.ActivateAsync();
 
     /// <inheritdoc />
-    public void OnDeactivated() => BrowserViewModel.Deactivate();   // 試聴なので、パネルを隠したら止める（詳細設計書 2.20）
+    public void OnDeactivated() => BrowserViewModel.Deactivate();   // 試聴なので、パネルを隠したら止める（詳細設計書 2.21）
 
     /// <inheritdoc />
     public bool HandleKey(KeyInput key) => false;
@@ -66,7 +66,7 @@ public sealed class BrowserModeModule : IModeModule, IDockPanelMode, ISoundSourc
     /// <inheritdoc />
     public void SaveState() => _context.Settings.Save(BrowserMode.Id, BrowserViewModel.CreateSettings());
 
-    /// <summary>試聴は短い音なので、ステータスバーの「再生中」には出さない（詳細設計書 2.20）。</summary>
+    /// <summary>試聴は短い音なので、ステータスバーの「再生中」には出さない（詳細設計書 2.21）。</summary>
     public bool IsSounding => false;
 
     /// <inheritdoc />

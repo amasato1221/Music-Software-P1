@@ -212,7 +212,7 @@ public sealed class MainWindow : Window
     /// <summary>出力デバイスのボタン（押すと一覧を出す）</summary>
     internal Button OutputDeviceButton { get; private set; } = null!;
 
-    /// <summary>ステータスバーの「再生中: ○○」（押すとそのモードへ移る。詳細設計書 2.20）</summary>
+    /// <summary>ステータスバーの「再生中: ○○」（押すとそのモードへ移る。詳細設計書 2.21）</summary>
     internal Button SoundingModeButton { get; private set; } = null!;
 
     /// <summary>ステータスバーの「すべての音を止める」（■）</summary>
@@ -792,7 +792,7 @@ public sealed class MainWindow : Window
         ToolTip.SetTip(OutputDeviceButton, "クリックして出力デバイス（スピーカー）を選ぶ");
         OutputDeviceButton.Click += (_, _) => OpenOutputDeviceMenu();
 
-        // 音を出しているモード（詳細設計書 2.20）。名前を押すとそのモードへ移り、■ ですべての音を止める
+        // 音を出しているモード（詳細設計書 2.21）。名前を押すとそのモードへ移り、■ ですべての音を止める
         SoundingModeButton = new Button
         {
             Command = _shell.ShowSoundingModeCommand,

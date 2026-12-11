@@ -7,7 +7,7 @@ using MusicSoftware.Core.ViewModels;
 
 namespace MusicSoftware.Core.Tests;
 
-/// <summary>音を出しているモードの表示と「すべての音を止める」のテスト（U-SH-SND-xx、詳細設計書 2.20、Issue #121）。</summary>
+/// <summary>音を出しているモードの表示と「すべての音を止める」のテスト（U-SH-SND-xx、詳細設計書 2.21、Issue #121）。</summary>
 public class ShellSoundTests
 {
     private readonly FakeSoundMode _player = new("player", 10);

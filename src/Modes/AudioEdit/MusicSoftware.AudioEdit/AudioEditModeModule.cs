@@ -65,7 +65,7 @@ public sealed class AudioEditModeModule : IModeModule, ISoundSourceMode
     }
 
     /// <inheritdoc />
-    public void OnDeactivated() => AudioEditViewModel.Stop();   // 試聴なので、表示から外れたら止める（詳細設計書 2.20）
+    public void OnDeactivated() => AudioEditViewModel.Stop();   // 試聴なので、表示から外れたら止める（詳細設計書 2.21）
 
     /// <inheritdoc />
     public bool HandleKey(KeyInput key) => AudioEditViewModel.HandleKey(key);

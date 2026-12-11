@@ -2,7 +2,7 @@ namespace MusicSoftware.Core.Modes;
 
 /// <summary>
 /// 音を出すモード。<see cref="IModeModule"/> と一緒に実装すると、シェルがステータスバーに
-/// 「再生中: ○○」と出し、「すべての音を止める」（Ctrl+.）で止められるようにする（詳細設計書 2.20、Issue #121）。
+/// 「再生中: ○○」と出し、「すべての音を止める」（Ctrl+.）で止められるようにする（詳細設計書 2.21、Issue #121）。
 /// </summary>
 public interface ISoundSourceMode
 {

@@ -300,10 +300,10 @@ public sealed class AudioTrackEditingTests : IDisposable
         Assert.Contains("見つかりません", r.Message, StringComparison.Ordinal);
         Assert.Null(Vm.Document.History.UndoName);
 
-        // 上限：残り15、16個渡すと1つ余る
+        // 上限：残りは上限－1、上限と同じ数を渡すと1つ余る
         string wav = Wav("a.wav");
-        AudioTrackAddResult full = Vm.AddAudioTracks(Enumerable.Range(0, 16).Select(i => new AudioTrackSource($"t{i}", wav)).ToList());
-        Assert.Equal((15, 1), (full.Added, full.Skipped));
+        AudioTrackAddResult full = Vm.AddAudioTracks(Enumerable.Range(0, SequencerProject.MaxTracks).Select(i => new AudioTrackSource($"t{i}", wav)).ToList());
+        Assert.Equal((SequencerProject.MaxTracks - 1, 1), (full.Added, full.Skipped));
         Assert.Contains($"{SequencerProject.MaxTracks} 個まで", full.Message, StringComparison.Ordinal);
         Assert.False(Vm.AddAudioTrackCommand.CanExecute(null));
     }
@@ -321,7 +321,7 @@ public sealed class AudioTrackEditingTests : IDisposable
     {
         Assert.Equal("1 個の音声トラックを追加しました。", SequencerViewModel.DescribeAudioTrackAdd(1, 0, Array.Empty<string>()));
         Assert.Equal("0 個の音声トラックを追加しました。2 個は追加できませんでした（理由）。", SequencerViewModel.DescribeAudioTrackAdd(0, 2, new[] { "理由", "次" }));
-        Assert.Contains("16 個まで", SequencerViewModel.DescribeAudioTrackAdd(0, 1, Array.Empty<string>()), StringComparison.Ordinal);
+        Assert.Contains("32 個まで", SequencerViewModel.DescribeAudioTrackAdd(0, 1, Array.Empty<string>()), StringComparison.Ordinal);
         Assert.Throws<ArgumentNullException>(() => SequencerViewModel.CreateAudioTrack(null!, 1));
     }
 

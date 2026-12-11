@@ -137,7 +137,10 @@ public sealed class MainWindow : Window
         var layers = new Grid();
         layers.Children.Add(root);
         layers.Children.Add(TourOverlay);
-        Content = layers;
+        // 表示の大きさ（設定）は一番外側にかける（RenderScaling ではなく LayoutTransformControl。Issue #125）
+        ScaleHost = new LayoutTransformControl { Child = layers };
+        Content = ScaleHost;
+        ApplyUiScale(shell.AppSettings.UiScalePercent);
 
         _factory.ActiveDockableChanged += OnActiveDockableChanged;
         _factory.DockableHidden += (_, e) => SyncPanelVisible(e.Dockable);
@@ -190,6 +193,16 @@ public sealed class MainWindow : Window
 
     /// <summary>全画面表示の間だけ表示中のモード画面を置く場所</summary>
     internal ContentControl FullScreenHost { get; }
+
+    /// <summary>表示の大きさをかける入れ物（メイン画面の一番外側）</summary>
+    internal LayoutTransformControl ScaleHost { get; }
+
+    /// <summary>
+    /// 表示の大きさ（百分率）をメイン画面全体にかける。選択肢にない値は 100%（Issue #125）。
+    /// メニューの開いた中身や切り離したウィンドウは別の表示なので対象外。
+    /// </summary>
+    /// <param name="percent">表示の大きさ（90/100/125/150）</param>
+    internal void ApplyUiScale(int percent) => UiScaleTransform.Apply(ScaleHost, UiScale.ToFactor(percent));
 
     /// <summary>メニュー</summary>
     internal Menu MainMenu { get; }
@@ -928,6 +941,10 @@ public sealed class MainWindow : Window
 
         _shell.ApplySettings(updated);
         _services.PhoneImport.Coordinator.OnSettingsChanged();
+        if (vm.UiScaleChanged)
+        {
+            ApplyUiScale(updated.UiScalePercent);
+        }
 
         // 更新の系統（安定版／開発者版）を変えたら、新しい系統で確認し直す（自動更新が OFF なら確認しない）
         if (vm.UpdateChannelChanged)
@@ -1028,6 +1045,12 @@ public sealed class MainWindow : Window
 
         // 機能ツアーの間はショートカットを使わず、コーチマークの操作（→・←・Enter・Esc）に回す
         if (Tour is not null || FocusManager.GetFocusedElement() is TextBox)
+        {
+            return false;
+        }
+
+        // つまみにフォーカスがあるときは、つまみで使うキー（↑↓・Home など）をショートカットより優先する
+        if (isDown && FocusManager.GetFocusedElement() is KnobControl knob && knob.HandlesKey(e.Key, e.KeyModifiers))
         {
             return false;
         }

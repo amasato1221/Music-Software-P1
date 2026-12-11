@@ -167,9 +167,9 @@
             <RadioButton x:Name="KeyboardStyleRadio" Content="鍵盤（選んだパッドの音を音程を変えて演奏。A～P、Z/X でオクターブ）" Margin="12,0,0,0"
                          VerticalAlignment="Center" IsChecked="{Binding IsKeyboardStyle}" />
             <TextBlock Text="オクターブ" Style="{StaticResource Label}" Margin="24,0,6,0" />
-            <Button Content="−" Command="{Binding OctaveDownCommand}" Width="24" ToolTip="オクターブを下げる（鍵盤のとき Z）" />
+            <Button Content="−" AutomationProperties.Name="オクターブを下げる" Command="{Binding OctaveDownCommand}" Width="24" ToolTip="オクターブを下げる（鍵盤のとき Z）" />
             <TextBlock Text="{Binding Octave}" VerticalAlignment="Center" Width="20" TextAlignment="Center" />
-            <Button Content="＋" Command="{Binding OctaveUpCommand}" Width="24" ToolTip="オクターブを上げる（鍵盤のとき X）" />
+            <Button Content="＋" AutomationProperties.Name="オクターブを上げる" Command="{Binding OctaveUpCommand}" Width="24" ToolTip="オクターブを上げる（鍵盤のとき X）" />
         </WrapPanel>
 
         <c:PianoKeyboardView x:Name="Keyboard" Grid.Row="3" Margin="8,4,8,8"

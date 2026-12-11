@@ -1,8 +1,10 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using MusicSoftware.Core.Theme;
+using MusicSoftware.Shared.Wpf.Automation;
 using MusicSoftware.Shared.Wpf.Theme;
 
 namespace MusicSoftware.Shared.Wpf.Controls;
@@ -51,6 +53,9 @@ public sealed class KnobControl : RangeBase
         get => (double)GetValue(DefaultValueProperty);
         set => SetValue(DefaultValueProperty, value);
     }
+
+    /// <summary>読み上げソフト用（名前と値を読めるスライダーとして見せる。Issue #126）</summary>
+    protected override AutomationPeer OnCreateAutomationPeer() => new KnobAutomationPeer(this);
 
     /// <inheritdoc />
     protected override void OnValueChanged(double oldValue, double newValue)

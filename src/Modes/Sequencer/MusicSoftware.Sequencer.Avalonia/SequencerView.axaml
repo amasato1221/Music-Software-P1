@@ -37,9 +37,9 @@
       <!-- 全画面表示中だけ出す細い帯（再生・再生位置・トラック・ツール・グリッドと、全画面の終了） -->
       <Border x:Name="FullScreenBar" DockPanel.Dock="Top" Classes="toolbarBand" IsVisible="{Binding IsFullScreen}">
         <WrapPanel Margin="0,2">
-          <Button Classes="transport" Content="⏮" Command="{Binding RewindCommand}" ToolTip.Tip="先頭へ（Home）" />
-          <Button Classes="transport" Content="▶ / ⏸" Command="{Binding PlayCommand}" ToolTip.Tip="再生・停止（Space）" />
-          <Button Classes="transport" Content="⏹" Command="{Binding StopCommand}" ToolTip.Tip="停止" />
+          <Button Classes="transport" Content="⏮" AutomationProperties.Name="先頭へ" Command="{Binding RewindCommand}" ToolTip.Tip="先頭へ（Home）" />
+          <Button Classes="transport" Content="▶ / ⏸" AutomationProperties.Name="再生・停止" Command="{Binding PlayCommand}" ToolTip.Tip="再生・停止（Space）" />
+          <Button Classes="transport" Content="⏹" AutomationProperties.Name="停止" Command="{Binding StopCommand}" ToolTip.Tip="停止" />
           <Border Classes="lcd">
             <TextBlock Text="{Binding PositionText}" Classes="lcdText" />
           </Border>
@@ -78,8 +78,8 @@
             <Button x:Name="ExportAudioButton" sc:CoachMark.Id="sequencer.export" Content="書き出し…" Command="{Binding ExportAudioCommand}"
                     ToolTip.Tip="WAV／AIFF／MP3（MP3 は Windows のみ）に書き出す（48kHz・ステレオ）。トラックごとのステム、マスタリング補助も選べる" />
             <Separator Classes="vertical" />
-            <Button Content="↶" Command="{Binding UndoCommand}" ToolTip.Tip="{Binding UndoText}" />
-            <Button Content="↷" Command="{Binding RedoCommand}" ToolTip.Tip="{Binding RedoText}" />
+            <Button Content="↶" AutomationProperties.Name="{Binding UndoText}" Command="{Binding UndoCommand}" ToolTip.Tip="{Binding UndoText}" />
+            <Button Content="↷" AutomationProperties.Name="{Binding RedoText}" Command="{Binding RedoCommand}" ToolTip.Tip="{Binding RedoText}" />
             <Button Content="切り取り" Command="{Binding CutCommand}" ToolTip.Tip="Ctrl+X" />
             <Button Content="コピー" Command="{Binding CopyCommand}" ToolTip.Tip="Ctrl+C" />
             <Button Content="貼り付け" Command="{Binding PasteCommand}" ToolTip.Tip="再生位置へ貼り付け（Ctrl+V）" />
@@ -88,9 +88,9 @@
 
           <!-- 2段目：再生操作・時刻・テンポ・拍子 -->
           <WrapPanel Margin="0,0,0,2">
-            <Button Classes="transport" Content="⏮" Command="{Binding RewindCommand}" ToolTip.Tip="先頭へ（Home）" />
-            <Button Classes="transport" Content="▶ / ⏸" Command="{Binding PlayCommand}" ToolTip.Tip="再生・停止（Space）" />
-            <Button Classes="transport" Content="⏹" Command="{Binding StopCommand}" ToolTip.Tip="停止" />
+            <Button Classes="transport" Content="⏮" AutomationProperties.Name="先頭へ" Command="{Binding RewindCommand}" ToolTip.Tip="先頭へ（Home）" />
+            <Button Classes="transport" Content="▶ / ⏸" AutomationProperties.Name="再生・停止" Command="{Binding PlayCommand}" ToolTip.Tip="再生・停止（Space）" />
+            <Button Classes="transport" Content="⏹" AutomationProperties.Name="停止" Command="{Binding StopCommand}" ToolTip.Tip="停止" />
             <ToggleButton Classes="record" Content="⏺ 録音" IsChecked="{Binding IsRecording, Mode=OneWay}"
                           Command="{Binding RecordCommand}" ToolTip.Tip="選択中のトラックへ録音（MIDI キーボード／PC キーボード）" />
             <!-- 再生位置（液晶風の表示） -->
@@ -248,8 +248,8 @@
                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <DockPanel Grid.Column="1">
-                      <ToggleButton DockPanel.Dock="Right" Content="S" Classes="small solo" IsChecked="{Binding Solo}" ToolTip.Tip="ソロ" />
-                      <ToggleButton DockPanel.Dock="Right" Content="M" Classes="small mute" IsChecked="{Binding Mute}" ToolTip.Tip="ミュート" Margin="0,0,2,0" />
+                      <ToggleButton DockPanel.Dock="Right" Content="S" AutomationProperties.Name="ソロ" Classes="small solo" IsChecked="{Binding Solo}" ToolTip.Tip="ソロ" />
+                      <ToggleButton DockPanel.Dock="Right" Content="M" AutomationProperties.Name="ミュート" Classes="small mute" IsChecked="{Binding Mute}" ToolTip.Tip="ミュート" Margin="0,0,2,0" />
                       <TextBlock DockPanel.Dock="Left" Text="♪" Margin="0,0,3,0" ToolTip.Tip="音声トラック" IsVisible="{Binding IsAudio}" />
                       <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                     </DockPanel>
@@ -295,7 +295,7 @@
                     <Border BorderBrush="{x:Static t:ThemeBrushes.BorderLight}" BorderThickness="1" CornerRadius="3" Margin="2,0" Padding="4,0,0,0">
                       <StackPanel Orientation="Horizontal">
                         <CheckBox Content="{Binding Name}" IsChecked="{Binding IsVisible}" VerticalAlignment="Center" ToolTip.Tip="表示する" />
-                        <Button Content="✕" Padding="4,0" Margin="4,0,0,0"
+                        <Button Content="✕" AutomationProperties.Name="このレーンを消す" Padding="4,0" Margin="4,0,0,0"
                                 Command="{Binding $parent[WrapPanel].((auto:AutomationViewModel)DataContext).RemoveLaneCommand}"
                                 CommandParameter="{Binding}" ToolTip.Tip="このレーンを消す（元に戻せます）" />
                       </StackPanel>

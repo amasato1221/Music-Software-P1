@@ -1,8 +1,10 @@
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Media;
 using MusicSoftware.Core.Theme;
+using MusicSoftware.Shared.Avalonia.Automation;
 using MusicSoftware.Shared.Avalonia.Theme;
 
 namespace MusicSoftware.Shared.Avalonia.Controls;
@@ -104,6 +106,9 @@ public sealed class KnobControl : RangeBase
         (double x, double y) = KnobMath.PointOnCircle(center.X, center.Y, body * 0.85, StartAngle + SweepAngle * ratio);
         context.DrawLine(PointerPen, center, new Point(x, y));
     }
+
+    /// <summary>読み上げソフト用（名前と値を読めるスライダーとして見せる。Issue #126）</summary>
+    protected override AutomationPeer OnCreateAutomationPeer() => new KnobAutomationPeer(this);
 
     /// <inheritdoc />
     protected override void OnPointerPressed(PointerPressedEventArgs e)

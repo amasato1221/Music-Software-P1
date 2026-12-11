@@ -112,7 +112,7 @@
                                     <Border BorderBrush="{x:Static t:ThemeBrushes.BorderLight}" BorderThickness="1" CornerRadius="3" Padding="4,2" Margin="0,0,4,4">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                                            <Button Classes="icon" Content="▶" Width="24" ToolTip.Tip="このテイクを試聴／停止"
+                                            <Button Classes="icon" Content="▶" AutomationProperties.Name="このテイクを試聴／停止" Width="24" ToolTip.Tip="このテイクを試聴／停止"
                                                     Command="{Binding $parent[local:TakeCompView].((vm:TakeCompViewModel)DataContext).PlayTakeCommand}"
                                                     CommandParameter="{Binding}" />
                                             <Button Content="全体に使う" Padding="4,0" MinWidth="0" Margin="2,0,0,0"

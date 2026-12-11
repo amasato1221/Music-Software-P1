@@ -46,9 +46,9 @@
                 <Button x:Name="SaveButton" Content="保存" Command="{Binding SavePresetCommand}" Margin="8,0,0,0" Padding="10,2" />
                 <Button x:Name="DeleteButton" Content="削除" Command="{Binding DeletePresetCommand}" Margin="4,0,0,0" Padding="10,2" />
                 <TextBlock Text="オクターブ" VerticalAlignment="Center" Margin="24,0,6,0" />
-                <Button x:Name="OctaveDownButton" Content="−" Command="{Binding OctaveDownCommand}" Width="24" MinWidth="24" Padding="0" ToolTip.Tip="オクターブを下げる（Z）" />
+                <Button x:Name="OctaveDownButton" Content="−" AutomationProperties.Name="オクターブを下げる" Command="{Binding OctaveDownCommand}" Width="24" MinWidth="24" Padding="0" ToolTip.Tip="オクターブを下げる（Z）" />
                 <TextBlock x:Name="OctaveText" Text="{Binding Octave}" VerticalAlignment="Center" Width="20" TextAlignment="Center" />
-                <Button x:Name="OctaveUpButton" Content="+" Command="{Binding OctaveUpCommand}" Width="24" MinWidth="24" Padding="0" ToolTip.Tip="オクターブを上げる（X）" />
+                <Button x:Name="OctaveUpButton" Content="+" AutomationProperties.Name="オクターブを上げる" Command="{Binding OctaveUpCommand}" Width="24" MinWidth="24" Padding="0" ToolTip.Tip="オクターブを上げる（X）" />
                 <CheckBox x:Name="ChordCheck" Content="コード演奏" IsChecked="{Binding ChordEnabled}" VerticalAlignment="Center" Margin="24,0,6,0"
                           ToolTip.Tip="オンにすると、押した鍵盤をルートにして選んだコードが鳴ります" />
                 <ComboBox x:Name="ChordTypeBox" ItemsSource="{x:Static vm:SynthViewModel.ChordTypeChoices}" DisplayMemberBinding="{ReflectionBinding Label}" SelectedValueBinding="{ReflectionBinding Value}"
@@ -71,17 +71,17 @@
                 <WrapPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="音程" Classes="knobLabel" />
-                        <c:KnobControl Minimum="-24" Maximum="24" DefaultValue="0" SmallChange="1" Value="{Binding Osc2Semitone, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="音程" Minimum="-24" Maximum="24" DefaultValue="0" SmallChange="1" Value="{Binding Osc2Semitone, Mode=TwoWay}" />
                         <TextBlock Text="{Binding Osc2Semitone, StringFormat='{}{0:+0;-0;0} 半音'}" Classes="knobValue" />
                     </StackPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="デチューン" Classes="knobLabel" />
-                        <c:KnobControl Minimum="-100" Maximum="100" DefaultValue="7" Value="{Binding Osc2Detune, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="デチューン" Minimum="-100" Maximum="100" DefaultValue="7" Value="{Binding Osc2Detune, Mode=TwoWay}" />
                         <TextBlock Text="{Binding Osc2Detune, StringFormat='{}{0:+0;-0;0} セント'}" Classes="knobValue" />
                     </StackPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="ミックス" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding OscMix, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="ミックス" Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding OscMix, Mode=TwoWay}" />
                         <TextBlock Text="{Binding OscMix, StringFormat='{}{0:P0}'}" Classes="knobValue" />
                     </StackPanel>
                 </WrapPanel>
@@ -94,17 +94,17 @@
                 <WrapPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="カットオフ" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.86" Value="{Binding FilterCutoffKnob, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="カットオフ" Minimum="0" Maximum="1" DefaultValue="0.86" Value="{Binding FilterCutoffKnob, Mode=TwoWay}" />
                         <TextBlock Text="{Binding FilterCutoff, StringFormat='{}{0:0} Hz'}" Classes="knobValue" />
                     </StackPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="レゾナンス" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.2" Value="{Binding FilterResonance, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="レゾナンス" Minimum="0" Maximum="1" DefaultValue="0.2" Value="{Binding FilterResonance, Mode=TwoWay}" />
                         <TextBlock Text="{Binding FilterResonance, StringFormat='{}{0:P0}'}" Classes="knobValue" />
                     </StackPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="エンベロープ量" Classes="knobLabel" />
-                        <c:KnobControl Minimum="-1" Maximum="1" DefaultValue="0" Value="{Binding FilterEnvAmount, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="エンベロープ量" Minimum="-1" Maximum="1" DefaultValue="0" Value="{Binding FilterEnvAmount, Mode=TwoWay}" />
                         <TextBlock Text="{Binding FilterEnvAmount, StringFormat='{}{0:+0.00;-0.00;0}'}" Classes="knobValue" />
                     </StackPanel>
                 </WrapPanel>
@@ -112,22 +112,22 @@
                 <WrapPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="A" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.3" Value="{Binding FilterAttackKnob, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="A" Minimum="0" Maximum="1" DefaultValue="0.3" Value="{Binding FilterAttackKnob, Mode=TwoWay}" />
                         <TextBlock Text="{Binding FilterAttack, StringFormat='{}{0:0.###} 秒'}" Classes="knobValue" />
                     </StackPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="D" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.6" Value="{Binding FilterDecayKnob, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="D" Minimum="0" Maximum="1" DefaultValue="0.6" Value="{Binding FilterDecayKnob, Mode=TwoWay}" />
                         <TextBlock Text="{Binding FilterDecay, StringFormat='{}{0:0.###} 秒'}" Classes="knobValue" />
                     </StackPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="S" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding FilterSustain, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="S" Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding FilterSustain, Mode=TwoWay}" />
                         <TextBlock Text="{Binding FilterSustain, StringFormat='{}{0:P0}'}" Classes="knobValue" />
                     </StackPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="R" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.6" Value="{Binding FilterReleaseKnob, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="R" Minimum="0" Maximum="1" DefaultValue="0.6" Value="{Binding FilterReleaseKnob, Mode=TwoWay}" />
                         <TextBlock Text="{Binding FilterRelease, StringFormat='{}{0:0.###} 秒'}" Classes="knobValue" />
                     </StackPanel>
                 </WrapPanel>
@@ -138,22 +138,22 @@
                 <WrapPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="A" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.3" Value="{Binding AmpAttackKnob, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="A" Minimum="0" Maximum="1" DefaultValue="0.3" Value="{Binding AmpAttackKnob, Mode=TwoWay}" />
                         <TextBlock Text="{Binding AmpAttack, StringFormat='{}{0:0.###} 秒'}" Classes="knobValue" />
                     </StackPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="D" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.6" Value="{Binding AmpDecayKnob, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="D" Minimum="0" Maximum="1" DefaultValue="0.6" Value="{Binding AmpDecayKnob, Mode=TwoWay}" />
                         <TextBlock Text="{Binding AmpDecay, StringFormat='{}{0:0.###} 秒'}" Classes="knobValue" />
                     </StackPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="S" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.8" Value="{Binding AmpSustain, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="S" Minimum="0" Maximum="1" DefaultValue="0.8" Value="{Binding AmpSustain, Mode=TwoWay}" />
                         <TextBlock Text="{Binding AmpSustain, StringFormat='{}{0:P0}'}" Classes="knobValue" />
                     </StackPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="R" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.6" Value="{Binding AmpReleaseKnob, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="R" Minimum="0" Maximum="1" DefaultValue="0.6" Value="{Binding AmpReleaseKnob, Mode=TwoWay}" />
                         <TextBlock Text="{Binding AmpRelease, StringFormat='{}{0:0.###} 秒'}" Classes="knobValue" />
                     </StackPanel>
                 </WrapPanel>
@@ -162,12 +162,12 @@
                 <WrapPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="ポルタメント" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0" Maximum="2" DefaultValue="0" Value="{Binding Portamento, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="ポルタメント" Minimum="0" Maximum="2" DefaultValue="0" Value="{Binding Portamento, Mode=TwoWay}" />
                         <TextBlock Text="{Binding Portamento, StringFormat='{}{0:0.00} 秒'}" Classes="knobValue" />
                     </StackPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="ベンド幅" Classes="knobLabel" />
-                        <c:KnobControl Minimum="1" Maximum="12" DefaultValue="2" SmallChange="1" Value="{Binding PitchBendRange, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="ベンド幅" Minimum="1" Maximum="12" DefaultValue="2" SmallChange="1" Value="{Binding PitchBendRange, Mode=TwoWay}" />
                         <TextBlock Text="{Binding PitchBendRange, StringFormat='{}{0} 半音'}" Classes="knobValue" />
                     </StackPanel>
                 </WrapPanel>
@@ -182,12 +182,12 @@
                 <WrapPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="速さ" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.8" Value="{Binding LfoRateKnob, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="速さ" Minimum="0" Maximum="1" DefaultValue="0.8" Value="{Binding LfoRateKnob, Mode=TwoWay}" />
                         <TextBlock Text="{Binding LfoRate, StringFormat='{}{0:0.00} Hz'}" Classes="knobValue" />
                     </StackPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="深さ" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0" Value="{Binding LfoDepth, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="深さ" Minimum="0" Maximum="1" DefaultValue="0" Value="{Binding LfoDepth, Mode=TwoWay}" />
                         <TextBlock Text="{Binding LfoDepth, StringFormat='{}{0:P0}'}" Classes="knobValue" />
                     </StackPanel>
                 </WrapPanel>
@@ -203,17 +203,17 @@
                 <WrapPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="テンポ" Classes="knobLabel" />
-                        <c:KnobControl Minimum="40" Maximum="300" DefaultValue="120" SmallChange="1" Value="{Binding ArpTempo, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="テンポ" Minimum="40" Maximum="300" DefaultValue="120" SmallChange="1" Value="{Binding ArpTempo, Mode=TwoWay}" />
                         <TextBlock Text="{Binding ArpTempo, StringFormat='{}{0:0} BPM'}" Classes="knobValue" />
                     </StackPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="オクターブ" Classes="knobLabel" />
-                        <c:KnobControl Minimum="1" Maximum="3" DefaultValue="1" SmallChange="1" Value="{Binding ArpOctaves, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="オクターブ" Minimum="1" Maximum="3" DefaultValue="1" SmallChange="1" Value="{Binding ArpOctaves, Mode=TwoWay}" />
                         <TextBlock Text="{Binding ArpOctaves, StringFormat='{}{0}'}" Classes="knobValue" />
                     </StackPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="ゲート" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0.1" Maximum="1" DefaultValue="0.5" Value="{Binding ArpGate, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="ゲート" Minimum="0.1" Maximum="1" DefaultValue="0.5" Value="{Binding ArpGate, Mode=TwoWay}" />
                         <TextBlock Text="{Binding ArpGate, StringFormat='{}{0:P0}'}" Classes="knobValue" />
                     </StackPanel>
                 </WrapPanel>
@@ -224,7 +224,7 @@
                 <WrapPanel>
                     <StackPanel Classes="knobBox">
                         <TextBlock Text="音量" Classes="knobLabel" />
-                        <c:KnobControl Minimum="0" Maximum="1" DefaultValue="0.7" Value="{Binding MasterVolume, Mode=TwoWay}" />
+                        <c:KnobControl AutomationProperties.Name="音量" Minimum="0" Maximum="1" DefaultValue="0.7" Value="{Binding MasterVolume, Mode=TwoWay}" />
                         <TextBlock Text="{Binding MasterVolume, StringFormat='{}{0:P0}'}" Classes="knobValue" />
                     </StackPanel>
                 </WrapPanel>

@@ -46,9 +46,9 @@
             <TextBlock Text="表示" VerticalAlignment="Center" Margin="10,0,3,0" />
             <ComboBox ItemsSource="{Binding Steps.BarChoices}" SelectedItem="{Binding Steps.BarsShown}" Width="46" VerticalAlignment="Center" />
             <TextBlock Text="小節" VerticalAlignment="Center" Margin="3,0,8,0" />
-            <Button Content="◀" Command="{Binding Steps.PreviousPageCommand}" Margin="2" Padding="8,3" ToolTip="前の小節へ" />
+            <Button Content="◀" AutomationProperties.Name="前の小節へ" Command="{Binding Steps.PreviousPageCommand}" Margin="2" Padding="8,3" ToolTip="前の小節へ" />
             <TextBlock Text="{Binding Steps.PageText}" VerticalAlignment="Center" MinWidth="80" TextAlignment="Center" />
-            <Button Content="▶" Command="{Binding Steps.NextPageCommand}" Margin="2" Padding="8,3" ToolTip="次の小節へ" />
+            <Button Content="▶" AutomationProperties.Name="次の小節へ" Command="{Binding Steps.NextPageCommand}" Margin="2" Padding="8,3" ToolTip="次の小節へ" />
             <TextBlock Text="スイング" VerticalAlignment="Center" Margin="12,0,3,0" />
             <Slider x:Name="SwingSlider" Minimum="0" Maximum="100" Value="{Binding Swing, Delay=150}" Width="80" VerticalAlignment="Center"
                     IsSnapToTickEnabled="True" TickFrequency="1"
@@ -82,8 +82,8 @@
                                             </Style>
                                         </Border.Style>
                                     </Border>
-                                    <ToggleButton DockPanel.Dock="Left" Content="M" Style="{StaticResource Theme.MuteToggle}" IsChecked="{Binding Track.Mute}" ToolTip="ミュート" Margin="0,2" />
-                                    <ToggleButton DockPanel.Dock="Left" Content="S" Style="{StaticResource Theme.SoloToggle}" IsChecked="{Binding Track.Solo}" ToolTip="ソロ" Margin="2,2" />
+                                    <ToggleButton DockPanel.Dock="Left" Content="M" AutomationProperties.Name="ミュート" Style="{StaticResource Theme.MuteToggle}" IsChecked="{Binding Track.Mute}" ToolTip="ミュート" Margin="0,2" />
+                                    <ToggleButton DockPanel.Dock="Left" Content="S" AutomationProperties.Name="ソロ" Style="{StaticResource Theme.SoloToggle}" IsChecked="{Binding Track.Solo}" ToolTip="ソロ" Margin="2,2" />
                                     <Slider DockPanel.Dock="Left" Minimum="0" Maximum="1" Value="{Binding Track.Volume}" Width="52" VerticalAlignment="Center"
                                             ToolTip="音量" />
                                     <Slider DockPanel.Dock="Left" Minimum="0" Maximum="1" Value="{Binding Track.Pan}" Width="38" VerticalAlignment="Center"

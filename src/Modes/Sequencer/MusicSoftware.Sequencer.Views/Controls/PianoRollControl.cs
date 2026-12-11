@@ -1,11 +1,14 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Input;
 using System.Windows.Media;
 using MusicSoftware.Audio.Music;
+using MusicSoftware.Core.Accessibility;
 using MusicSoftware.Core.Theme;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.ViewModels;
+using MusicSoftware.Shared.Wpf.Automation;
 using MusicSoftware.Shared.Wpf.Theme;
 
 namespace MusicSoftware.Sequencer.Views.Controls;
@@ -79,6 +82,9 @@ public sealed class PianoRollControl : FrameworkElement
             InvalidateVisual();
         };
     }
+
+    /// <summary>読み上げソフト用（「ピアノロール」という名前で見せる。音符ごとの読み上げはしない。Issue #126）</summary>
+    protected override AutomationPeer OnCreateAutomationPeer() => new NamedElementAutomationPeer(this, AccessibleName.PianoRoll);
 
     /// <summary>表示範囲が変わった（スクロールバーの更新用）</summary>
     public event EventHandler? ViewChanged;

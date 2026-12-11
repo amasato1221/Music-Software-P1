@@ -16,6 +16,9 @@ public static class PlayerConverters
     /// <summary>再生中なら「⏸」、止まっていれば「▶」（再生／一時停止ボタンの表示）</summary>
     public static FuncValueConverter<bool, string> PlayPauseIcon { get; } = new(playing => playing ? "⏸" : "▶");
 
+    /// <summary>再生中なら「一時停止」、止まっていれば「再生」（再生／一時停止ボタンの読み上げ用の名前。表示の記号と対になる）</summary>
+    public static FuncValueConverter<bool, string> PlayPauseName { get; } = new(playing => playing ? "一時停止" : "再生");
+
     /// <summary>パート分離の再生ボタンの表示</summary>
     public static FuncValueConverter<bool, string> StemPlayPauseText { get; } = new(playing => playing ? "⏸ 一時停止" : "▶ 再生");
 

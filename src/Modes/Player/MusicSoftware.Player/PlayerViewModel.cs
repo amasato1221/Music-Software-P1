@@ -867,12 +867,6 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             case "Delete":
                 RemoveSelected();
                 return true;
-            case "O" when key.Ctrl:
-                AddFilesFromDialog();
-                return true;
-            case "S" when key.Ctrl:
-                SavePlaylistFromDialog();
-                return true;
             default:
                 return false;
         }
@@ -1060,13 +1054,34 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     private void Sort(TrackSortKey key) => Playlist.Sort(TrackComparers.For(key), descending: false);
 
-    private void AddFilesFromDialog()
+    /// <summary>開いたり保存したりした曲・プレイリスト（「最近使ったファイル」に記録する）</summary>
+    public event EventHandler<string>? FileUsed;
+
+    /// <summary>曲を選ぶ画面を出して追加する（「曲を追加」ボタン・ファイルメニューの「開く」）。</summary>
+    public void AddFilesFromDialog()
     {
         IReadOnlyList<string> files = _context.Dialogs.OpenFiles("曲を追加", SupportedFormats.AudioFilter, multiselect: true);
-        if (files.Count > 0)
+        if (files.Count > 0 && AddFiles(files, playNow: false) > 0 && files.Count == 1)
         {
-            AddFiles(files, playNow: false);
+            // 何曲もまとめて選んだときは「最近使ったファイル」が埋まらないよう記録しない
+            FileUsed?.Invoke(this, files[0]);
         }
+    }
+
+    /// <summary>
+    /// 「最近使ったファイル」から開く。プレイリストなら今の一覧と置き換え、曲なら一覧に足してすぐ再生する。
+    /// </summary>
+    /// <returns>開けたら true</returns>
+    public bool OpenRecentFile(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        bool opened = SupportedFormats.IsPlaylist(path) ? OpenPlaylistFile(path) : AddFiles(new[] { path }, playNow: true) > 0;
+        if (opened)
+        {
+            FileUsed?.Invoke(this, path);
+        }
+
+        return opened;
     }
 
     private void AddFolderFromDialog()
@@ -1090,20 +1105,24 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     private void OpenPlaylistFromDialog()
     {
         IReadOnlyList<string> files = _context.Dialogs.OpenFiles("プレイリストを開く", SupportedFormats.PlaylistFilter, multiselect: false);
-        if (files.Count == 0)
+        if (files.Count > 0 && OpenPlaylistFile(files[0]))
         {
-            return;
+            FileUsed?.Invoke(this, files[0]);
         }
+    }
 
+    /// <summary>プレイリストファイルを読み、今の一覧と置き換える。読めなければ知らせて false。</summary>
+    private bool OpenPlaylistFile(string path)
+    {
         List<Track> tracks;
         try
         {
-            tracks = ReadPlaylistFileOrThrow(files[0]);
+            tracks = ReadPlaylistFileOrThrow(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _context.Dialogs.ShowError("プレイリストを開く", $"プレイリストを読み込めませんでした。\n{ex.Message}");
-            return;
+            return false;
         }
 
         // 開いたプレイリストで置き換える
@@ -1113,9 +1132,11 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         Playlist.Add(tracks);
         LoadTagsInBackground(tracks);
         _context.Status.Report($"プレイリストを開きました（{tracks.Count} 曲）");
+        return true;
     }
 
-    private void SavePlaylistFromDialog()
+    /// <summary>保存先を選んでプレイリストを保存する（「保存」ボタン・ファイルメニューの「保存」）。</summary>
+    public void SavePlaylistFromDialog()
     {
         if (Tracks.Count == 0)
         {
@@ -1133,6 +1154,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         {
             _deps.FileStore.WriteAllText(path, M3uPlaylist.Serialize(Tracks, path));
             _context.Status.Report($"プレイリストを保存しました：{Path.GetFileName(path)}");
+            FileUsed?.Invoke(this, path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

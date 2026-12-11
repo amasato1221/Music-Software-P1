@@ -11,7 +11,7 @@ namespace MusicSoftware.Sequencer;
 /// シーケンサーモードの窓口（IModeModule）。ITrackImportSink も実装しているので、シェルがほかのモードからのトラックの追加先につなぐ。
 /// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。
 /// </summary>
-public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost
+public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IFileCommandMode
 {
     private readonly ModeContext _context;
     private bool _active;
@@ -22,7 +22,50 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         Sequencer = new SequencerViewModel(context);
+        Sequencer.FileUsed += (_, path) => FileUsed?.Invoke(this, path);
     }
+
+    /// <inheritdoc />
+    public event EventHandler<string>? FileUsed;
+
+    /// <inheritdoc />
+    public string? FileCommandName(FileCommand command) => command switch
+    {
+        FileCommand.New => "プロジェクト",
+        FileCommand.Open => "プロジェクト",
+        FileCommand.Save => "プロジェクト",
+        FileCommand.SaveAs => "プロジェクト",
+        _ => "音声ファイル",
+    };
+
+    /// <inheritdoc />
+    public bool CanExecuteFileCommand(FileCommand command) => command != FileCommand.Export || !Sequencer.IsExporting;
+
+    /// <inheritdoc />
+    public void ExecuteFileCommand(FileCommand command)
+    {
+        switch (command)
+        {
+            case FileCommand.New:
+                Sequencer.New();
+                break;
+            case FileCommand.Open:
+                Sequencer.Open();
+                break;
+            case FileCommand.Save:
+                Sequencer.Save();
+                break;
+            case FileCommand.SaveAs:
+                Sequencer.SaveAs();
+                break;
+            default:
+                _ = Sequencer.ExportAudioAsync();
+                break;
+        }
+    }
+
+    /// <inheritdoc />
+    public bool OpenRecentFile(string path) => Sequencer.OpenFile(path);
 
     /// <inheritdoc />
     public string Id => ModeIds.Sequencer;

@@ -1,3 +1,4 @@
+using MusicSoftware.Core.Files;
 using MusicSoftware.Core.PhoneImport;
 using MusicSoftware.Core.Update;
 
@@ -47,6 +48,9 @@ public sealed class AppSettings
 
     /// <summary>MIDI コマンドの割り当て（コマンドID → "CC:0:20" など）</summary>
     public Dictionary<string, string>? MidiBindings { get; set; }
+
+    /// <summary>最近使ったファイル（新しい順、モードをまたいで10件まで）</summary>
+    public List<RecentFileEntry>? RecentFiles { get; set; }
 
     /// <summary>スマホから受け取った録音を入れる先</summary>
     public PhoneImportDestination PhoneImportDestination { get; set; } = PhoneImportDestination.Recorder;

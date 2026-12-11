@@ -224,6 +224,24 @@ public sealed class AudioEditViewModel : ObservableObject
         await OpenFileAsync(files[0]).ConfigureAwait(true);
     }
 
+    /// <summary>開いたり保存したりした音声ファイル（「最近使ったファイル」に記録する）</summary>
+    public event EventHandler<string>? FileUsed;
+
+    /// <summary>
+    /// 「最近使ったファイル」から開く。処理中・変更を捨てないときは false。読み込みは裏で行い、読めなければ知らせる。
+    /// </summary>
+    public bool OpenRecentFile(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (IsBusy || !ConfirmDiscard())
+        {
+            return false;
+        }
+
+        _ = OpenFileAsync(path);
+        return true;
+    }
+
     /// <summary>指定したファイルを開く（確認なし）。</summary>
     public async Task OpenFileAsync(string path)
     {
@@ -248,6 +266,7 @@ public sealed class AudioEditViewModel : ObservableObject
         _status.Report(clip.IsTruncated
             ? $"{AudioClip.MaxSeconds / 60} 分を超えた部分は切りました：{FileName}"
             : $"開きました：{FileName}");
+        FileUsed?.Invoke(this, path);
     }
 
     /// <summary>編集後の音を試聴する。</summary>
@@ -355,6 +374,7 @@ public sealed class AudioEditViewModel : ObservableObject
         OnPropertyChanged(nameof(FilePath));
         OnPropertyChanged(nameof(FileName));
         _status.Report($"保存しました：{FileName}");
+        FileUsed?.Invoke(this, path);
     }
 
     /// <summary>再生位置を動かす（0～1）。試聴中ならその位置から鳴らし直す。</summary>

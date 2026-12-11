@@ -7,7 +7,7 @@ namespace MusicSoftware.Player;
 /// <summary>
 /// プレイヤーモードの本体。IPlaylistSink も実装しているので、シェルが自動でほかのモードからの曲の追加先につなぐ。
 /// </summary>
-public sealed class PlayerModeModule : IModeModule, IPlaylistSink
+public sealed class PlayerModeModule : IModeModule, IPlaylistSink, IFileCommandMode
 {
     private readonly PlayerViewModel _viewModel;
 
@@ -15,7 +15,38 @@ public sealed class PlayerModeModule : IModeModule, IPlaylistSink
     public PlayerModeModule(ModeContext context, PlayerDependencies deps)
     {
         _viewModel = new PlayerViewModel(context, deps);
+        _viewModel.FileUsed += (_, path) => FileUsed?.Invoke(this, path);
     }
+
+    /// <inheritdoc />
+    public event EventHandler<string>? FileUsed;
+
+    /// <inheritdoc />
+    public string? FileCommandName(FileCommand command) => command switch
+    {
+        FileCommand.Open => "曲を追加",
+        FileCommand.Save => "プレイリスト",
+        _ => null,   // 新規・名前を付けて保存・書き出しはない（保存はいつも保存先を選ぶ）
+    };
+
+    /// <inheritdoc />
+    public bool CanExecuteFileCommand(FileCommand command) => true;
+
+    /// <inheritdoc />
+    public void ExecuteFileCommand(FileCommand command)
+    {
+        if (command == FileCommand.Open)
+        {
+            _viewModel.AddFilesFromDialog();
+        }
+        else
+        {
+            _viewModel.SavePlaylistFromDialog();
+        }
+    }
+
+    /// <inheritdoc />
+    public bool OpenRecentFile(string path) => _viewModel.OpenRecentFile(path);
 
     /// <inheritdoc />
     public string Id => ModeIds.Player;

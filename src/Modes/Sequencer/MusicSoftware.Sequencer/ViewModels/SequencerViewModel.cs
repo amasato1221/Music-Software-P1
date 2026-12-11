@@ -961,16 +961,35 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
 
         string? path = _context.Dialogs.OpenFiles("プロジェクトを開く", ProjectFilter, false).FirstOrDefault();
-        if (path is null)
-        {
-            return false;
-        }
+        return path is not null && LoadProjectFile(path);
+    }
 
-        return TryFile("プロジェクトを開けませんでした。", path, () =>
+    /// <summary>
+    /// ファイルを指定してプロジェクトを開く（「最近使ったファイル」から）。
+    /// 保存していない変更があれば確認し、取り消したとき・読めないときは false。
+    /// </summary>
+    public bool OpenFile(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        return ConfirmDiscard() && LoadProjectFile(path);
+    }
+
+    /// <summary>開いたり保存したりしたプロジェクトファイル（「最近使ったファイル」に記録する）</summary>
+    public event EventHandler<string>? FileUsed;
+
+    private bool LoadProjectFile(string path)
+    {
+        bool loaded = TryFile("プロジェクトを開けませんでした。", path, () =>
         {
             Document.Load(ProjectSerializer.Load(path), path);
             _context.Status.Report($"開きました：{Path.GetFileName(path)}");
         });
+        if (loaded)
+        {
+            FileUsed?.Invoke(this, path);
+        }
+
+        return loaded;
     }
 
     /// <summary>
@@ -1959,9 +1978,6 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             case "A":
                 PianoRoll.SelectAll();
                 return true;
-            case "S":
-                Save();
-                return true;
             default:
                 return false;
         }
@@ -2172,13 +2188,19 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     private bool SaveTo(string path)
     {
-        return TryFile("保存できませんでした。", path, () =>
+        bool saved = TryFile("保存できませんでした。", path, () =>
         {
             CapturePluginStates();
             ProjectSerializer.Save(Document.Project, path);
             Document.MarkSaved(path);
             _context.Status.Report($"保存しました：{Path.GetFileName(path)}");
         });
+        if (saved)
+        {
+            FileUsed?.Invoke(this, path);
+        }
+
+        return saved;
     }
 
     private bool TryFile(string message, string path, Action action)

@@ -17,6 +17,7 @@ using Dock.Model.Core.Events;
 using MusicSoftware.App.Avalonia.Docking;
 using MusicSoftware.Core.Changelog;
 using MusicSoftware.Core.Diagnostics;
+using MusicSoftware.Core.Files;
 using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
@@ -610,7 +611,36 @@ public sealed class MainWindow : Window
     {
         var menu = new Menu();
 
+        // 新規・開く・保存・名前を付けて保存・書き出しは表示中のモードへ渡す（対応していないモードでは押せない）。
+        // 見出し（モードごとの名前）と最近使ったファイルは、開いたときに作り直す
         var file = new MenuItem { Header = "ファイル(_F)" };
+        FileMenu = file;
+        FileMenuItems = new Dictionary<FileCommand, MenuItem>
+        {
+            [FileCommand.New] = new MenuItem { Command = _shell.FileNewCommand },
+            [FileCommand.Open] = new MenuItem { Command = _shell.FileOpenCommand },
+            [FileCommand.Save] = new MenuItem { Command = _shell.FileSaveCommand },
+            [FileCommand.SaveAs] = new MenuItem { Command = _shell.FileSaveAsCommand },
+            [FileCommand.Export] = new MenuItem { Command = _shell.FileExportCommand },
+        };
+        RecentFilesMenu = new MenuItem { Header = "最近使ったファイル(_R)" };
+        file.Items.Add(FileMenuItems[FileCommand.New]);
+        file.Items.Add(FileMenuItems[FileCommand.Open]);
+        file.Items.Add(RecentFilesMenu);
+        file.Items.Add(new Separator());
+        file.Items.Add(FileMenuItems[FileCommand.Save]);
+        file.Items.Add(FileMenuItems[FileCommand.SaveAs]);
+        file.Items.Add(FileMenuItems[FileCommand.Export]);
+        file.Items.Add(new Separator());
+        file.SubmenuOpened += (_, e) =>
+        {
+            // 「最近使ったファイル」を開いたときもここへ届く（イベントが親へ伝わる）ので、ファイルメニュー自身のときだけ作り直す
+            if (ReferenceEquals(e.Source, file))
+            {
+                RefreshFileMenu();
+            }
+        };
+        RefreshFileMenu();
         file.Items.Add(new MenuItem
         {
             Header = "終了(_X)",
@@ -686,6 +716,45 @@ public sealed class MainWindow : Window
         return menu;
     }
 
+    /// <summary>ファイルメニュー</summary>
+    internal MenuItem FileMenu { get; private set; } = null!;
+
+    /// <summary>ファイルメニューの新規・開く・保存・名前を付けて保存・書き出し</summary>
+    internal IReadOnlyDictionary<FileCommand, MenuItem> FileMenuItems { get; private set; } = null!;
+
+    /// <summary>ファイルメニューの「最近使ったファイル」</summary>
+    internal MenuItem RecentFilesMenu { get; private set; } = null!;
+
+    /// <summary>ファイルメニューの見出しと押せるかを表示中のモードに合わせ、最近使ったファイルを作り直す。</summary>
+    internal void RefreshFileMenu()
+    {
+        foreach ((FileCommand command, MenuItem item) in FileMenuItems)
+        {
+            item.Header = _shell.FileCommandText(command);
+        }
+
+        _shell.RefreshFileCommands();
+
+        RecentFilesMenu.Items.Clear();
+        IReadOnlyList<RecentFile> files = _shell.RecentFiles;
+        for (int i = 0; i < files.Count; i++)
+        {
+            RecentFile recent = files[i];
+            var item = new MenuItem { Header = _shell.RecentFileHeader(i) };
+            ToolTip.SetTip(item, recent.Path);
+            item.Click += (_, _) => _shell.OpenRecentFile(recent);
+            RecentFilesMenu.Items.Add(item);
+        }
+
+        if (files.Count > 0)
+        {
+            RecentFilesMenu.Items.Add(new Separator());
+        }
+
+        RecentFilesMenu.Items.Add(new MenuItem { Header = "一覧を消去(_C)", Command = _shell.ClearRecentFilesCommand });
+        RecentFilesMenu.IsEnabled = files.Count > 0;
+    }
+
     private void BuildViewMenu()
     {
         foreach (IModeModule module in _shell.Modes)
@@ -735,6 +804,10 @@ public sealed class MainWindow : Window
         KeyAssignMenuItem.InputGesture = GestureOf("App.KeyAssign");
         UndoMenuItem.InputGesture = GestureOf("Edit.Undo");
         RedoMenuItem.InputGesture = GestureOf("Edit.Redo");
+        foreach ((FileCommand command, MenuItem item) in FileMenuItems)
+        {
+            item.InputGesture = GestureOf($"File.{command}");
+        }
     }
 
     // 操作に割り当てた先頭のキー（メニューに出す）

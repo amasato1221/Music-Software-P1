@@ -288,6 +288,24 @@ public sealed class AutoSaveCoordinatorTests : IDisposable
         Assert.Equal(heading, vm.Heading);
         Assert.Contains("次の起動でもう一度お聞きします", vm.Message);
         Assert.Empty(vm.Rows);
+        Assert.Null(vm.CrashGuide);
+        Assert.False(vm.ShowFeedbackOption);
+    }
+
+    // MCC：案内を出すか × 意見送信の画面を開けるか
+    [Theory]
+    [InlineData(false, false, null, false)]
+    [InlineData(false, true, null, false)]
+    [InlineData(true, false, RecoveryViewModel.CrashGuideTextWithoutFeedback, false)]
+    [InlineData(true, true, RecoveryViewModel.CrashGuideText, true)]
+    public void 画面_異常終了の案内と意見送信の選択(bool showGuide, bool canSend, string? guide, bool option)
+    {
+        var vm = new RecoveryViewModel(Array.Empty<RecoveryItem>(), true, showGuide, canSend);
+        Assert.Equal(guide, vm.CrashGuide);
+        Assert.Equal(option, vm.ShowFeedbackOption);
+        Assert.False(vm.OpenFeedbackAfterClose);
+        vm.OpenFeedbackAfterClose = true;
+        Assert.True(vm.OpenFeedbackAfterClose);
     }
 
     [Fact]
@@ -298,7 +316,7 @@ public sealed class AutoSaveCoordinatorTests : IDisposable
         IReadOnlyList<RecoveryItem> items = Store.FindRecoverable(_ => false);
         TimeZoneInfo tokyo = TimeZoneInfo.CreateCustomTimeZone("テスト+9", TimeSpan.FromHours(9), "テスト+9", "テスト+9");
 
-        var vm = new RecoveryViewModel(items, false, tokyo);
+        var vm = new RecoveryViewModel(items, false, timeZone: tokyo);
 
         Assert.Same(items, vm.Items);
         Assert.Equal(

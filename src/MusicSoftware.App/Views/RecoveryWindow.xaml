@@ -4,7 +4,10 @@
         xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
         Title="前回の作業の復元" Width="520" SizeToContent="Height" MaxHeight="560" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-    <!-- 起動時の復元の確認（Issue #104）。異常終了の検知（Issue #105）の結果は見出しに出す。横スクロールは使わない -->
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </Window.Resources>
+    <!-- 起動時の復元の確認（Issue #104）。異常終了の検知（Issue #105）の結果は見出しに、送信に同意していないときの案内は下に出す。横スクロールは使わない -->
     <DockPanel Margin="16">
         <TextBlock DockPanel.Dock="Top" Text="{Binding Heading}" FontSize="15" FontWeight="Bold" TextWrapping="Wrap" />
         <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" TextWrapping="Wrap" Margin="0,8,0,12" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
@@ -15,6 +18,20 @@
                     ToolTip="前回の作業のコピーを削除します（元に戻せません）" />
             <Button Content="今は開かない" IsCancel="True" MinWidth="100"
                     ToolTip="コピーは残し、次の起動でもう一度お聞きします" />
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding CrashGuide}" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <TextBlock Text="{Binding CrashGuide}" TextWrapping="Wrap" />
+            <CheckBox Content="閉じたあとに「意見・要望を送る」画面を開く" IsChecked="{Binding OpenFeedbackAfterClose}" Margin="0,6,0,0"
+                      Visibility="{Binding ShowFeedbackOption, Converter={StaticResource BoolToVisibility}}" />
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding Rows}">

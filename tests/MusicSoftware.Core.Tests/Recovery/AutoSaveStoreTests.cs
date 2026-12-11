@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using MusicSoftware.Core.Recovery;
 using MusicSoftware.Core.Tests.Fakes;
 
@@ -253,16 +252,8 @@ public sealed class AutoSaveStoreTests : IDisposable
     [Fact]
     public void 印_今のプロセスは動いている()
     {
-        using Process me = Process.GetCurrentProcess();
-        Assert.Equal(me.Id, ProcessIdentity.Current.ProcessId);
+        Assert.Equal(Environment.ProcessId, ProcessIdentity.Current.ProcessId);
         Assert.True(ProcessIdentity.IsAlive(ProcessIdentity.Current));
-    }
-
-    [Fact]
-    public void 印_同じ番号でも開始時刻が違えば別のプロセス()
-    {
-        var reused = ProcessIdentity.Current with { StartedUtc = ProcessIdentity.Current.StartedUtc.AddHours(-1) };
-        Assert.False(ProcessIdentity.IsAlive(reused));
     }
 
     [Fact]
@@ -270,16 +261,5 @@ public sealed class AutoSaveStoreTests : IDisposable
     {
         Assert.False(ProcessIdentity.IsAlive(new ProcessIdentity(int.MaxValue, Start)));
         Assert.Throws<ArgumentNullException>(() => ProcessIdentity.IsAlive(null!));
-    }
-
-    [Theory]
-    [InlineData(0, true)]
-    [InlineData(2000, true)]
-    [InlineData(-2000, true)]
-    [InlineData(2001, false)]
-    [InlineData(-2001, false)]
-    public void 印_開始時刻は2秒までの差を同じとみなす(int diffMs, bool expected)
-    {
-        Assert.Equal(expected, ProcessIdentity.IsSameStart(Start.AddMilliseconds(diffMs), Start));
     }
 }

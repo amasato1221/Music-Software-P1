@@ -160,6 +160,8 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
+                                <!-- 狭いときは帯ごと縮めて、隣の帯と重ならないようにする（広いときは今の大きさのまま） -->
+                                <Viewbox Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Top">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="{Binding Gain, StringFormat={}{0:+0;-0;0}}" HorizontalAlignment="Center" FontSize="11" />
                                     <Slider Orientation="Vertical" Height="110" Minimum="-12" Maximum="12" Value="{Binding Gain}"
@@ -167,6 +169,7 @@
                                             HorizontalAlignment="Center" Focusable="False" />
                                     <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" FontSize="11" />
                                 </StackPanel>
+                                </Viewbox>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>

@@ -291,10 +291,11 @@
                         <ListView ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}" c:ListViewColumnFit.IsEnabled="True">
                             <ListView.View>
                                 <GridView>
-                                    <GridViewColumn Header="ファイル名" Width="220" c:ListViewColumnFit.Weight="1" DisplayMemberBinding="{Binding FileName}" />
-                                    <GridViewColumn Header="長さ" Width="60" DisplayMemberBinding="{Binding DurationText}" />
-                                    <GridViewColumn Header="大きさ" Width="70" DisplayMemberBinding="{Binding SizeText}" />
-                                    <GridViewColumn Header="更新日時" Width="120" DisplayMemberBinding="{Binding ModifiedText}" />
+                                    <!-- 全部の列に重みを付け、狭いときもすべての列が一覧の幅に収まるようにする -->
+                                    <GridViewColumn Header="ファイル名" Width="220" c:ListViewColumnFit.Weight="4" DisplayMemberBinding="{Binding FileName}" />
+                                    <GridViewColumn Header="長さ" Width="60" c:ListViewColumnFit.Weight="1" DisplayMemberBinding="{Binding DurationText}" />
+                                    <GridViewColumn Header="大きさ" Width="70" c:ListViewColumnFit.Weight="1" DisplayMemberBinding="{Binding SizeText}" />
+                                    <GridViewColumn Header="更新日時" Width="120" c:ListViewColumnFit.Weight="2" DisplayMemberBinding="{Binding ModifiedText}" />
                                 </GridView>
                             </ListView.View>
                         </ListView>

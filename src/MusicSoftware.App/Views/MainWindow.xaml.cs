@@ -18,6 +18,7 @@ using MusicSoftware.Player;
 using MusicSoftware.Shared.Wpf.Controls;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Shared.Wpf.Services;
+using MusicSoftware.Shared.Wpf.Theme;
 
 namespace MusicSoftware.App.Views;
 
@@ -65,6 +66,7 @@ public partial class MainWindow : Window
         _services = services ?? throw new ArgumentNullException(nameof(services));
         InitializeComponent();
         DataContext = shell;
+        ApplyUiScale(shell.AppSettings.UiScalePercent);
 
         BuildDockItems(factories);
         _dockBuilder = new DockLayoutBuilder(shell.DockPlan, _dockItems, services.Logger);
@@ -570,6 +572,12 @@ public partial class MainWindow : Window
 
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
         ModifierKeys modifiers = Keyboard.Modifiers;
+
+        // つまみにフォーカスがあるときは、つまみで使うキー（↑↓・Home など）をショートカットより優先する
+        if (isDown && Keyboard.FocusedElement is KnobControl knob && knob.HandlesKey(key, modifiers))
+        {
+            return false;
+        }
         var input = new KeyInput(
             key.ToString(),
             isDown,
@@ -638,8 +646,17 @@ public partial class MainWindow : Window
         _phoneImportWindow.Show();
     }
 
-    /// <summary>「意見・要望を送る」画面を開く。開く前のアプリの画面を撮っておき、添えるかは利用者が選ぶ。</summary>
-    private void OnFeedbackClick(object sender, RoutedEventArgs e)
+    /// <summary>「意見・要望を送る」画面を開けるか（送り先がないとき＝画面プレビューのテストなどでは開けない）</summary>
+    internal bool CanSendFeedback => _services.Feedback is not null;
+
+    /// <summary>メニューの「意見・要望を送る」</summary>
+    private void OnFeedbackClick(object sender, RoutedEventArgs e) => OpenFeedback();
+
+    /// <summary>
+    /// 「意見・要望を送る」画面を開く。開く前のアプリの画面を撮っておき、添えるかは利用者が選ぶ。
+    /// 前回の異常終了の案内からも開く（Issue #105）。
+    /// </summary>
+    internal void OpenFeedback()
     {
         if (_services.Feedback is null)
         {
@@ -668,6 +685,13 @@ public partial class MainWindow : Window
             return null;
         }
     }
+
+    /// <summary>
+    /// 表示の大きさ（百分率）をメイン画面全体にかける。選択肢にない値は 100%（Issue #125）。
+    /// メニューの開いた中身や切り離したウィンドウは別のウィンドウなので対象外。
+    /// </summary>
+    /// <param name="percent">表示の大きさ（90/100/125/150）</param>
+    public void ApplyUiScale(int percent) => UiScaleTransform.Apply(ScaleRoot, UiScale.ToFactor(percent));
 
     private void OpenSettings()
     {
@@ -710,6 +734,10 @@ public partial class MainWindow : Window
 
         _shell.ApplySettings(updated);
         _services.PhoneImport.Coordinator.OnSettingsChanged();
+        if (vm.UiScaleChanged)
+        {
+            ApplyUiScale(updated.UiScalePercent);
+        }
 
         // 更新の系統（安定版／開発者版）を変えたら、新しい系統で確認し直す（自動更新が OFF なら確認しない）
         if (vm.UpdateChannelChanged)

@@ -49,6 +49,9 @@ internal sealed class AppHostOptions
     /// <summary>更新履歴（CHANGELOG.md の中身。読めなければ null）</summary>
     public string? Changelog { get; init; }
 
+    /// <summary>使い方の手引き（docs/使い方/*.md の中身、名前の順）</summary>
+    public IReadOnlyList<string> UserGuide { get; init; } = Array.Empty<string>();
+
     /// <summary>同梱の生楽器の音源（GeneralUser GS）の場所</summary>
     public string SoundFontPath { get; init; } = Path.Combine(AppContext.BaseDirectory, "SoundFonts", "GeneralUser-GS.sf2");
 
@@ -159,6 +162,7 @@ internal sealed class AppHost : IDisposable
 
         shell.Initialize();
         shell.LoadChangelog(options.Changelog);
+        shell.LoadUserGuide(options.UserGuide);
 
         // スマホからの取り込み（設定で「常に受け付ける」なら起動時に受け付けを始める）
         PhoneImportComponents phoneImport = PhoneImportComponents.Create(

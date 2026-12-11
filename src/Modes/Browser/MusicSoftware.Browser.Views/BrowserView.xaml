@@ -33,7 +33,7 @@
         <!-- 絞り込み -->
         <WrapPanel Grid.Row="0">
             <TextBlock Text="検索" Style="{StaticResource RowLabel}" />
-            <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="0,2,12,2"
+            <TextBox x:Name="SearchBox" c:CoachMark.Id="browser.search" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="0,2,12,2"
                      ToolTip="名前・場所・タグで探します。空白で区切ると、すべての語を含むものだけ出します" />
             <TextBlock Text="種類" Style="{StaticResource RowLabel}" />
             <ComboBox ItemsSource="{x:Static vm:BrowserViewModel.KindFilters}" SelectedItem="{Binding KindFilter}"

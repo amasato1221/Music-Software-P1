@@ -269,6 +269,59 @@ public class ScreenPreviewTests
         feedback.Close();
         Pump();
 
+        // ようこそ画面と使い方の手引き（アプリに埋め込んだ docs/使い方/ を読む。シーケンサーのページから開く）
+        _step = "ようこそ画面の表示";
+        var welcome = new WelcomeWindow(shell) { ShowActivated = false, Owner = window };
+        welcome.Show();
+        Pump();
+        Save(welcome, "11_ようこそ.png");
+        welcome.Close();
+        Pump();
+
+        _step = "使い方の表示";
+        shell.LoadUserGuide(MusicSoftware.Core.Help.UserGuideResources.Read(typeof(MainWindow).Assembly, logger));
+        Assert.Equal(8, shell.UserGuide.Count);
+        shell.SelectedIndex = seq;
+        var guide = new UserGuideWindow(shell.UserGuide, shell.UserGuideStartIndex) { ShowActivated = false, Owner = window };
+        guide.Show();
+        Pump();
+        Save(guide, "12_使い方.png");
+        guide.Close();
+        Pump();
+
+        // 機能ツアー（コーチマーク）：最後まで進め、どの場所も部品を囲めることを確かめる。最初とシーケンサーの場所を画像にする
+        _step = "機能ツアーの表示";
+        if (shell.Modes[seq].ViewModel is SequencerViewModel seqVm)
+        {
+            // ステップ入力・ミキサーの表示のままだとピアノロールが隠れて囲めない（その場合は吹き出しを中央に出す）
+            seqVm.IsPianoRollView = true;
+        }
+
+        Task tour = window.RunTourAsync();
+        var steps = MusicSoftware.Core.Help.FeatureTour.Steps;
+        for (int i = 0; i < steps.Count; i++)
+        {
+            _step = $"機能ツアー {i + 1}（{steps[i].TargetId}）";
+            Pump();
+            Assert.True(window.TourOverlay.Visibility == Visibility.Visible, _step);
+            Assert.Equal(steps[i].Title, window.TourOverlay.TitleText.Text);
+            Assert.True(window.TourOverlay.Highlight is not null, $"{steps[i].TargetId} が見つからない");
+            if (i == 0)
+            {
+                Save(window, "13_機能ツアー_はじめ.png");
+            }
+            else if (steps[i].TargetId == MusicSoftware.Core.Help.TourTargets.SequencerPianoRoll)
+            {
+                Save(window, "14_機能ツアー_シーケンサー.png");
+            }
+
+            window.TourOverlay.NextButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        }
+
+        Pump();
+        Assert.True(tour.IsCompleted);
+        Assert.Null(window.Tour);
+
         _step = "終了処理";
         window.Close();
         Pump();

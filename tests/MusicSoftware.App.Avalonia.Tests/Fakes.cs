@@ -341,6 +341,7 @@ internal sealed class TestRig
         CreateUpdateClient = _ => Update,
         AppVersion = "1.2.3",
         Changelog = "# 更新履歴\n\n## 1.2.3\n\n- テスト\n",
+        UserGuide = new[] { "# はじめに\n全体の説明", "# プレイヤー\n<!-- mode: player -->\nプレイヤーの説明", "# シーケンサー\n<!-- mode: sequencer -->\nシーケンサーの説明" },
         SoundFontPath = Path.Combine(Path.GetTempPath(), "存在しない.sf2"),
         CreateModes = modes ?? ModeCatalog.CreateAll,
         Feedback = feedback,

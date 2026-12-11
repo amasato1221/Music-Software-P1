@@ -125,47 +125,169 @@ public class ChangelogParserTests
 
 public class WhatsNewPolicyTests
 {
+    // 新しい順。0.12.0 は開発中（日付なし）
+    private static readonly IReadOnlyList<ChangelogEntry> Entries = new[]
+    {
+        new ChangelogEntry("0.12.0", null, "・開発中の機能"),
+        new ChangelogEntry("0.11.0", "2026-12-10", "・Mac 版"),
+        new ChangelogEntry("0.10.0", "2026-12-09", "・GM 音源"),
+        new ChangelogEntry("0.9.2", "2026-12-09", "・利用上の注意"),
+    };
+
+    private static string[] Versions(IReadOnlyList<ChangelogEntry> entries) => entries.Select(e => e.Version).ToArray();
+
     /// <summary>
-    /// 複数条件網羅。入力の全組み合わせ（項目の有無 2 × 前に見た版 3 × 以前の起動 2 × 今の版 4 = 48通り）を、
-    /// 仕様をそのまま書いた期待値と比べる。前に見た版は「記録なし / 正しい版数 0.1.0 / 読めない版数」、
-    /// 今の版は「新しい / 同じ / 古い / 読めない」。
+    /// 複数条件網羅。判定に使う入力の全組み合わせ（今の版 4 × 前に見た版 5 × 以前の起動 2 = 40通り）を、
+    /// 仕様をそのまま書いた期待値と比べる。今の版は「安定版 0.11.0 / 開発者版 0.12.0-beta.2 / 読めない / 古い 0.9.2」、
+    /// 前に見た版は「記録なし / 古い 0.10.0 / 同じ（今の版と同じ文字列）/ 新しい 9.0.0 / 読めない」。
     /// </summary>
     public static IEnumerable<object?[]> AllCombinations()
     {
-        foreach (bool hasEntry in new[] { true, false })
-        foreach (string? lastSeen in new[] { null, "0.1.0", "壊れた値" })
+        foreach (string current in new[] { "0.11.0", "0.12.0-beta.2", "不正", "0.9.2" })
+        foreach (string? lastSeen in new[] { null, "0.10.0", "SAME", "9.0.0", "壊れた値" })
         foreach (bool usedBefore in new[] { true, false })
-        foreach (string current in new[] { "0.2.0", "0.1.0", "0.0.9", "不正" })
         {
-            yield return new object?[] { hasEntry, lastSeen, usedBefore, current };
+            yield return new object?[] { current, lastSeen, usedBefore };
         }
     }
 
     [Theory]
     [MemberData(nameof(AllCombinations))]
-    public void 全組み合わせ(bool hasEntry, string? lastSeen, bool usedBefore, string current)
+    public void 全組み合わせ(string current, string? lastSeen, bool usedBefore)
     {
-        bool expected;
-        if (!hasEntry)
+        string? seen = lastSeen == "SAME" ? current : lastSeen;
+        string[] expected;
+        if (current == "不正")
         {
-            expected = false;                       // 項目がなければ出さない
+            expected = Array.Empty<string>();                       // 今の版が読めない：出さない
         }
-        else if (lastSeen is null)
+        else if (seen is null)
         {
-            expected = usedBefore;                  // 記録なし：以前に使っていたら出す
+            // 記録なし：以前に使っていたら今の版（開発者版なら本体の版）の項目だけ
+            expected = !usedBefore ? Array.Empty<string>() : current switch
+            {
+                "0.11.0" => new[] { "0.11.0" },
+                "0.12.0-beta.2" => new[] { "0.12.0" },
+                _ => new[] { "0.9.2" },
+            };
+        }
+        else if (seen == "0.10.0" && current != "0.9.2")
+        {
+            // 前に見た版より新しく、今の版の本体以下
+            expected = current == "0.11.0" ? new[] { "0.11.0" } : new[] { "0.12.0", "0.11.0" };
         }
         else
         {
-            expected = lastSeen == "0.1.0" && current == "0.2.0";   // 読める版数どうしで新しいときだけ
+            expected = Array.Empty<string>();                       // 同じ・新しい・読めない・今の版の方が古い
         }
 
-        Assert.Equal(expected, WhatsNewPolicy.ShouldShow(lastSeen, usedBefore, current, hasEntry));
+        Assert.Equal(expected, Versions(WhatsNewPolicy.SelectEntries(Entries, seen, usedBefore, current)));
+    }
+
+    [Fact]
+    public void 版を飛ばして更新_間の版もまとめて新しい順に出す()
+    {
+        IReadOnlyList<ChangelogEntry> result = WhatsNewPolicy.SelectEntries(Entries, "0.9.2", true, "0.11.0");
+        Assert.Equal(new[] { "0.11.0", "0.10.0" }, Versions(result));
+        Assert.Equal("2026-12-10", result[0].Date);                // 安定版では日付はそのまま
+    }
+
+    [Fact]
+    public void 開発者版_開発中の版の項目に開発中と付ける()
+    {
+        IReadOnlyList<ChangelogEntry> result = WhatsNewPolicy.SelectEntries(Entries, "0.11.0", true, "0.12.0-beta.1");
+        ChangelogEntry entry = Assert.Single(result);
+        Assert.Equal(WhatsNewPolicy.InDevelopmentLabel, entry.Date);
+        Assert.Equal("バージョン 0.12.0（開発中）", entry.Title);
+        Assert.Equal("・開発中の機能", entry.Body);
+    }
+
+    [Theory]
+    [InlineData("0.12.0-beta.1", "0.12.0-beta.2", new[] { "0.12.0" })]           // 開発者版の番号が上がった
+    [InlineData("0.12.0-beta.2", "0.12.0-beta.2", new string[0])]               // 同じ
+    [InlineData("0.12.0-beta.2", "0.12.0-beta.1", new string[0])]               // 下がった
+    [InlineData("0.12.0-beta.2", "0.12.0", new[] { "0.12.0" })]                  // 開発者版から同じ版の安定版へ
+    [InlineData("0.12.0", "0.12.0-beta.3", new string[0])]                      // 安定版から同じ版の開発者版へ（古い扱い）
+    [InlineData("0.10.0", "0.13.0-beta.1", new[] { "0.12.0", "0.11.0" })]        // 開発中の項目がまだない版の開発者版
+    public void 開発者版の版の比べ方(string lastSeen, string current, string[] expected)
+    {
+        Assert.Equal(expected, Versions(WhatsNewPolicy.SelectEntries(Entries, lastSeen, true, current)));
+    }
+
+    [Fact]
+    public void 開発者版_日付は開発中の版だけ置き換える()
+    {
+        IReadOnlyList<ChangelogEntry> result = WhatsNewPolicy.SelectEntries(Entries, "0.10.0", true, "0.12.0-beta.1");
+        Assert.Equal(new string?[] { WhatsNewPolicy.InDevelopmentLabel, "2026-12-10" }, result.Select(e => e.Date));
+    }
+
+    [Fact]
+    public void 版数として読めない項目は出さない()
+    {
+        var entries = new[] { new ChangelogEntry("壊れた", null, "x"), new ChangelogEntry("0.11.0", null, "y") };
+        Assert.Equal(new[] { "0.11.0" }, Versions(WhatsNewPolicy.SelectEntries(entries, "0.10.0", true, "0.11.0")));
+        Assert.Equal(new[] { "0.11.0" }, Versions(WhatsNewPolicy.SelectEntries(entries, null, true, "0.11.0")));
+    }
+
+    [Fact]
+    public void 更新履歴が空_出さない_nullは例外()
+    {
+        Assert.Empty(WhatsNewPolicy.SelectEntries(Array.Empty<ChangelogEntry>(), "0.10.0", true, "0.11.0"));
+        Assert.Throws<ArgumentNullException>(() => WhatsNewPolicy.SelectEntries(null!, "0.10.0", true, "0.11.0"));
+    }
+}
+
+public class AppVersionNumberTests
+{
+    [Theory]
+    [InlineData("0.11.0", "0.11.0", null)]
+    [InlineData("0.11.0+abc123", "0.11.0", null)]
+    [InlineData("0.12.0-beta.2", "0.12.0", 2)]
+    [InlineData("0.12.0-beta.10+sha", "0.12.0", 10)]
+    public void 読める(string text, string release, int? preview)
+    {
+        Assert.True(AppVersionNumber.TryParse(text, out AppVersionNumber v));
+        Assert.Equal(Version.Parse(release), v.Release);
+        Assert.Equal(preview, v.PreviewNumber);
+        Assert.Equal(preview is not null, v.IsPreview);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("abc")]
+    [InlineData("0.12")]              // 3桁でない
+    [InlineData("0.12.0.1")]          // 4桁
+    [InlineData("0.12.0-beta.")]      // 番号なし
+    [InlineData("0.12.0-beta.x")]     // 番号が数字でない
+    [InlineData("0.12.0-beta.-1")]    // 符号付き
+    [InlineData("0.12.0-rc.1")]       // 開発者版以外の印
+    [InlineData("x.y.z-beta.1")]      // 本体が読めない
+    public void 読めない(string? text)
+    {
+        Assert.False(AppVersionNumber.TryParse(text, out _));
+    }
+
+    [Theory]
+    [InlineData("0.11.0", "0.12.0", -1)]               // 本体が違う
+    [InlineData("0.12.0", "0.11.0-beta.5", 1)]
+    [InlineData("0.12.0", "0.12.0", 0)]                // 両方安定版
+    [InlineData("0.12.0", "0.12.0-beta.1", 1)]         // 安定版の方が新しい
+    [InlineData("0.12.0-beta.1", "0.12.0", -1)]
+    [InlineData("0.12.0-beta.1", "0.12.0-beta.2", -1)] // 両方開発者版
+    [InlineData("0.12.0-beta.3", "0.12.0-beta.3", 0)]
+    public void 比べる(string a, string b, int expected)
+    {
+        Assert.True(AppVersionNumber.TryParse(a, out AppVersionNumber x));
+        Assert.True(AppVersionNumber.TryParse(b, out AppVersionNumber y));
+        Assert.Equal(expected, Math.Sign(x.CompareTo(y)));
     }
 }
 
 public class ShellChangelogTests
 {
-    private const string Changelog = "## 0.1.0 - 2026-12-07\n- 最初の版\n\n## 0.0.9\n- 試作";
+    private const string Changelog = "## 0.2.0\n- 開発中\n\n## 0.1.0 - 2026-12-07\n- 最初の版\n\n## 0.0.9\n- 試作\n\n## 0.0.8\n- 試作の前";
 
     private readonly MemorySettingsStore _settings = new();
 
@@ -190,7 +312,7 @@ public class ShellChangelogTests
         var changed = new List<string?>();
         shell.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
         shell.LoadChangelog(Changelog);
-        Assert.Equal(new[] { "0.1.0", "0.0.9" }, shell.Changelog.Select(e => e.Version));
+        Assert.Equal(new[] { "0.2.0", "0.1.0", "0.0.9", "0.0.8" }, shell.Changelog.Select(e => e.Version));
         Assert.Contains(nameof(ShellViewModel.Changelog), changed);
     }
 
@@ -210,19 +332,18 @@ public class ShellChangelogTests
     {
         ShellViewModel shell = Create();
         shell.LoadChangelog(Changelog);
-        Assert.Null(shell.TakeWhatsNew());
+        Assert.Empty(shell.TakeWhatsNew());
         Assert.Equal("0.1.0", ((AppSettings)_settings.Sections[ModeIds.App]).LastSeenVersion);
         Assert.Equal(1, _settings.FlushCount);
     }
 
     [Fact]
-    public void 記録の仕組みがない版からの更新_出す_二回目は出さない()
+    public void 記録の仕組みがない版からの更新_今の版だけ出す_二回目は出さない()
     {
         ShellViewModel shell = Create(saved: new AppSettings { LastModeId = "player" });
         shell.LoadChangelog(Changelog);
-        ChangelogEntry? entry = shell.TakeWhatsNew();
-        Assert.Equal("0.1.0", entry?.Version);
-        Assert.Null(shell.TakeWhatsNew());          // 記録したので次は出ない
+        Assert.Equal(new[] { "0.1.0" }, shell.TakeWhatsNew().Select(e => e.Version));
+        Assert.Empty(shell.TakeWhatsNew());         // 記録したので次は出ない
         Assert.Equal(1, _settings.FlushCount);      // 同じ版なら書き直さない
     }
 
@@ -231,15 +352,33 @@ public class ShellChangelogTests
     {
         ShellViewModel shell = Create(saved: new AppSettings { LastModeId = "player", LastSeenVersion = "0.0.9" });
         shell.LoadChangelog(Changelog);
-        Assert.Equal("・最初の版", shell.TakeWhatsNew()?.Body);
+        Assert.Equal("・最初の版", Assert.Single(shell.TakeWhatsNew()).Body);
+    }
+
+    [Fact]
+    public void 版を飛ばして更新_間の版も出す()
+    {
+        ShellViewModel shell = Create(saved: new AppSettings { LastModeId = "player", LastSeenVersion = "0.0.8" });
+        shell.LoadChangelog(Changelog);
+        Assert.Equal(new[] { "0.1.0", "0.0.9" }, shell.TakeWhatsNew().Select(e => e.Version));
+    }
+
+    [Fact]
+    public void 開発者版へ更新_開発中の版の項目を出して版を記録する()
+    {
+        ShellViewModel shell = Create(version: "0.2.0-beta.1", saved: new AppSettings { LastModeId = "player", LastSeenVersion = "0.1.0" });
+        shell.LoadChangelog(Changelog);
+        ChangelogEntry entry = Assert.Single(shell.TakeWhatsNew());
+        Assert.Equal("バージョン 0.2.0（開発中）", entry.Title);
+        Assert.Equal("0.2.0-beta.1", shell.AppSettings.LastSeenVersion);
     }
 
     [Fact]
     public void 今の版が更新履歴にない_出さないが記録はする()
     {
-        ShellViewModel shell = Create(version: "0.5.0", saved: new AppSettings { LastModeId = "player", LastSeenVersion = "0.1.0" });
+        ShellViewModel shell = Create(version: "0.5.0", saved: new AppSettings { LastModeId = "player", LastSeenVersion = "0.2.0" });
         shell.LoadChangelog(Changelog);
-        Assert.Null(shell.TakeWhatsNew());
+        Assert.Empty(shell.TakeWhatsNew());
         Assert.Equal("0.5.0", shell.AppSettings.LastSeenVersion);
     }
 }

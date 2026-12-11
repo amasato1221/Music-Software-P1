@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:MusicSoftware.Browser.ViewModels;assembly=MusicSoftware.Browser"
              xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+             xmlns:sc="using:MusicSoftware.Shared.Avalonia.Controls"
              x:Class="MusicSoftware.Browser.Avalonia.BrowserView"
              x:DataType="vm:BrowserViewModel">
     <!--
@@ -24,7 +25,7 @@
         <!-- 絞り込み -->
         <WrapPanel Grid.Row="0">
             <TextBlock Text="検索" Classes="rowLabel" />
-            <TextBox x:Name="SearchBox" Text="{Binding SearchText}" Width="220" Margin="0,2,12,2"
+            <TextBox x:Name="SearchBox" sc:CoachMark.Id="browser.search" Text="{Binding SearchText}" Width="220" Margin="0,2,12,2"
                      ToolTip.Tip="名前・場所・タグで探します。空白で区切ると、すべての語を含むものだけ出します" />
             <TextBlock Text="種類" Classes="rowLabel" />
             <ComboBox ItemsSource="{x:Static vm:BrowserViewModel.KindFilters}" SelectedItem="{Binding KindFilter}"

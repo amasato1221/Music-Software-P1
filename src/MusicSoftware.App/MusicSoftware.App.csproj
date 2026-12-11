@@ -23,6 +23,8 @@
     <Resource Include="Assets\app.ico" />
     <!-- 更新履歴（リポジトリ直下の CHANGELOG.md をそのまま埋め込む） -->
     <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CHANGELOG.md" Link="CHANGELOG.md" />
+    <!-- 使い方の手引き（docs/使い方/*.md をそのまま埋め込み、「ヘルプ → 使い方」で表示する。名前の順に並べる） -->
+    <EmbeddedResource Include="..\..\docs\使い方\*.md" LogicalName="UserGuide/%(Filename)%(Extension)" Link="UserGuide\%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <!-- 生楽器の音源（GeneralUser GS、GM 音色）。アプリと同じフォルダの SoundFonts に置く（出どころは Assets/SoundFonts/CREDITS.md） -->

@@ -182,28 +182,28 @@ public sealed class SequencerViewModelTests : IDisposable
     // ───── トラック ─────
 
     [Fact]
-    public void トラック_追加は16まで_削除は1つ残す()
+    public void トラック_追加は上限まで_削除は1つ残す()
     {
         Assert.False(Vm.RemoveTrackCommand.CanExecute(null));
         Assert.False(Vm.RemoveTrack());
-        for (int i = 1; i < 16; i++)
+        for (int i = 1; i < SequencerProject.MaxTracks; i++)
         {
             Assert.True(Vm.AddTrack());
         }
 
-        Assert.Equal(16, Vm.Tracks.Count);
-        Assert.Same(Vm.Tracks[15], Vm.SelectedTrack);
-        Assert.Equal("トラック 16", Vm.Tracks[15].Name);
+        Assert.Equal(SequencerProject.MaxTracks, Vm.Tracks.Count);
+        Assert.Same(Vm.Tracks[^1], Vm.SelectedTrack);
+        Assert.Equal($"トラック {SequencerProject.MaxTracks}", Vm.Tracks[^1].Name);
         Assert.False(Vm.AddTrackCommand.CanExecute(null));
         Assert.False(Vm.AddTrack());
-        Assert.Contains("16 個まで", _env.Status.Messages[^1]);
+        Assert.Contains("32 個まで", _env.Status.Messages[^1]);
 
         Assert.True(Vm.RemoveTrack());
-        Assert.Equal(15, Vm.Tracks.Count);
-        Assert.Equal(16, _env.Factory.Created.Count);
-        Assert.True(_env.Factory.Created[15].Disposed);
+        Assert.Equal(SequencerProject.MaxTracks - 1, Vm.Tracks.Count);
+        Assert.Equal(SequencerProject.MaxTracks, _env.Factory.Created.Count);
+        Assert.True(_env.Factory.Created[^1].Disposed);
         Vm.Undo();
-        Assert.Equal(16, Vm.Tracks.Count);
+        Assert.Equal(SequencerProject.MaxTracks, Vm.Tracks.Count);
     }
 
     [Fact]
@@ -362,20 +362,21 @@ public sealed class SequencerViewModelTests : IDisposable
         _env.Dialogs.SaveResults.Enqueue(path);
         Assert.True(Vm.ExportMidi());
         Assert.Contains("MIDI に書き出しました", _env.Status.Messages[^1]);
+        Assert.DoesNotContain("共有", _env.Status.Messages[^1]);
 
         _env.Dialogs.ConfirmResults.Enqueue(true);
         _env.Dialogs.OpenResults.Enqueue(new[] { path });
         Assert.True(Vm.ImportMidi());
         Assert.Equal(64, Vm.Document.SelectedTrack!.Notes[0].Note);
         Assert.Null(Vm.Document.FilePath);
-        Assert.DoesNotContain("上限16", _env.Status.Messages[^1]);
+        Assert.DoesNotContain("上限", _env.Status.Messages[^1]);
     }
 
     [Fact]
-    public void MIDI_読み込み_16を超えたトラックは知らせる()
+    public void MIDI_読み込み_上限を超えたトラックは知らせる()
     {
         var p = new SequencerProject();
-        for (int i = 0; i < 17; i++)
+        for (int i = 0; i < SequencerProject.MaxTracks + 1; i++)
         {
             p.Tracks.Add(new SequencerTrack());
             p.Tracks[i].Notes.Add(new NoteEvent(0, 10, 60, 100));

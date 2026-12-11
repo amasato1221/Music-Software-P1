@@ -10,7 +10,7 @@
   <!--
     ミキサー（シーケンサーの表示の切り替えで出す）。DataContext は MixerViewModel。WPF 版と同じ配置。
     帯は画面の幅に入る数だけ並べ、入りきらない分はページで切り替える（横スクロールは使わない）。マスターは常に右端。
-    Avalonia 版は VST3 を扱わない（プラグインの画面のボタン・メニューの VST3 欄を出さない）。
+    Avalonia 版は VST3 を扱わない（プラグインの画面のボタンは出さず、「＋エフェクト」のメニューには押せない VST3 の項目で理由を示す）。
   -->
   <UserControl.Styles>
     <Style Selector="Button">
@@ -178,7 +178,8 @@
               <StackPanel Width="84" Margin="4">
                 <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" />
                 <w:KnobControl Minimum="{Binding Min}" Maximum="{Binding Max}" DefaultValue="{Binding Default}"
-                               Value="{Binding Value}" Width="40" Height="40" ToolTip.Tip="ダブルクリックで初期値" />
+                               Value="{Binding Value}" Width="40" Height="40" IsValueInputEnabled="{Binding AcceptsNumberInput}"
+                               ToolTip.Tip="Enter で数値を入力、ダブルクリックで初期値" />
                 <TextBlock Text="{Binding ValueText}" HorizontalAlignment="Center" FontSize="10" />
               </StackPanel>
             </DataTemplate>

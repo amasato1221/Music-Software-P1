@@ -50,31 +50,47 @@
                 </WrapPanel>
             </Border>
 
-            <!-- 1・2段目：上部のツールバーの帯（DAW 風） -->
+            <!-- 上部のツールバーの帯（DAW 風）。Issue #128 で2段に絞った：
+                 1段目＝ファイル・編集（まとめボタン）と再生・録音、2段目＝表示切替とツール・グリッド。
+                 コード・キー・番号で入力・コードトラック・自動伴奏は右の「入力補助」パネルへ移した -->
             <Border x:Name="MainToolbar" DockPanel.Dock="Top" Style="{StaticResource Theme.ToolbarBand}">
             <StackPanel>
-            <!-- 1段目：ファイルと編集 -->
-            <WrapPanel Margin="0,2,0,0">
-                <Button Content="新規" Command="{Binding NewCommand}" ToolTip="新しいプロジェクト" />
-                <Button Content="開く" Command="{Binding OpenCommand}" ToolTip="プロジェクト（.msproj）を開く" />
-                <Button Content="保存" Command="{Binding SaveCommand}" ToolTip="上書き保存（Ctrl+S）" />
-                <Button Content="名前を付けて保存" Command="{Binding SaveAsCommand}" />
-                <Separator Style="{StaticResource Theme.VerticalSeparator}" />
-                <Button Content="MIDI読込" Command="{Binding ImportMidiCommand}" ToolTip="標準 MIDI ファイル（.mid）を読み込む" />
-                <Button Content="MIDI書出" Command="{Binding ExportMidiCommand}" ToolTip="標準 MIDI ファイル（Type 1）に書き出す" />
-                <Button Content="書き出し…" sc:CoachMark.Id="sequencer.export" Command="{Binding ExportAudioCommand}"
-                        ToolTip="WAV／AIFF／MP3 に書き出す（48kHz・ステレオ）。トラックごとのステム、マスタリング補助も選べる" />
-                <Separator Style="{StaticResource Theme.VerticalSeparator}" />
+            <!-- 1段目：ファイル・編集と、再生・録音 -->
+            <WrapPanel x:Name="TransportBar" Margin="0,2,0,0">
+                <Button x:Name="FileMenuButton" Content="ファイル ▾" sc:CoachMark.Id="sequencer.export" Click="OnDropDownClick"
+                        ToolTip="新規・開く・保存・MIDI の読み込み／書き出し・音声の書き出し">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="新規(_N)" Command="{Binding NewCommand}" ToolTip="新しいプロジェクト" />
+                            <MenuItem Header="開く(_O)…" Command="{Binding OpenCommand}" ToolTip="プロジェクト（.msproj）を開く" />
+                            <MenuItem Header="保存(_S)" Command="{Binding SaveCommand}" InputGestureText="Ctrl+S" ToolTip="上書き保存" />
+                            <MenuItem Header="名前を付けて保存(_A)…" Command="{Binding SaveAsCommand}" />
+                            <Separator />
+                            <MenuItem Header="MIDI 読み込み(_I)…" Command="{Binding ImportMidiCommand}" ToolTip="標準 MIDI ファイル（.mid）を読み込む" />
+                            <MenuItem Header="MIDI 書き出し(_M)…" Command="{Binding ExportMidiCommand}" ToolTip="標準 MIDI ファイル（Type 1）に書き出す" />
+                            <MenuItem Header="音声に書き出し(_E)…" Command="{Binding ExportAudioCommand}"
+                                      ToolTip="WAV／AIFF／MP3 に書き出す（48kHz・ステレオ）。トラックごとのステム、マスタリング補助も選べる" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <Button x:Name="EditMenuButton" Content="編集 ▾" Click="OnDropDownClick" ToolTip="切り取り・コピー・貼り付け・すべて選択・削除・クオンタイズ">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="切り取り(_T)" Command="{Binding CutCommand}" InputGestureText="Ctrl+X" />
+                            <MenuItem Header="コピー(_C)" Command="{Binding CopyCommand}" InputGestureText="Ctrl+C" />
+                            <MenuItem Header="貼り付け(_P)" Command="{Binding PasteCommand}" InputGestureText="Ctrl+V" ToolTip="再生位置へ貼り付け" />
+                            <Separator />
+                            <MenuItem Header="すべて選択(_A)" Command="{Binding SelectAllCommand}" InputGestureText="Ctrl+A" />
+                            <MenuItem Header="削除(_D)" Command="{Binding DeleteCommand}" InputGestureText="Delete" />
+                            <Separator />
+                            <MenuItem Header="クオンタイズ(_Q)" Command="{Binding QuantizeCommand}" InputGestureText="Q"
+                                      ToolTip="選択中（なければすべて）のノートをグリッドに合わせる" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
                 <Button Content="↶" Command="{Binding UndoCommand}" ToolTip="{Binding UndoText}" />
                 <Button Content="↷" Command="{Binding RedoCommand}" ToolTip="{Binding RedoText}" />
-                <Button Content="切り取り" Command="{Binding CutCommand}" ToolTip="Ctrl+X" />
-                <Button Content="コピー" Command="{Binding CopyCommand}" ToolTip="Ctrl+C" />
-                <Button Content="貼り付け" Command="{Binding PasteCommand}" ToolTip="再生位置へ貼り付け（Ctrl+V）" />
-                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="12,0,0,0" />
-            </WrapPanel>
-
-            <!-- 2段目：再生操作・時刻・テンポ・拍子 -->
-            <WrapPanel Margin="0,0,0,2">
+                <Separator Style="{StaticResource Theme.VerticalSeparator}" />
                 <Button Style="{StaticResource Theme.TransportButton}" Content="⏮" Command="{Binding RewindCommand}" ToolTip="先頭へ（Home）" />
                 <Button Style="{StaticResource Theme.TransportButton}" Content="▶ / ⏸" Command="{Binding PlayCommand}" ToolTip="再生・停止（Space）" />
                 <Button Style="{StaticResource Theme.TransportButton}" Content="⏹" Command="{Binding StopCommand}" ToolTip="停止" />
@@ -95,14 +111,13 @@
                 <CheckBox Content="メトロノーム" IsChecked="{Binding MetronomeEnabled}" VerticalAlignment="Center" Margin="10,0,4,0" />
                 <CheckBox Content="カウントイン" IsChecked="{Binding CountInEnabled}" VerticalAlignment="Center" Margin="4,0"
                           ToolTip="録音の前に1小節メトロノームを鳴らす" />
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="12,0,0,0" MaxWidth="140" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Title}" />
             </WrapPanel>
-            </StackPanel>
-            </Border>
 
-            <!-- 3段目：表示の切り替え・ツールとグリッド -->
-            <WrapPanel x:Name="ViewBar" DockPanel.Dock="Top" Margin="4,4,4,4">
-                <TextBlock Text="表示" />
-                <RadioButton Content="ピアノロール" IsChecked="{Binding IsPianoRollView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}" Margin="4,2,0,2" />
+            <!-- 2段目：表示の切り替えと、ツール・グリッド -->
+            <WrapPanel x:Name="ViewBar" Margin="0,0,0,2">
+                <RadioButton Content="ピアノロール" IsChecked="{Binding IsPianoRollView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}" Margin="0,2,0,2" />
                 <ComboBox ItemsSource="{Binding Displays}" DisplayMemberPath="Value" SelectedValuePath="Key"
                           SelectedValue="{Binding Display}" Width="104" VerticalAlignment="Center" Margin="2,0"
                           IsEnabled="{Binding IsPianoRollView}"
@@ -111,80 +126,103 @@
                              ToolTip="チャンネルラックを大きく表示する。ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
                 <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}" Margin="0,2,6,2"
                              ToolTip="全トラックの音量・パン・エフェクト・送り・グループをまとめて調整する" />
-                <CheckBox Content="下にチャンネルラック" IsChecked="{Binding ShowRackBelowRoll}" VerticalAlignment="Center" Margin="0,0,6,0"
+                <CheckBox Content="下にラック" IsChecked="{Binding ShowRackBelowRoll}" VerticalAlignment="Center" Margin="0,0,6,0"
                           ToolTip="ピアノロールの下にチャンネルラック（ドラムなどの行）を並べて表示する" />
                 <TextBlock Text="他のトラック" Margin="0,0,3,0" />
                 <ComboBox ItemsSource="{Binding GhostTrackChoices}" DisplayMemberPath="Value" SelectedValuePath="Key"
                           SelectedValue="{Binding GhostTrackMode}" Width="90" VerticalAlignment="Center" Margin="0,0,6,0"
                           ToolTip="ピアノロールに、選んでいないトラックのノートを薄く重ねる範囲（ドラム以外：ドラムはチャンネルラックで見る）" />
-                <Button Content="⛶ 全画面" Command="{Binding ToggleFullScreenCommand}" Margin="0,2,12,2"
+                <Button Content="⛶ 全画面" Command="{Binding ToggleFullScreenCommand}" Margin="0,2,6,2"
                         ToolTip="打ち込み欄（ピアノロール・楽譜・ステップ入力）を画面いっぱいに表示する（F11。Esc でも戻る）" />
-                <TextBlock Text="ツール" Margin="0,0,4,0" />
+                <Separator Style="{StaticResource Theme.VerticalSeparator}" />
                 <RadioButton Content="選択" IsChecked="{Binding IsSelectTool}" GroupName="Tool" Style="{StaticResource Theme.SegmentRadio}" />
-                <RadioButton Content="鉛筆" IsChecked="{Binding IsPencilTool}" GroupName="Tool" Style="{StaticResource Theme.SegmentRadio}" />
+                <RadioButton Content="鉛筆" IsChecked="{Binding IsPencilTool}" GroupName="Tool" Style="{StaticResource Theme.SegmentRadio}"
+                             ToolTip="クリックで音を置く。PCキーボードでも弾ける：A～L＝白鍵、W/E/T/Y/U/O/P＝黒鍵、Z/X＝オクターブ" />
                 <RadioButton Content="消しゴム" IsChecked="{Binding IsEraserTool}" GroupName="Tool" Style="{StaticResource Theme.SegmentRadio}" />
                 <RadioButton Content="コード" IsChecked="{Binding IsChordTool}" GroupName="Tool" Style="{StaticResource Theme.SegmentRadio}"
-                             ToolTip="空いた場所をクリックすると、下のコード名の和音をまとめて置く" />
-                <TextBlock Text="グリッド" Margin="12,0,3,0" />
-                <ComboBox ItemsSource="{Binding Grids}" SelectedItem="{Binding SelectedGrid}" Width="86" VerticalAlignment="Center" />
-                <Button Content="クオンタイズ" Command="{Binding QuantizeCommand}" ToolTip="選択中（なければすべて）のノートをグリッドに合わせる（Q）" />
-                <Button Content="すべて選択" Command="{Binding SelectAllCommand}" ToolTip="Ctrl+A" />
-                <Button Content="削除" Command="{Binding DeleteCommand}" ToolTip="Delete" />
-                <TextBlock Text="PCキーボード：A～L＝白鍵、W/E/T/Y/U/O/P＝黒鍵、Z/X＝オクターブ" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="12,0,0,0" />
+                             ToolTip="空いた場所をクリックすると、入力補助パネルの「コード」の和音をまとめて置く" />
+                <ComboBox ItemsSource="{Binding Grids}" SelectedItem="{Binding SelectedGrid}" ToolTip="グリッド（音を置く・動かす細かさ）" Margin="6,0,0,0" Width="86" VerticalAlignment="Center" />
             </WrapPanel>
+            </StackPanel>
+            </Border>
 
-            <!-- 4段目：コードとキー（置ける音の制限） -->
-            <WrapPanel x:Name="ChordBar" DockPanel.Dock="Top" Margin="4,0,4,4">
-                <TextBlock Text="コード" />
-                <TextBox Text="{Binding ChordText, UpdateSourceTrigger=PropertyChanged}" Width="80" VerticalAlignment="Center"
-                         ToolTip="例 C、Am7、F#m7-5、B♭maj7、C/E" />
-                <ComboBox ItemsSource="{Binding Inversions}" DisplayMemberPath="Value" SelectedValuePath="Key"
-                          SelectedValue="{Binding Inversion}" Width="96" Margin="4,0" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding ChordError}" Foreground="{x:Static t:ThemeBrushes.Error}" Margin="2,0,8,0" />
-                <TextBlock Text="コード進行" />
-                <TextBox Text="{Binding ProgressionText, UpdateSourceTrigger=PropertyChanged}" Width="220" VerticalAlignment="Center"
-                         ToolTip="「|」で小節を区切る。1小節に2つ書くと半分ずつ。- は休み、% は前のコード。再生位置の小節から入力" />
-                <Button Content="入力" Command="{Binding InputProgressionCommand}" />
-                <TextBlock Text="{Binding ProgressionError}" Foreground="{x:Static t:ThemeBrushes.Error}" Margin="2,0,8,0" />
-                <TextBlock Text="番号で入力" />
-                <TextBox Text="{Binding NoteNumberText, UpdateSourceTrigger=PropertyChanged}" Width="150" VerticalAlignment="Center"
-                         ToolTip="MIDI ノート番号（0～127、C4＝60）を空白で区切る。再生位置から1グリッドずつ順に置く。60+64+67 は和音、- は休み" />
-                <Button Content="入力" Command="{Binding InputNoteNumbersCommand}" ToolTip="選択中のトラックに置き、置いた分だけ再生位置を進める" />
-                <TextBlock Text="{Binding NoteNumberError}" Foreground="{x:Static t:ThemeBrushes.Error}" Margin="2,0,8,0" />
-                <CheckBox Content="ノート番号" IsChecked="{Binding ShowNoteNumbers}" VerticalAlignment="Center" Margin="4,0,8,0"
-                          ToolTip="ピアノロールの鍵盤と音に MIDI ノート番号を表示する（C4＝60）" />
-                <TextBlock Text="置ける音" Margin="12,0,3,0" />
-                <ComboBox ItemsSource="{Binding PlacementLimits}" DisplayMemberPath="Value" SelectedValuePath="Key"
-                          SelectedValue="{Binding PlacementLimit}" Width="112" VerticalAlignment="Center"
-                          ToolTip="スケールの音：キーのスケールの段だけ。コードの構成音：左のコードの段だけ" />
-                <TextBlock Text="キー" />
-                <ComboBox ItemsSource="{Binding KeyRoots}" DisplayMemberPath="Value" SelectedValuePath="Key"
-                          SelectedValue="{Binding KeyRoot}" Width="72" VerticalAlignment="Center" />
-                <ComboBox ItemsSource="{Binding ScaleTypes}" SelectedItem="{Binding SelectedScale}" Width="150" Margin="4,0" VerticalAlignment="Center" />
-            </WrapPanel>
+            <!-- 入力補助パネルを開閉する、右端の縦のつまみ（全画面中はコードで隠す） -->
+            <ToggleButton x:Name="AssistPanelToggle" DockPanel.Dock="Right" Style="{StaticResource ToolToggle}"
+                          IsChecked="{Binding IsAssistPanelOpen}" Margin="0,4,2,4" Padding="4,8" VerticalAlignment="Stretch"
+                          VerticalContentAlignment="Top"
+                          ToolTip="入力補助（コード・キー・番号で入力・コードトラック・自動伴奏）のパネルを開く／閉じる">
+                <StackPanel>
+                    <TextBlock Text="{Binding AssistPanelArrow}" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                    <TextBlock Text="入&#10;力&#10;補&#10;助" TextAlignment="Center" HorizontalAlignment="Center" Margin="0" />
+                </StackPanel>
+            </ToggleButton>
 
-            <!-- 5段目：コードトラックと自動伴奏（バーチャル演奏者）。開閉できる -->
-            <Expander x:Name="AccompanimentPanel" DockPanel.Dock="Top" Header="コードトラック・自動伴奏" Margin="4,0,4,4" IsExpanded="True"
+            <!-- 入力補助パネル（右側、開閉できる）。コード・キー／番号で入力／コードトラック・自動伴奏を縦に並べる。
+                 横スクロールは使わない（全画面共通の決まり） -->
+            <Border x:Name="AssistPanel" DockPanel.Dock="Right" Width="300" Margin="4,4,4,4"
+                    BorderBrush="{x:Static t:ThemeBrushes.BorderLight}" BorderThickness="1,0,0,0"
+                    Visibility="{Binding IsAssistPanelVisible, Converter={StaticResource BoolToVisibility}}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="4,0,0,0">
+            <!-- コードとキー（置ける音の制限） -->
+            <Expander x:Name="ChordSection" Header="コード・キー" IsExpanded="True" Margin="0,0,0,4">
+                <WrapPanel x:Name="ChordBar">
+                    <TextBlock Text="コード" />
+                    <TextBox Text="{Binding ChordText, UpdateSourceTrigger=PropertyChanged}" Width="80" VerticalAlignment="Center"
+                             ToolTip="例 C、Am7、F#m7-5、B♭maj7、C/E（ツールの「コード」でクリックした場所に置く）" />
+                    <ComboBox ItemsSource="{Binding Inversions}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                              SelectedValue="{Binding Inversion}" Width="96" Margin="4,2" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ChordError}" Foreground="{x:Static t:ThemeBrushes.Error}" Margin="2,0,8,0" TextWrapping="Wrap" />
+                    <TextBlock Text="コード進行" />
+                    <TextBox Text="{Binding ProgressionText, UpdateSourceTrigger=PropertyChanged}" Width="190" VerticalAlignment="Center"
+                             ToolTip="「|」で小節を区切る。1小節に2つ書くと半分ずつ。- は休み、% は前のコード。再生位置の小節から入力" />
+                    <Button Content="入力" Command="{Binding InputProgressionCommand}" />
+                    <TextBlock Text="{Binding ProgressionError}" Foreground="{x:Static t:ThemeBrushes.Error}" Margin="2,0,8,0" TextWrapping="Wrap" />
+                    <TextBlock Text="置ける音" />
+                    <ComboBox ItemsSource="{Binding PlacementLimits}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                              SelectedValue="{Binding PlacementLimit}" Width="112" Margin="0,2" VerticalAlignment="Center"
+                              ToolTip="スケールの音：キーのスケールの段だけ。コードの構成音：上のコードの段だけ" />
+                    <TextBlock Text="キー" />
+                    <ComboBox ItemsSource="{Binding KeyRoots}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                              SelectedValue="{Binding KeyRoot}" Width="72" VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding ScaleTypes}" SelectedItem="{Binding SelectedScale}" Width="150" Margin="4,2" VerticalAlignment="Center" />
+                </WrapPanel>
+            </Expander>
+
+            <!-- ノート番号で入力 -->
+            <Expander x:Name="NoteNumberSection" Header="番号で入力" IsExpanded="True" Margin="0,0,0,4">
+                <WrapPanel x:Name="NoteNumberBar">
+                    <TextBox Text="{Binding NoteNumberText, UpdateSourceTrigger=PropertyChanged}" Width="190" VerticalAlignment="Center" Margin="6,0,0,0"
+                             ToolTip="MIDI ノート番号（0～127、C4＝60）を空白で区切る。再生位置から1グリッドずつ順に置く。60+64+67 は和音、- は休み" />
+                    <Button Content="入力" Command="{Binding InputNoteNumbersCommand}" ToolTip="選択中のトラックに置き、置いた分だけ再生位置を進める" />
+                    <TextBlock Text="{Binding NoteNumberError}" Foreground="{x:Static t:ThemeBrushes.Error}" Margin="2,0,8,0" TextWrapping="Wrap" />
+                    <CheckBox Content="ノート番号を表示" IsChecked="{Binding ShowNoteNumbers}" VerticalAlignment="Center" Margin="6,2,8,0"
+                              ToolTip="ピアノロールの鍵盤と音に MIDI ノート番号を表示する（C4＝60）" />
+                </WrapPanel>
+            </Expander>
+
+            <!-- コードトラックと自動伴奏（バーチャル演奏者） -->
+            <Expander x:Name="AccompanimentPanel" Header="コードトラック・自動伴奏" IsExpanded="True"
                       DataContext="{Binding Accompaniment}">
                 <StackPanel>
                     <WrapPanel>
                         <TextBlock Text="コードトラック" FontWeight="SemiBold" />
                         <Button Content="コード進行から作る" Command="{Binding ProgressionToChordTrackCommand}"
-                                ToolTip="上の「コード進行」の文字を、再生位置の小節からコードトラックに入れる（その範囲は上書き）" />
+                                ToolTip="「コード・キー」の「コード進行」の文字を、再生位置の小節からコードトラックに入れる（その範囲は上書き）" />
                         <Button Content="MIDIから検出" Command="{Binding DetectCommand}"
                                 ToolTip="選択中のトラックのノートからコードを割り出してコードトラックに入れる（精度は目安）" />
                         <ComboBox ItemsSource="{Binding Resolutions}" DisplayMemberPath="Value" SelectedValuePath="Key"
                                   SelectedValue="{Binding DetectResolution}" Width="96" Margin="2" VerticalAlignment="Center"
                                   ToolTip="検出の細かさ" />
-                        <TextBlock Text="選んだコード" Margin="12,0,3,0" />
+                        <TextBlock Text="選んだコード" />
                         <TextBox Text="{Binding SelectedChordText, UpdateSourceTrigger=PropertyChanged}" Width="72" VerticalAlignment="Center"
                                  ToolTip="コード帯でクリックしたコード。書き換えて「変更」" />
                         <Button Content="変更" Command="{Binding ApplyChordCommand}" />
                         <Button Content="削除" Command="{Binding DeleteChordCommand}" />
                         <Button Content="すべて消す" Command="{Binding ClearChordTrackCommand}" />
-                        <TextBlock Text="{Binding ChordError}" Foreground="{x:Static t:ThemeBrushes.Error}" />
+                        <TextBlock Text="{Binding ChordError}" Foreground="{x:Static t:ThemeBrushes.Error}" TextWrapping="Wrap" />
                     </WrapPanel>
-                    <WrapPanel>
+                    <WrapPanel Margin="0,6,0,0">
                         <TextBlock Text="自動伴奏" FontWeight="SemiBold" />
                         <ComboBox ItemsSource="{Binding Parts}" DisplayMemberPath="Value" SelectedValuePath="Key"
                                   SelectedValue="{Binding Part}" Width="72" Margin="2" VerticalAlignment="Center" ToolTip="演奏者" />
@@ -206,6 +244,9 @@
                     </WrapPanel>
                 </StackPanel>
             </Expander>
+            </StackPanel>
+            </ScrollViewer>
+            </Border>
 
             <!-- ステップ入力・ミキサー（表示の切り替えで、トラック一覧とピアノロールの代わりに出す） -->
             <Grid>
@@ -239,6 +280,8 @@
                             <Button Content="＋音声" Command="{Binding AddAudioTrackCommand}"
                                     ToolTip="音声ファイル（WAV など）を選んで音声トラックにする。再生位置の小節の頭に置く（ファイルはコピーせず、その場所を参照する）" />
                             <Button Content="－削除" Command="{Binding RemoveTrackCommand}" />
+                            <CheckBox Content="縮小" IsChecked="{Binding CompactTrackList}" VerticalAlignment="Center" Margin="4,0,0,0"
+                                      ToolTip="トラック一覧の音量・パンの行を隠して、1トラックを1行で表示する（トラックが多いとき用）" />
                         </WrapPanel>
                         <ListBox x:Name="TrackList" ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}"
                                  HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -272,7 +315,8 @@
                                                        Visibility="{Binding IsAudio, Converter={StaticResource BoolToVisibility}}" />
                                             <TextBlock Text="{Binding Name}" Margin="0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                         </DockPanel>
-                                        <DockPanel Grid.Row="1" Grid.Column="1">
+                                        <DockPanel Grid.Row="1" Grid.Column="1"
+                                                   Visibility="{Binding DataContext.ShowTrackDetails, ElementName=Root, Converter={StaticResource BoolToVisibility}}">
                                             <TextBlock Text="音量" Margin="0,0,2,0" FontSize="10" />
                                             <Slider Minimum="0" Maximum="1" Value="{Binding Volume}" Width="64" />
                                             <TextBlock Text="パン" Margin="4,0,2,0" FontSize="10" />

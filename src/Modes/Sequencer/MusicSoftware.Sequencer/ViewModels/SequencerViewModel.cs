@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Text.Json;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Effects;
@@ -76,6 +76,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     private string? _noteNumberError;
     private SequencerViewKind _view;
     private bool _isFullScreen;
+    private bool _isAssistPanelOpen;
     private bool _disposed;
     private SequencerDisplay _display = SequencerDisplay.PianoRoll;
     private AudioClipLibrary _audioClips = new();
@@ -150,6 +151,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         QuantizeCommand = new RelayCommand(() => PianoRoll.Quantize());
         ToggleFullScreenCommand = new RelayCommand(() => ToggleFullScreen(), () => IsFullScreen || !IsMixerView);
         ExitFullScreenCommand = new RelayCommand(ExitFullScreen);
+        ToggleAssistPanelCommand = new RelayCommand(() => IsAssistPanelOpen = !IsAssistPanelOpen);
         PlayCommand = new RelayCommand(TogglePlay);
         StopCommand = new RelayCommand(StopTransport);
         RewindCommand = new RelayCommand(Rewind);
@@ -629,6 +631,27 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// トラック一覧を縮小表示にするか（設定に保存する）。縮小表示では音量・パンの行を隠して1トラック1行にし、
+    /// トラックが多いとき（上限 <see cref="SequencerProject.MaxTracks"/>）でも一覧を見渡しやすくする。
+    /// </summary>
+    public bool CompactTrackList
+    {
+        get => _settings.CompactTrackList;
+        set
+        {
+            if (_settings.CompactTrackList != value)
+            {
+                _settings.CompactTrackList = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShowTrackDetails));
+            }
+        }
+    }
+
+    /// <summary>トラック一覧に音量・パンの行を出すか（<see cref="CompactTrackList"/> の逆。画面の表示切り替え用）</summary>
+    public bool ShowTrackDetails => !CompactTrackList;
+
     /// <summary>ピアノロールの下のチャンネルラックの高さ（60～2000 に丸めて設定に保存する。仕切りを動かしたときに画面から入れる）</summary>
     public double RackHeight
     {
@@ -894,10 +917,36 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _isFullScreen, value))
             {
                 ToggleFullScreenCommand.RaiseCanExecuteChanged();
+                OnPropertyChanged(nameof(IsAssistPanelVisible));
                 FullScreenChanged?.Invoke(this, EventArgs.Empty);
             }
         }
     }
+
+    /// <summary>入力補助パネル（コード・キー・番号で入力・コードトラック・自動伴奏）の開閉を切り替える</summary>
+    public RelayCommand ToggleAssistPanelCommand { get; }
+
+    /// <summary>
+    /// 入力補助パネルを開いているか（利用者の開閉ボタンの状態）。初期は閉じる（打ち込み欄を広く取るため）。状態は保存しない。
+    /// </summary>
+    public bool IsAssistPanelOpen
+    {
+        get => _isAssistPanelOpen;
+        set
+        {
+            if (SetProperty(ref _isAssistPanelOpen, value))
+            {
+                OnPropertyChanged(nameof(IsAssistPanelVisible));
+                OnPropertyChanged(nameof(AssistPanelArrow));
+            }
+        }
+    }
+
+    /// <summary>入力補助パネルを実際に表示するか。開いていて、かつ全画面表示でないときだけ表示する</summary>
+    public bool IsAssistPanelVisible => IsAssistPanelOpen && !IsFullScreen;
+
+    /// <summary>入力補助パネルの開閉ボタン（右端の縦のつまみ）の矢印。閉じているときは開く向き（◀）、開いているときは閉じる向き（▶）</summary>
+    public string AssistPanelArrow => IsAssistPanelOpen ? "▶" : "◀";
 
     /// <summary>全画面表示を切り替える。</summary>
     /// <returns>切り替えたら true。ミキサー表示中で全画面にできないときは false</returns>
@@ -1023,7 +1072,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             }
 
             Document.Load(result.Project, null);
-            string skipped = result.SkippedTracks > 0 ? $"（上限16を超えた {result.SkippedTracks} トラックは読み込んでいません）" : string.Empty;
+            string skipped = result.SkippedTracks > 0 ? $"（上限{SequencerProject.MaxTracks}を超えた {result.SkippedTracks} トラックは読み込んでいません）" : string.Empty;
             _context.Status.Report($"MIDI を読み込みました：{Path.GetFileName(path)}{skipped}");
         });
     }
@@ -1044,7 +1093,11 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 MidiFileConverter.Export(Document.Project, stream);
             }
 
-            _context.Status.Report($"MIDI に書き出しました：{Path.GetFileName(path)}");
+            int shared = MidiFileConverter.SharedChannelTrackCount(Document.Project);
+            string note = shared > 0
+                ? $"（MIDI のチャンネルは 16 までのため、{shared} トラックはほかのトラックとチャンネルを共有しています。他のソフトでは音色が混ざることがあります）"
+                : string.Empty;
+            _context.Status.Report($"MIDI に書き出しました：{Path.GetFileName(path)}{note}");
         });
     }
 

@@ -262,8 +262,8 @@ public partial class App : Application
         }
     }
 
-    /// <summary>初めての起動なら、送信の同意のあとに「ようこそ」画面を出す（出したことを記録し、次からは出さない）。</summary>
-    private void ShowWelcome(ShellViewModel shell, Window owner)
+    /// <summary>初めての起動なら、送信の同意のあとに機能ツアーで案内してから「ようこそ」画面を出す（出したことを記録し、次からは出さない）。</summary>
+    private void ShowWelcome(ShellViewModel shell, MainWindow owner)
     {
         if (!shell.NeedsWelcome)
         {
@@ -271,9 +271,12 @@ public partial class App : Application
         }
 
         owner.Dispatcher.BeginInvoke(
-            () =>
+            async () =>
             {
+                // 初めての起動：機能ツアーで一通り案内してから、何から始めるかを選んでもらう
                 shell.MarkWelcomeShown();
+                await owner.RunTourAsync();
+
                 new WelcomeWindow(shell) { Owner = owner }.ShowDialog();
             },
             DispatcherPriority.ApplicationIdle);

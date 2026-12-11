@@ -3,6 +3,7 @@
              xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
              xmlns:vm="using:MusicSoftware.Sequencer.ViewModels"
              xmlns:c="using:MusicSoftware.Sequencer.Avalonia.Controls"
+             xmlns:sc="using:MusicSoftware.Shared.Avalonia.Controls"
              xmlns:auto="using:MusicSoftware.Sequencer.Automation"
              x:Class="MusicSoftware.Sequencer.Avalonia.SequencerView"
              x:DataType="vm:SequencerViewModel">
@@ -74,7 +75,7 @@
             <Separator Classes="vertical" />
             <Button Content="MIDI読込" Command="{Binding ImportMidiCommand}" ToolTip.Tip="標準 MIDI ファイル（.mid）を読み込む" />
             <Button Content="MIDI書出" Command="{Binding ExportMidiCommand}" ToolTip.Tip="標準 MIDI ファイル（Type 1）に書き出す" />
-            <Button x:Name="ExportAudioButton" Content="書き出し…" Command="{Binding ExportAudioCommand}"
+            <Button x:Name="ExportAudioButton" sc:CoachMark.Id="sequencer.export" Content="書き出し…" Command="{Binding ExportAudioCommand}"
                     ToolTip.Tip="WAV／AIFF／MP3（MP3 は Windows のみ）に書き出す（48kHz・ステレオ）。トラックごとのステム、マスタリング補助も選べる" />
             <Separator Classes="vertical" />
             <Button Content="↶" Command="{Binding UndoCommand}" ToolTip.Tip="{Binding UndoText}" />
@@ -119,7 +120,7 @@
                   SelectedValueBinding="{ReflectionBinding Key}" SelectedValue="{Binding Display}" Width="130" Margin="2,0"
                   IsEnabled="{Binding IsPianoRollView}"
                   ToolTip.Tip="ピアノロールの欄を、楽譜（五線譜）・TAB譜で表示する" />
-        <RadioButton Content="チャンネルラック" IsChecked="{Binding IsStepView}" GroupName="View" Classes="segment"
+        <RadioButton Content="チャンネルラック" sc:CoachMark.Id="sequencer.channelRack" IsChecked="{Binding IsStepView}" GroupName="View" Classes="segment"
                      ToolTip.Tip="チャンネルラックを大きく表示する。ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
         <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" Classes="segment" Margin="0,2,6,2"
                      ToolTip.Tip="全トラックの音量・パン・エフェクト・送り・グループをまとめて調整する" />
@@ -229,7 +230,7 @@
           <!-- トラック一覧 -->
           <DockPanel x:Name="TrackPanel" Grid.Column="0">
             <WrapPanel DockPanel.Dock="Bottom">
-              <Button Content="＋トラック" Command="{Binding AddTrackCommand}" />
+              <Button Content="＋トラック" Command="{Binding AddTrackCommand}" sc:CoachMark.Id="sequencer.addTrack" />
               <Button Content="＋音声" Command="{Binding AddAudioTrackCommand}"
                       ToolTip.Tip="音声ファイル（WAV など）を選んで音声トラックにする。再生位置の小節の頭に置く（ファイルはコピーせず、その場所を参照する）" />
               <Button Content="－削除" Command="{Binding RemoveTrackCommand}" />
@@ -269,7 +270,7 @@
           <!-- ピアノロール（時間軸の横スクロールバーは編集操作のため残す。2026-12-08 利用者が決定） -->
           <Grid Grid.Column="2" IsVisible="{Binding IsPianoRollVisible}" RowDefinitions="Auto,*,Auto,Auto,Auto" ColumnDefinitions="*,Auto">
             <c:ChordLaneControl x:Name="ChordLane" />
-            <c:PianoRollControl x:Name="Roll" Grid.Row="1" />
+            <c:PianoRollControl x:Name="Roll" Grid.Row="1" sc:CoachMark.Id="sequencer.pianoRoll" />
             <!-- 音声トラックを選んでいるときは、ピアノロールの代わりに波形を出す（ピアノロールは大きさを保つため見えなくするだけ） -->
             <c:AudioClipLaneControl x:Name="AudioLane" Grid.Row="1" Grid.ColumnSpan="2" IsVisible="False" />
             <ScrollBar x:Name="VerticalBar" Grid.Row="1" Grid.Column="1" Orientation="Vertical" AllowAutoHide="False" />

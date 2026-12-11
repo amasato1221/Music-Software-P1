@@ -67,7 +67,7 @@
 
         <!-- 中段：左にパッド、右に選んだパッドの編集 -->
         <Grid Grid.Row="1" Margin="8,0" ColumnDefinitions="340,*">
-            <ItemsControl x:Name="PadGrid" Grid.Column="0" ItemsSource="{Binding Pads}">
+            <ItemsControl x:Name="PadGrid" Grid.Column="0" ItemsSource="{Binding Pads}" c:CoachMark.Id="sampler.pads">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <UniformGrid Rows="4" Columns="4" />

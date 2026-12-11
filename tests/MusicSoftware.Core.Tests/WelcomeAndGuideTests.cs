@@ -124,18 +124,19 @@ public class UserGuideResourcesTests
 public class WelcomeGuideTests
 {
     [Fact]
-    public void 選択肢はすべての値を1つずつ_開くモードと次にすることがある()
+    public void 選択肢はすべての値を1つずつ_ツアー以外は開くモードと次にすることがある()
     {
         Assert.Equal(Enum.GetValues<WelcomeChoice>(), WelcomeGuide.Items.Select(i => i.Choice));
         Assert.All(WelcomeGuide.Items, i =>
         {
             Assert.NotEmpty(i.Title);
             Assert.NotEmpty(i.Description);
-            Assert.NotEmpty(i.Hint);
+            Assert.Equal(i.Choice == WelcomeChoice.Tour, i.Hint is null);
         });
         Assert.Equal(
-            new[] { ModeIds.Player, ModeIds.Sequencer, ModeIds.Recorder, ModeIds.Player, ModeIds.Sequencer },
+            new[] { null, ModeIds.Player, ModeIds.Sequencer, ModeIds.Recorder, ModeIds.Player, ModeIds.Sequencer },
             WelcomeGuide.Items.Select(i => i.ModeId));
+        Assert.Equal(WelcomeChoice.Tour, WelcomeGuide.Items[0].Choice);   // 機能ツアーをいちばん上に出す
     }
 
     [Fact]
@@ -289,14 +290,49 @@ public class ShellWelcomeTests
         ShellViewModel shell = Create();
         shell.ShowUserGuideCommand.Execute(null);
         shell.ShowWelcomeCommand.Execute(null);
+        shell.ShowTourCommand.Execute(null);
         int guide = 0;
         int welcome = 0;
+        int tour = 0;
         shell.UserGuideRequested += (_, _) => guide++;
         shell.WelcomeRequested += (_, _) => welcome++;
+        shell.TourRequested += (_, _) => tour++;
         shell.ShowUserGuideCommand.Execute(null);
         shell.ShowWelcomeCommand.Execute(null);
+        shell.ShowTourCommand.Execute(null);
         Assert.Equal(1, guide);
         Assert.Equal(1, welcome);
+        Assert.Equal(1, tour);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ようこそ画面で機能ツアーを選ぶとツアーを求める_モードは変えない(bool subscribed)
+    {
+        ShellViewModel shell = Create();
+        shell.SwitchTo(ModeIds.Recorder);
+        int tour = 0;
+        if (subscribed)
+        {
+            shell.TourRequested += (_, _) => tour++;
+        }
+
+        Assert.True(shell.ApplyWelcomeChoice(WelcomeChoice.Tour));
+        Assert.Equal(subscribed ? 1 : 0, tour);
+        Assert.Equal(ModeIds.Recorder, shell.CurrentModeId);
+        Assert.Equal(string.Empty, shell.StatusMessage);
+    }
+
+    [Fact]
+    public void ツアーの場所_モードの指定があれば切り替え_なければそのまま()
+    {
+        ShellViewModel shell = Create();
+        shell.ApplyTourStep(new TourStep(ModeIds.Recorder, null, "見出し", "説明"));
+        Assert.Equal(ModeIds.Recorder, shell.CurrentModeId);
+        shell.ApplyTourStep(new TourStep(null, TourTargets.Help, "見出し", "説明"));
+        Assert.Equal(ModeIds.Recorder, shell.CurrentModeId);
+        Assert.Throws<ArgumentNullException>(() => shell.ApplyTourStep(null!));
     }
 
     [Fact]

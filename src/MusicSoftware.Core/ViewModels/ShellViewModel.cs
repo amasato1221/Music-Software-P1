@@ -92,6 +92,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         ShowChangelogCommand = new RelayCommand(() => ChangelogRequested?.Invoke(this, EventArgs.Empty));
         ShowUserGuideCommand = new RelayCommand(() => UserGuideRequested?.Invoke(this, EventArgs.Empty));
         ShowWelcomeCommand = new RelayCommand(() => WelcomeRequested?.Invoke(this, EventArgs.Empty));
+        ShowTourCommand = new RelayCommand(() => TourRequested?.Invoke(this, EventArgs.Empty));
         ExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty));
         SwitchModeCommand = new RelayCommand(p => SwitchTo(p as string ?? string.Empty), _ => true);
         OpenKeyAssignCommand = new RelayCommand(() => KeyAssignRequested?.Invoke(this, EventArgs.Empty));
@@ -182,6 +183,9 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     /// <summary>ようこそ画面を開く要求</summary>
     public event EventHandler? WelcomeRequested;
 
+    /// <summary>機能ツアーを始める要求</summary>
+    public event EventHandler? TourRequested;
+
     /// <summary>モードの一覧（タブの並び順）</summary>
     public IReadOnlyList<IModeModule> Modes { get; }
 
@@ -225,6 +229,9 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
 
     /// <summary>ようこそ画面を表示（「ヘルプ → ようこそ画面」）</summary>
     public RelayCommand ShowWelcomeCommand { get; }
+
+    /// <summary>機能ツアーを始める（「ヘルプ → 機能ツアー」）</summary>
+    public RelayCommand ShowTourCommand { get; }
 
     /// <summary>使い方の手引きのページ（docs/使い方/ の順）。<see cref="LoadUserGuide"/> で読み込む。</summary>
     public IReadOnlyList<UserGuidePage> UserGuide { get; private set; } = Array.Empty<UserGuidePage>();
@@ -694,13 +701,19 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
 
     /// <summary>
     /// ようこそ画面で選んだことを行う：そのモードを開き、次にすることをステータスバーに出す。
-    /// 「サンプル曲を開く」はシーケンサー（<see cref="ISampleSongHost"/>）にサンプル曲を開かせる。
+    /// 「サンプル曲を開く」はシーケンサー（<see cref="ISampleSongHost"/>）にサンプル曲を開かせる。「機能ツアーを見る」は <see cref="TourRequested"/> を出す。
     /// </summary>
     /// <returns>行えたら true。サンプル曲を開けるモードがない・取り消した・開けなかったら false</returns>
     /// <exception cref="ArgumentOutOfRangeException">選択肢にない値</exception>
     public bool ApplyWelcomeChoice(WelcomeChoice choice)
     {
         WelcomeItem item = WelcomeGuide.Find(choice) ?? throw new ArgumentOutOfRangeException(nameof(choice), choice, "ようこそ画面の選択肢にない値です。");
+        if (choice == WelcomeChoice.Tour)
+        {
+            TourRequested?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+
         if (choice == WelcomeChoice.OpenSample)
         {
             ISampleSongHost? host = Modes.OfType<ISampleSongHost>().FirstOrDefault();
@@ -710,7 +723,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
                 return false;
             }
 
-            SwitchTo(item.ModeId);
+            SwitchTo(item.ModeId!);
             if (!host.OpenSampleSong())
             {
                 return false;
@@ -718,11 +731,21 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         }
         else
         {
-            SwitchTo(item.ModeId);
+            SwitchTo(item.ModeId!);
         }
 
-        Report(item.Hint);
+        Report(item.Hint!);
         return true;
+    }
+
+    /// <summary>機能ツアーの場所を見せる前に呼ぶ。モードの指定があればそのモード（パネルなら表示）へ切り替える。</summary>
+    public void ApplyTourStep(TourStep step)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        if (step.ModeId is not null)
+        {
+            SwitchTo(step.ModeId);
+        }
     }
 
     /// <summary>不具合の情報を送ることへの同意をまだ聞いていないか</summary>

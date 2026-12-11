@@ -26,6 +26,8 @@ public class WelcomeTests
         using var f = new ShellFixture();
         Assert.True(f.Shell.NeedsWelcome);
         Task task = f.Window.ShowWelcomeOnStartupAsync();
+        Ui.Flush();
+        f.Window.TourOverlay.SkipButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // 先に出る機能ツアーを飛ばす
         WelcomeWindow welcome = f.Dialog<WelcomeWindow>();
         Assert.Equal(WelcomeGuide.Title, welcome.Title);
         Assert.Equal(WelcomeGuide.Lead, welcome.FindControl<TextBlock>("LeadText")!.Text);

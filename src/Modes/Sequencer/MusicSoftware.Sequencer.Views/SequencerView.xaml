@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
              xmlns:c="clr-namespace:MusicSoftware.Sequencer.Views.Controls"
+             xmlns:sc="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf"
              x:Name="Root">
     <!-- シーケンサー画面（M-03）。配置は基本設計書の画面配置（第3段階）に合わせている -->
     <UserControl.Resources>
@@ -61,7 +62,7 @@
                 <Separator Style="{StaticResource Theme.VerticalSeparator}" />
                 <Button Content="MIDI読込" Command="{Binding ImportMidiCommand}" ToolTip="標準 MIDI ファイル（.mid）を読み込む" />
                 <Button Content="MIDI書出" Command="{Binding ExportMidiCommand}" ToolTip="標準 MIDI ファイル（Type 1）に書き出す" />
-                <Button Content="書き出し…" Command="{Binding ExportAudioCommand}"
+                <Button Content="書き出し…" sc:CoachMark.Id="sequencer.export" Command="{Binding ExportAudioCommand}"
                         ToolTip="WAV／AIFF／MP3 に書き出す（48kHz・ステレオ）。トラックごとのステム、マスタリング補助も選べる" />
                 <Separator Style="{StaticResource Theme.VerticalSeparator}" />
                 <Button Content="↶" Command="{Binding UndoCommand}" ToolTip="{Binding UndoText}" />
@@ -106,7 +107,7 @@
                           SelectedValue="{Binding Display}" Width="104" VerticalAlignment="Center" Margin="2,0"
                           IsEnabled="{Binding IsPianoRollView}"
                           ToolTip="ピアノロールの欄を、楽譜（五線譜）・TAB譜で表示する" />
-                <RadioButton Content="チャンネルラック" IsChecked="{Binding IsStepView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}"
+                <RadioButton Content="チャンネルラック" sc:CoachMark.Id="sequencer.channelRack" IsChecked="{Binding IsStepView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}"
                              ToolTip="チャンネルラックを大きく表示する。ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
                 <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}" Margin="0,2,6,2"
                              ToolTip="全トラックの音量・パン・エフェクト・送り・グループをまとめて調整する" />
@@ -234,7 +235,7 @@
                     <!-- トラック一覧 -->
                     <DockPanel x:Name="TrackPanel" Grid.Column="0">
                         <WrapPanel DockPanel.Dock="Bottom">
-                            <Button Content="＋トラック" Command="{Binding AddTrackCommand}" />
+                            <Button Content="＋トラック" Command="{Binding AddTrackCommand}" sc:CoachMark.Id="sequencer.addTrack" />
                             <Button Content="＋音声" Command="{Binding AddAudioTrackCommand}"
                                     ToolTip="音声ファイル（WAV など）を選んで音声トラックにする。再生位置の小節の頭に置く（ファイルはコピーせず、その場所を参照する）" />
                             <Button Content="－削除" Command="{Binding RemoveTrackCommand}" />
@@ -299,7 +300,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <c:ChordLaneControl x:Name="ChordLane" />
-                        <c:PianoRollControl x:Name="Roll" Grid.Row="1" />
+                        <c:PianoRollControl x:Name="Roll" Grid.Row="1" sc:CoachMark.Id="sequencer.pianoRoll" />
                         <!-- 音声トラックを選んでいるときは、ピアノロールの代わりに波形を出す（ピアノロールは大きさを保つため隠すだけ） -->
                         <c:AudioClipLaneControl x:Name="AudioLane" Grid.Row="1" Visibility="Collapsed" />
                         <ScrollBar x:Name="VerticalBar" Grid.Row="1" Grid.Column="1" Orientation="Vertical" Scroll="OnVerticalScroll" />

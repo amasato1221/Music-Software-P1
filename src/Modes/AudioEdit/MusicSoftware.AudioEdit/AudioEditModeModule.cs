@@ -7,7 +7,7 @@ using MusicSoftware.Core.Modes;
 namespace MusicSoftware.AudioEdit;
 
 /// <summary>オーディオ編集モード本体。試聴用の再生器を共通ミキサーへつなぐ。</summary>
-public sealed class AudioEditModeModule : IModeModule
+public sealed class AudioEditModeModule : IModeModule, ISoundSourceMode
 {
     private readonly IDisposable? _output;
     private bool _disposed;
@@ -21,6 +21,7 @@ public sealed class AudioEditModeModule : IModeModule
         Player = new ClipPlayer();
         AudioEditViewModel = new AudioEditViewModel(pages, Player, decoder, context.Dialogs, context.Status, context.Logger,
             ensureOutput: () => OutputDeviceCheck.EnsureReady(context));
+        AudioEditViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         try
         {
@@ -64,7 +65,7 @@ public sealed class AudioEditModeModule : IModeModule
     }
 
     /// <inheritdoc />
-    public void OnDeactivated() => AudioEditViewModel.Stop();
+    public void OnDeactivated() => AudioEditViewModel.Stop();   // 試聴なので、表示から外れたら止める（詳細設計書 2.20）
 
     /// <inheritdoc />
     public bool HandleKey(KeyInput key) => AudioEditViewModel.HandleKey(key);
@@ -89,5 +90,26 @@ public sealed class AudioEditModeModule : IModeModule
         _disposed = true;
         AudioEditViewModel.Stop();
         _output?.Dispose();
+    }
+
+    /// <inheritdoc />
+    public bool IsSounding => AudioEditViewModel.IsPlaying;
+
+    /// <inheritdoc />
+    public event EventHandler? SoundingChanged;
+
+    /// <inheritdoc />
+    public void StopSound()
+    {
+        // 試聴を止める
+        AudioEditViewModel.Stop();
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AudioEditViewModel.IsPlaying))
+        {
+            SoundingChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 }

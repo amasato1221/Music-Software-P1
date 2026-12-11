@@ -69,6 +69,7 @@ public sealed class ShortcutCatalog
         list.Add(App("Edit.Undo", "元に戻す", new KeyChord("Z", Ctrl: true)));
         list.Add(new ShortcutCommand("Edit.Redo", ModeIds.App, "やり直し", new[] { new KeyChord("Y", Ctrl: true), new KeyChord("Z", Ctrl: true, Shift: true) }));
         list.Add(new ShortcutCommand("App.KeyAssign", ModeIds.App, "キー割り当てを開く", Array.Empty<KeyChord>()));
+        list.Add(App("App.StopAllSound", "すべての音を止める", new KeyChord("OemPeriod", Ctrl: true)));
 
         string p = ModeIds.Player;
         list.Add(Cmd(p, "Player.PlayPause", "再生／一時停止", K("Space")));

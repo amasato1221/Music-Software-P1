@@ -212,6 +212,15 @@ public sealed class MainWindow : Window
     /// <summary>出力デバイスのボタン（押すと一覧を出す）</summary>
     internal Button OutputDeviceButton { get; private set; } = null!;
 
+    /// <summary>ステータスバーの「再生中: ○○」（押すとそのモードへ移る。詳細設計書 2.20）</summary>
+    internal Button SoundingModeButton { get; private set; } = null!;
+
+    /// <summary>ステータスバーの「すべての音を止める」（■）</summary>
+    internal Button StopAllSoundButton { get; private set; } = null!;
+
+    /// <summary>「再生中」と ■ をまとめた部分（鳴っているモードがあるときだけ出す）</summary>
+    internal StackPanel SoundingPanel { get; private set; } = null!;
+
     /// <summary>出力デバイスの一覧（開いている間）</summary>
     internal ContextMenu? OutputDeviceMenu { get; private set; }
 
@@ -783,12 +792,38 @@ public sealed class MainWindow : Window
         ToolTip.SetTip(OutputDeviceButton, "クリックして出力デバイス（スピーカー）を選ぶ");
         OutputDeviceButton.Click += (_, _) => OpenOutputDeviceMenu();
 
+        // 音を出しているモード（詳細設計書 2.20）。名前を押すとそのモードへ移り、■ ですべての音を止める
+        SoundingModeButton = new Button
+        {
+            Command = _shell.ShowSoundingModeCommand,
+            Margin = new Thickness(8, 0, 2, 0),
+            Padding = new Thickness(6, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        ToolTip.SetTip(SoundingModeButton, "クリックして音を出しているモードへ移る");
+        StopAllSoundButton = new Button
+        {
+            Content = "■",
+            Command = _shell.StopAllSoundCommand,
+            Padding = new Thickness(6, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        SoundingPanel = new StackPanel { Orientation = global::Avalonia.Layout.Orientation.Horizontal };
+        SoundingPanel.Children.Add(SoundingModeButton);
+        SoundingPanel.Children.Add(StopAllSoundButton);
+
         StatusText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         var panel = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(update, global::Avalonia.Controls.Dock.Right);
         DockPanel.SetDock(OutputDeviceButton, global::Avalonia.Controls.Dock.Right);
+        DockPanel.SetDock(SoundingPanel, global::Avalonia.Controls.Dock.Right);
         panel.Children.Add(update);
         panel.Children.Add(OutputDeviceButton);
+        panel.Children.Add(SoundingPanel);
         panel.Children.Add(StatusText);
         return new Border
         {
@@ -809,6 +844,9 @@ public sealed class MainWindow : Window
         ReleaseNotesButton.IsVisible = _shell.HasReleaseNotes;
         ApplyUpdateButton.IsVisible = _shell.CanApplyUpdate;
         OutputDeviceButton.Content = $"出力: {_shell.OutputDeviceName} ▾";
+        SoundingModeButton.Content = _shell.SoundingText;
+        SoundingPanel.IsVisible = _shell.HasSoundingMode;
+        ToolTip.SetTip(StopAllSoundButton, KeyMapping.GestureText(_shell.StopAllSoundToolTip, _os));
         UndoMenuItem.Header = _shell.UndoText;
         RedoMenuItem.Header = _shell.RedoText;
     }

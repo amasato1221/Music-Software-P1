@@ -135,4 +135,25 @@ public sealed class SynthModeModuleTests : IDisposable
         SynthModeModule m = Create();
         m.Dispose();
     }
+
+    [Fact]
+    public void すべての音を止める_PCキーを離しMIDIの音も消す_再生中には出さない()
+    {
+        using SynthModeModule m = Create();
+        ISoundSourceMode source = m;
+        source.SoundingChanged += (_, _) => throw new InvalidOperationException("知らせは来ない");
+        source.SoundingChanged -= (_, _) => { };
+        m.OnActivated();
+        Assert.True(m.HandleKey(new KeyInput("A", true, false, false, false, false)));
+        _s.MidiInput.Raise(new MidiMessage(MidiMessageType.NoteOn, 0, 72, 100, 0, 0));
+        m.Engine.Read(new float[256]);
+        Assert.True(m.Engine.ActiveVoiceCount >= 2);
+        Assert.False(source.IsSounding);   // 鍵盤を押している間だけ鳴る音は「再生中」に出さない
+
+        source.StopSound();
+        m.Engine.Read(new float[256]);
+
+        Assert.All(m.SynthViewModel.PressedNotes, n => Assert.Equal(72, n));   // PC キーの音は離した
+        Assert.Equal(0, m.Engine.ActiveVoiceCount);
+    }
 }

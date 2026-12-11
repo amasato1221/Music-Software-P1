@@ -25,6 +25,7 @@ public sealed class SettingsViewModel : ObservableObject
     private bool _sendCrashReports;
     private PhoneImportDestinationChoice _phoneImportDestination;
     private bool _phoneImportAlwaysOn;
+    private UiScaleChoice _uiScale;
 
     /// <summary>作成する。</summary>
     /// <param name="current">現在の設定</param>
@@ -49,6 +50,7 @@ public sealed class SettingsViewModel : ObservableObject
         _sendCrashReports = current.SendCrashReports == true;
         _phoneImportDestination = PhoneImportDestinationChoice.Find(current.PhoneImportDestination);
         _phoneImportAlwaysOn = current.PhoneImportAlwaysOn;
+        _uiScale = UiScaleChoice.Find(current.UiScalePercent);
     }
 
     /// <summary>出力デバイスの選択肢</summary>
@@ -125,6 +127,19 @@ public sealed class SettingsViewModel : ObservableObject
         set => SetProperty(ref _phoneImportAlwaysOn, value);
     }
 
+    /// <summary>表示の大きさの選択肢</summary>
+    public IReadOnlyList<UiScaleChoice> UiScales => UiScaleChoice.All;
+
+    /// <summary>表示の大きさ</summary>
+    public UiScaleChoice UiScale
+    {
+        get => _uiScale;
+        set => SetProperty(ref _uiScale, value ?? UiScaleChoice.Find(Settings.UiScale.DefaultPercent));
+    }
+
+    /// <summary>表示の大きさが変わったか（変わった場合はメイン画面の倍率をかけ直す）</summary>
+    public bool UiScaleChanged => UiScale.Percent != Settings.UiScale.Normalize(_original.UiScalePercent);
+
     /// <summary>音声出力の設定が変わったか（変わった場合は出力デバイスを開き直す）</summary>
     public bool AudioChanged => SelectedOutput.Id != _original.OutputDeviceId || BufferMs != _original.BufferMs;
 
@@ -149,5 +164,6 @@ public sealed class SettingsViewModel : ObservableObject
         PhoneImportDestination = PhoneImportDestination.Value,
         PhoneImportAlwaysOn = PhoneImportAlwaysOn,
         PhoneImportKey = _original.PhoneImportKey,
+        UiScalePercent = UiScale.Percent,
     };
 }

@@ -527,6 +527,12 @@ public partial class MainWindow : Window
 
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
         ModifierKeys modifiers = Keyboard.Modifiers;
+
+        // つまみにフォーカスがあるときは、つまみで使うキー（↑↓・Home など）をショートカットより優先する
+        if (isDown && Keyboard.FocusedElement is KnobControl knob && knob.HandlesKey(key, modifiers))
+        {
+            return false;
+        }
         var input = new KeyInput(
             key.ToString(),
             isDown,

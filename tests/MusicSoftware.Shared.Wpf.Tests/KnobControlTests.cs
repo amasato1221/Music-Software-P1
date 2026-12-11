@@ -237,4 +237,190 @@ public class KnobControlTests
 
             Assert.Equal(-24, parameter.Value, 6);
         });
+
+    // ---- キーボード操作・数値入力・フォーカスの枠（Issue #127、共通基盤テスト仕様書 3.23） ----
+    // 計算の網羅は MusicSoftware.Core.Tests の KnobInputTests、同じ動きの Mac 版は Shared.Avalonia.Tests で確認している。
+
+    // つまみを置いた窓を出して action を実行し、最後に閉じる
+    private static void WithWindow(KnobControl knob, Action action)
+    {
+        var window = new Window { Width = 200, Height = 150, ShowInTaskbar = false, Content = knob };
+        window.Show();
+        try
+        {
+            action();
+        }
+        finally
+        {
+            knob.CancelValueInput();
+            window.Close();
+        }
+    }
+
+    private static void RaiseKey(UIElement target, Key key)
+    {
+        PresentationSource source = PresentationSource.FromVisual(target) ?? throw new InvalidOperationException("表示されていません。");
+        target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
+    }
+
+    [Fact]
+    public void 数値入力は指定がなければ使えず_標準のフォーカス枠は出さない()
+        => Sta.Run(() =>
+        {
+            var knob = new KnobControl();
+            Assert.False(knob.IsValueInputEnabled);
+            Assert.False(knob.IsEditing);
+            Assert.Null(knob.InputBox);
+            Assert.Null(knob.FocusVisualStyle);
+        });
+
+    [Theory]
+    [InlineData(Key.Up, ModifierKeys.None, 0.6)]
+    [InlineData(Key.Right, ModifierKeys.None, 0.6)]
+    [InlineData(Key.Down, ModifierKeys.None, 0.4)]
+    [InlineData(Key.Left, ModifierKeys.None, 0.4)]
+    [InlineData(Key.Up, ModifierKeys.Shift, 0.51)]
+    [InlineData(Key.PageUp, ModifierKeys.None, 0.6)]
+    [InlineData(Key.PageDown, ModifierKeys.None, 0.4)]
+    [InlineData(Key.Home, ModifierKeys.None, 0.25)]
+    [InlineData(Key.Up, ModifierKeys.Control, 0.5)]
+    [InlineData(Key.A, ModifierKeys.None, 0.5)]
+    public void キーで値が変わる(Key key, ModifierKeys modifiers, double expected)
+        => Sta.Run(() =>
+        {
+            var knob = new KnobControl { Value = 0.5, DefaultValue = 0.25, SmallChange = 0.1 };
+            bool handled = knob.HandleKey(key, modifiers);
+            Assert.Equal(expected != 0.5, handled);
+            Assert.Equal(expected, knob.Value, 6);
+        });
+
+    [Theory]
+    [InlineData(Key.Up, ModifierKeys.None, false, true)]
+    [InlineData(Key.Up, ModifierKeys.Alt, false, false)]
+    [InlineData(Key.Enter, ModifierKeys.None, true, true)]
+    [InlineData(Key.Enter, ModifierKeys.None, false, false)]
+    [InlineData(Key.Space, ModifierKeys.None, true, false)]
+    public void メイン画面より優先するキーか(Key key, ModifierKeys modifiers, bool input, bool expected)
+        => Sta.Run(() => Assert.Equal(expected, new KnobControl { IsValueInputEnabled = input }.HandlesKey(key, modifiers)));
+
+    [Fact]
+    public void 押したキーがつまみに届くと値が変わる()
+        => Sta.Run(() =>
+        {
+            var knob = new KnobControl { Value = 0.5, SmallChange = 0.1 };
+            WithWindow(knob, () =>
+            {
+                RaiseKey(knob, Key.Up);
+                Assert.Equal(0.6, knob.Value, 6);
+                RaiseKey(knob, Key.Space); // 扱わないキー
+                Assert.Equal(0.6, knob.Value, 6);
+            });
+        });
+
+    [Fact]
+    public void Enterで入力欄を出し数値で確定する_ディストーションの出力()
+        => Sta.Run(() =>
+        {
+            var knob = new KnobControl { Minimum = -24, Maximum = 6, Value = 0, IsValueInputEnabled = true };
+            WithWindow(knob, () =>
+            {
+                RaiseKey(knob, Key.Enter);
+                Assert.True(knob.IsEditing);
+                Assert.Equal("0", knob.InputBox!.Text);
+
+                knob.InputBox.Text = "-6 dB";
+                RaiseKey(knob.InputBox, Key.Enter);
+                Assert.False(knob.IsEditing);
+                Assert.Equal(-6, knob.Value, 6);
+            });
+        });
+
+    [Fact]
+    public void Escで取り消すと値は変わらず_ほかのキーでは閉じない()
+        => Sta.Run(() =>
+        {
+            var knob = new KnobControl { Value = 0.5, IsValueInputEnabled = true };
+            WithWindow(knob, () =>
+            {
+                knob.HandleKey(Key.F2, ModifierKeys.None);
+                knob.InputBox!.Text = "0.9";
+                RaiseKey(knob.InputBox, Key.D5);
+                Assert.True(knob.IsEditing);
+                RaiseKey(knob.InputBox, Key.Escape);
+                Assert.False(knob.IsEditing);
+                Assert.Equal(0.5, knob.Value);
+            });
+        });
+
+    [Fact]
+    public void 範囲外は端に合わせ_読めない文字では値を変えない()
+        => Sta.Run(() =>
+        {
+            var knob = new KnobControl { Value = 0.5, IsValueInputEnabled = true };
+            WithWindow(knob, () =>
+            {
+                knob.BeginValueInput();
+                knob.InputBox!.Text = "abc";
+                Assert.False(knob.CommitValueInput());
+                Assert.Equal(0.5, knob.Value);
+
+                knob.BeginValueInput(); // 2 回目は同じ欄を使い回す
+                knob.InputBox.Text = "99";
+                Assert.True(knob.CommitValueInput());
+                Assert.Equal(1, knob.Value);
+            });
+        });
+
+    [Fact]
+    public void 入力欄が外から閉じられても確定する()
+        => Sta.Run(() =>
+        {
+            var knob = new KnobControl { Value = 0.5, IsValueInputEnabled = true };
+            WithWindow(knob, () =>
+            {
+                knob.BeginValueInput();
+                knob.InputBox!.Text = "0.3";
+                var popup = (System.Windows.Controls.Primitives.Popup)knob.InputBox.Parent;
+                popup.IsOpen = false; // 欄の外をクリックしたときと同じ閉じ方
+                Assert.False(knob.IsEditing);
+                Assert.Equal(0.3, knob.Value, 6);
+            });
+        });
+
+    [Fact]
+    public void 使えないときや入力中は入力欄を出し直さず_入力していないときの確定と取り消しは何もしない()
+        => Sta.Run(() =>
+        {
+            var knob = new KnobControl { Value = 0.4 };
+            Assert.False(knob.HandleKey(Key.Enter, ModifierKeys.None));
+            knob.BeginValueInput();
+            Assert.False(knob.IsEditing);
+            Assert.False(knob.CommitValueInput());
+            knob.CancelValueInput();
+            Assert.Equal(0.4, knob.Value);
+
+            knob.IsValueInputEnabled = true;
+            WithWindow(knob, () =>
+            {
+                knob.BeginValueInput();
+                knob.InputBox!.Text = "0.8";
+                knob.BeginValueInput(); // 入力中にもう一度出しても文字は消えない
+                Assert.Equal("0.8", knob.InputBox.Text);
+            });
+        });
+
+    [Fact]
+    public void フォーカスの有無によらず描ける()
+        => Sta.Run(() =>
+        {
+            var knob = new KnobControl { Value = 0.4 };
+            WithWindow(knob, () =>
+            {
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(48, 48, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(knob);
+                knob.Focus();
+                knob.InvalidateVisual();
+                bitmap.Render(knob);
+            });
+        });
 }

@@ -2,6 +2,7 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
@@ -22,6 +23,7 @@ using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.ViewModels;
 using MusicSoftware.Platform.Windows;
+using MusicSoftware.Shared.Wpf.Controls;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Shared.Wpf.Services;
 using MusicSoftware.Shared.Wpf.Theme;
@@ -248,6 +250,18 @@ public class ScreenPreviewTests
             Save(window, "09_シーケンサー_ステップ入力.png");
         }
 
+        // 画面の配置の決まり（横スクロールなし・部品のはみ出しなし）を、広い幅と最小の幅で確かめる。
+        // 手動テストの 共通基盤 M-19・M-20・M-22・M-24・M-29 などを自動化したもの（共通基盤テスト仕様書 3.23）
+        _step = "配置の検査の確認";
+        CheckInspectorFindsProblems();
+        _step = "配置の検査";
+        InspectLayouts(window, shell);
+        _step = "切替パネルのページの保持";
+        CheckSectionPagerKeepsPage(window, shell);
+        window.Width = 1400;
+        window.Height = 880;
+        Pump();
+
         // 意見・要望を送る画面（送り先は何もしない仮のもの。添える画面の画像も実際に作る）
         _step = "意見・要望を送る画面の表示";
         byte[]? snapshot = WindowSnapshot.ToPng(window);
@@ -266,6 +280,14 @@ public class ScreenPreviewTests
         feedback.Show();
         Pump();
         Save(feedback, "10_意見・要望を送る.png");
+
+        // 最小の幅（420）でも横スクロールが出ず、部品が切れない（意見送信 M-13 の自動化）
+        _step = "意見・要望を送る画面の配置の検査";
+        feedback.Width = feedback.MinWidth;
+        Pump();
+        IReadOnlyList<string> feedbackProblems = LayoutInspector.Inspect((FrameworkElement)feedback.Content, $"{feedback.MinWidth}幅 意見・要望を送る");
+        Assert.True(feedbackProblems.Count == 0, string.Join("\n", feedbackProblems));
+        Save(feedback, "最小幅_意見・要望を送る.png");
         feedback.Close();
         Pump();
 
@@ -335,6 +357,169 @@ public class ScreenPreviewTests
         phoneImport.Dispose();
         app.Shutdown();
         _step = "完了";
+    }
+
+    /// <summary>検査で調べる窓の大きさ（広い幅と、メイン画面の最小の大きさ）。</summary>
+    private static readonly (double Width, double Height)[] InspectSizes = { (1400, 880), (800, 600) };
+
+    /// <summary>
+    /// 全モード（シーケンサーはピアノロール・ステップ入力・ミキサーの3つの表示）を各大きさで表示し、配置の決まりを確かめる。
+    /// 最小の大きさの画面は「最小幅_」の画像にも残す（見た目は CI の成果物で確かめる）。
+    /// </summary>
+    private static void InspectLayouts(MainWindow window, ShellViewModel shell)
+    {
+        var problems = new List<string>();
+        foreach ((double width, double height) in InspectSizes)
+        {
+            window.Width = width;
+            window.Height = height;
+            Pump();
+            bool smallest = width <= window.MinWidth;
+            for (int i = 0; i < shell.Modes.Count; i++)
+            {
+                if (shell.IsPanel(shell.Modes[i].Id))
+                {
+                    continue;
+                }
+
+                shell.SelectedIndex = i;
+                string name = shell.Modes[i].DisplayName;
+                if (shell.Modes[i].ViewModel is SequencerViewModel vm)
+                {
+                    foreach ((string view, Action show) in new (string, Action)[]
+                    {
+                        ("ピアノロール", () => vm.IsPianoRollView = true),
+                        ("ステップ入力", () => vm.IsStepView = true),
+                        ("ミキサー", () => vm.IsMixerView = true),
+                    })
+                    {
+                        _step = $"配置の検査 {width}x{height} {name}（{view}）";
+                        show();
+                        InspectOne(window, $"{width}x{height} {name}（{view}）", smallest ? $"最小幅_{i + 1:00}_{Safe(name)}_{view}.png" : null, problems);
+                    }
+
+                    vm.IsPianoRollView = true;
+                }
+                else
+                {
+                    _step = $"配置の検査 {width}x{height} {name}";
+                    InspectOne(window, $"{width}x{height} {name}", smallest ? $"最小幅_{i + 1:00}_{Safe(name)}.png" : null, problems);
+                }
+            }
+        }
+
+        Assert.True(problems.Count == 0, "画面の配置の決まり（横スクロールなし・はみ出しなし）に反している所があります:\n" + string.Join("\n", problems));
+    }
+
+    private static void InspectOne(Window window, string label, string? imageName, List<string> problems)
+    {
+        Pump();
+        problems.AddRange(LayoutInspector.Inspect((FrameworkElement)window.Content, label));
+        if (imageName is not null)
+        {
+            Save(window, imageName);
+        }
+    }
+
+    /// <summary>
+    /// シンセ画面の切替パネル（共通基盤 M-19・M-20）: 最小の幅では切替ボタンが出て、最後のページを表示したまま
+    /// 幅を広げても、表示していた枠が見えたまま。もう一度描き直してもページ分けが変わらない（ちらつき続けない）。
+    /// </summary>
+    private static void CheckSectionPagerKeepsPage(MainWindow window, ShellViewModel shell)
+    {
+        int synth = shell.Modes.ToList().FindIndex(m => m.Id == ModeIds.Synth);
+        Assert.True(synth >= 0, "シンセのモードがありません");
+        shell.SelectedIndex = synth;
+        window.Width = window.MinWidth;
+        window.Height = 600;
+        Pump();
+
+        SectionPager? pager = Descendants<SectionPager>(window).FirstOrDefault(p => p.IsVisible && p.PageCount > 1);
+        Assert.True(pager is not null, "最小の幅のシンセ画面に、ページが2つ以上の切替パネルがありません（切替ボタンが出ていない）");
+        int last = pager.PageCount - 1;
+        RadioButton button = Descendants<RadioButton>(pager).Single(b => b.Tag is int page && page == last);
+        button.IsChecked = true;
+        Pump();
+        Assert.Equal(last, pager.CurrentPage);
+        UIElement shown = pager.Sections.OfType<UIElement>().First(s => s.Visibility == Visibility.Visible);
+
+        window.Width = 1400;
+        window.Height = 880;
+        Pump();
+        Assert.True(shown.IsVisible, "幅を広げたら、表示していた枠が見えなくなりました");
+        int pages = pager.PageCount;
+        int current = pager.CurrentPage;
+        Pump();
+        Assert.Equal(pages, pager.PageCount);
+        Assert.Equal(current, pager.CurrentPage);
+    }
+
+    /// <summary>
+    /// 検査そのものの確認: わざと決まりに反する画面を作り、反した所だけを見つけることを確かめる（LayoutInspector の命令・分岐の網羅）。
+    /// </summary>
+    private static void CheckInspectorFindsProblems()
+    {
+        var root = new StackPanel();
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(new Button { Content = "収まる", Width = 200 });
+        row.Children.Add(new Button { Content = "はみ出す", Width = 200 });
+        root.Children.Add(row);
+        root.Children.Add(new Button { Content = "隠れている", Width = 900, Visibility = Visibility.Hidden });
+        var timeline = new PianoRollControl { Orientation = Orientation.Horizontal };
+        timeline.Children.Add(new Button { Content = "時間軸の中", Width = 900 });
+        root.Children.Add(timeline);
+        root.Children.Add(new ScrollBar { Orientation = Orientation.Horizontal, Width = 100 });
+        var zero = new Grid { Width = 0, ClipToBounds = true, HorizontalAlignment = HorizontalAlignment.Left };
+        zero.Children.Add(new Button { Content = "幅のない所", Width = 900 });
+        root.Children.Add(zero);
+        var list = new ListBox { Name = "WideList", Width = 100, Height = 60, HorizontalAlignment = HorizontalAlignment.Left };
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Auto); // テーマの既定に左右されないようにする
+        list.Items.Add(new TextBlock { Text = "長い項目", Width = 300 });
+        root.Children.Add(list);
+        root.Children.Add(new ScrollViewer
+        {
+            Name = "PlainScroller",
+            Width = 100,
+            Height = 40,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = new TextBlock { Text = "長い文字", Width = 300 },
+        });
+        var probe = new Window { Width = 300, Height = 400, Content = root, ShowActivated = false, Left = 0, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual };
+        probe.Show();
+        Pump();
+        IReadOnlyList<string> found = LayoutInspector.Inspect(root, "確認");
+        probe.Close();
+        Pump();
+
+        Assert.Equal(3, found.Count);
+        Assert.Contains(found, p => p.Contains("はみ出しています", StringComparison.Ordinal) && p.Contains("はみ出す", StringComparison.Ordinal));
+        Assert.Contains(found, p => p.Contains("横スクロールバー", StringComparison.Ordinal) && p.Contains("ListBox#WideList", StringComparison.Ordinal));
+        Assert.Contains(found, p => p.Contains("横スクロールバー", StringComparison.Ordinal) && p.Contains("PlainScroller", StringComparison.Ordinal));
+    }
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject parent)
+        where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < count; i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match)
+            {
+                yield return match;
+            }
+
+            foreach (T inner in Descendants<T>(child))
+            {
+                yield return inner;
+            }
+        }
+    }
+
+    /// <summary>検査の確認用。型の名前で「時間軸の部品」と見なされる。</summary>
+    private sealed class PianoRollControl : StackPanel
+    {
     }
 
     // シーケンサーにトラックとノートを入れて、トラックの色が分かるようにする

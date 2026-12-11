@@ -628,6 +628,27 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// トラック一覧を縮小表示にするか（設定に保存する）。縮小表示では音量・パンの行を隠して1トラック1行にし、
+    /// トラックが多いとき（上限 <see cref="SequencerProject.MaxTracks"/>）でも一覧を見渡しやすくする。
+    /// </summary>
+    public bool CompactTrackList
+    {
+        get => _settings.CompactTrackList;
+        set
+        {
+            if (_settings.CompactTrackList != value)
+            {
+                _settings.CompactTrackList = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShowTrackDetails));
+            }
+        }
+    }
+
+    /// <summary>トラック一覧に音量・パンの行を出すか（<see cref="CompactTrackList"/> の逆。画面の表示切り替え用）</summary>
+    public bool ShowTrackDetails => !CompactTrackList;
+
     /// <summary>ピアノロールの下のチャンネルラックの高さ（60～2000 に丸めて設定に保存する。仕切りを動かしたときに画面から入れる）</summary>
     public double RackHeight
     {
@@ -1022,7 +1043,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             }
 
             Document.Load(result.Project, null);
-            string skipped = result.SkippedTracks > 0 ? $"（上限16を超えた {result.SkippedTracks} トラックは読み込んでいません）" : string.Empty;
+            string skipped = result.SkippedTracks > 0 ? $"（上限{SequencerProject.MaxTracks}を超えた {result.SkippedTracks} トラックは読み込んでいません）" : string.Empty;
             _context.Status.Report($"MIDI を読み込みました：{Path.GetFileName(path)}{skipped}");
         });
     }
@@ -1043,7 +1064,11 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 MidiFileConverter.Export(Document.Project, stream);
             }
 
-            _context.Status.Report($"MIDI に書き出しました：{Path.GetFileName(path)}");
+            int shared = MidiFileConverter.SharedChannelTrackCount(Document.Project);
+            string note = shared > 0
+                ? $"（MIDI のチャンネルは 16 までのため、{shared} トラックはほかのトラックとチャンネルを共有しています。他のソフトでは音色が混ざることがあります）"
+                : string.Empty;
+            _context.Status.Report($"MIDI に書き出しました：{Path.GetFileName(path)}{note}");
         });
     }
 

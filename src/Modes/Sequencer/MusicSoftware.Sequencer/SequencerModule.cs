@@ -16,6 +16,7 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
     private readonly ModeContext _context;
     private bool _active;
     private bool _synthsRefreshed;
+    private bool _inputDevicesRefreshed;
 
     /// <summary>作成する。</summary>
     public SequencerModule(ModeContext context)
@@ -88,6 +89,13 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
         {
             Sequencer.RecreateSynths();
             _synthsRefreshed = true;
+        }
+
+        // 音声トラックへの録音に使う入力デバイスの一覧（最初に表示したときに取る）
+        if (!_inputDevicesRefreshed)
+        {
+            Sequencer.AudioRecording.RefreshDevices();
+            _inputDevicesRefreshed = true;
         }
 
         _context.MidiInput.MessageReceived += OnMidiMessage;

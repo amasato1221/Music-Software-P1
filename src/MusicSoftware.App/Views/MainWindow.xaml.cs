@@ -18,6 +18,7 @@ using MusicSoftware.Player;
 using MusicSoftware.Shared.Wpf.Controls;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Shared.Wpf.Services;
+using MusicSoftware.Shared.Wpf.Theme;
 
 namespace MusicSoftware.App.Views;
 
@@ -65,6 +66,7 @@ public partial class MainWindow : Window
         _services = services ?? throw new ArgumentNullException(nameof(services));
         InitializeComponent();
         DataContext = shell;
+        ApplyUiScale(shell.AppSettings.UiScalePercent);
 
         BuildDockItems(factories);
         _dockBuilder = new DockLayoutBuilder(shell.DockPlan, _dockItems, services.Logger);
@@ -649,6 +651,13 @@ public partial class MainWindow : Window
         },
         (title, message) => MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Information));
 
+    /// <summary>
+    /// 表示の大きさ（百分率）をメイン画面全体にかける。選択肢にない値は 100%（Issue #125）。
+    /// メニューの開いた中身や切り離したウィンドウは別のウィンドウなので対象外。
+    /// </summary>
+    /// <param name="percent">表示の大きさ（90/100/125/150）</param>
+    public void ApplyUiScale(int percent) => UiScaleTransform.Apply(ScaleRoot, UiScale.ToFactor(percent));
+
     private void OpenSettings()
     {
         var devices = new List<DeviceChoice>();
@@ -690,6 +699,10 @@ public partial class MainWindow : Window
 
         _shell.ApplySettings(updated);
         _services.PhoneImport.Coordinator.OnSettingsChanged();
+        if (vm.UiScaleChanged)
+        {
+            ApplyUiScale(updated.UiScalePercent);
+        }
 
         // 更新の系統（安定版／開発者版）を変えたら、新しい系統で確認し直す（自動更新が OFF なら確認しない）
         if (vm.UpdateChannelChanged)

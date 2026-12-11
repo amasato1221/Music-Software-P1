@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
              xmlns:c="using:MusicSoftware.Shared.Avalonia.Controls"
+             xmlns:p="using:MusicSoftware.Core.Platform"
              xmlns:vm="using:MusicSoftware.Recorder.ViewModels"
              xmlns:local="using:MusicSoftware.Recorder.Avalonia"
              x:Class="MusicSoftware.Recorder.Avalonia.RecorderView"
@@ -191,14 +192,17 @@
                                       DisplayMemberBinding="{ReflectionBinding Name}" />
                             <Button Content="＋追加" Margin="4,0" Padding="6,0" Command="{Binding AddEffectCommand}" />
                         </WrapPanel>
-                        <!-- VST3 プラグイン（TONE3000 など）。使えるとき（Windows）だけ表示する。Mac では出ない -->
-                        <WrapPanel x:Name="Vst3Row" DockPanel.Dock="Top" Margin="0,0,0,6" IsVisible="{Binding IsVst3Available}">
+                        <!-- VST3 プラグイン（TONE3000 など）。使えないとき（Mac）は消さずに灰色で出し、理由を注記とツールチップで伝える（Issue #124） -->
+                        <WrapPanel x:Name="Vst3Row" DockPanel.Dock="Top" Margin="0,0,0,6" IsEnabled="{Binding IsVst3Available}"
+                                   ToolTip.Tip="{Binding IsVst3Available, Converter={x:Static c:UnavailableTip.Vst3}}" ToolTip.ShowOnDisabled="True">
                             <TextBlock Text="VST3" VerticalAlignment="Center" Margin="0,0,4,0" />
                             <ComboBox Width="140" ItemsSource="{Binding Vst3Plugins}" SelectedItem="{Binding SelectedVst3Plugin}"
                                       DisplayMemberBinding="{ReflectionBinding Name}" ToolTip.Tip="インストールされている VST3 プラグイン" />
                             <Button Content="＋追加" Margin="4,0" Padding="6,0" Command="{Binding AddVst3Command}" />
                             <Button Content="探し直す" Padding="6,0" Command="{Binding RescanVst3Command}"
                                     ToolTip.Tip="プラグインをインストールしたあとに押す" />
+                            <TextBlock x:Name="Vst3Note" Text="{x:Static p:PlatformLimitNotice.ShortNote}" VerticalAlignment="Center" Margin="6,0,0,0"
+                                       Foreground="{x:Static t:ThemeBrushes.TextDim}" IsVisible="{Binding !IsVst3Available}" />
                         </WrapPanel>
                         <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                             <TextBlock Text="プリセット" VerticalAlignment="Center" Margin="0,0,4,0" />
@@ -230,9 +234,10 @@
                                           ToolTip.Tip="試聴の音に今のエフェクトをかけます（録音ファイルは変わりません。VST3 プラグインは除きます）" />
                                 <Button Content="削除" Padding="6,2" Margin="4,0" Command="{Binding DeleteRecordingCommand}" ToolTip.Tip="ごみ箱へ移動" />
                                 <Button Content="プレイヤーへ" Padding="6,2" Command="{Binding SendToPlayerCommand}" ToolTip.Tip="プレイヤーで再生" />
-                                <!-- Mac は MP3 書き出しを外したため、押せない表示になる（IsMp3Available が false） -->
+                                <!-- Mac は MP3 書き出しを外したため、押せない表示になる（IsMp3Available が false）。理由はツールチップで出す（Issue #124） -->
                                 <Button x:Name="Mp3Button" Content="MP3 に変換" Padding="6,2" Margin="4,0" Command="{Binding ConvertToMp3Command}"
-                                        IsEnabled="{Binding IsMp3Available}" />
+                                        IsEnabled="{Binding IsMp3Available}"
+                                        ToolTip.Tip="{Binding IsMp3Available, Converter={x:Static c:UnavailableTip.Mp3Convert}}" ToolTip.ShowOnDisabled="True" />
                             </WrapPanel>
                             <WrapPanel Margin="0,4,0,0">
                                 <TextBox Width="220" Text="{Binding RenameText}" ToolTip.Tip="新しい名前（拡張子なし）" />

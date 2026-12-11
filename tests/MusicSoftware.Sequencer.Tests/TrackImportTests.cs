@@ -148,17 +148,17 @@ public sealed class TrackImportTests
         Assert.Equal((1, 2), (result.Added, result.Skipped));
         Assert.Equal(SequencerProject.MaxTracks, project.Tracks.Count);
         Assert.Equal("A", project.Tracks[^1].Name);
-        Assert.Contains("上限 16 個を超えた 1 個は追加していません。", result.Message);
+        Assert.Contains("上限 32 個を超えた 1 個は追加していません。", result.Message);
         Assert.Contains("受け取れない種類の 1 個は追加していません。", result.Message);
     }
 
     [Theory]
     // トラックがいっぱいか, 渡すもの（n=音符 a=見つからない音声 x=受け取れない種類）, 説明
-    [InlineData(true, "n", "トラックは 16 個までのため追加できません。")]
+    [InlineData(true, "n", "トラックは 32 個までのため追加できません。")]
     [InlineData(false, "a", "ファイルが見つかりません：a.wav")]
     [InlineData(false, "x", "シーケンサーが受け取れる種類のトラックがありません。")]
     [InlineData(false, "", "シーケンサーが受け取れる種類のトラックがありません。")]
-    [InlineData(true, "a", "トラックは 16 個までのため追加できません。")]
+    [InlineData(true, "a", "トラックは 32 個までのため追加できません。")]
     [InlineData(true, "x", "シーケンサーが受け取れる種類のトラックがありません。")]
     public void 何も追加できなければ理由を返す(bool full, string kinds, string message)
     {

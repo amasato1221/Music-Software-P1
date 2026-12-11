@@ -101,8 +101,8 @@
                 </MenuFlyout>
               </Button.Flyout>
             </Button>
-            <Button Content="↶" Command="{Binding UndoCommand}" ToolTip.Tip="{Binding UndoText}" />
-            <Button Content="↷" Command="{Binding RedoCommand}" ToolTip.Tip="{Binding RedoText}" />
+            <Button Content="↶" Command="{Binding UndoCommand}" ToolTip.Tip="{Binding UndoText}" MinWidth="0" />
+            <Button Content="↷" Command="{Binding RedoCommand}" ToolTip.Tip="{Binding RedoText}" MinWidth="0" />
             <Separator Classes="vertical" />
             <Button Classes="transport" Content="⏮" Command="{Binding RewindCommand}" ToolTip.Tip="先頭へ（Home）" />
             <Button Classes="transport" Content="▶ / ⏸" Command="{Binding PlayCommand}" ToolTip.Tip="再生・停止（Space）" />
@@ -116,33 +116,34 @@
             <CheckBox Content="🔁 ループ" IsChecked="{Binding LoopEnabled}" Margin="6,0"
                       ToolTip.Tip="ループ範囲はルーラーを Shift+ドラッグで指定" />
             <TextBlock Text="テンポ" />
-            <TextBox Text="{Binding Tempo, UpdateSourceTrigger=LostFocus}" Width="60" ToolTip.Tip="20～300 BPM" />
+            <TextBox Text="{Binding Tempo, UpdateSourceTrigger=LostFocus}" Width="56" MinWidth="0" ToolTip.Tip="20～300 BPM" />
             <TextBlock Text="拍子" />
-            <TextBox Text="{Binding Numerator, UpdateSourceTrigger=LostFocus}" Width="40" />
+            <TextBox Text="{Binding Numerator, UpdateSourceTrigger=LostFocus}" Width="40" MinWidth="0" />
             <TextBlock Text="/" Margin="2,0" />
             <ComboBox ItemsSource="{Binding Denominators}" SelectedItem="{Binding Denominator}" Width="60" />
             <CheckBox Content="メトロノーム" IsChecked="{Binding MetronomeEnabled}" Margin="10,0,4,0" />
             <CheckBox Content="カウントイン" IsChecked="{Binding CountInEnabled}" Margin="4,0"
                       ToolTip.Tip="録音の前に1小節メトロノームを鳴らす" />
-            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="12,0,0,0" />
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="12,0,0,0" MaxWidth="140" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding Title}" />
           </WrapPanel>
 
           <!-- 2段目：表示の切り替えと、ツール・グリッド -->
           <WrapPanel x:Name="ViewBar" Margin="0,0,0,2">
             <RadioButton Content="ピアノロール" IsChecked="{Binding IsPianoRollView}" GroupName="View" Classes="segment" Margin="0,2,0,2" />
             <ComboBox ItemsSource="{Binding Displays}" DisplayMemberBinding="{ReflectionBinding Value}"
-                      SelectedValueBinding="{ReflectionBinding Key}" SelectedValue="{Binding Display}" Width="130" Margin="2,0"
+                      SelectedValueBinding="{ReflectionBinding Key}" SelectedValue="{Binding Display}" Width="112" Margin="2,0"
                       IsEnabled="{Binding IsPianoRollView}"
                       ToolTip.Tip="ピアノロールの欄を、楽譜（五線譜）・TAB譜で表示する" />
             <RadioButton Content="チャンネルラック" sc:CoachMark.Id="sequencer.channelRack" IsChecked="{Binding IsStepView}" GroupName="View" Classes="segment"
                          ToolTip.Tip="チャンネルラックを大きく表示する。ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
             <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" Classes="segment" Margin="0,2,6,2"
                          ToolTip.Tip="全トラックの音量・パン・エフェクト・送り・グループをまとめて調整する" />
-            <CheckBox Content="下にチャンネルラック" IsChecked="{Binding ShowRackBelowRoll}" VerticalAlignment="Center" Margin="0,0,6,0"
+            <CheckBox Content="下にラック" IsChecked="{Binding ShowRackBelowRoll}" VerticalAlignment="Center" Margin="0,0,6,0"
                       ToolTip.Tip="ピアノロールの下にチャンネルラック（ドラムなどの行）を並べて表示する" />
             <TextBlock Text="他のトラック" Margin="0,0,3,0" VerticalAlignment="Center" />
             <ComboBox x:Name="GhostTrackBox" ItemsSource="{Binding GhostTrackChoices}" DisplayMemberBinding="{ReflectionBinding Value}"
-                      SelectedValueBinding="{ReflectionBinding Key}" SelectedValue="{Binding GhostTrackMode}" Width="110" Margin="0,0,6,0"
+                      SelectedValueBinding="{ReflectionBinding Key}" SelectedValue="{Binding GhostTrackMode}" Width="104" Margin="0,0,6,0"
                       ToolTip.Tip="ピアノロールに、選んでいないトラックのノートを薄く重ねる範囲（ドラム以外：ドラムはチャンネルラックで見る）" />
             <Button Content="⛶ 全画面" Command="{Binding ToggleFullScreenCommand}" Margin="0,2,6,2"
                     ToolTip.Tip="打ち込み欄（ピアノロール・楽譜・ステップ入力）を画面いっぱいに表示する（F11。Esc でも戻る）" />
@@ -153,7 +154,7 @@
             <RadioButton Content="消しゴム" IsChecked="{Binding IsEraserTool}" GroupName="Tool" Classes="segment" />
             <RadioButton Content="コード" IsChecked="{Binding IsChordTool}" GroupName="Tool" Classes="segment"
                          ToolTip.Tip="空いた場所をクリックすると、入力補助パネルの「コード」の和音をまとめて置く" />
-            <ComboBox ItemsSource="{Binding Grids}" SelectedItem="{Binding SelectedGrid}" ToolTip.Tip="グリッド（音を置く・動かす細かさ）" Margin="6,0,0,0" Width="96" />
+            <ComboBox ItemsSource="{Binding Grids}" SelectedItem="{Binding SelectedGrid}" ToolTip.Tip="グリッド（音を置く・動かす細かさ）" Margin="6,0,0,0" Width="86" />
           </WrapPanel>
         </StackPanel>
       </Border>

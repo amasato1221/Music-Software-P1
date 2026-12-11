@@ -111,7 +111,8 @@
                 <CheckBox Content="メトロノーム" IsChecked="{Binding MetronomeEnabled}" VerticalAlignment="Center" Margin="10,0,4,0" />
                 <CheckBox Content="カウントイン" IsChecked="{Binding CountInEnabled}" VerticalAlignment="Center" Margin="4,0"
                           ToolTip="録音の前に1小節メトロノームを鳴らす" />
-                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="12,0,0,0" />
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="12,0,0,0" MaxWidth="140" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Title}" />
             </WrapPanel>
 
             <!-- 2段目：表示の切り替えと、ツール・グリッド -->
@@ -125,7 +126,7 @@
                              ToolTip="チャンネルラックを大きく表示する。ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
                 <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}" Margin="0,2,6,2"
                              ToolTip="全トラックの音量・パン・エフェクト・送り・グループをまとめて調整する" />
-                <CheckBox Content="下にチャンネルラック" IsChecked="{Binding ShowRackBelowRoll}" VerticalAlignment="Center" Margin="0,0,6,0"
+                <CheckBox Content="下にラック" IsChecked="{Binding ShowRackBelowRoll}" VerticalAlignment="Center" Margin="0,0,6,0"
                           ToolTip="ピアノロールの下にチャンネルラック（ドラムなどの行）を並べて表示する" />
                 <TextBlock Text="他のトラック" Margin="0,0,3,0" />
                 <ComboBox ItemsSource="{Binding GhostTrackChoices}" DisplayMemberPath="Value" SelectedValuePath="Key"

@@ -63,8 +63,15 @@ public sealed class SequencerToolbarTests
         using var w = new TestWindow(view, 1280, 720);
         w.Render();
 
-        // 1段は約 34px。2段に収まっていれば帯は 3段分（約 100px）より低い
-        Assert.True(view.FindControl<Border>("MainToolbar")!.Bounds.Height < 100);
+        // 1段は約 34px。2段に収まっていれば帯は 3段分（約 100px）より低い。
+        // 失敗したときに原因の段が分かるよう、各段の部品の幅の合計と使える幅を書き出す
+        string widths = string.Join("、", new[] { "TransportBar", "ViewBar" }.Select(name =>
+        {
+            WrapPanel row = view.FindControl<WrapPanel>(name)!;
+            return $"{name}: 部品の幅の合計 {row.Children.Where(c => c.IsVisible).Sum(c => c.DesiredSize.Width):0}／使える幅 {row.Bounds.Width:0}";
+        }));
+        double toolbarHeight = view.FindControl<Border>("MainToolbar")!.Bounds.Height;
+        Assert.True(toolbarHeight < 100, $"帯の高さ {toolbarHeight:0}（{widths}）");
         // 入力補助パネルは初期は閉じていて、右端のつまみだけを出す
         Assert.False(view.FindControl<Border>("AssistPanel")!.IsVisible);
         Assert.True(view.FindControl<ToggleButton>("AssistPanelToggle")!.IsVisible);

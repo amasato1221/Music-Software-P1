@@ -278,6 +278,8 @@
               <Button Content="＋音声" Command="{Binding AddAudioTrackCommand}"
                       ToolTip.Tip="音声ファイル（WAV など）を選んで音声トラックにする。再生位置の小節の頭に置く（ファイルはコピーせず、その場所を参照する）" />
               <Button Content="－削除" Command="{Binding RemoveTrackCommand}" />
+              <CheckBox Content="縮小" IsChecked="{Binding CompactTrackList}" VerticalAlignment="Center" Margin="4,0,0,0"
+                        ToolTip.Tip="トラック一覧の音量・パンの行を隠して、1トラックを1行で表示する（トラックが多いとき用）" />
             </WrapPanel>
             <ListBox x:Name="TrackList" ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="OnTrackDoubleTapped"
@@ -297,7 +299,8 @@
                       <TextBlock DockPanel.Dock="Left" Text="♪" Margin="0,0,3,0" ToolTip.Tip="音声トラック" IsVisible="{Binding IsAudio}" />
                       <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                     </DockPanel>
-                    <DockPanel Grid.Row="1" Grid.Column="1">
+                    <DockPanel Grid.Row="1" Grid.Column="1"
+                               IsVisible="{Binding $parent[UserControl].((vm:SequencerViewModel)DataContext).ShowTrackDetails}">
                       <TextBlock Text="音量" Margin="0,0,2,0" FontSize="10" VerticalAlignment="Center" />
                       <Slider Minimum="0" Maximum="1" Value="{Binding Volume}" Width="64" />
                       <TextBlock Text="パン" Margin="4,0,2,0" FontSize="10" VerticalAlignment="Center" />

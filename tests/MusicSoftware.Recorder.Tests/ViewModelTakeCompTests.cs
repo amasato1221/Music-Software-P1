@@ -26,6 +26,9 @@ public class ViewModelTakeCompTests : ViewModelTestBase
         t.BeatsPerBar = 2;
         t.Bars = 1;
         t.CountInBars = countIn;
+
+        // フレーム数ちょうどで分ける確認のため、自動の遅れ補正（偽の出力は 10ms）は切る
+        t.AutoLatency = false;
         return vm;
     }
 
@@ -170,6 +173,55 @@ public class ViewModelTakeCompTests : ViewModelTestBase
         t.ClearBackingCommand.Execute(null);
         Assert.Equal("なし", t.BackingName);
         Assert.False(t.ClearBackingCommand.CanExecute(null));
+    }
+
+    // ── 遅れの自動補正（Issue #118） ──
+
+    [Fact]
+    public void 自動補正_初期はオン_同じ値では通知しない_変えると通知して保存する()
+    {
+        using (RecorderViewModel vm = Create())
+        {
+            TakeCompViewModel t = vm.TakeComp;
+            Assert.True(t.AutoLatency);
+            var changed = new List<string?>();
+            t.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+            t.AutoLatency = true;
+            Assert.Empty(changed);
+            t.AutoLatency = false;
+            Assert.Equal(new[] { nameof(t.AutoLatency) }, changed);
+            Assert.False(t.AutoLatency);
+            vm.SaveState();
+        }
+
+        using RecorderViewModel again = Create();
+        Assert.False(again.TakeComp.AutoLatency);
+    }
+
+    [Fact]
+    public void 自動補正_出力の遅れと入力の遅れを足す()
+    {
+        using RecorderViewModel vm = Create();
+        Assert.Equal(10, vm.TakeComp.AutoLatencyMs, 3);        // 偽の出力は 10ms、入力は 0
+        Env.Input.Latency = TimeSpan.FromMilliseconds(15);
+        Assert.Equal(25, vm.TakeComp.AutoLatencyMs, 3);
+    }
+
+    [Fact]
+    public async Task 自動補正_オンなら出力と入力の遅れと手動調整の分を頭から捨てる()
+    {
+        using RecorderViewModel vm = CreateFast();
+        TakeCompViewModel t = vm.TakeComp;
+        t.AutoLatency = true;
+        t.LatencyMs = 5;
+        Env.Input.Latency = TimeSpan.FromMilliseconds(5);    // 出力 10ms ＋ 入力 5ms ＋ 手動 5ms ＝ 20ms ＝ 960 フレーム
+        t.StartCommand.Execute(null);
+        Assert.Contains("遅れ補正 20ms", Env.Status.Messages[^1]);
+        t.OnInput(Constant(960, 0.9f));                       // 捨てる分
+        t.OnInput(Constant(Loop, 0.1f));
+        await t.StopLoopRecordingAsync();
+        Assert.Single(t.Lanes);
+        Assert.Equal(Loop, t.Lanes[0].Frames);
     }
 
     // ── ループ録音 ──

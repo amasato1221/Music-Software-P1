@@ -48,8 +48,14 @@ public sealed class LoopSettings
     /// <summary>クリック（メトロノーム）を鳴らすか</summary>
     public bool ClickEnabled { get; set; } = true;
 
-    /// <summary>遅れ補正（ミリ秒）。録音の頭からこの分を捨てて、聞こえた音とそろえる。</summary>
+    /// <summary>
+    /// 遅れ補正の手動調整（ミリ秒）。録音の頭からこの分を捨てて、聞こえた音とそろえる。
+    /// <see cref="AutoLatency"/> が true のときは、自動で求めた遅れに足す。
+    /// </summary>
     public int LatencyMs { get; set; }
+
+    /// <summary>出力の遅れ＋入力の遅れを自動で補正するか</summary>
+    public bool AutoLatency { get; set; } = true;
 
     /// <summary>区間を選ぶときに拍にそろえるか</summary>
     public bool SnapToBeat { get; set; } = true;
@@ -74,6 +80,7 @@ public sealed class LoopSettings
             CountInBars = Math.Clamp(CountInBars, 0, MaxCountInBars),
             ClickEnabled = ClickEnabled,
             LatencyMs = Math.Clamp(LatencyMs, 0, MaxLatencyMs),
+            AutoLatency = AutoLatency,
             SnapToBeat = SnapToBeat,
             BackingFile = string.IsNullOrWhiteSpace(BackingFile) ? null : BackingFile,
         };
@@ -92,6 +99,19 @@ public sealed class LoopSettings
     /// <summary>カウントインのフレーム数</summary>
     public long CountInFrames(int sampleRate) => BeatFrames(sampleRate) * BeatsPerBar * CountInBars;
 
-    /// <summary>遅れ補正のフレーム数</summary>
-    public long LatencyFrames(int sampleRate) => (long)Math.Round(LatencyMs / 1000.0 * sampleRate);
+    /// <summary>遅れ補正のフレーム数（手動調整の分だけ）</summary>
+    public long LatencyFrames(int sampleRate) => LatencyFrames(sampleRate, 0);
+
+    /// <summary>遅れ補正のフレーム数（自動の分＋手動調整）</summary>
+    /// <param name="sampleRate">サンプリング周波数</param>
+    /// <param name="autoLatencyMs">自動で求めた遅れ（出力の遅れ＋入力の遅れ、ミリ秒）</param>
+    public long LatencyFrames(int sampleRate, double autoLatencyMs) =>
+        (long)Math.Round(TotalLatencyMs(autoLatencyMs) / 1000.0 * sampleRate);
+
+    /// <summary>
+    /// 補正する遅れの合計（ミリ秒）。自動補正がオンで自動の値が正のときだけ自動の分を足す。
+    /// </summary>
+    /// <param name="autoLatencyMs">自動で求めた遅れ（出力の遅れ＋入力の遅れ、ミリ秒）</param>
+    public double TotalLatencyMs(double autoLatencyMs) =>
+        (AutoLatency && autoLatencyMs > 0 ? autoLatencyMs : 0) + LatencyMs;
 }

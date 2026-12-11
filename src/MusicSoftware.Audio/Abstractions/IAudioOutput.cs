@@ -23,6 +23,9 @@ public interface IAudioOutput
     /// <summary>出力の遅延</summary>
     TimeSpan Latency { get; }
 
+    /// <summary>低遅延（排他モード）で鳴らしているか。排他モードがない OS・実装では常に false。</summary>
+    bool IsExclusive => false;
+
     /// <summary>
     /// 出力デバイスを開いていて、音を鳴らせる状態か。
     /// デバイスを開けなかった・開き直せなかった場合は false（再生しても音が出ない）。

@@ -24,6 +24,9 @@ public sealed class AppSettings
     /// <summary>出力のバッファ（ミリ秒）。小さいほど遅延が少ないが音切れしやすい。</summary>
     public int BufferMs { get; set; } = 50;
 
+    /// <summary>出力の方式（標準＝共有モード／低遅延＝排他モード）。排他モードは Windows のみ。</summary>
+    public AudioOutputMode OutputMode { get; set; } = AudioOutputMode.Shared;
+
     /// <summary>MIDI 入力デバイス名（null は最初のデバイス）</summary>
     public string? MidiInputDevice { get; set; }
 

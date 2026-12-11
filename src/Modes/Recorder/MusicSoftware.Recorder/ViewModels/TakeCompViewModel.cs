@@ -166,7 +166,25 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         set => SetSetting(Math.Clamp(value, 0, LoopSettings.MaxCountInBars), _settings.CountInBars, v => _settings.CountInBars = v);
     }
 
-    /// <summary>遅れ補正（ミリ秒）</summary>
+    /// <summary>出力の遅れ＋入力の遅れを自動で補正するか</summary>
+    public bool AutoLatency
+    {
+        get => _settings.AutoLatency;
+        set
+        {
+            if (_settings.AutoLatency != value)
+            {
+                _settings.AutoLatency = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>今の出力の遅れ＋入力の遅れ（ミリ秒）。入力を開いていなければ出力の分だけ</summary>
+    public double AutoLatencyMs =>
+        _context.AudioOutput.Latency.TotalMilliseconds + _context.AudioInput.Latency.TotalMilliseconds;
+
+    /// <summary>遅れ補正の手動調整（ミリ秒）</summary>
     public int LatencyMs
     {
         get => _settings.LatencyMs;
@@ -650,7 +668,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         try
         {
             folder = _store.CreateNew(TakeFolderStore.RootOf(_host.RecordingFolder), _platform.Clock());
-            _recorder.Start(folder, settings, format with { SampleRate = rate }, inputChannels);
+            _recorder.Start(folder, settings, format with { SampleRate = rate }, inputChannels, AutoLatencyMs);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -676,7 +694,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         _recordingRate = rate;
         IsLoopRecording = true;
         StatusText = settings.CountInBars > 0 ? "カウントイン 1-1" : "テイク 1 録音中（1小節 1拍）";
-        _context.Status.Report($"ループ録音を開始しました: {Path.GetFileName(folder)}");
+        _context.Status.Report($"ループ録音を開始しました: {Path.GetFileName(folder)}（遅れ補正 {settings.TotalLatencyMs(AutoLatencyMs):0}ms）");
     }
 
     private LoopingBufferProvider? LoadBacking(string path, LoopSettings settings)

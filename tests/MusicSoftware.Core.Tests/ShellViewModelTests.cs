@@ -480,18 +480,61 @@ public class SettingsViewModelTests
         Assert.Equal(50, vm.BufferMs);
     }
 
-    /// <summary>判定「出力デバイスが変わった || バッファが変わった」の複数条件網羅（4通り）。</summary>
+    /// <summary>判定「出力デバイスが変わった || バッファが変わった || 出力の方式が変わった」の複数条件網羅（8通り）。</summary>
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(true, false, true)]
-    [InlineData(false, true, true)]
-    [InlineData(true, true, true)]
-    public void 音声出力の変更判定(bool changeDevice, bool changeBuffer, bool expected)
+    [InlineData(false, false, false, false)]
+    [InlineData(true, false, false, true)]
+    [InlineData(false, true, false, true)]
+    [InlineData(true, true, false, true)]
+    [InlineData(false, false, true, true)]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, true, true, true)]
+    [InlineData(true, true, true, true)]
+    public void 音声出力の変更判定(bool changeDevice, bool changeBuffer, bool changeMode, bool expected)
     {
         var vm = new SettingsViewModel(new AppSettings(), Outputs, Midis);
         if (changeDevice) vm.SelectedOutput = vm.OutputDevices[1];
         if (changeBuffer) vm.BufferMs = 100;
+        if (changeMode) vm.OutputMode = vm.OutputModes[1];
         Assert.Equal(expected, vm.AudioChanged);
+    }
+
+    [Fact]
+    public void 出力の方式_保存値を選ぶ_nullは標準_設定に戻す()
+    {
+        var vm = new SettingsViewModel(new AppSettings(), Outputs, Midis);
+        Assert.Equal(AudioOutputMode.Shared, vm.OutputMode.Value);
+        Assert.Same(AudioOutputModeChoice.All, vm.OutputModes);
+
+        vm = new SettingsViewModel(new AppSettings { OutputMode = AudioOutputMode.Exclusive }, Outputs, Midis);
+        Assert.Equal(AudioOutputMode.Exclusive, vm.OutputMode.Value);
+        Assert.Equal(AudioOutputMode.Exclusive, vm.ToSettings().OutputMode);
+        Assert.False(vm.AudioChanged);
+
+        vm.OutputMode = null!;
+        Assert.Equal(AudioOutputMode.Shared, vm.OutputMode.Value);
+        Assert.Equal(AudioOutputMode.Shared, vm.ToSettings().OutputMode);
+        Assert.True(vm.AudioChanged);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("出力 50ms（共有モード）", true)]
+    public void 今の遅れ_文字があるときだけ表示する(string? text, bool expected)
+    {
+        var vm = new SettingsViewModel(new AppSettings(), Outputs, Midis) { LatencyText = text };
+        Assert.Equal(text, vm.LatencyText);
+        Assert.Equal(expected, vm.HasLatencyText);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void 出力の方式_選べるかは作る側が決める_既定は選べない(bool supported)
+    {
+        Assert.False(new SettingsViewModel(new AppSettings(), Outputs, Midis).IsOutputModeSupported);
+        Assert.Equal(supported, new SettingsViewModel(new AppSettings(), Outputs, Midis) { IsOutputModeSupported = supported }.IsOutputModeSupported);
     }
 
     [Fact]

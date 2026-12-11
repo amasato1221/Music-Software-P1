@@ -152,6 +152,24 @@ public class AppSettingsTests
         Assert.Null(s.MidiInputDevice);
         Assert.True(s.AutoUpdate);
         Assert.Contains(50, AppSettings.BufferChoices);
+        Assert.Equal(AudioOutputMode.Shared, s.OutputMode);
+    }
+
+    [Fact]
+    public void 出力の方式_保存して読み込める_古い設定は標準()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "msset_" + Guid.NewGuid(), "settings.json");
+        var store = new JsonSettingsStore(path);
+        store.Save("a", new AppSettings { OutputMode = AudioOutputMode.Exclusive });
+        store.Flush();
+        Assert.Contains("\"Exclusive\"", File.ReadAllText(path));   // 名前で保存する
+        Assert.Equal(AudioOutputMode.Exclusive, new JsonSettingsStore(path).Load<AppSettings>("a").OutputMode);
+
+        // 方式を持たない古い設定ファイル
+        File.WriteAllText(path, "{\"b\":{\"bufferMs\":80}}");
+        AppSettings old = new JsonSettingsStore(path).Load<AppSettings>("b");
+        Assert.Equal(80, old.BufferMs);
+        Assert.Equal(AudioOutputMode.Shared, old.OutputMode);
     }
 }
 

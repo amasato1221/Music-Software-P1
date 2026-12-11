@@ -104,7 +104,11 @@ public partial class App : Application
         _audioOutput = platform.AudioOutput;
         try
         {
-            _audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs);
+            _audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs, appSettings.OutputMode);
+            if (AudioLatencyText.FallbackMessage(appSettings.OutputMode, _audioOutput.IsExclusive) is string fallback)
+            {
+                bridge.Report(fallback);
+            }
         }
         catch (Exception ex)
         {

@@ -5,6 +5,7 @@ using MusicSoftware.Audio.Platform;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.PhoneImport;
 using MusicSoftware.Core.Platform;
+using MusicSoftware.Core.Settings;
 using NAudio.Wave;
 
 namespace MusicSoftware.Audio.Tests;
@@ -12,6 +13,26 @@ namespace MusicSoftware.Audio.Tests;
 /// <summary>OS ごとの部品の約束事（既定の実装）のテスト。</summary>
 public class PlatformTests
 {
+    [Fact]
+    public void 出力の既定の実装_排他モードなし_方式付きの開始は方式を無視して開く()
+    {
+        var output = new FakeOutputDevice();
+        IAudioOutputDevice device = output;
+        Assert.False(device.SupportsExclusiveMode);
+        Assert.False(device.IsExclusive);
+        device.Start("dev", 30, AudioOutputMode.Exclusive);
+        Assert.Equal(("dev", 30), output.LastStart);
+        device.Start(null, 50, AudioOutputMode.Shared);
+        Assert.Equal((null, 50), output.LastStart);
+    }
+
+    [Fact]
+    public void 入力の既定の実装_遅れは0()
+    {
+        IAudioInput input = new FakeInputDevice();
+        Assert.Equal(TimeSpan.Zero, input.Latency);
+    }
+
     [Theory]
     [InlineData("a.aiff", true)]
     [InlineData("a.AIF", true)]
@@ -177,9 +198,9 @@ public class PlatformTests
 
         public IReadOnlyList<AudioDeviceInfo> GetDevices() => Array.Empty<AudioDeviceInfo>();
 
-        public void Start(string? deviceId, int bufferMs)
-        {
-        }
+        public (string? DeviceId, int BufferMs)? LastStart { get; private set; }
+
+        public void Start(string? deviceId, int bufferMs) => LastStart = (deviceId, bufferMs);
 
         public void Dispose()
         {

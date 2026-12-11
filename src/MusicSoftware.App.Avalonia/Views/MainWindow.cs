@@ -837,12 +837,29 @@ public sealed class MainWindow : Window
         _shell.ChangeOutputDevice(deviceId);
         try
         {
-            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs);
+            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs, _shell.AppSettings.OutputMode);
+            ReportOutputModeFallback(_shell.AppSettings.OutputMode);
         }
         catch (Exception ex)
         {
             _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
             await MessageWindow.ShowAsync(this, "出力デバイス", $"出力デバイスを開けませんでした。\n{ex.Message}", MessageKind.Warning);
+        }
+    }
+
+    /// <summary>今の音の遅れ（設定画面に出す）</summary>
+    private string DescribeLatency()
+    {
+        double? input = _services.AudioInput.IsRunning ? _services.AudioInput.Latency.TotalMilliseconds : null;
+        return AudioLatencyText.Describe(_services.AudioOutput.Latency.TotalMilliseconds, input, _services.AudioOutput.IsExclusive);
+    }
+
+    /// <summary>排他モードで開けなかったらステータスバーで知らせる。</summary>
+    private void ReportOutputModeFallback(AudioOutputMode requested)
+    {
+        if (AudioLatencyText.FallbackMessage(requested, _services.AudioOutput.IsExclusive) is string fallback)
+        {
+            _shell.Report(fallback);
         }
     }
 
@@ -876,7 +893,11 @@ public sealed class MainWindow : Window
             midi = Array.Empty<string>();
         }
 
-        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi);
+        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi)
+        {
+            IsOutputModeSupported = _services.AudioOutput.SupportsExclusiveMode,
+            LatencyText = DescribeLatency(),
+        };
         if (!await new SettingsWindow(vm).ShowDialog<bool>(this))
         {
             return;
@@ -887,7 +908,11 @@ public sealed class MainWindow : Window
         {
             try
             {
-                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs);
+                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs, updated.OutputMode);
+                if (AudioLatencyText.FallbackMessage(updated.OutputMode, _services.AudioOutput.IsExclusive) is string fallback)
+                {
+                    await MessageWindow.ShowAsync(this, "設定", fallback, MessageKind.Warning);
+                }
             }
             catch (Exception ex)
             {

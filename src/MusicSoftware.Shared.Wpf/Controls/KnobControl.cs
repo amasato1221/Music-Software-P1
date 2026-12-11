@@ -33,6 +33,9 @@ public sealed class KnobControl : RangeBase
     private TextBox? _inputBox;
     private bool _editing;
 
+    /// <summary>標準のフォーカスの枠を出さないための、中身のない Style</summary>
+    internal static readonly Style NoFocusVisualStyle = CreateNoFocusVisualStyle();
+
     /// <summary>指定がないときの大きさ（幅・高さ）</summary>
     public const double DefaultSize = 48;
 
@@ -47,7 +50,8 @@ public sealed class KnobControl : RangeBase
         FocusableProperty.OverrideMetadata(typeof(KnobControl), new FrameworkPropertyMetadata(true));
 
         // フォーカスの枠は OnRender で輪の外側に描く（標準の点線の四角は出さない）
-        FocusVisualStyleProperty.OverrideMetadata(typeof(KnobControl), new FrameworkPropertyMetadata(null));
+        // （既定値に null を指定しても FrameworkElement の既定の枠が引き継がれるため、中身のない Style を既定値にする）
+        FocusVisualStyleProperty.OverrideMetadata(typeof(KnobControl), new FrameworkPropertyMetadata(NoFocusVisualStyle));
 
         // 初期値は「既定値」として持つ。コンストラクターで直接代入（ローカル値）すると、
         // DataTemplate の中で指定した Maximum="{Binding Max}" や Width、スタイルの Setter より優先されてしまい、
@@ -269,6 +273,13 @@ public sealed class KnobControl : RangeBase
     private static readonly Pen BodyPen = ThemeBrushes.CreatePen(DawPalette.Border, 1);
     private static readonly Pen PointerPen = CreatePointerPen();
     private static readonly Pen FocusPen = ThemeBrushes.CreatePen(DawPalette.Accent, 1.5);
+
+    private static Style CreateNoFocusVisualStyle()
+    {
+        var style = new Style();
+        style.Seal();
+        return style;
+    }
 
     private static Pen CreatePointerPen()
     {

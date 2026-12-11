@@ -257,6 +257,9 @@ public class KnobControlTests
         }
     }
 
+    private static void Flush()
+        => System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => { }));
+
     private static void RaiseKey(UIElement target, Key key)
     {
         PresentationSource source = PresentationSource.FromVisual(target) ?? throw new InvalidOperationException("表示されていません。");
@@ -271,7 +274,8 @@ public class KnobControlTests
             Assert.False(knob.IsValueInputEnabled);
             Assert.False(knob.IsEditing);
             Assert.Null(knob.InputBox);
-            Assert.Null(knob.FocusVisualStyle);
+            Assert.Same(KnobControl.NoFocusVisualStyle, knob.FocusVisualStyle);
+            Assert.Empty(knob.FocusVisualStyle.Setters);
         });
 
     [Theory]
@@ -382,6 +386,7 @@ public class KnobControlTests
                 knob.InputBox!.Text = "0.3";
                 var popup = (System.Windows.Controls.Primitives.Popup)knob.InputBox.Parent;
                 popup.IsOpen = false; // 欄の外をクリックしたときと同じ閉じ方
+                Flush(); // Closed は後から届く
                 Assert.False(knob.IsEditing);
                 Assert.Equal(0.3, knob.Value, 6);
             });

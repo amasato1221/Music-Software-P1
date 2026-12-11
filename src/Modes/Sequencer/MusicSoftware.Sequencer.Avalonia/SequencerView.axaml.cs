@@ -321,7 +321,7 @@ public partial class SequencerView : UserControl
     }
 
     /// <summary>
-    /// 全画面表示のときは、上の操作の帯（1～5段目）とトラック一覧を隠し、打ち込み欄を広げる。
+    /// 全画面表示のときは、上の操作の帯（1・2段目）・入力補助のつまみ・トラック一覧を隠し、打ち込み欄を広げる。
     /// 細い帯（FullScreenBar）の表示はバインディングで切り替える。
     /// </summary>
     internal void ApplyFullScreen(bool fullScreen)
@@ -333,10 +333,9 @@ public partial class SequencerView : UserControl
 
         _chromeHidden = fullScreen;
         bool chrome = !fullScreen;
+        // 入力補助パネルは IsAssistPanelVisible のバインディングで隠れる（全画面中は出さない）
         MainToolbar.IsVisible = chrome;
-        ViewBar.IsVisible = chrome;
-        ChordBar.IsVisible = chrome;
-        AccompanimentPanel.IsVisible = chrome;
+        AssistPanelToggle.IsVisible = chrome;
         TrackPanel.IsVisible = chrome;
         TrackSplitter.IsVisible = chrome;
         ColumnDefinition track = RollGrid.ColumnDefinitions[0];

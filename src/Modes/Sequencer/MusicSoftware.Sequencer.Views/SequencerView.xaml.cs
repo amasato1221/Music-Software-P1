@@ -119,7 +119,7 @@ public partial class SequencerView : UserControl
     }
 
     /// <summary>
-    /// 全画面表示のときは、上の操作の帯（1～5段目）とトラック一覧を隠し、打ち込み欄を広げる。
+    /// 全画面表示のときは、上の操作の帯（1・2段目）・入力補助のつまみ・トラック一覧を隠し、打ち込み欄を広げる。
     /// 細い帯（FullScreenBar）の表示はバインディングで切り替える。
     /// </summary>
     private void ApplyFullScreen(bool fullScreen)
@@ -131,10 +131,9 @@ public partial class SequencerView : UserControl
 
         _chromeHidden = fullScreen;
         Visibility chrome = fullScreen ? Visibility.Collapsed : Visibility.Visible;
+        // 入力補助パネルは IsAssistPanelVisible のバインディングで隠れる（全画面中は出さない）
         MainToolbar.Visibility = chrome;
-        ViewBar.Visibility = chrome;
-        ChordBar.Visibility = chrome;
-        AccompanimentPanel.Visibility = chrome;
+        AssistPanelToggle.Visibility = chrome;
         TrackPanel.Visibility = chrome;
         TrackSplitter.Visibility = chrome;
         if (fullScreen)
@@ -157,6 +156,19 @@ public partial class SequencerView : UserControl
     }
 
     private void OnPrintScore(object sender, RoutedEventArgs e) => ScorePrinter.Print(ViewModel);
+
+    /// <summary>
+    /// 「ファイル ▾」「編集 ▾」ボタン：押したボタンの真下に、そのボタンの項目の一覧（ContextMenu）を開く。
+    /// </summary>
+    private void OnDropDownClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { ContextMenu: { } menu } button)
+        {
+            menu.PlacementTarget = button;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            menu.IsOpen = true;
+        }
+    }
 
     private void UpdateScrollBars()
     {

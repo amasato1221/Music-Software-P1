@@ -1024,6 +1024,12 @@ public sealed class MainWindow : Window
             return false;
         }
 
+        // つまみにフォーカスがあるときは、つまみで使うキー（↑↓・Home など）をショートカットより優先する
+        if (isDown && FocusManager.GetFocusedElement() is KnobControl knob && knob.HandlesKey(e.Key, e.KeyModifiers))
+        {
+            return false;
+        }
+
         return _shell.HandleKey(KeyMapping.ToKeyInput(e.Key, e.KeyModifiers, isDown, isRepeat, _os), FocusedPanelId());
     }
 

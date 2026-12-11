@@ -1,0 +1,77 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:s="clr-namespace:MusicSoftware.Player.Separation.Slicing;assembly=MusicSoftware.Player"
+        xmlns:c="clr-namespace:MusicSoftware.Player.Avalonia.Controls"
+        x:Class="MusicSoftware.Player.Avalonia.SampleSlicerWindow"
+        x:DataType="s:SampleSlicerViewModel"
+        Title="音の切り出し" Width="640" MinWidth="420" SizeToContent="Height"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner" CanResize="True">
+    <Window.Styles>
+        <Style Selector="Button">
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Padding" Value="10,3" />
+        </Style>
+    </Window.Styles>
+
+    <!-- 横スクロールは使わない（文は折り返し、ボタンの行は WrapPanel、一覧は横スクロールなし） -->
+    <StackPanel Margin="12">
+        <TextBlock Text="{Binding SongName, StringFormat=元の曲：{0}}" TextWrapping="Wrap" FontWeight="Bold" />
+        <TextBlock TextWrapping="Wrap" Classes="dim" Margin="0,4,0,8"
+                   Text="パートを選んで「検出」を押すと、音の出だしを見つけて1音ずつの候補にします。種類（ドラムはキック・スネアなど、ほかは音の高さ）は目安です。チェックした音（16個まで）をサンプラーのパッドへ送れます。" />
+
+        <!-- 見つけ方 -->
+        <WrapPanel>
+            <TextBlock Text="パート" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <ComboBox x:Name="StemBox" ItemsSource="{Binding Stems}" SelectedItem="{Binding SelectedStem}" MinWidth="90" VerticalAlignment="Center">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="s:SliceStemChoice">
+                        <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="感度" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <Slider Minimum="0" Maximum="1" Value="{Binding Sensitivity}" Width="110" VerticalAlignment="Center"
+                    ToolTip.Tip="大きいほど小さな音も拾います" />
+            <TextBlock Text="{Binding Sensitivity, StringFormat={}{0:0.00}}" VerticalAlignment="Center" Margin="4,0,0,0" Width="32" />
+            <TextBlock Text="最短の間隔 (ms)" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <TextBox Text="{Binding MinGapMilliseconds, UpdateSourceTrigger=LostFocus}" Width="52" VerticalAlignment="Center"
+                     ToolTip.Tip="これより近い音は1つにまとめます（20～1000）" />
+            <TextBlock Text="最大の長さ (秒)" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <TextBox Text="{Binding MaxLengthSeconds, UpdateSourceTrigger=LostFocus}" Width="52" VerticalAlignment="Center"
+                     ToolTip.Tip="1音の長さの上限（0.05～30）" />
+            <Button Content="検出" Command="{Binding DetectCommand}" FontWeight="Bold" Margin="12,2,2,2" />
+        </WrapPanel>
+        <CheckBox Content="似た音をまとめる（同じ種類・同じ高さの音は、いちばん強い1つだけを出す）" IsChecked="{Binding GroupSimilar}" Margin="0,6,0,6" />
+
+        <!-- 候補の一覧（ダブルクリックで試聴） -->
+        <ListBox x:Name="CandidateList" ItemsSource="{Binding Candidates}" SelectedItem="{Binding SelectedCandidate}" Height="200"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="OnCandidateDoubleTapped">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="s:SliceCandidateViewModel">
+                    <CheckBox IsChecked="{Binding IsChecked}">
+                        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                    </CheckBox>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <!-- 選んだ音の波形 -->
+        <c:SliceWaveformView x:Name="Waveform" ViewModel="{Binding}" Height="120" Margin="0,8,0,0" />
+        <TextBlock TextWrapping="Wrap" Classes="dim" Margin="0,2,0,0"
+                   Text="青い所が切り出す範囲です。白い線（開始・終了）をドラッグして直せます。" />
+
+        <WrapPanel Margin="0,8,0,0">
+            <Button Content="▶ 試聴" Command="{Binding PreviewCommand}" />
+            <Button Content="⏹ 停止" Command="{Binding StopPreviewCommand}" />
+            <Button Content="サンプラーへ送る" Command="{Binding SendCommand}" IsDefault="True" FontWeight="Bold"
+                    ToolTip.Tip="チェックした音を WAV に保存し、サンプラーの選択中のパッドから順に読み込みます" />
+            <Button Content="WAV だけ保存" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding OutputFolder}" />
+            <Button Content="チェックをすべて外す" Command="{Binding ClearChecksCommand}" />
+            <Button Content="中止" Command="{Binding CancelCommand}" />
+            <Button x:Name="CloseButton" Content="閉じる" IsCancel="True" Click="OnClose" />
+        </WrapPanel>
+        <TextBlock Text="{Binding CheckedText}" Margin="0,6,0,0" />
+        <ProgressBar Height="14" Margin="0,4,0,0" IsIndeterminate="{Binding IsBusy, Mode=OneWay}" />
+        <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+    </StackPanel>
+</Window>

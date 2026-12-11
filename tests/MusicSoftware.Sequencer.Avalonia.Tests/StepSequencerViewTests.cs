@@ -15,13 +15,13 @@ public class StepSequencerViewTests
 {
     // 再生位置の線：再生中 ∧ 見えている ∧ 範囲内（start≤tick＜end） ∧ ステップの欄の幅＞0
     [Theory]
-    [InlineData(true, true, 960, 690, 490.0)] // 290＋(960/1920)×400
-    [InlineData(true, true, 0, 690, 290.0)]
-    [InlineData(false, true, 960, 690, null)]
-    [InlineData(true, false, 960, 690, null)]
-    [InlineData(true, true, -1, 690, null)]
-    [InlineData(true, true, 1920, 690, null)]
-    [InlineData(true, true, 960, 290, null)]
+    [InlineData(true, true, 960, 734, 534.0)] // 334＋(960/1920)×400
+    [InlineData(true, true, 0, 734, 334.0)]
+    [InlineData(false, true, 960, 734, null)]
+    [InlineData(true, false, 960, 734, null)]
+    [InlineData(true, true, -1, 734, null)]
+    [InlineData(true, true, 1920, 734, null)]
+    [InlineData(true, true, 960, 334, null)]
     public void 再生位置の線の位置(bool playing, bool visible, long tick, double viewport, double? expected) =>
         Assert.Equal(expected, StepSequencerView.PlayheadX(playing, visible, tick, 0, 1920, viewport));
 

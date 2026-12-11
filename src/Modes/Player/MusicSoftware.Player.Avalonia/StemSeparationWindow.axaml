@@ -35,15 +35,23 @@
             <Button Content="フォルダを開く" Command="{Binding OpenFolderCommand}" />
         </WrapPanel>
 
-        <!-- ボーカルのない曲（インスト曲）は「その他」にまとめて3つで保存する -->
+        <!-- 6パートは「その他」からギターとピアノを分ける（別の AI モデルを初回だけ取得する） -->
         <WrapPanel Margin="0,8,0,0">
+            <TextBlock Text="細かさ" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <ComboBox x:Name="LayoutBox" ItemsSource="{Binding LayoutOptions}" SelectedItem="{Binding SelectedLayout}" MinWidth="160"
+                      IsEnabled="{Binding CanChangeLayout}"
+                      ToolTip.Tip="4パート：ドラム・ベース・その他・ボーカル。6パート：さらにギターとピアノを「その他」から分けます（初回だけ別の AI モデルを取得します。ストリングス・シンセ・管楽器などは「その他」に残ります）" />
+        </WrapPanel>
+
+        <!-- ボーカルのない曲（インスト曲）は「その他」にまとめて保存する -->
+        <WrapPanel Margin="0,4,0,0">
             <TextBlock Text="ボーカル" VerticalAlignment="Center" Margin="0,0,6,0" />
             <ComboBox x:Name="VocalModeBox" ItemsSource="{Binding VocalModeOptions}" SelectedItem="{Binding SelectedVocalMode}" MinWidth="160"
                       IsEnabled="{Binding CanChangeVocalMode}"
-                      ToolTip.Tip="自動判定：分離したあとボーカルがとても小さければ、その他にまとめて3つで保存します。なし：ボーカルのない曲として、ギターソロなどの主旋律もその他に入れて3つで保存します" />
+                      ToolTip.Tip="自動判定：分離したあとボーカルがとても小さければ、その他にまとめて保存します。なし：ボーカルのない曲として、ギターソロなどの主旋律もその他に入れて保存します" />
         </WrapPanel>
         <WrapPanel Margin="0,10,0,0">
-            <Button Content="分離する" Command="{Binding SeparateCommand}" IsDefault="True" FontWeight="Bold" ToolTip.Tip="ボーカル・ドラム・ベース・その他の4つ（ボーカルなしならドラム・ベース・その他の3つ）に分けて WAV で保存します" />
+            <Button Content="分離する" Command="{Binding SeparateCommand}" IsDefault="True" FontWeight="Bold" ToolTip.Tip="ボーカル・ドラム・ベース・その他の4つ（6パートならギター・ピアノも。ボーカルなしならボーカルを除く）に分けて WAV で保存します" />
             <Button Content="中止" Command="{Binding CancelCommand}" />
             <Button Content="AI モデルを取得" Command="{Binding DownloadModelCommand}" ToolTip.Tip="初回だけ必要です（分離するときにも自動で確認します）" />
         </WrapPanel>
@@ -87,6 +95,8 @@
                 <Button Content="今の聞こえ方で書き出す…" Command="{Binding ExportMixCommand}" ToolTip.Tip="ミュート・ソロ・音量を反映して1つの WAV にし、プレイリストに追加します（カラオケ用の伴奏など）" />
                 <Button x:Name="ConvertButton" Content="トラックに変換…" Click="OnConvertToTracks" IsEnabled="{Binding CanConvertToTracks}"
                         ToolTip.Tip="パートを音符（MIDI）などにして、シーケンサーのトラックとして追加します" />
+                <Button x:Name="SliceButton" Content="音を切り出す…" Click="OnSliceSamples" IsEnabled="{Binding CanSliceSamples}"
+                        ToolTip.Tip="パートから1音ずつ（キック・スネア・ベースの1音など）切り出して、サンプラーのパッドへ送ります" />
             </WrapPanel>
         </StackPanel>
     </StackPanel>

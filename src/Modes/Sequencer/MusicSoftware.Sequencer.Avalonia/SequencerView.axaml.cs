@@ -79,8 +79,13 @@ public partial class SequencerView : UserControl
             {
                 ApplyAudioLane(viewModel.IsAudioTrackSelected);
             }
+            else if (e.PropertyName == nameof(SequencerViewModel.ShowRackBelowRoll))
+            {
+                ApplyRack();
+            }
         };
         ApplyAudioLane(viewModel.IsAudioTrackSelected);
+        ApplyRack();
     }
 
     /// <summary>画面の状態</summary>
@@ -123,6 +128,21 @@ public partial class SequencerView : UserControl
     /// <summary>縦のスクロールバーの値を「いちばん上のノート」にする。</summary>
     public static int TopNoteFromScroll(double value) => 127 - (int)Math.Round(value);
 
+    /// <summary>ピアノロールの下のチャンネルラック：表示するときは保存した高さ、隠すときは仕切りごと畳む。</summary>
+    internal void ApplyRack()
+    {
+        bool show = ViewModel.ShowRackBelowRoll;
+        RollArea.RowDefinitions[2].Height = new GridLength(show ? ViewModel.RackHeight : 0);
+        RollArea.RowDefinitions[1].Height = new GridLength(show ? 4 : 0);
+        RackBelow.IsVisible = show;
+        RackSplitter.IsVisible = show;
+    }
+
+    /// <summary>仕切りを動かし終えたら、チャンネルラックの高さを設定に残す。</summary>
+    internal void SaveRackHeight() => ViewModel.RackHeight = RackBelow.Bounds.Height + RackBelow.Margin.Top;
+
+    private void OnRackSplitterDragCompleted(object? sender, VectorEventArgs e) => SaveRackHeight();
+
     /// <summary>トラックの設定を開き、OK なら反映する。トラックがなければ何もしない。</summary>
     internal async Task<bool> OpenTrackSettingsAsync(TrackViewModel? track)
     {
@@ -148,6 +168,7 @@ public partial class SequencerView : UserControl
         bool wasPlaying = ViewModel.IsPlaying;
         ViewModel.RefreshPosition();
         StepsView.UpdatePlayhead();
+        RackBelow.UpdatePlayhead();
         ViewModel.UpdateMixerMeters();
         if (ViewModel.IsPlaying)
         {

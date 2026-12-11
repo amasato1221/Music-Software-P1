@@ -65,7 +65,7 @@ public sealed class YtDlpService
 
         if (missing.Count > 0)
         {
-            return $"取り込みに必要なツール（{string.Join("・", missing)}）が見つかりません。アプリを入れ直してください。";
+            return $"取り込みに必要なツール（{string.Join("・", missing)}）が見つかりません。アプリを入れ直してください。ウイルス対策ソフトに消された場合は、先に許可してから入れ直してください。";
         }
 
         if (!_prepared)

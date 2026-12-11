@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using MusicSoftware.Player.Separation;
+using MusicSoftware.Player.Separation.Slicing;
 using MusicSoftware.Player.Separation.Transcription;
 
 namespace MusicSoftware.Player.Avalonia;
@@ -65,6 +66,34 @@ public partial class StemSeparationWindow : Window
             ConversionWindow = null;
         }
     }
+
+    /// <summary>開いている「音の切り出し」の窓（テスト用）</summary>
+    internal SampleSlicerWindow? SlicerWindow { get; private set; }
+
+    /// <summary>
+    /// 「音の切り出し」の窓を、閉じるまで操作できない形で開く。切り出せないとき（パートがない等）は開かない。
+    /// 閉じたら切り出しの部品を片付ける（試聴も止まる）。
+    /// </summary>
+    internal async Task SliceSamplesAsync()
+    {
+        using SampleSlicerViewModel? slicer = _viewModel?.CreateSampleSlicer();
+        if (slicer is null)
+        {
+            return;
+        }
+
+        SlicerWindow = new SampleSlicerWindow(slicer);
+        try
+        {
+            await SlicerWindow.ShowDialog(this);
+        }
+        finally
+        {
+            SlicerWindow = null;
+        }
+    }
+
+    private void OnSliceSamples(object? sender, RoutedEventArgs e) => _ = SliceSamplesAsync();
 
     private void OnUseSelectedTrack(object? sender, RoutedEventArgs e) => UseSelectedTrack();
 

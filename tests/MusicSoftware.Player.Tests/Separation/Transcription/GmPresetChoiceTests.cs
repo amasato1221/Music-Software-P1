@@ -15,8 +15,11 @@ public sealed class GmPresetChoiceTests
     [Fact]
     public void 最初から入っている設定の_GMの音色番号()
     {
-        Assert.Equal([33, 0, 52], PitchedProfile.BuiltIn.Select(p => p.GmProgram));
-        Assert.Equal(["GM: エレキベース(指)", "GM: アコースティックピアノ", "GM: コーラス(アー)"], PitchedProfile.BuiltIn.Select(p => p.GmPreset));
+        Assert.Equal([33, 0, 52, 27, 0], PitchedProfile.BuiltIn.Select(p => p.GmProgram));
+        Assert.Equal(
+            ["GM: エレキベース(指)", "GM: アコースティックピアノ", "GM: コーラス(アー)", "GM: クリーンギター", "GM: アコースティックピアノ"],
+            PitchedProfile.BuiltIn.Select(p => p.GmPreset));
+        Assert.Equal([StemKind.Bass, StemKind.Other, StemKind.Vocals, StemKind.Guitar, StemKind.Piano], PitchedProfile.BuiltIn.Select(p => p.DefaultStem));
         Assert.Equal("GMドラム: スタンダード", DrumStemConverter.GmDrumKit);
     }
 

@@ -9,6 +9,9 @@ public sealed class StemSeparationSettings
     /// <summary>ボーカルの扱い（自動判定・あり・なし）。前回選んだものを次も使う。</summary>
     public StemVocalMode VocalMode { get; set; } = StemVocalMode.Auto;
 
+    /// <summary>分ける細かさ（4パート・6パート）。前回選んだものを次も使う。</summary>
+    public StemLayout Layout { get; set; } = StemLayout.Four;
+
     /// <summary>トラックに変換するときに音符を揃えるグリッド（拍。0 は揃えない）</summary>
     public double TrackGridBeats { get; set; } = 0.25;
 

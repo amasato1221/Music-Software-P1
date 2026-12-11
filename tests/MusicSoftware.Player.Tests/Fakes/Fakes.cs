@@ -82,6 +82,7 @@ public sealed class FakeDialogs : IDialogService
     public bool ConfirmResult { get; set; } = true;
     public List<string> Errors { get; } = new();
     public int ConfirmCount { get; private set; }
+    public List<string> ConfirmMessages { get; } = new();
     public List<string> OpenFilters { get; } = new();
 
     public IReadOnlyList<string> OpenFiles(string title, string filter, bool multiselect)
@@ -96,6 +97,7 @@ public sealed class FakeDialogs : IDialogService
     public bool Confirm(string title, string message)
     {
         ConfirmCount++;
+        ConfirmMessages.Add(message);
         return ConfirmResult;
     }
 

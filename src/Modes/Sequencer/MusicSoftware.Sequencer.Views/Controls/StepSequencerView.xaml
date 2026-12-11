@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
              xmlns:c="clr-namespace:MusicSoftware.Sequencer.Views.Controls">
-    <!-- ステップ入力（1行＝1トラック）。DataContext は SequencerViewModel。横スクロールは使わず、ステップの幅を画面に合わせる -->
+    <!-- チャンネルラック（ステップ入力。1行＝1トラック）。DataContext は SequencerViewModel。横スクロールは使わず、ステップの幅を画面に合わせる。
+         「チャンネルラック」表示とピアノロールの下の2か所で同じものを使う -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <!-- ステップのボタン：オン＝アクセント色、オフ＝拍ごとに明るさを変えた暗い灰色 -->
@@ -14,13 +15,17 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Face" CornerRadius="2" Background="{x:Static t:ThemeBrushes.Control}" BorderBrush="{x:Static t:ThemeBrushes.Border}" BorderThickness="1" />
+                        <Grid>
+                            <Border x:Name="Face" CornerRadius="2" Background="{x:Static t:ThemeBrushes.Control}" BorderBrush="{x:Static t:ThemeBrushes.Border}" BorderThickness="1" />
+                            <!-- オンのステップ：強さが強いほど濃いアクセント色 -->
+                            <Border x:Name="Lit" CornerRadius="2" Background="{x:Static t:ThemeBrushes.Accent}" Opacity="{Binding Level}" Visibility="Collapsed" />
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <DataTrigger Binding="{Binding IsShaded}" Value="True">
                                 <Setter TargetName="Face" Property="Background" Value="{x:Static t:ThemeBrushes.SurfaceRaised}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsOn}" Value="True">
-                                <Setter TargetName="Face" Property="Background" Value="{x:Static t:ThemeBrushes.Accent}" />
+                                <Setter TargetName="Lit" Property="Visibility" Value="Visible" />
                                 <Setter TargetName="Face" Property="BorderBrush" Value="{x:Static t:ThemeBrushes.Accent}" />
                             </DataTrigger>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -44,7 +49,12 @@
             <Button Content="◀" Command="{Binding Steps.PreviousPageCommand}" Margin="2" Padding="8,3" ToolTip="前の小節へ" />
             <TextBlock Text="{Binding Steps.PageText}" VerticalAlignment="Center" MinWidth="80" TextAlignment="Center" />
             <Button Content="▶" Command="{Binding Steps.NextPageCommand}" Margin="2" Padding="8,3" ToolTip="次の小節へ" />
-            <TextBlock Text="マス目をクリックでオン・オフ。名前をクリックでピアノロールを開く（右クリックで削除）" Foreground="{x:Static t:ThemeBrushes.TextDim}"
+            <TextBlock Text="スイング" VerticalAlignment="Center" Margin="12,0,3,0" />
+            <Slider x:Name="SwingSlider" Minimum="0" Maximum="100" Value="{Binding Swing, Delay=150}" Width="80" VerticalAlignment="Center"
+                    IsSnapToTickEnabled="True" TickFrequency="1"
+                    ToolTip="ステップ入力の行の裏の16分音符を遅らせてハネさせる（0%＝まっすぐ、約67%＝3連、100%＝付点）" />
+            <TextBlock Text="{Binding Swing, StringFormat={}{0}%}" VerticalAlignment="Center" MinWidth="34" Margin="3,0,0,0" />
+            <TextBlock Text="マス目をクリックでオン・オフ、ホイールで強さ。名前をクリックでピアノロール（右クリックで並べ替え・削除）" Foreground="{x:Static t:ThemeBrushes.TextDim}"
                        VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
         </WrapPanel>
 
@@ -58,18 +68,37 @@
                                     <ColumnDefinition Width="{x:Static c:StepSequencerView.HeaderWidthLength}" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <!-- 行の頭：ミュート・ソロ・音量・パン・名前 -->
+                                <!-- 行の頭：選択中の印・ミュート・ソロ・音量・パン・ミキサーの行き先・名前 -->
                                 <DockPanel Grid.Column="0" Margin="0,0,4,0">
+                                    <Border DockPanel.Dock="Left" Width="4" Margin="0,3,3,3" CornerRadius="2" ToolTip="選択中のトラック（ピアノロールで編集中）">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Control}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                        <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Accent}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                    </Border>
                                     <ToggleButton DockPanel.Dock="Left" Content="M" Style="{StaticResource Theme.MuteToggle}" IsChecked="{Binding Track.Mute}" ToolTip="ミュート" Margin="0,2" />
                                     <ToggleButton DockPanel.Dock="Left" Content="S" Style="{StaticResource Theme.SoloToggle}" IsChecked="{Binding Track.Solo}" ToolTip="ソロ" Margin="2,2" />
                                     <Slider DockPanel.Dock="Left" Minimum="0" Maximum="1" Value="{Binding Track.Volume}" Width="52" VerticalAlignment="Center"
                                             ToolTip="音量" />
                                     <Slider DockPanel.Dock="Left" Minimum="0" Maximum="1" Value="{Binding Track.Pan}" Width="38" VerticalAlignment="Center"
                                             Margin="4,0" ToolTip="パン（左～右）" />
+                                    <Border DockPanel.Dock="Left" Width="34" Margin="0,3,4,3" CornerRadius="2" Background="{x:Static t:ThemeBrushes.LcdBackground}"
+                                            ToolTip="{Binding RouteToolTip}">
+                                        <TextBlock Text="{Binding RouteText}" Foreground="{x:Static t:ThemeBrushes.LcdText}" FontSize="10"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0" />
+                                    </Border>
                                     <Button Click="OnRowNameClick" HorizontalContentAlignment="Left" Padding="4,0" ToolTip="{Binding SoundText}">
                                         <Button.ContextMenu>
                                             <ContextMenu>
                                                 <MenuItem Header="ピアノロールで開く" Click="OnRowNameClick" />
+                                                <MenuItem Header="上へ移動" Command="{Binding MoveUpCommand}" />
+                                                <MenuItem Header="下へ移動" Command="{Binding MoveDownCommand}" />
                                                 <MenuItem Header="この行（トラック）を削除" Click="OnRemoveRowClick" />
                                             </ContextMenu>
                                         </Button.ContextMenu>
@@ -86,7 +115,8 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Button Style="{StaticResource StepButton}" Command="{Binding ToggleCommand}" />
+                                            <Button Style="{StaticResource StepButton}" Command="{Binding ToggleCommand}" ToolTip="{Binding ToolTip}"
+                                                    MouseWheel="OnStepWheel" />
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>

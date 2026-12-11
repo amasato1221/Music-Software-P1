@@ -228,6 +228,9 @@ public sealed class SeparationFixture
     public List<(string From, string To)> Moves { get; } = new();
     public List<string> Opened { get; } = new();
     public List<string> OpenedModels { get; } = new();
+
+    /// <summary>モデルを開くときに期待したパート数（OpenedModels と同じ順）</summary>
+    public List<int> OpenedModelStems { get; } = new();
     public List<IAudioDecoder> Decoders { get; } = new();
 
     /// <summary>分離元の曲として開くデコーダーを作る処理（パス → デコーダー）</summary>
@@ -270,6 +273,7 @@ public sealed class SeparationFixture
         OpenModel = (path, stems) =>
         {
             OpenedModels.Add(path);
+            OpenedModelStems.Add(stems);
             return ModelFactory(path);
         },
         CreateHttpClient = () => new HttpClient(Http ?? throw new InvalidOperationException("Http が未設定")),
@@ -326,6 +330,12 @@ public sealed class SeparationFixture
 
     /// <summary>モデルを取得済みにする</summary>
     public void InstallModel() => Files[ModelPath] = new byte[] { 1 };
+
+    /// <summary>6パート版のモデルの場所</summary>
+    public string SixModelPath => Path.Combine(ModelFolder, StemModelInfo.SixFileName);
+
+    /// <summary>6パート版のモデルを取得済みにする</summary>
+    public void InstallSixModel() => Files[SixModelPath] = new byte[] { 1 };
 
     /// <summary>分離元の曲（44.1kHz ステレオ、frames フレーム、左=i/1000、右=-i/1000）を登録する</summary>
     public void AddSong(string path, int frames, TimeSpan? reportedLength = null)

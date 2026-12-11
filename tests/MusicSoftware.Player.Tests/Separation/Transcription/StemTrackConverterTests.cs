@@ -22,7 +22,7 @@ public sealed class StemTrackConverterTests
     public void 最初から入っている方法と_パートごとの既定()
     {
         var registry = StemTrackConverterRegistry.CreateDefault(Services([]));
-        Assert.Equal(["drum-notes", "bass-notes", "keys-notes", "melody-notes", "audio"], registry.All.Select(c => c.Id));
+        Assert.Equal(["drum-notes", "bass-notes", "keys-notes", "melody-notes", "guitar-notes", "piano-notes", "audio"], registry.All.Select(c => c.Id));
 
         // 音声トラックを受け取れない受け取り先なら「音声のまま」は出ない
         Func<TrackImportKind, bool> notesOnly = k => k == TrackImportKind.Notes;
@@ -30,11 +30,14 @@ public sealed class StemTrackConverterTests
         Assert.Equal("bass-notes", registry.ForStem(StemKind.Bass, notesOnly)[0].Id);
         Assert.Equal("keys-notes", registry.ForStem(StemKind.Other, notesOnly)[0].Id);
         Assert.Equal("melody-notes", registry.ForStem(StemKind.Vocals, notesOnly)[0].Id);
+        Assert.Equal("guitar-notes", registry.ForStem(StemKind.Guitar, notesOnly)[0].Id);
+        Assert.Equal("piano-notes", registry.ForStem(StemKind.Piano, notesOnly)[0].Id);
         Assert.DoesNotContain(registry.ForStem(StemKind.Vocals, notesOnly), c => c.Id == "audio");
         // 音声トラックを受け取れるなら、ボーカルは声のまま（音声）が先頭で、次にメロディ
-        Assert.Equal(["audio", "melody-notes", "drum-notes", "bass-notes", "keys-notes"], registry.ForStem(StemKind.Vocals, _ => true).Select(c => c.Id));
+        Assert.Equal(["audio", "melody-notes", "drum-notes", "bass-notes", "keys-notes", "guitar-notes", "piano-notes"], registry.ForStem(StemKind.Vocals, _ => true).Select(c => c.Id));
         // ほかのパートでは音声のままは既定ではなく、登録順の最後
-        Assert.Equal(["bass-notes", "drum-notes", "keys-notes", "melody-notes", "audio"], registry.ForStem(StemKind.Bass, _ => true).Select(c => c.Id));
+        Assert.Equal(["bass-notes", "drum-notes", "keys-notes", "melody-notes", "guitar-notes", "piano-notes", "audio"], registry.ForStem(StemKind.Bass, _ => true).Select(c => c.Id));
+        Assert.Equal(["piano-notes", "drum-notes", "bass-notes", "keys-notes", "melody-notes", "guitar-notes", "audio"], registry.ForStem(StemKind.Piano, _ => true).Select(c => c.Id));
         Assert.Empty(registry.ForStem(StemKind.Vocals, _ => false));
 
         Assert.Equal("audio", registry.Find("audio")!.Id);

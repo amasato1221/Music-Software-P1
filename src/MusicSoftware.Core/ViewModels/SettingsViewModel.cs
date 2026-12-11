@@ -146,11 +146,13 @@ public sealed class SettingsViewModel : ObservableObject
     /// <summary>MIDI 入力の設定が変わったか</summary>
     public bool MidiChanged => SelectedMidi.Id != _original.MidiInputDevice;
 
-    /// <summary>画面の内容を反映した新しい設定を作る（ウィンドウ位置などは元の値を引き継ぐ）。</summary>
+    /// <summary>画面の内容を反映した新しい設定を作る（ウィンドウ位置・画面の配置などは元の値を引き継ぐ）。</summary>
     public AppSettings ToSettings() => new()
     {
         LastModeId = _original.LastModeId,
         Window = _original.Window,
+        DockLayout = _original.DockLayout,
+        DockLayoutVersion = _original.DockLayoutVersion,
         OutputDeviceId = SelectedOutput.Id,
         BufferMs = BufferMs,
         MidiInputDevice = SelectedMidi.Id,

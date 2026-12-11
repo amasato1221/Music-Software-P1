@@ -172,3 +172,50 @@ public class UiScaleTests
         throw new DirectoryNotFoundException("MusicSoftware.slnx が見つかりません。");
     }
 }
+
+/// <summary>設定画面で OK を押しても、画面の配置（DockLayout）の保存値を消さない。</summary>
+public class SettingsKeepsDockLayoutTests
+{
+    [Fact]
+    public void ToSettings_画面の配置と形式の版を引き継ぐ()
+    {
+        var current = new AppSettings { DockLayout = "<Layout>配置</Layout>", DockLayoutVersion = 3 };
+        AppSettings updated = new SettingsViewModel(current, Array.Empty<DeviceChoice>(), Array.Empty<string>()).ToSettings();
+        Assert.Equal("<Layout>配置</Layout>", updated.DockLayout);
+        Assert.Equal(3, updated.DockLayoutVersion);
+    }
+}
+
+/// <summary>設定画面で扱わない項目は、AppSettings に項目が増えてもすべて引き継ぐ（引き継ぎ漏れの再発防止）。</summary>
+public class SettingsCopiesAllPropertiesTests
+{
+    [Fact]
+    public void ToSettings_画面で扱わない項目はすべて元の値()
+    {
+        var current = new AppSettings
+        {
+            LastModeId = "sequencer",
+            Window = new WindowPlacement { Width = 900 },
+            DockLayout = "<Layout />",
+            DockLayoutVersion = 7,
+            LastSeenVersion = "0.13.0",
+            WelcomeShown = true,
+            KeyBindings = new Dictionary<string, string> { ["a"] = "Ctrl+A" },
+            MidiBindings = new Dictionary<string, string> { ["b"] = "CC:0:1" },
+            PhoneImportKey = "合言葉",
+        };
+        AppSettings updated = new SettingsViewModel(current, Array.Empty<DeviceChoice>(), Array.Empty<string>()).ToSettings();
+
+        // 設定画面で編集する項目（ここにないものは引き継がれていなければならない）
+        string[] edited =
+        {
+            nameof(AppSettings.OutputDeviceId), nameof(AppSettings.BufferMs), nameof(AppSettings.MidiInputDevice),
+            nameof(AppSettings.AutoUpdate), nameof(AppSettings.UpdateChannel), nameof(AppSettings.SendCrashReports),
+            nameof(AppSettings.PhoneImportDestination), nameof(AppSettings.PhoneImportAlwaysOn), nameof(AppSettings.UiScalePercent),
+        };
+        foreach (System.Reflection.PropertyInfo p in typeof(AppSettings).GetProperties().Where(p => p.CanWrite && !edited.Contains(p.Name)))
+        {
+            Assert.True(Equals(p.GetValue(current), p.GetValue(updated)), $"{p.Name} が引き継がれていません");
+        }
+    }
+}

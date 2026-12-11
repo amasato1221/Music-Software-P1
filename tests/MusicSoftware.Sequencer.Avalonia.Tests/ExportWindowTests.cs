@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Sequencer.Export;
 using MusicSoftware.Sequencer.ViewModels;
 
@@ -33,6 +34,10 @@ public class ExportWindowTests
         Assert.Same(mac.Formats[0], mac.Format);
         Assert.Equal(mac.Formats.Count - 1, ((IEnumerable<object>)window.FindControl<ComboBox>("FormatBox")!.ItemsSource!).Count());
         Assert.True(mac.CanExport);
+        // 理由と代わりの形式の注記を出す（Issue #124）
+        TextBlock note = window.FindControl<TextBlock>("Mp3Note")!;
+        Assert.True(note.IsVisible);
+        Assert.Equal(PlatformLimitNotice.Mp3Export, note.Text);
 
         // MP3 ありの環境：MP3 のまま、ビットレートの行を出す
         ExportDialogViewModel win = Dialog(nameof(AudioFormat.Mp3), true);
@@ -40,6 +45,7 @@ public class ExportWindowTests
         window2.Show();
         Assert.True(win.IsMp3);
         Assert.True(window2.FindControl<WrapPanel>("BitrateRow")!.IsVisible);
+        Assert.False(window2.FindControl<TextBlock>("Mp3Note")!.IsVisible);
         window2.Close();
 
         // MP3 以外の設定はそのまま

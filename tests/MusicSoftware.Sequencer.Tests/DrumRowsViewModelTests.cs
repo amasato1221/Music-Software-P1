@@ -87,7 +87,7 @@ public sealed class DrumRowsViewModelTests : IDisposable
         }
 
         Assert.False(Vm.AddDrumRow(DrumLibrary.DefaultKitPreset, Sound(36)));
-        Assert.Contains("トラックは 16 個までです。", _env.Status.Messages);
+        Assert.Contains("トラックは 32 個までです。", _env.Status.Messages);
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public sealed class DrumRowsViewModelTests : IDisposable
         string b = DrumTestUtil.WriteWav(_dir.File("b.wav"), value: 0.1f);
         _env.Dialogs.OpenResults.Enqueue(new[] { a, b });
         Assert.Equal(1, Vm.AddSoundFileRows());
-        Assert.Contains("トラックは 16 個までです。", _env.Status.Messages);
+        Assert.Contains("トラックは 32 個までです。", _env.Status.Messages);
     }
 
     [Fact]

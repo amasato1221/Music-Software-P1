@@ -10,7 +10,7 @@ namespace MusicSoftware.Recorder.Avalonia;
 /// <summary>
 /// 録音・エフェクトモードのロジックと Avalonia 版の画面を作る（WPF 版の RecorderModeViewFactory と同じ役割）。
 /// ごみ箱・MP3 変換・各種形式の読み込みは ModeContext の OS ごとの実装をロジックへ渡す。
-/// VST3 は Mac では使えないため、ロジック側の IsVst3Available が false になり画面に出ない。
+/// VST3 は Mac では使えないため、ロジック側の IsVst3Available が false になり、画面の欄は灰色で理由を添えて出る。
 /// </summary>
 public sealed class RecorderModeViewFactory : IModeViewFactory
 {

@@ -1,0 +1,52 @@
+/* 説明書（PDF）の見た目。A4 縦に印刷する。アプリの配色（暗い灰色＋水色）に合わせた見出しの色にする */
+@page { size: A4; margin: 16mm 15mm 18mm 15mm; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body {
+  font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans JP", sans-serif;
+  font-size: 10.5pt; line-height: 1.7; color: #1d2330; margin: 0;
+}
+/* 表紙 */
+.cover { height: 250mm; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  background: linear-gradient(160deg, #111322 0%, #1d2440 70%, #12304a 100%); color: #fff; border-radius: 6mm; break-after: page; }
+.cover-icon svg { width: 46mm; height: 46mm; }
+.cover-title { font-size: 30pt; font-weight: 700; margin: 10mm 0 2mm; letter-spacing: 0.04em; }
+.cover-sub { font-size: 18pt; margin: 0 0 12mm; color: #7fe7ff; }
+.cover-meta { font-size: 11pt; color: #c9d1e6; margin: 0 0 14mm; }
+.cover-note { font-size: 10pt; color: #c9d1e6; max-width: 130mm; }
+/* 目次 */
+.toc { break-after: page; }
+.toc ol { list-style: none; padding: 0; margin: 0; }
+.toc li { padding: 1.2mm 0; border-bottom: 1px dotted #c8cfdc; }
+.toc li.toc-1 { font-weight: 700; margin-top: 3mm; border-bottom: 1px solid #9aa6bd; }
+.toc li.toc-2 { padding-left: 8mm; font-size: 10pt; }
+.toc a { color: inherit; text-decoration: none; }
+/* 見出し */
+h1 { font-size: 19pt; color: #fff; background: #1f2a44; border-left: 3mm solid #19c3e6; padding: 3mm 5mm; margin: 0 0 6mm; border-radius: 1.5mm; }
+main h1 { break-before: page; }
+h2 { font-size: 13.5pt; color: #12304a; border-bottom: 0.6mm solid #19c3e6; padding-bottom: 1mm; margin: 7mm 0 3mm; break-after: avoid; }
+h3 { font-size: 11.5pt; color: #12304a; margin: 5mm 0 2mm; break-after: avoid; }
+p { margin: 0 0 3mm; }
+ul, ol { margin: 0 0 3mm; padding-left: 7mm; }
+li { margin: 0.8mm 0; }
+strong { color: #0b5e78; }
+code { font-family: "Consolas", "Menlo", monospace; background: #eef2f8; border: 1px solid #d5dcea; border-radius: 1mm; padding: 0 1mm; font-size: 9.5pt; word-break: break-all; }
+a { color: #0b6e8f; }
+table { border-collapse: collapse; width: 100%; margin: 2mm 0 4mm; font-size: 9.5pt; break-inside: avoid; }
+th, td { border: 1px solid #c2cad8; padding: 1.5mm 2.5mm; vertical-align: top; text-align: left; }
+th { background: #e7edf6; }
+blockquote { margin: 0 0 4mm; padding: 2.5mm 4mm; background: #fff7e0; border-left: 1.5mm solid #f0b429; border-radius: 1mm; }
+blockquote p:last-child { margin-bottom: 0; }
+/* 画面写真と番号の枠 */
+/* 左に番号がはみ出す分（ページの余白の外は印刷されない）をあける */
+figure.shot { margin: 6mm 0 5mm; padding-left: 4.5mm; break-inside: avoid; }
+/* 番号は枠の左上の外側に出すので、写真の外にはみ出してよい（overflow は隠さない） */
+.shot-frame { position: relative; width: 100%; border: 1px solid #3a4157; border-radius: 1.5mm; box-shadow: 0 1mm 3mm rgba(0,0,0,0.25); }
+.shot-frame img { display: block; width: 100%; height: 100%; border-radius: 1.5mm; }
+.mark-box { position: absolute; border: 0.7mm solid #ff4fd8; border-radius: 1mm; box-shadow: 0 0 0 0.4mm rgba(255,255,255,0.7); }
+.mark-num { position: absolute; z-index: 2; transform: translate(-75%, -75%); width: 6mm; height: 6mm; border-radius: 50%; background: #ff4fd8; color: #fff;
+  font-weight: 700; font-size: 9pt; line-height: 6mm; text-align: center; box-shadow: 0 0 0 0.5mm #fff; }
+figcaption { font-size: 9pt; color: #5a6478; text-align: center; margin-top: 1.5mm; }
+ol.legend { list-style: none; padding: 0; margin: 2mm 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1mm 6mm; font-size: 9.5pt; }
+ol.legend .num { display: inline-block; width: 5mm; height: 5mm; border-radius: 50%; background: #ff4fd8; color: #fff; font-weight: 700;
+  font-size: 8pt; line-height: 5mm; text-align: center; margin-right: 2mm; }

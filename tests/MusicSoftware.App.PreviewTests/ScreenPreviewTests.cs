@@ -30,6 +30,7 @@ namespace MusicSoftware.App.PreviewTests;
 
 /// <summary>
 /// 本物のメイン画面を作り、7つのモードとシーケンサーのミキサーを描いて PNG に保存する（見た目の確認用）。
+/// 同じ PNG を Windows 版の説明書（PDF）の画面写真にも使う。部品の位置を同じ名前の .json に書く（docs/02_詳細設計書.md 2.21）。
 /// 部品の作り方は App.OnStartup と同じ。音声・MIDI の機器は開かない。
 /// </summary>
 public class ScreenPreviewTests
@@ -289,6 +290,16 @@ public class ScreenPreviewTests
         guide.Close();
         Pump();
 
+        // 設定の画面（説明書に載せる。デバイスは偽物の一覧）
+        _step = "設定の表示";
+        var settingsVm = new SettingsViewModel(shell.AppSettings, new[] { new DeviceChoice(null, "既定のデバイス") }, Array.Empty<string>());
+        var settingsWindow = new SettingsWindow(settingsVm) { ShowActivated = false, Owner = window };
+        settingsWindow.Show();
+        Pump();
+        Save(settingsWindow, "15_設定.png");
+        settingsWindow.Close();
+        Pump();
+
         // 機能ツアー（コーチマーク）：最後まで進め、どの場所も部品を囲めることを確かめる。最初とシーケンサーの場所を画像にする
         _step = "機能ツアーの表示";
         if (shell.Modes[seq].ViewModel is SequencerViewModel seqVm)
@@ -410,8 +421,32 @@ public class ScreenPreviewTests
         Directory.CreateDirectory(OutputDir);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using FileStream stream = File.Create(Path.Combine(OutputDir, fileName));
-        encoder.Save(stream);
+        using (FileStream stream = File.Create(Path.Combine(OutputDir, fileName)))
+        {
+            encoder.Save(stream);
+        }
+
+        SaveTargets(visual, Path.Combine(OutputDir, Path.ChangeExtension(fileName, ".json")), bitmap.PixelWidth, bitmap.PixelHeight);
+    }
+
+    /// <summary>
+    /// 機能ツアーの目印（CoachMark.Id）の付いた部品の位置を json に書く（説明書の PDF で番号の枠を描くため。docs/02_詳細設計書.md 2.21）。
+    /// 位置は写真（窓の中身）の左上からの px。写っていない目印は書かない。
+    /// </summary>
+    private static void SaveTargets(FrameworkElement root, string path, int width, int height)
+    {
+        var targets = new SortedDictionary<string, object>(StringComparer.Ordinal);
+        foreach (string id in typeof(MusicSoftware.Core.Help.TourTargets).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => (string)f.GetRawConstantValue()!))
+        {
+            if (MusicSoftware.Shared.Wpf.Controls.CoachMark.Find(root, id) is { } element && element.IsDescendantOf(root))
+            {
+                Point p = element.TransformToAncestor(root).Transform(new Point(0, 0));
+                targets[id] = new { x = Math.Round(p.X, 1), y = Math.Round(p.Y, 1), width = Math.Round(element.ActualWidth, 1), height = Math.Round(element.ActualHeight, 1) };
+            }
+        }
+
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new { width, height, targets }));
     }
 
     private static string Safe(string name)

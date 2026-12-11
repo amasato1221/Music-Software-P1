@@ -24,6 +24,8 @@
     <!-- 生楽器の音源（SoundFont）を鳴らす。MIT ライセンス -->
     <PackageVersion Include="MeltySynth" Version="2.4.1" />
     <PackageVersion Include="QRCoder" Version="1.9.0" />
+    <!-- 説明書（PDF）を作る道具 tools/ManualBuilder で Markdown を HTML にする -->
+    <PackageVersion Include="Markdig" Version="1.6.0" />
     <!-- 画面の自由配置（ドッキング・分離・タブ化）。MS-PL ライセンス -->
     <PackageVersion Include="Dirkster.AvalonDock" Version="4.72.1" />
     <PackageVersion Include="Dirkster.AvalonDock.Themes.VS2013" Version="4.72.1" />

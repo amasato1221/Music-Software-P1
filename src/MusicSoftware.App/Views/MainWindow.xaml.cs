@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -79,6 +80,7 @@ public partial class MainWindow : Window
         shell.ReleaseNotesRequested += (_, _) => new ReleaseNotesWindow(shell) { Owner = this }.ShowDialog();
         shell.ChangelogRequested += (_, _) => new ChangelogWindow("更新履歴", shell.Changelog) { Owner = this }.ShowDialog();
         shell.UserGuideRequested += (_, _) => new UserGuideWindow(shell.UserGuide, shell.UserGuideStartIndex) { Owner = this }.ShowDialog();
+        shell.ManualRequested += (_, _) => OpenManual();
         shell.WelcomeRequested += (_, _) => new WelcomeWindow(shell) { Owner = this }.ShowDialog();
         shell.TourRequested += (_, _) => _ = RunTourAsync();
         shell.ExitRequested += (_, _) => Close();
@@ -634,6 +636,18 @@ public partial class MainWindow : Window
             return null;
         }
     }
+
+    /// <summary>
+    /// アプリに同梱した説明書（PDF）を既定のアプリ（Edge など）で開く。なければリリースのページを案内する（UserManual）。
+    /// </summary>
+    private void OpenManual() => UserManual.Open(
+        AppContext.BaseDirectory,
+        System.IO.File.Exists,
+        path =>
+        {
+            using Process? _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        },
+        (title, message) => MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Information));
 
     private void OpenSettings()
     {

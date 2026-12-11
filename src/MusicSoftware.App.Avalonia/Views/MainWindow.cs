@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -155,6 +156,7 @@ public sealed class MainWindow : Window
         shell.ReleaseNotesRequested += (_, _) => _ = new ReleaseNotesWindow(shell).ShowDialog<bool>(this);
         shell.ChangelogRequested += (_, _) => _ = new ChangelogWindow("更新履歴", shell.Changelog).ShowDialog<bool>(this);
         shell.UserGuideRequested += (_, _) => _ = new UserGuideWindow(shell.UserGuide, shell.UserGuideStartIndex).ShowDialog<bool>(this);
+        shell.ManualRequested += (_, _) => OpenManual();
         shell.WelcomeRequested += (_, _) => _ = new WelcomeWindow(shell).ShowDialog<bool>(this);
         shell.TourRequested += (_, _) => _ = RunTourAsync();
         shell.ExitRequested += (_, _) => Close();
@@ -661,6 +663,9 @@ public sealed class MainWindow : Window
         var guide = new MenuItem { Header = "使い方(_G)…", Command = _shell.ShowUserGuideCommand };
         ToolTip.SetTip(guide, "モードごとの操作の説明を読みます（今のモードのページから開きます）");
         help.Items.Add(guide);
+        ManualMenuItem = new MenuItem { Header = "説明書（PDF）(_M)…", Command = _shell.OpenManualCommand };
+        ToolTip.SetTip(ManualMenuItem, "画面の写真付きの説明書（PDF）を開きます（インストール・各モードの使い方・困ったとき）");
+        help.Items.Add(ManualMenuItem);
         var welcome = new MenuItem { Header = "ようこそ画面(_W)…", Command = _shell.ShowWelcomeCommand };
         ToolTip.SetTip(welcome, "初回起動のときの案内を開きます（やりたいことからモードを開く・サンプル曲を開く）");
         help.Items.Add(welcome);
@@ -958,6 +963,21 @@ public sealed class MainWindow : Window
             CaptureScreenshot());
         await new FeedbackWindow(vm).ShowDialog<bool>(this);
     }
+
+    /// <summary>「ヘルプ → 説明書（PDF）」の項目</summary>
+    internal MenuItem ManualMenuItem { get; private set; } = null!;
+
+    /// <summary>
+    /// アプリに同梱した説明書（PDF）を OS の既定のアプリ（Mac はプレビュー）で開く。なければリリースのページを案内する（UserManual）。
+    /// </summary>
+    internal UserManualOpenResult OpenManual() => UserManual.Open(
+        AppContext.BaseDirectory,
+        File.Exists,
+        path =>
+        {
+            using Process? _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        },
+        (title, message) => _ = MessageWindow.ShowAsync(this, title, message, MessageKind.Information));
 
     /// <summary>このウィンドウの中身を PNG にする（大きさがない・撮れなければ null）。ほかのアプリやデスクトップは写らない。</summary>
     internal byte[]? CaptureScreenshot() => Capture(this, Bounds.Size, RenderScaling, _services.Logger);

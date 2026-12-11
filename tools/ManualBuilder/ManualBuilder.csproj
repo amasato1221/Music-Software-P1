@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    新規ユーザー向けの説明書（PDF）を作る道具（docs/02_詳細設計書.md 2.21）。
+    docs/説明書/*.md（原稿）と画面写真から HTML を作り、Chrome（または Chromium）で PDF に印刷する。
+    リリース（.github/workflows/release.yml）で Windows 版・Mac 版を毎回作り直し、アプリに同梱する。
+    使い方は docs/説明書/README.md を参照。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>MusicSoftware.ManualBuilder</RootNamespace>
+    <AssemblyName>ManualBuilder</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Markdig" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="manual.css" LogicalName="manual.css" />
+    <InternalsVisibleTo Include="MusicSoftware.ManualBuilder.Tests" />
+  </ItemGroup>
+</Project>

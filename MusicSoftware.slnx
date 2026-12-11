@@ -69,5 +69,9 @@
     <Project Path="tests/MusicSoftware.App.PreviewTests/MusicSoftware.App.PreviewTests.csproj" />
     <Project Path="tests/MusicSoftware.Synth.Avalonia.Tests/MusicSoftware.Synth.Avalonia.Tests.csproj" />
     <Project Path="tests/MusicSoftware.Synth.Tests/MusicSoftware.Synth.Tests.csproj" />
+    <Project Path="tests/MusicSoftware.ManualBuilder.Tests/MusicSoftware.ManualBuilder.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/ManualBuilder/ManualBuilder.csproj" />
   </Folder>
 </Solution>

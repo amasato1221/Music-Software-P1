@@ -7,7 +7,7 @@ using MusicSoftware.Core.Modes;
 namespace MusicSoftware.AudioEdit;
 
 /// <summary>オーディオ編集モード本体。試聴用の再生器を共通ミキサーへつなぐ。</summary>
-public sealed class AudioEditModeModule : IModeModule
+public sealed class AudioEditModeModule : IModeModule, IUnsavedChangesMode
 {
     private readonly IDisposable? _output;
     private bool _disposed;
@@ -70,7 +70,13 @@ public sealed class AudioEditModeModule : IModeModule
     public bool HandleKey(KeyInput key) => AudioEditViewModel.HandleKey(key);
 
     /// <inheritdoc />
-    public Task<bool> CanCloseAsync() => Task.FromResult(AudioEditViewModel.ConfirmClose());
+    public Task<bool> CanCloseAsync() => AudioEditViewModel.ConfirmSaveChangesAsync();
+
+    /// <inheritdoc />
+    public string? UnsavedName => AudioEditViewModel.UnsavedName;
+
+    /// <inheritdoc />
+    public Task<bool> SaveChangesAsync() => AudioEditViewModel.SaveAsAsync();
 
     /// <inheritdoc />
     public void SaveState()

@@ -18,7 +18,7 @@ namespace MusicSoftware.Sampler;
 /// <see cref="IAssetProvider"/> と <see cref="IAssetLoadTarget"/> も実装しているため、
 /// 素材ブラウザにキットの一覧を知らせ、素材ブラウザからキット・音声ファイルを読み込める。
 /// </summary>
-public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizerFactory, IAssetProvider, IAssetLoadTarget, IAudioImportTarget
+public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizerFactory, IAssetProvider, IAssetLoadTarget, IAudioImportTarget, IUnsavedChangesMode
 {
     private readonly ModeContext _context;
     private readonly KitRepository _kits;
@@ -108,7 +108,13 @@ public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizer
     public bool HandleKey(KeyInput key) => SamplerViewModel.HandleKey(key);
 
     /// <inheritdoc />
-    public Task<bool> CanCloseAsync() => Task.FromResult(SamplerViewModel.ConfirmClose());
+    public Task<bool> CanCloseAsync() => Task.FromResult(SamplerViewModel.ConfirmSaveChanges());
+
+    /// <inheritdoc />
+    public string? UnsavedName => SamplerViewModel.UnsavedName;
+
+    /// <inheritdoc />
+    public Task<bool> SaveChangesAsync() => Task.FromResult(SamplerViewModel.SaveCurrentKit());
 
     /// <inheritdoc />
     public void SaveState() => _context.Settings.Save(SamplerMode.Id, SamplerViewModel.CreateSettings());

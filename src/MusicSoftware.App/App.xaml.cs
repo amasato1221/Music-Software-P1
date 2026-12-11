@@ -229,6 +229,7 @@ public partial class App : Application
         {
             Feedback = new MusicSoftware.App.Diagnostics.SentryFeedbackSender(_logger),
             ReadLog = ReadTodayLog,
+            Dialogs = context.Dialogs,
         };
         mainWindow = new MainWindow(shell, factories, services);
         MainWindow = mainWindow;
@@ -401,6 +402,9 @@ public sealed record AppServices(
 {
     /// <summary>意見の送り先（null なら「意見・要望を送る」を出さない。画面プレビューのテストなど）</summary>
     public MusicSoftware.Core.Feedback.IFeedbackSender? Feedback { get; init; }
+
+    /// <summary>終了時に保存していない変更をまとめて確認するダイアログ（null なら各モードが順に確認する。画面プレビューのテストなど）</summary>
+    public MusicSoftware.Core.Services.IDialogService? Dialogs { get; init; }
 
     /// <summary>今日のログを読む（意見に添える。読めなければ null）</summary>
     public Func<string?> ReadLog { get; init; } = () => null;

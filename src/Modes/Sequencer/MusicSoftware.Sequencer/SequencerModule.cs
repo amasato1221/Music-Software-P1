@@ -9,9 +9,9 @@ namespace MusicSoftware.Sequencer;
 
 /// <summary>
 /// シーケンサーモードの窓口（IModeModule）。ITrackImportSink も実装しているので、シェルがほかのモードからのトラックの追加先につなぐ。
-/// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。
+/// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。IUnsavedChangesMode は終了時のまとめての保存確認に使う。
 /// </summary>
-public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost
+public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IUnsavedChangesMode
 {
     private readonly ModeContext _context;
     private bool _active;
@@ -109,7 +109,13 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
     public bool HandleKey(KeyInput key) => Sequencer.HandleKey(key);
 
     /// <inheritdoc />
-    public Task<bool> CanCloseAsync() => Task.FromResult(Sequencer.ConfirmDiscard());
+    public Task<bool> CanCloseAsync() => Task.FromResult(Sequencer.ConfirmSaveChanges());
+
+    /// <inheritdoc />
+    public string? UnsavedName => Sequencer.UnsavedName;
+
+    /// <inheritdoc />
+    public Task<bool> SaveChangesAsync() => Task.FromResult(Sequencer.Save());
 
     /// <inheritdoc />
     public void SaveState() => Sequencer.SaveSettings();

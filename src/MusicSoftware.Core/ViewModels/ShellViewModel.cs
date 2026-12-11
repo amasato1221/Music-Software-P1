@@ -791,10 +791,27 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     }
 
     /// <summary>すべてのモードに終了してよいかを確認する。</summary>
-    public async Task<bool> CanCloseAsync()
+    public Task<bool> CanCloseAsync() => CanCloseAsync(null);
+
+    /// <summary>
+    /// すべてのモードに終了してよいかを確認する。<paramref name="dialogs"/> を渡すと、保存していない変更
+    /// （<see cref="IUnsavedChangesMode"/>）を先にまとめて1回だけ確認し、そのモードの CanCloseAsync は呼ばない。
+    /// </summary>
+    /// <param name="dialogs">まとめて確認するときのダイアログ。null なら各モードが順に確認する</param>
+    public async Task<bool> CanCloseAsync(IDialogService? dialogs)
     {
+        if (dialogs is not null && !await UnsavedChangesPrompt.ConfirmAsync(Modes, dialogs, SwitchTo).ConfigureAwait(true))
+        {
+            return false;
+        }
+
         foreach (IModeModule mode in Modes)
         {
+            if (dialogs is not null && mode is IUnsavedChangesMode)
+            {
+                continue;
+            }
+
             if (!await mode.CanCloseAsync().ConfigureAwait(true))
             {
                 SwitchTo(mode.Id);

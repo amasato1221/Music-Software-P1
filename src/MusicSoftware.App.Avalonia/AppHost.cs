@@ -184,6 +184,7 @@ internal sealed class AppHost : IDisposable
         {
             Feedback = options.Feedback,
             ReadLog = options.ReadLog,
+            Dialogs = options.Dialogs,
         };
         return new AppHost(shell, factories, services, modeMidiInput);
 

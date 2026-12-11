@@ -407,7 +407,7 @@ public sealed class MainWindow : Window
         bool canClose;
         try
         {
-            canClose = await _shell.CanCloseAsync();
+            canClose = await _shell.CanCloseAsync(_services.Dialogs);
         }
         catch (Exception ex)
         {

@@ -2,6 +2,7 @@ using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Sequencer.Editing;
 using MusicSoftware.Sequencer.Export;
 using MusicSoftware.Sequencer.Harmony;
@@ -289,8 +290,55 @@ public sealed class SequencerViewModelTests : IDisposable
         _env.Dialogs.ConfirmResults.Enqueue(true);
         Assert.True(Vm.New());
         Assert.Empty(Vm.Document.SelectedTrack!.Notes);
-        Assert.Equal("保存していない変更を破棄しますか？", _env.Dialogs.Confirms[^1]);
+        Assert.Equal("「無題」への変更を保存しますか？\n保存しないと変更は失われます。", _env.Dialogs.Confirms[^1]);
         Assert.True(Vm.New());
+    }
+
+    /// <summary>
+    /// 保存していない変更があるときの3択（docs/tests/保存確認_テスト仕様書.md の表 A）。
+    /// 「保存する」は保存先を選んだかで結果が変わる。続けられたときだけ新しいプロジェクトになる。
+    /// </summary>
+    [Theory]
+    [InlineData(SaveChoice.Cancel, false, false, false)]
+    [InlineData(SaveChoice.DontSave, false, true, false)]
+    [InlineData(SaveChoice.Save, false, false, false)]   // 保存先を選ばなかった
+    [InlineData(SaveChoice.Save, true, true, true)]
+    public void 新規_保存する_保存しない_キャンセル(SaveChoice choice, bool pickPath, bool expected, bool saved)
+    {
+        AddNote();
+        string path = _dir.File("a.msproj");
+        _env.Dialogs.SaveAnswers.Enqueue(choice);
+        if (pickPath)
+        {
+            _env.Dialogs.SaveResults.Enqueue(path);
+        }
+
+        Assert.Equal(expected, Vm.New());
+        Assert.Equal(saved, File.Exists(path));
+        Assert.Equal(expected ? 0 : 1, Vm.Document.SelectedTrack!.Notes.Count);
+        Assert.Single(_env.Dialogs.SaveQuestions);
+    }
+
+    [Fact]
+    public void 未保存の名前_無題かファイル名_変更がなければnull()
+    {
+        Assert.Null(Vm.UnsavedName);
+        Assert.True(Vm.ConfirmSaveChanges());
+        Assert.Empty(_env.Dialogs.Confirms);
+        AddNote();
+        Assert.Equal("無題", Vm.UnsavedName);
+        string path = _dir.File("曲A.msproj");
+        _env.Dialogs.SaveResults.Enqueue(path);
+        Assert.True(Vm.Save());
+        Assert.Null(Vm.UnsavedName);
+        AddNote(960);
+        Assert.Equal("曲A", Vm.UnsavedName);
+
+        // 保存先が決まっていれば「保存する」でそのまま上書きする
+        _env.Dialogs.SaveAnswers.Enqueue(SaveChoice.Save);
+        Assert.True(Vm.ConfirmSaveChanges());
+        Assert.Equal("「曲A」への変更を保存しますか？\n保存しないと変更は失われます。", _env.Dialogs.SaveQuestions[^1]);
+        Assert.Null(Vm.UnsavedName);
     }
 
     [Fact]

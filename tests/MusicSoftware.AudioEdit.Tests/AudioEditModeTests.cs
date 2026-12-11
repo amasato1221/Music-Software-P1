@@ -94,8 +94,11 @@ public sealed class AudioEditModeTests
         Assert.False(vm.IsPlaying);
 
         Assert.True(await m.CanCloseAsync());
+        Assert.Null(((IUnsavedChangesMode)m).UnsavedName);
         page.HasPendingEdits = true;
         Assert.False(await m.CanCloseAsync());
+        Assert.Equal("a.wav", m.UnsavedName);
+        Assert.False(await m.SaveChangesAsync()); // 保存先を選ばなかった
         m.SaveState();
         Assert.Empty(_s.Settings.Values);
     }

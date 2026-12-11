@@ -96,6 +96,8 @@ public sealed class SamplerModeTests : IDisposable
         Assert.True(m.HandleKey(new KeyInput("D1", true, false, false, false, false)));
         Assert.False(m.HandleKey(new KeyInput("F5", true, false, false, false, false)));
         Assert.True(await m.CanCloseAsync());
+        Assert.Null(((IUnsavedChangesMode)m).UnsavedName);
+        Assert.False(await m.SaveChangesAsync()); // キットの名前がない
         m.SaveState();
         Assert.IsType<SamplerSettings>(_s.Settings.Values["sampler"]);
     }

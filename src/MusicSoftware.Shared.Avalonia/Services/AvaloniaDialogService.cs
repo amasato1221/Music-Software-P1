@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
+using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Shared.Avalonia.Services;
@@ -93,6 +94,18 @@ public sealed class AvaloniaDialogService : IDialogService
     /// <inheritdoc />
     public bool Confirm(string title, string message) =>
         ModalRunner.Run(() => MessageWindow.ShowAsync(_owner(), title, message, MessageKind.Question));
+
+    /// <inheritdoc />
+    public SaveChoice AskSave(string title, string message) =>
+        ModalRunner.Run(() => SaveChangesWindow.ShowAsync(_owner(), title, message, null)).Choice;
+
+    /// <inheritdoc />
+    public IReadOnlyList<int>? AskSaveMany(string title, string message, IReadOnlyList<string> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        SaveChangesWindow window = ModalRunner.Run(() => SaveChangesWindow.ShowAsync(_owner(), title, message, items));
+        return UnsavedChangesPrompt.ToSelection(window.Choice, window.CheckedItems);
+    }
 
     /// <inheritdoc />
     public void ShowError(string title, string message) =>

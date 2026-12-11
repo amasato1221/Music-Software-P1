@@ -7,6 +7,7 @@ using MusicSoftware.Audio.Music;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.AudioTracks;
 using MusicSoftware.Sequencer.Automation;
@@ -816,7 +817,10 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>画面の題名（ファイル名、変更があれば *）</summary>
-    public string Title => (Document.FilePath is null ? "無題" : Path.GetFileNameWithoutExtension(Document.FilePath)) + (Document.IsDirty ? " *" : string.Empty);
+    public string Title => DocumentName + (Document.IsDirty ? " *" : string.Empty);
+
+    // 曲の名前（保存していなければ「無題」）
+    private string DocumentName => Document.FilePath is null ? "無題" : Path.GetFileNameWithoutExtension(Document.FilePath);
 
     /// <summary>元に戻す操作の説明</summary>
     public string UndoText => Document.History.UndoName is { } n ? $"元に戻す：{n}" : "元に戻す";
@@ -943,7 +947,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>新しいプロジェクトにする。</summary>
     public bool New()
     {
-        if (!ConfirmDiscard())
+        if (!ConfirmSaveChanges())
         {
             return false;
         }
@@ -955,7 +959,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>プロジェクトを開く。</summary>
     public bool Open()
     {
-        if (!ConfirmDiscard())
+        if (!ConfirmSaveChanges())
         {
             return false;
         }
@@ -979,7 +983,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// </summary>
     public bool OpenSampleSong()
     {
-        if (!ConfirmDiscard())
+        if (!ConfirmSaveChanges())
         {
             return false;
         }
@@ -1002,7 +1006,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>MIDI ファイルを読み込む（今のプロジェクトと入れ替える）。</summary>
     public bool ImportMidi()
     {
-        if (!ConfirmDiscard())
+        if (!ConfirmSaveChanges())
         {
             return false;
         }
@@ -1153,8 +1157,27 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>書き出しを中止する。</summary>
     public void CancelExport() => _exportCancel?.Cancel();
 
-    /// <summary>終了してよいか（未保存の変更があれば確認）。</summary>
-    public bool ConfirmDiscard() => !Document.IsDirty || _context.Dialogs.Confirm(DialogTitle, "保存していない変更を破棄しますか？");
+    /// <summary>保存していない変更の名前（「無題」かファイル名）。変更がなければ null（終了時のまとめての確認に使う）。</summary>
+    public string? UnsavedName => Document.IsDirty ? DocumentName : null;
+
+    /// <summary>
+    /// 続けてよいか（終了・新規・開くの前）。保存していない変更があれば「保存する／保存しない／キャンセル」を聞く。
+    /// 「保存する」で保存できた、または「保存しない」なら true。キャンセル・保存を取りやめた・失敗したら false。
+    /// </summary>
+    public bool ConfirmSaveChanges()
+    {
+        if (!Document.IsDirty)
+        {
+            return true;
+        }
+
+        return _context.Dialogs.AskSave(DialogTitle, UnsavedChangesPrompt.SingleMessage(DocumentName)) switch
+        {
+            SaveChoice.Save => Save(),
+            SaveChoice.DontSave => true,
+            _ => false,
+        };
+    }
 
     // ───── 編集 ─────
 

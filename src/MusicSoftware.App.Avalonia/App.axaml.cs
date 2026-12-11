@@ -9,11 +9,14 @@ using Avalonia.Threading;
 using MusicSoftware.App.Avalonia.Views;
 using MusicSoftware.App.Diagnostics;
 using MusicSoftware.App.Update;
+using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Settings;
+using MusicSoftware.Core.Update;
+using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Core.Util;
 using MusicSoftware.Shared.Avalonia.Services;
 
@@ -28,6 +31,9 @@ public partial class App : Application
     private IAppLogger _logger = NullLogger.Instance;
     private CrashReporter? _crashReporter;
     private AppHost? _host;
+    private RunMarkerStore? _runMarker;
+    private IReadOnlyList<RunMarker> _previousAbnormalExits = Array.Empty<RunMarker>();
+    private DateTime _startedLocal;
 
     /// <summary>画面の準備ができる前に届いた開くファイル（起動引数・Mac の「ファイルを開く」の知らせ）</summary>
     private readonly MusicSoftware.Core.FileOpen.FileOpenQueue _fileQueue = new();
@@ -68,8 +74,16 @@ public partial class App : Application
     {
         // Windows では同梱の Visual C++ ランタイムを最初に読み込む（ほかのソフトの古い版で AI が落ちるのを防ぐ。VcRuntimeLoader）
         IReadOnlyList<VcRuntimePreloadEntry> vcRuntime = VcRuntimeLoader.PreloadFromAppFolder();
+
+        // 前回の起動のログと分けるため、ログを書き始める前の時刻を今回の起動の時刻とする
+        _startedLocal = DateTime.Now;
         _logger = AppFiles.CreateLogger();
         _logger.Info($"起動しました（バージョン {AppVersion}、Avalonia 版）");
+
+        // 実行中の印を書き、前回の起動の印が残っていれば異常終了として覚えておく（Issue #105。知らせるのは同意の確認の後）
+        var runMarker = new RunMarkerStore(Path.Combine(AppPaths.Current.LocalData, "run"), _logger);
+        _runMarker = runMarker;
+        _previousAbnormalExits = runMarker.Begin(Environment.ProcessId, ProcessLiveness.CurrentStartUtc(), AppVersion);
         if (VcRuntimeLoader.Describe(vcRuntime) is { } vcRuntimeText)
         {
             _logger.Info(vcRuntimeText);
@@ -102,13 +116,25 @@ public partial class App : Application
             Dispatcher = AvaloniaUiDispatcher.UIThread,
             Dialogs = new AvaloniaDialogService(() => mainWindow),
             Problems = _crashReporter,
-            CreateUpdateClient = channel => new VelopackUpdateClient(_logger, channel),
+            // 更新して再起動するときは終了処理を通らないので、先に実行中の印を消す（失敗したら書き直す）
+            CreateUpdateClient = channel => new CleanExitUpdateClient(new VelopackUpdateClient(_logger, channel), runMarker.EndCleanly, runMarker.Resume),
             AppVersion = AppVersion,
             Changelog = AppFiles.ReadEmbeddedChangelog(typeof(App).Assembly, _logger),
             UserGuide = UserGuideResources.Read(typeof(App).Assembly, _logger),
             Feedback = new SentryFeedbackSender(_logger),
             ReadLog = () => AppFiles.ReadTodayLog(_logger),
         });
+
+        // 最後に開いていたモードを実行中の印に書き残す（異常終了のときに添える）
+        ShellViewModel shell = _host.Shell;
+        runMarker.SetMode(shell.CurrentModeId);
+        shell.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ShellViewModel.CurrentModeId))
+            {
+                runMarker.SetMode(shell.CurrentModeId);
+            }
+        };
 
         mainWindow = new MainWindow(_host.Shell, _host.Factories, _host.Services, settings);
         desktop.MainWindow = mainWindow;
@@ -125,11 +151,53 @@ public partial class App : Application
             });
             await mainWindow.ShowWhatsNewAsync();
             await mainWindow.AskCrashReportConsentAsync();
+            await HandlePreviousAbnormalExitAsync(shell, mainWindow);
             await mainWindow.ShowWelcomeOnStartupAsync();
         };
 
         // 起動の邪魔をしないよう、更新の確認は裏で行う
         _ = _host.Shell.CheckForUpdateAsync(manual: false);
+    }
+
+    /// <summary>
+    /// 前回の異常終了を扱う（Issue #105）。送信に同意していれば、前回のログ（伏せ字済み）と最後のモードを裏で送ってステータスバーで知らせる。
+    /// 同意していなければ、意見・要望から知らせるよう案内する。
+    /// </summary>
+    private async Task HandlePreviousAbnormalExitAsync(ShellViewModel shell, MainWindow owner)
+    {
+        IReadOnlyList<RunMarker> exits = _previousAbnormalExits;
+        _previousAbnormalExits = Array.Empty<RunMarker>();
+        bool? consented = shell.AppSettings.SendCrashReports;
+        switch (AbnormalExitPolicy.Decide(exits.Count, consented))
+        {
+            case AbnormalExitAction.Reported:
+                // 送信は待ち時間があるので裏で行う
+                IProblemReporter reporter = (IProblemReporter?)_crashReporter ?? NullProblemReporter.Instance;
+                DateTime startedLocal = _startedLocal;
+                _ = Task.Run(() => AbnormalExitPolicy.Handle(
+                    exits,
+                    consented,
+                    reporter,
+                    date => LogFiles.ReadShared(LogFiles.PathFor(AppPaths.Current.Logs, date)),
+                    startedLocal,
+                    AppVersion));
+                shell.Report(AbnormalExitPolicy.ReportedStatus);
+                break;
+            case AbnormalExitAction.Guide:
+                if (_host?.Services.Feedback is not null)
+                {
+                    if (await MessageWindow.ShowAsync(owner, AbnormalExitPolicy.GuideTitle, AbnormalExitPolicy.GuideMessage, MessageKind.Question))
+                    {
+                        await owner.OpenFeedbackAsync();
+                    }
+                }
+                else
+                {
+                    await MessageWindow.ShowAsync(owner, AbnormalExitPolicy.GuideTitle, AbnormalExitPolicy.GuideMessageWithoutFeedback, MessageKind.Information);
+                }
+
+                break;
+        }
     }
 
     /// <summary>「ファイルを開く」の知らせ（Mac）。画面のスレッドで受け付ける。</summary>
@@ -148,6 +216,7 @@ public partial class App : Application
     {
         _host?.Dispose();
         _logger.Info("終了しました");
+        _runMarker?.EndCleanly();   // 正常に終了したので実行中の印を消す
         _crashReporter?.Dispose();
     }
 

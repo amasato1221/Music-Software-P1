@@ -3,6 +3,7 @@ using Avalonia.Input;
 using Avalonia.LogicalTree;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Shared.Avalonia.Controls;
 using MusicSoftware.Shared.Avalonia.Modes;
 using MusicSoftware.Synth.Avalonia.Controls;
@@ -85,8 +86,34 @@ public sealed class SynthViewTests : IDisposable
         Assert.Equal(vm.Octave.ToString(), view.OctaveText.Text);
         Assert.Equal(vm.KeyboardLowestNote, view.PianoKeys.LowestNote);
         Assert.Equal(3, view.PianoKeys.OctaveCount);
-        // VST3 楽器の欄は出さない
-        Assert.DoesNotContain(view.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "VST3 楽器");
+        // VST3 楽器は使えないので、灰色の欄と理由を出す（Issue #124）
+        Assert.True(view.FindControl<StackPanel>("Vst3UnavailableRow")!.IsVisible);
+        w.Render();
+    });
+
+    /// <summary>VST3 楽器の欄の IsVisible（!ShowPlugin）の真・偽。ShowPlugin は Plugin なし／使えない／使えるの3通り</summary>
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void SA24_表示_VST3楽器が使えないときは灰色の欄と理由を出す(bool? hostAvailable, bool expectedVisible) => Ui.Run(() =>
+    {
+        SynthPluginViewModel? plugin = hostAvailable is bool available
+            ? new SynthPluginViewModel(new FakeVst3Host { IsAvailable = available }, _ => null!, _s.Status, null)
+            : null;
+        var vm = new SynthViewModel(_engine, new PresetRepository(_dir.Path), _s.Dialogs, _s.Status, _s.Dispatcher, _s.MidiInput, null, plugin);
+        var view = new SynthView(vm);
+        using var w = new TestWindow(view);
+        StackPanel row = view.FindControl<StackPanel>("Vst3UnavailableRow")!;
+        Assert.Equal(expectedVisible, row.IsVisible);
+
+        // 理由はツールチップと注記で出し、選択欄とボタンは押せない
+        Assert.Equal(PlatformLimitNotice.Vst3, ToolTip.GetTip(row));
+        Assert.True(ToolTip.GetShowOnDisabled(row));
+        List<Control> parts = row.GetLogicalDescendants().OfType<Control>().ToList();
+        Assert.Contains(parts, c => c is TextBlock { Text: "VST3 楽器" });
+        Assert.Contains(parts, c => c is TextBlock { Text: PlatformLimitNotice.ShortNote });
+        Assert.All(parts.Where(c => c is ComboBox or Button), c => Assert.False(c.IsEffectivelyEnabled));
         w.Render();
     });
 

@@ -27,6 +27,7 @@ public sealed class SettingsViewModel : ObservableObject
     private PhoneImportDestinationChoice _phoneImportDestination;
     private bool _phoneImportAlwaysOn;
     private AutoSaveIntervalChoice _autoSaveInterval;
+    private UiScaleChoice _uiScale;
 
     /// <summary>作成する。</summary>
     /// <param name="current">現在の設定</param>
@@ -52,6 +53,7 @@ public sealed class SettingsViewModel : ObservableObject
         _phoneImportDestination = PhoneImportDestinationChoice.Find(current.PhoneImportDestination);
         _phoneImportAlwaysOn = current.PhoneImportAlwaysOn;
         _autoSaveInterval = AutoSaveIntervalChoice.Find(current.AutoSaveMinutes);
+        _uiScale = UiScaleChoice.Find(current.UiScalePercent);
     }
 
     /// <summary>出力デバイスの選択肢</summary>
@@ -138,17 +140,32 @@ public sealed class SettingsViewModel : ObservableObject
         set => SetProperty(ref _autoSaveInterval, value ?? AutoSaveIntervalChoice.Find(AutoSaveIntervalChoice.DefaultMinutes));
     }
 
+    /// <summary>表示の大きさの選択肢</summary>
+    public IReadOnlyList<UiScaleChoice> UiScales => UiScaleChoice.All;
+
+    /// <summary>表示の大きさ</summary>
+    public UiScaleChoice UiScale
+    {
+        get => _uiScale;
+        set => SetProperty(ref _uiScale, value ?? UiScaleChoice.Find(Settings.UiScale.DefaultPercent));
+    }
+
+    /// <summary>表示の大きさが変わったか（変わった場合はメイン画面の倍率をかけ直す）</summary>
+    public bool UiScaleChanged => UiScale.Percent != Settings.UiScale.Normalize(_original.UiScalePercent);
+
     /// <summary>音声出力の設定が変わったか（変わった場合は出力デバイスを開き直す）</summary>
     public bool AudioChanged => SelectedOutput.Id != _original.OutputDeviceId || BufferMs != _original.BufferMs;
 
     /// <summary>MIDI 入力の設定が変わったか</summary>
     public bool MidiChanged => SelectedMidi.Id != _original.MidiInputDevice;
 
-    /// <summary>画面の内容を反映した新しい設定を作る（ウィンドウ位置などは元の値を引き継ぐ）。</summary>
+    /// <summary>画面の内容を反映した新しい設定を作る（ウィンドウ位置・画面の配置などは元の値を引き継ぐ）。</summary>
     public AppSettings ToSettings() => new()
     {
         LastModeId = _original.LastModeId,
         Window = _original.Window,
+        DockLayout = _original.DockLayout,
+        DockLayoutVersion = _original.DockLayoutVersion,
         OutputDeviceId = SelectedOutput.Id,
         BufferMs = BufferMs,
         MidiInputDevice = SelectedMidi.Id,
@@ -163,5 +180,6 @@ public sealed class SettingsViewModel : ObservableObject
         PhoneImportAlwaysOn = PhoneImportAlwaysOn,
         PhoneImportKey = _original.PhoneImportKey,
         AutoSaveMinutes = AutoSaveInterval.Minutes,
+        UiScalePercent = UiScale.Percent,
     };
 }

@@ -10,7 +10,7 @@
   <!--
     ミキサー（シーケンサーの表示の切り替えで出す）。DataContext は MixerViewModel。WPF 版と同じ配置。
     帯は画面の幅に入る数だけ並べ、入りきらない分はページで切り替える（横スクロールは使わない）。マスターは常に右端。
-    Avalonia 版は VST3 を扱わない（プラグインの画面のボタン・メニューの VST3 欄を出さない）。
+    Avalonia 版は VST3 を扱わない（プラグインの画面のボタンは出さず、「＋エフェクト」のメニューには押せない VST3 の項目で理由を示す）。
   -->
   <UserControl.Styles>
     <Style Selector="Button">

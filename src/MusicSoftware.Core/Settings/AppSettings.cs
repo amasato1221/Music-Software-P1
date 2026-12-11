@@ -48,6 +48,9 @@ public sealed class AppSettings
     /// <summary>MIDI コマンドの割り当て（コマンドID → "CC:0:20" など）</summary>
     public Dictionary<string, string>? MidiBindings { get; set; }
 
+    /// <summary>表示の大きさ（百分率。90/100/125/150。メイン画面全体にかける。<see cref="UiScale"/>）</summary>
+    public int UiScalePercent { get; set; } = UiScale.DefaultPercent;
+
     /// <summary>スマホから受け取った録音を入れる先</summary>
     public PhoneImportDestination PhoneImportDestination { get; set; } = PhoneImportDestination.Recorder;
 

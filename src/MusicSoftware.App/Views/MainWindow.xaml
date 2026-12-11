@@ -9,7 +9,10 @@
         Width="1200" Height="800" MinWidth="800" MinHeight="600"
         WindowStartupLocation="CenterScreen">
     <!-- 機能ツアーのコーチマーク（TourOverlay）を画面全体の上に重ねるため、全体を Grid で包む -->
-    <Grid>
+    <!-- 表示の大きさ（設定）は内側の Grid に LayoutTransform でかける（MainWindow.ApplyUiScale）。
+         画面の画像（WindowSnapshot）は Window.Content の大きさで撮るので、倍率のかからない Border で包む -->
+    <Border>
+    <Grid x:Name="ScaleRoot">
         <DockPanel>
             <!-- メニュー -->
             <!-- メニュー・ステータスバー・配置した画面は、モードが全画面表示を求めている間は隠す（MainWindow.ApplyFullScreen） -->
@@ -116,4 +119,5 @@
         </DockPanel>
         <v:CoachMarkOverlay x:Name="TourOverlay" x:FieldModifier="public" />
     </Grid>
+    </Border>
 </Window>

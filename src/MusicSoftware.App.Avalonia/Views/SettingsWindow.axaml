@@ -17,6 +17,14 @@
                            Text="小さいほど遅れが少なくなりますが、音が途切れやすくなります。途切れる場合は大きくしてください。" />
             </Grid>
         </GroupBox>
+        <GroupBox Header="表示" Margin="0,8,0,0">
+            <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto">
+                <TextBlock Text="表示の大きさ" VerticalAlignment="Center" />
+                <ComboBox x:Name="UiScaleCombo" Grid.Column="1" ItemsSource="{Binding UiScales}" SelectedItem="{Binding UiScale}" HorizontalAlignment="Stretch" Margin="0,2" />
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="dim" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="メイン画面の文字やボタンをまとめて大きくします。大きくして画面に入りきらない部分は、切り替えて表示します。" />
+            </Grid>
+        </GroupBox>
         <GroupBox Header="MIDI 入力" Margin="0,8,0,0">
             <Grid ColumnDefinitions="140,*">
                 <TextBlock Text="MIDI キーボード" VerticalAlignment="Center" />

@@ -14,6 +14,7 @@ using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Platform;
+using MusicSoftware.Core.Recovery;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.Update;
@@ -41,6 +42,11 @@ public partial class App : Application
     private IMidiInputDevice? _midiInput;
     private MusicSoftware.Audio.Midi.FilteringMidiInput? _modeMidiInput;
     private MusicSoftware.App.PhoneImport.PhoneImportComponents? _phoneImport;
+    private AutoSaveCoordinator? _autoSave;
+    private DispatcherTimer? _autoSaveTimer;
+
+    /// <summary>自動保存の間隔を確かめる周期（実際の間隔は設定の分数。AutoSaveCoordinator.Tick）</summary>
+    private static readonly TimeSpan AutoSaveCheckPeriod = TimeSpan.FromSeconds(15);
 
     /// <summary>%APPDATA%\MusicSoftwareP1</summary>
     public static string RoamingDataFolder =>
@@ -235,6 +241,17 @@ public partial class App : Application
         mainWindow.Show();
         ShowWhatsNew(shell, mainWindow);
         AskCrashReportConsent(shell, mainWindow);
+
+        // 自動保存（Issue #104）。前回の作業が残っていれば復元するかを聞いてから、自動保存を始める
+        var autoSaveStore = new AutoSaveStore(Path.Combine(LocalDataFolder, "autosave"), _logger);
+        _autoSave = new AutoSaveCoordinator(
+            factories.Select(f => f.Module).OfType<IAutoSaveSource>(),
+            autoSaveStore,
+            ProcessIdentity.Current,
+            DateTime.UtcNow,
+            _logger);
+        OfferRecovery(shell, mainWindow, autoSaveStore, previousRunCrashed: false);
+        StartAutoSave(shell);
         ShowWelcome(shell, mainWindow);
 
         // 起動の邪魔をしないよう、更新の確認は裏で行う
@@ -280,6 +297,51 @@ public partial class App : Application
                 new WelcomeWindow(shell) { Owner = owner }.ShowDialog();
             },
             DispatcherPriority.ApplicationIdle);
+    }
+
+    /// <summary>
+    /// 前回までの起動で保存していない作業が残っていれば、復元するかを聞く（Issue #104）。
+    /// 前回が異常終了だったか（Issue #105 の検知結果）は同じ画面の見出しに出す。
+    /// </summary>
+    private void OfferRecovery(ShellViewModel shell, Window owner, AutoSaveStore store, bool previousRunCrashed)
+    {
+        owner.Dispatcher.BeginInvoke(
+            () =>
+            {
+                IReadOnlyList<RecoveryItem> items = store.FindRecoverable(ProcessIdentity.IsAlive);
+                if (items.Count == 0 || _autoSave is null)
+                {
+                    return;
+                }
+
+                var window = new RecoveryWindow(new RecoveryViewModel(items, previousRunCrashed)) { Owner = owner };
+                window.ShowDialog();
+                RecoveryOutcome outcome = _autoSave.Resolve(window.Choice, items);
+                _logger.Info($"前回の作業の復元: {window.Choice}（{items.Count} 件、復元 {outcome.RestoredSourceIds.Count} 件）");
+                if (outcome.RestoredSourceIds.Count > 0)
+                {
+                    shell.SwitchTo(outcome.RestoredSourceIds[0]);
+                }
+
+                if (outcome.FailedNames.Count > 0)
+                {
+                    MessageBox.Show(
+                        owner,
+                        $"次の作業を復元できませんでした：{string.Join("、", outcome.FailedNames)}\n\nコピーは残してあるので、次の起動でもう一度お聞きします。",
+                        "前回の作業の復元",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+            },
+            DispatcherPriority.ApplicationIdle);
+    }
+
+    /// <summary>保存していない作業の自動保存を始める。間隔は設定画面で変わるので、確かめるたびに今の設定を読む。</summary>
+    private void StartAutoSave(ShellViewModel shell)
+    {
+        _autoSaveTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = AutoSaveCheckPeriod };
+        _autoSaveTimer.Tick += (_, _) => _autoSave?.Tick(DateTime.UtcNow, shell.AppSettings.AutoSaveMinutes);
+        _autoSaveTimer.Start();
     }
 
     /// <summary>今日のログを読む（書き込み中でも読めるように共有して開く）。読めなければ null。</summary>
@@ -351,6 +413,9 @@ public partial class App : Application
     /// <inheritdoc />
     protected override void OnExit(ExitEventArgs e)
     {
+        // 正常に終了したので、この起動で書いた自動保存のコピーは要らない（Issue #104）
+        _autoSaveTimer?.Stop();
+        _autoSave?.CompleteCleanExit();
         _phoneImport?.Dispose();
         _modeMidiInput?.Dispose();
         _midiInput?.Dispose();

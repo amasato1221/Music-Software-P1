@@ -53,6 +53,22 @@
                            Text="オンにすると、ボイスメモのショートカットからいつでも送れます。同じ Wi-Fi の中で、合言葉を知っている機器からだけ受け付けます。" />
             </Grid>
         </GroupBox>
+        <GroupBox Header="自動保存" Padding="8" Margin="0,8,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="保存していない作業" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding AutoSaveIntervals}" SelectedItem="{Binding AutoSaveInterval}" Margin="0,2" />
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="シーケンサーの曲を、アプリのデータフォルダへ復元用にコピーします（開いているファイルは上書きしません）。アプリが途中で終了したときは、次の起動で復元できます。" />
+            </Grid>
+        </GroupBox>
         <GroupBox Header="自動更新" Padding="8" Margin="0,8,0,0">
             <Grid>
                 <Grid.ColumnDefinitions>

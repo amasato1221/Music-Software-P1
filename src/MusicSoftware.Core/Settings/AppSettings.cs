@@ -57,6 +57,9 @@ public sealed class AppSettings
     /// <summary>スマホから送るときの合言葉（初回に自動で作る）</summary>
     public string? PhoneImportKey { get; set; }
 
+    /// <summary>保存していない作業を自動保存する間隔（分）。0 は自動保存しない（Recovery.AutoSaveIntervalChoice）</summary>
+    public int AutoSaveMinutes { get; set; } = Recovery.AutoSaveIntervalChoice.DefaultMinutes;
+
     /// <summary>バッファの選択肢（ミリ秒）</summary>
     public static IReadOnlyList<int> BufferChoices { get; } = new[] { 20, 30, 50, 80, 100, 150, 200 };
 }

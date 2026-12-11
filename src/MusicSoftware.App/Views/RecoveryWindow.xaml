@@ -1,0 +1,38 @@
+<Window x:Class="MusicSoftware.App.Views.RecoveryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
+        Title="前回の作業の復元" Width="520" SizeToContent="Height" MaxHeight="560" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <!-- 起動時の復元の確認（Issue #104）。異常終了の検知（Issue #105）の結果は見出しに出す。横スクロールは使わない -->
+    <DockPanel Margin="16">
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Heading}" FontSize="15" FontWeight="Bold" TextWrapping="Wrap" />
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" TextWrapping="Wrap" Margin="0,8,0,12" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="復元する" IsDefault="True" MinWidth="90" Click="OnRestore"
+                    ToolTip="前回の作業を、保存していない状態で開きます" />
+            <Button Content="捨てる" MinWidth="80" Click="OnDiscard"
+                    ToolTip="前回の作業のコピーを削除します（元に戻せません）" />
+            <Button Content="今は開かない" IsCancel="True" MinWidth="100"
+                    ToolTip="コピーは残し、次の起動でもう一度お聞きします" />
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding ModeName}" />
+                            <TextBlock Grid.Column="1" Text="{Binding DocumentName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding DocumentName}" />
+                            <TextBlock Grid.Column="2" Text="{Binding SavedAt}" Margin="8,0,0,0" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

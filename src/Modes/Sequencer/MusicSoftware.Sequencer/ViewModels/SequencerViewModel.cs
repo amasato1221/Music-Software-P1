@@ -7,6 +7,7 @@ using MusicSoftware.Audio.Music;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Recovery;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.AudioTracks;
 using MusicSoftware.Sequencer.Automation;
@@ -986,6 +987,36 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
         Document.Load(SampleSong.Create(), null);
         _context.Status.Report($"開きました：{SampleSong.Name}");
+        return true;
+    }
+
+    /// <summary>
+    /// 自動保存用に今の曲を書き出す（本来のファイルは上書きしない）。止まっている間はプラグインの状態も写してから書き出す
+    /// （再生中にプラグインへ触らないため。再生中は前に写した状態のまま）。
+    /// </summary>
+    public AutoSaveSnapshot CaptureAutoSave()
+    {
+        if (!Player.IsPlaying)
+        {
+            CapturePluginStates();
+        }
+
+        return new AutoSaveSnapshot(ProjectSerializer.Serialize(Document.Project), ProjectSerializer.Extension, Document.FilePath);
+    }
+
+    /// <summary>
+    /// 自動保存のコピーから曲を開く（起動時の復元）。元のファイル名のまま、保存していない状態にする。
+    /// 中身が壊れていれば例外を投げる（呼び出し側がコピーを残す）。
+    /// </summary>
+    /// <param name="content">自動保存した曲（.msproj と同じ形式）</param>
+    /// <param name="originalPath">元のファイルの場所（無題なら null）</param>
+    /// <returns>開けたら true</returns>
+    public bool RestoreAutoSave(string content, string? originalPath)
+    {
+        SequencerProject project = ProjectSerializer.Deserialize(content);
+        Document.Load(project, originalPath);
+        Document.MarkSettingsChanged();
+        _context.Status.Report($"前回の作業を復元しました：{(originalPath is null ? "無題" : Path.GetFileName(originalPath))}（まだ保存していません）");
         return true;
     }
 

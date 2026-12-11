@@ -1,4 +1,5 @@
 using MusicSoftware.Core.PhoneImport;
+using MusicSoftware.Core.Recovery;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.Update;
 
@@ -25,6 +26,7 @@ public sealed class SettingsViewModel : ObservableObject
     private bool _sendCrashReports;
     private PhoneImportDestinationChoice _phoneImportDestination;
     private bool _phoneImportAlwaysOn;
+    private AutoSaveIntervalChoice _autoSaveInterval;
 
     /// <summary>作成する。</summary>
     /// <param name="current">現在の設定</param>
@@ -49,6 +51,7 @@ public sealed class SettingsViewModel : ObservableObject
         _sendCrashReports = current.SendCrashReports == true;
         _phoneImportDestination = PhoneImportDestinationChoice.Find(current.PhoneImportDestination);
         _phoneImportAlwaysOn = current.PhoneImportAlwaysOn;
+        _autoSaveInterval = AutoSaveIntervalChoice.Find(current.AutoSaveMinutes);
     }
 
     /// <summary>出力デバイスの選択肢</summary>
@@ -125,6 +128,16 @@ public sealed class SettingsViewModel : ObservableObject
         set => SetProperty(ref _phoneImportAlwaysOn, value);
     }
 
+    /// <summary>自動保存の間隔の選択肢</summary>
+    public IReadOnlyList<AutoSaveIntervalChoice> AutoSaveIntervals => AutoSaveIntervalChoice.All;
+
+    /// <summary>保存していない作業を自動保存する間隔</summary>
+    public AutoSaveIntervalChoice AutoSaveInterval
+    {
+        get => _autoSaveInterval;
+        set => SetProperty(ref _autoSaveInterval, value ?? AutoSaveIntervalChoice.Find(AutoSaveIntervalChoice.DefaultMinutes));
+    }
+
     /// <summary>音声出力の設定が変わったか（変わった場合は出力デバイスを開き直す）</summary>
     public bool AudioChanged => SelectedOutput.Id != _original.OutputDeviceId || BufferMs != _original.BufferMs;
 
@@ -149,5 +162,6 @@ public sealed class SettingsViewModel : ObservableObject
         PhoneImportDestination = PhoneImportDestination.Value,
         PhoneImportAlwaysOn = PhoneImportAlwaysOn,
         PhoneImportKey = _original.PhoneImportKey,
+        AutoSaveMinutes = AutoSaveInterval.Minutes,
     };
 }

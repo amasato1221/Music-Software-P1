@@ -3,6 +3,8 @@ using Avalonia.LogicalTree;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using MusicSoftware.Audio.Effects;
+using MusicSoftware.Audio.Plugins;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Sequencer.Avalonia.Controls;
 using MusicSoftware.Sequencer.ViewModels;
 using MusicSoftware.Sequencer.ViewModels.Mixer;
@@ -56,21 +58,64 @@ public class MixerViewTests
     {
         SequencerViewModel vm = CreateVm();
         MixerStripViewModel strip = vm.Mixer.Strips[0];
+        Assert.False(vm.Mixer.IsVst3Available);
         IReadOnlyList<MenuEntry> entries = MixerInsertMenu.Build(vm.Mixer, strip);
-        Assert.Equal(vm.Mixer.EffectTypes.Select(t => t.Name), entries.Select(e => e.Header));
-        Assert.All(entries, e => Assert.True(e.IsEnabled));
+        int count = vm.Mixer.EffectTypes.Count;
+        Assert.Equal(vm.Mixer.EffectTypes.Select(t => t.Name), entries.Take(count).Select(e => e.Header));
+        Assert.All(entries.Take(count), e => Assert.True(e.IsEnabled));
         entries[0].Click!();
         Assert.Single(strip.Inserts);
+        // VST3 が使えないので、最後に区切り線と押せない理由の項目を出す（Issue #124）
+        AssertVst3Notice(entries.Skip(count).ToList());
 
         // 使えるエフェクトがないとき
         var empty = new MixerViewModel(vm.Document, _ => null, Array.Empty<EffectTypeInfo>());
-        MenuEntry only = Assert.Single(MixerInsertMenu.Build(empty, empty.Strips[0]));
+        IReadOnlyList<MenuEntry> emptyEntries = MixerInsertMenu.Build(empty, empty.Strips[0]);
+        Assert.Equal(3, emptyEntries.Count);
+        MenuEntry only = emptyEntries[0];
         Assert.Equal(MixerInsertMenu.EmptyHeader, only.Header);
         Assert.False(only.IsEnabled);
         Assert.Null(only.Click);
+        AssertVst3Notice(emptyEntries.Skip(1).ToList());
 
         Assert.Throws<ArgumentNullException>(() => MixerInsertMenu.Build(null!, strip));
         Assert.Throws<ArgumentNullException>(() => MixerInsertMenu.Build(vm.Mixer, null!));
+    }
+
+    [Fact]
+    public void エフェクトのメニュー_VST3が使えるときは理由の項目を出さない()
+    {
+        SequencerViewModel vm = CreateVm();
+        var mixer = new MixerViewModel(vm.Document, _ => null, vm.Mixer.EffectTypes)
+        {
+            Plugins = new MixerPluginSupport(new AvailableVst3Host(), _ => null, _ => { }),
+        };
+        Assert.True(mixer.IsVst3Available);
+        IReadOnlyList<MenuEntry> entries = MixerInsertMenu.Build(mixer, mixer.Strips[0]);
+        Assert.Equal(mixer.EffectTypes.Select(t => t.Name), entries.Select(e => e.Header));
+        Assert.DoesNotContain(entries, e => e.IsSeparator);
+    }
+
+    /// <summary>VST3 が使える環境の代わり（メニューの判定に使う IsAvailable だけを返す）</summary>
+    private sealed class AvailableVst3Host : IVst3Host
+    {
+        public bool IsAvailable => true;
+
+        public IReadOnlyList<Vst3PluginInfo> Scan() => Array.Empty<Vst3PluginInfo>();
+
+        public IVst3PluginInstance Load(string path, string? classId, int sampleRate, int maxBlockFrames, Vst3PluginKind kind = Vst3PluginKind.Effect) =>
+            throw new NotSupportedException();
+
+        public bool ShowEditor(IVst3PluginInstance instance, string title) => false;
+    }
+
+    private static void AssertVst3Notice(IReadOnlyList<MenuEntry> tail)
+    {
+        Assert.Equal(2, tail.Count);
+        Assert.True(tail[0].IsSeparator);
+        Assert.Equal(PlatformLimitNotice.Vst3MenuHeader, tail[1].Header);
+        Assert.False(tail[1].IsEnabled);
+        Assert.Null(tail[1].Click);
     }
 
     [Fact]
@@ -154,7 +199,12 @@ public class MixerViewTests
         Button add = Find<Button>(view, b => (string?)b.Content == "＋エフェクト" && b.DataContext == track);
         add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         ContextMenu menu = view.LastInsertMenu!;
-        Assert.Equal(vm.Mixer.EffectTypes.Count, menu.Items.Count);
+        // 内蔵エフェクトの種類＋区切り線＋押せない VST3 の項目（Issue #124）
+        Assert.Equal(vm.Mixer.EffectTypes.Count + 2, menu.Items.Count);
+        Assert.IsType<Separator>(menu.Items[^2]);
+        MenuItem vst3 = Assert.IsType<MenuItem>(menu.Items[^1]);
+        Assert.Equal(PlatformLimitNotice.Vst3MenuHeader, vst3.Header);
+        Assert.False(vst3.IsEnabled);
         ((MenuItem)menu.Items[0]!).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         menu.Close();
         InsertSlotViewModel insert = Assert.Single(track.Inserts);

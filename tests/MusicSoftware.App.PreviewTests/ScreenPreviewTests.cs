@@ -251,7 +251,7 @@ public class ScreenPreviewTests
         }
 
         // 画面の配置の決まり（横スクロールなし・部品のはみ出しなし）を、広い幅と最小の幅で確かめる。
-        // 手動テストの 共通基盤 M-19・M-20・M-22・M-24・M-29 などを自動化したもの（共通基盤テスト仕様書 3.23）
+        // 手動テストの 共通基盤 M-19・M-20・M-22・M-24・M-29 などを自動化したもの（共通基盤テスト仕様書 3.24）
         _step = "配置の検査の確認";
         CheckInspectorFindsProblems();
         _step = "配置の検査";
@@ -260,6 +260,31 @@ public class ScreenPreviewTests
         CheckSectionPagerKeepsPage(window, shell);
         window.Width = 1400;
         window.Height = 880;
+        Pump();
+
+        // 表示の大きさ 150%（Issue #125）：切替パネル（SectionPager）が画面からはみ出さず、ページの切り替えに落ちることを確かめる
+        _step = "表示の大きさ 150% の確認";
+        if (shell.Modes[seq].ViewModel is SequencerViewModel pianoRoll)
+        {
+            pianoRoll.IsPianoRollView = true;
+        }
+
+        window.ApplyUiScale(150);
+        for (int i = 0; i < shell.Modes.Count; i++)
+        {
+            if (shell.IsPanel(shell.Modes[i].Id))
+            {
+                continue;
+            }
+
+            _step = $"表示の大きさ 150%：モード {i + 1}（{shell.Modes[i].DisplayName}）";
+            shell.SelectedIndex = i;
+            Pump();
+            AssertPagersFit(window, _step);
+            Save(window, $"15_表示150%_{i + 1:00}_{Safe(shell.Modes[i].DisplayName)}.png");
+        }
+
+        window.ApplyUiScale(100);
         Pump();
 
         // 意見・要望を送る画面（送り先は何もしない仮のもの。添える画面の画像も実際に作る）
@@ -605,6 +630,43 @@ public class ScreenPreviewTests
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using FileStream stream = File.Create(Path.Combine(OutputDir, fileName));
         encoder.Save(stream);
+    }
+
+    /// <summary>
+    /// 見えている切替パネルが、どれもウィンドウの横幅に収まっていることを確かめる（拡大しても横にはみ出さない）。
+    /// </summary>
+    private static void AssertPagersFit(Window window, string step)
+    {
+        var root = (FrameworkElement)window.Content;
+        double limit = root.ActualWidth + 1;
+        int checkedCount = 0;
+        foreach (MusicSoftware.Shared.Wpf.Controls.SectionPager pager in Descendants(root).OfType<MusicSoftware.Shared.Wpf.Controls.SectionPager>())
+        {
+            if (!pager.IsVisible || pager.ActualWidth < 1)
+            {
+                continue;
+            }
+
+            Rect bounds = pager.TransformToAncestor(root).TransformBounds(new Rect(0, 0, pager.ActualWidth, pager.ActualHeight));
+            Assert.True(bounds.Right <= limit, $"{step}: 切替パネルが横にはみ出しています（右端 {bounds.Right:0} > 幅 {limit:0}）");
+            checkedCount++;
+        }
+
+        Console.WriteLine($"{step}: 切替パネル {checkedCount} 個を確認");
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < count; i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+            yield return child;
+            foreach (DependencyObject grandChild in Descendants(child))
+            {
+                yield return grandChild;
+            }
+        }
     }
 
     private static string Safe(string name)

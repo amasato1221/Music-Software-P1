@@ -2,7 +2,7 @@ namespace MusicSoftware.App.PreviewTests;
 
 /// <summary>
 /// <see cref="LayoutRules"/> のテスト。条件の組み合わせをすべて試す（複数条件網羅）。
-/// 表は docs/tests/共通基盤_テスト仕様書.md の 3.23 を参照。
+/// 表は docs/tests/共通基盤_テスト仕様書.md の 3.24 を参照。
 /// </summary>
 public class LayoutRulesTests
 {

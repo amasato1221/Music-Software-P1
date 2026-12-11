@@ -121,14 +121,27 @@ public class OnnxComputeTests
     }
 
     [Fact]
-    public void DirectML_は_Windows_だけで登録できメモリの計画を切る()
+    public void DirectML_は_GPU_のある_Windows_だけで登録できメモリの計画を切る()
     {
         if (OperatingSystem.IsWindows())
         {
-            using SessionOptions options = OnnxCompute.CreateSessionOptions(OnnxAccelerator.DirectML, AiThreadMode.Background, 8);
-            Assert.False(options.EnableMemoryPattern);
-            Assert.Equal(ExecutionMode.ORT_SEQUENTIAL, options.ExecutionMode);
-            Assert.Equal(3, options.IntraOpNumThreads);
+            SessionOptions options;
+            try
+            {
+                options = OnnxCompute.CreateSessionOptions(OnnxAccelerator.DirectML, AiThreadMode.Background, 8);
+            }
+            catch (OnnxRuntimeException)
+            {
+                // GPU（Direct3D 12 の機器）が無い Windows（CI の仮想マシンなど）では登録できない。呼んだ側で CPU に戻す
+                return;
+            }
+
+            using (options)
+            {
+                Assert.False(options.EnableMemoryPattern);
+                Assert.Equal(ExecutionMode.ORT_SEQUENTIAL, options.ExecutionMode);
+                Assert.Equal(3, options.IntraOpNumThreads);
+            }
         }
         else
         {

@@ -1,0 +1,30 @@
+<v:DialogWindow xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:v="using:MusicSoftware.App.Avalonia.Views"
+                xmlns:h="using:MusicSoftware.Core.Help"
+                x:Class="MusicSoftware.App.Avalonia.Views.WelcomeWindow"
+                Title="ようこそ" Width="560" Height="520" MinWidth="380" MinHeight="320">
+    <!-- 初回起動の案内（Issue #108）。やりたいことを選ぶとそのモードを開く。横スクロールは使わない -->
+    <DockPanel Margin="16">
+        <TextBlock x:Name="LeadText" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,12" />
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <Button x:Name="GuideButton" DockPanel.Dock="Left" Content="使い方を見る…" MinWidth="110" Click="OnGuideClick"
+                    ToolTip.Tip="モードごとの操作の説明を読みます（「ヘルプ → 使い方」と同じ）" />
+            <Button x:Name="CloseButton" Content="閉じる" IsDefault="True" IsCancel="True" MinWidth="80" HorizontalAlignment="Right" Click="OnCancel" />
+        </DockPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="ChoiceList">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="h:WelcomeItem">
+                        <Button Click="OnChoiceClick" Tag="{Binding Choice}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="Bold" />
+                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0,4,0,0" Classes="dim" />
+                            </StackPanel>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</v:DialogWindow>

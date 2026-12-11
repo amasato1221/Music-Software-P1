@@ -76,6 +76,8 @@ public partial class MainWindow : Window
         shell.AboutRequested += (_, _) => new AboutWindow(shell) { Owner = this }.ShowDialog();
         shell.ReleaseNotesRequested += (_, _) => new ReleaseNotesWindow(shell) { Owner = this }.ShowDialog();
         shell.ChangelogRequested += (_, _) => new ChangelogWindow("更新履歴", shell.Changelog) { Owner = this }.ShowDialog();
+        shell.UserGuideRequested += (_, _) => new UserGuideWindow(shell.UserGuide, shell.UserGuideStartIndex) { Owner = this }.ShowDialog();
+        shell.WelcomeRequested += (_, _) => new WelcomeWindow(shell) { Owner = this }.ShowDialog();
         shell.ExitRequested += (_, _) => Close();
         shell.PropertyChanged += (_, e) =>
         {

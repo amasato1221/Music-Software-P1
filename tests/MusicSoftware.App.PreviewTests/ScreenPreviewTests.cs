@@ -269,6 +269,26 @@ public class ScreenPreviewTests
         feedback.Close();
         Pump();
 
+        // ようこそ画面と使い方の手引き（アプリに埋め込んだ docs/使い方/ を読む。シーケンサーのページから開く）
+        _step = "ようこそ画面の表示";
+        var welcome = new WelcomeWindow(shell) { ShowActivated = false, Owner = window };
+        welcome.Show();
+        Pump();
+        Save(welcome, "11_ようこそ.png");
+        welcome.Close();
+        Pump();
+
+        _step = "使い方の表示";
+        shell.LoadUserGuide(MusicSoftware.Core.Help.UserGuideResources.Read(typeof(MainWindow).Assembly, logger));
+        Assert.Equal(8, shell.UserGuide.Count);
+        shell.SelectedIndex = seq;
+        var guide = new UserGuideWindow(shell.UserGuide, shell.UserGuideStartIndex) { ShowActivated = false, Owner = window };
+        guide.Show();
+        Pump();
+        Save(guide, "12_使い方.png");
+        guide.Close();
+        Pump();
+
         _step = "終了処理";
         window.Close();
         Pump();

@@ -36,6 +36,9 @@ public sealed class AppSettings
     /// <summary>最後に「この版の変更点」を確認した版（記録がなければ null）</summary>
     public string? LastSeenVersion { get; set; }
 
+    /// <summary>初回起動の「ようこそ」画面を出したことがあるか</summary>
+    public bool WelcomeShown { get; set; }
+
     /// <summary>不具合の情報を作成者へ送るか（null はまだ聞いていない）</summary>
     public bool? SendCrashReports { get; set; }
 

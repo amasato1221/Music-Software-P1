@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using MusicSoftware.App.Avalonia.Views;
 using MusicSoftware.App.Diagnostics;
 using MusicSoftware.App.Update;
+using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Platform;
@@ -93,6 +94,7 @@ public partial class App : Application
             CreateUpdateClient = channel => new VelopackUpdateClient(_logger, channel),
             AppVersion = AppVersion,
             Changelog = AppFiles.ReadEmbeddedChangelog(typeof(App).Assembly, _logger),
+            UserGuide = UserGuideResources.Read(typeof(App).Assembly, _logger),
             Feedback = new SentryFeedbackSender(_logger),
             ReadLog = () => AppFiles.ReadTodayLog(_logger),
         });
@@ -105,6 +107,7 @@ public partial class App : Application
         {
             await mainWindow.ShowWhatsNewAsync();
             await mainWindow.AskCrashReportConsentAsync();
+            await mainWindow.ShowWelcomeOnStartupAsync();
         };
 
         // 起動の邪魔をしないよう、更新の確認は裏で行う

@@ -142,6 +142,7 @@ public sealed class SettingsViewModel : ObservableObject
         AutoUpdate = AutoUpdate,
         UpdateChannel = UpdateChannel.Value,
         LastSeenVersion = _original.LastSeenVersion,
+        WelcomeShown = _original.WelcomeShown,
         SendCrashReports = SendCrashReports,
         KeyBindings = _original.KeyBindings,
         MidiBindings = _original.MidiBindings,

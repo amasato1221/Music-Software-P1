@@ -10,6 +10,7 @@ using MusicSoftware.Audio.Modes;
 using MusicSoftware.Audio.Platform;
 using MusicSoftware.Audio.Synthesis;
 using MusicSoftware.Core.Changelog;
+using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Platform;
@@ -207,6 +208,7 @@ public partial class App : Application
         shell.Initialize();
         _shell = shell;
         shell.LoadChangelog(ReadEmbeddedChangelog());
+        shell.LoadUserGuide(UserGuideResources.Read(typeof(App).Assembly, _logger));
         // スマホからの取り込み（設定で「常に受け付ける」なら起動時に受け付けを始める）
         _phoneImport = MusicSoftware.App.PhoneImport.PhoneImportComponents.Create(
             () => shell.AppSettings,
@@ -233,6 +235,7 @@ public partial class App : Application
         mainWindow.Show();
         ShowWhatsNew(shell, mainWindow);
         AskCrashReportConsent(shell, mainWindow);
+        ShowWelcome(shell, mainWindow);
 
         // 起動の邪魔をしないよう、更新の確認は裏で行う
         _ = shell.CheckForUpdateAsync(manual: false);
@@ -257,6 +260,23 @@ public partial class App : Application
             _logger.Warn("更新履歴を読めませんでした", ex);
             return null;
         }
+    }
+
+    /// <summary>初めての起動なら、送信の同意のあとに「ようこそ」画面を出す（出したことを記録し、次からは出さない）。</summary>
+    private void ShowWelcome(ShellViewModel shell, Window owner)
+    {
+        if (!shell.NeedsWelcome)
+        {
+            return;
+        }
+
+        owner.Dispatcher.BeginInvoke(
+            () =>
+            {
+                shell.MarkWelcomeShown();
+                new WelcomeWindow(shell) { Owner = owner }.ShowDialog();
+            },
+            DispatcherPriority.ApplicationIdle);
     }
 
     /// <summary>今日のログを読む（書き込み中でも読めるように共有して開く）。読めなければ null。</summary>
@@ -306,16 +326,16 @@ public partial class App : Application
             DispatcherPriority.ApplicationIdle);
     }
 
-    /// <summary>更新して最初の起動なら、メイン画面が出たあとにこの版の変更点を見せる。</summary>
+    /// <summary>更新して最初の起動なら、メイン画面が出たあとに前に見た版から今の版までの変更点を見せる。</summary>
     private void ShowWhatsNew(ShellViewModel shell, Window owner)
     {
         try
         {
-            ChangelogEntry? entry = shell.TakeWhatsNew();
-            if (entry is not null)
+            IReadOnlyList<ChangelogEntry> entries = shell.TakeWhatsNew();
+            if (entries.Count > 0)
             {
                 owner.Dispatcher.BeginInvoke(
-                    () => new ChangelogWindow("新しいバージョンの変更点", new[] { entry }) { Owner = owner }.ShowDialog(),
+                    () => new ChangelogWindow("新しいバージョンの変更点", entries) { Owner = owner }.ShowDialog(),
                     DispatcherPriority.ApplicationIdle);
             }
         }

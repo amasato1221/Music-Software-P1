@@ -38,6 +38,11 @@
                           ToolTip="iPhone などで録音したファイルを、同じ Wi-Fi から受け取ります" />
             </MenuItem>
             <MenuItem Header="ヘルプ(_H)">
+                <MenuItem Header="使い方(_G)…" Command="{Binding ShowUserGuideCommand}"
+                          ToolTip="モードごとの操作の説明を読みます（今のモードのページから開きます）" />
+                <MenuItem Header="ようこそ画面(_W)…" Command="{Binding ShowWelcomeCommand}"
+                          ToolTip="初回起動のときの案内を開きます（やりたいことからモードを開く・サンプル曲を開く）" />
+                <Separator />
                 <MenuItem Header="更新履歴(_H)…" Command="{Binding ShowChangelogCommand}" />
                 <MenuItem Header="更新を確認(_U)" Command="{Binding CheckUpdateCommand}" />
                 <!-- 意見・要望を送る（Sentry のユーザーフィードバック）。送り先がないとき（画面プレビューのテスト）は隠す -->

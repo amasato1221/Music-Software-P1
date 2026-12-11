@@ -143,6 +143,8 @@ public sealed class MainWindow : Window
         shell.AboutRequested += (_, _) => _ = new AboutWindow(shell).ShowDialog<bool>(this);
         shell.ReleaseNotesRequested += (_, _) => _ = new ReleaseNotesWindow(shell).ShowDialog<bool>(this);
         shell.ChangelogRequested += (_, _) => _ = new ChangelogWindow("更新履歴", shell.Changelog).ShowDialog<bool>(this);
+        shell.UserGuideRequested += (_, _) => _ = new UserGuideWindow(shell.UserGuide, shell.UserGuideStartIndex).ShowDialog<bool>(this);
+        shell.WelcomeRequested += (_, _) => _ = new WelcomeWindow(shell).ShowDialog<bool>(this);
         shell.ExitRequested += (_, _) => Close();
         shell.PropertyChanged += (_, e) =>
         {
@@ -234,21 +236,33 @@ public sealed class MainWindow : Window
     /// <summary>全画面表示中か</summary>
     internal bool IsInFullScreen => _isFullScreen;
 
-    /// <summary>更新して最初の起動なら、この版の変更点を見せる（失敗してもログに残すだけ）。</summary>
+    /// <summary>更新して最初の起動なら、前に見た版から今の版までの変更点を見せる（失敗してもログに残すだけ）。</summary>
     public async Task ShowWhatsNewAsync()
     {
         try
         {
-            ChangelogEntry? entry = _shell.TakeWhatsNew();
-            if (entry is not null)
+            IReadOnlyList<ChangelogEntry> entries = _shell.TakeWhatsNew();
+            if (entries.Count > 0)
             {
-                await new ChangelogWindow("新しいバージョンの変更点", new[] { entry }).ShowDialog<bool>(this);
+                await new ChangelogWindow("新しいバージョンの変更点", entries).ShowDialog<bool>(this);
             }
         }
         catch (Exception ex)
         {
             _services.Logger.Warn("変更点の表示に失敗しました", ex);
         }
+    }
+
+    /// <summary>初めての起動なら「ようこそ」画面を出す（出したことを記録し、次からは出さない）。</summary>
+    public async Task ShowWelcomeOnStartupAsync()
+    {
+        if (!_shell.NeedsWelcome)
+        {
+            return;
+        }
+
+        _shell.MarkWelcomeShown();
+        await new WelcomeWindow(_shell).ShowDialog<bool>(this);
     }
 
     /// <summary>まだ聞いていなければ、不具合の情報を作成者へ送るかを聞く（初回だけ）。</summary>
@@ -533,6 +547,13 @@ public sealed class MainWindow : Window
         menu.Items.Add(tools);
 
         var help = new MenuItem { Header = "ヘルプ(_H)" };
+        var guide = new MenuItem { Header = "使い方(_G)…", Command = _shell.ShowUserGuideCommand };
+        ToolTip.SetTip(guide, "モードごとの操作の説明を読みます（今のモードのページから開きます）");
+        help.Items.Add(guide);
+        var welcome = new MenuItem { Header = "ようこそ画面(_W)…", Command = _shell.ShowWelcomeCommand };
+        ToolTip.SetTip(welcome, "初回起動のときの案内を開きます（やりたいことからモードを開く・サンプル曲を開く）");
+        help.Items.Add(welcome);
+        help.Items.Add(new Separator());
         help.Items.Add(new MenuItem { Header = "更新履歴(_H)…", Command = _shell.ShowChangelogCommand });
         help.Items.Add(new MenuItem { Header = "更新を確認(_U)", Command = _shell.CheckUpdateCommand });
 

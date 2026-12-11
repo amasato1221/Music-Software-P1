@@ -386,6 +386,7 @@ public class ScreenPreviewTests
                 string name = shell.Modes[i].DisplayName;
                 if (shell.Modes[i].ViewModel is SequencerViewModel vm)
                 {
+                    string size = $"{window.ActualWidth:0}x{window.ActualHeight:0}";
                     foreach ((string view, Action show) in new (string, Action)[]
                     {
                         ("ピアノロール", () => vm.IsPianoRollView = true),
@@ -393,17 +394,18 @@ public class ScreenPreviewTests
                         ("ミキサー", () => vm.IsMixerView = true),
                     })
                     {
-                        _step = $"配置の検査 {width}x{height} {name}（{view}）";
+                        _step = $"配置の検査 {size} {name}（{view}）";
                         show();
-                        InspectOne(window, $"{width}x{height} {name}（{view}）", smallest ? $"最小幅_{i + 1:00}_{Safe(name)}_{view}.png" : null, problems);
+                        InspectOne(window, $"{size} {name}（{view}）", smallest ? $"最小幅_{i + 1:00}_{Safe(name)}_{view}.png" : null, problems);
                     }
 
                     vm.IsPianoRollView = true;
                 }
                 else
                 {
-                    _step = $"配置の検査 {width}x{height} {name}";
-                    InspectOne(window, $"{width}x{height} {name}", smallest ? $"最小幅_{i + 1:00}_{Safe(name)}.png" : null, problems);
+                    string size = $"{window.ActualWidth:0}x{window.ActualHeight:0}";
+                    _step = $"配置の検査 {size} {name}";
+                    InspectOne(window, $"{size} {name}", smallest ? $"最小幅_{i + 1:00}_{Safe(name)}.png" : null, problems);
                 }
             }
         }
@@ -463,6 +465,8 @@ public class ScreenPreviewTests
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(new Button { Content = "収まる", Width = 200 });
         row.Children.Add(new Button { Content = "はみ出す", Width = 200 });
+        row.Children.Add(new ComboBox { Name = "CutCombo", Width = 120 }); // 中の開くボタンは重ねて数えない
+
         root.Children.Add(row);
         root.Children.Add(new Button { Content = "隠れている", Width = 900, Visibility = Visibility.Hidden });
         var timeline = new PianoRollControl { Orientation = Orientation.Horizontal };
@@ -476,6 +480,9 @@ public class ScreenPreviewTests
         ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Auto); // テーマの既定に左右されないようにする
         list.Items.Add(new TextBlock { Text = "長い項目", Width = 300 });
         root.Children.Add(list);
+        var grid = new GridView();
+        grid.Columns.Add(new GridViewColumn { Header = "見出し", Width = 60 });
+        root.Children.Add(new ListView { View = grid, Width = 200, Height = 60, HorizontalAlignment = HorizontalAlignment.Left }); // 右端の余白の見出しは数えない
         root.Children.Add(new ScrollViewer
         {
             Name = "PlainScroller",
@@ -492,8 +499,9 @@ public class ScreenPreviewTests
         probe.Close();
         Pump();
 
-        Assert.Equal(3, found.Count);
-        Assert.Contains(found, p => p.Contains("はみ出しています", StringComparison.Ordinal) && p.Contains("はみ出す", StringComparison.Ordinal));
+        Assert.True(found.Count == 4, string.Join("\n", found));
+        Assert.Contains(found, p => p.Contains("はみ出しています", StringComparison.Ordinal) && p.Contains("はみ出す", StringComparison.Ordinal) && p.Contains("親の幅", StringComparison.Ordinal));
+        Assert.Contains(found, p => p.Contains("ComboBox#CutCombo", StringComparison.Ordinal));
         Assert.Contains(found, p => p.Contains("横スクロールバー", StringComparison.Ordinal) && p.Contains("ListBox#WideList", StringComparison.Ordinal));
         Assert.Contains(found, p => p.Contains("横スクロールバー", StringComparison.Ordinal) && p.Contains("PlainScroller", StringComparison.Ordinal));
     }

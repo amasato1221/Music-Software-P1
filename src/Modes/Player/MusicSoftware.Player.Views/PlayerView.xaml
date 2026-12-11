@@ -24,9 +24,9 @@
 
     <Grid Margin="8">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="3*" MinWidth="420" />
+            <ColumnDefinition Width="3*" MinWidth="220" />
             <ColumnDefinition Width="6" />
-            <ColumnDefinition Width="2*" MinWidth="280" />
+            <ColumnDefinition Width="2*" MinWidth="180" />
         </Grid.ColumnDefinitions>
 
         <!-- 左側：再生中の曲・操作・表示・イコライザー -->
@@ -47,11 +47,11 @@
                 <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
                     <TextBlock Text="{Binding NowPlayingTitle}" FontSize="20" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="{Binding NowPlayingSubtitle}" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <WrapPanel Margin="0,8,0,0">
                         <TextBlock Text="{Binding RepeatText}" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="0,0,12,0" />
                         <TextBlock Text="{Binding ABRepeatText}" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="0,0,12,0" />
                         <TextBlock Text="{Binding SleepTimerText}" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
-                    </StackPanel>
+                    </WrapPanel>
                 </StackPanel>
             </Grid>
 
@@ -103,7 +103,7 @@
                 <ItemsControl ItemsSource="{Binding SleepTimerChoices}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" />
+                            <WrapPanel />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
@@ -116,16 +116,16 @@
                 <Button Content="取消" Command="{Binding CancelSleepTimerCommand}" />
             </WrapPanel>
 
-            <!-- コード -->
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <CheckBox DockPanel.Dock="Left" Content="コード表示" IsChecked="{Binding ShowChords}" VerticalAlignment="Center" Focusable="False"
+            <!-- コード（横幅に収まらないときは折り返す） -->
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <CheckBox Content="コード表示" IsChecked="{Binding ShowChords}" VerticalAlignment="Center" Focusable="False"
                           ToolTip="曲のコードを自動で判定して表示します（目安です。外れることがあります）" />
-                <TextBlock DockPanel.Dock="Left" Text="{Binding CurrentChordText}" FontSize="26" FontWeight="Bold" MinWidth="90" Margin="12,0,0,0" VerticalAlignment="Center" />
-                <TextBlock DockPanel.Dock="Left" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="8,0" VerticalAlignment="Center">
+                <TextBlock Text="{Binding CurrentChordText}" FontSize="26" FontWeight="Bold" MinWidth="90" Margin="12,0,0,0" VerticalAlignment="Center" />
+                <TextBlock Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="8,0" VerticalAlignment="Center">
                     <Run Text="次：" /><Run Text="{Binding NextChordText, Mode=OneWay}" />
                 </TextBlock>
-                <TextBlock Text="{Binding ChordStatusText}" Foreground="{x:Static t:ThemeBrushes.TextDim}" VerticalAlignment="Center" />
-            </DockPanel>
+                <TextBlock Text="{Binding ChordStatusText}" Foreground="{x:Static t:ThemeBrushes.TextDim}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </WrapPanel>
 
             <!-- キーと速度（横幅に収まらないときは折り返す） -->
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">

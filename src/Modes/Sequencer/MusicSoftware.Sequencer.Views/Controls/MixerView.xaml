@@ -158,7 +158,7 @@
             </StackPanel>
 
             <!-- マスタリングの試聴（書き出しのマスタリング補助と同じ処理を再生音にかける。設定は書き出しと共有） -->
-            <StackPanel Orientation="Horizontal" Margin="16,0,0,0" DataContext="{Binding MasteringPreview}"
+            <WrapPanel Margin="16,0,0,0" DataContext="{Binding MasteringPreview}"
                         Visibility="{Binding DataContext.HasMasteringPreview, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
                 <CheckBox Content="マスタリング試聴" IsChecked="{Binding IsEnabled}" VerticalAlignment="Center" FontWeight="Bold"
                           ToolTip="書き出しのマスタリング補助と同じ処理を再生音にかけて聴く。オン／オフで聴き比べられる（メトロノームにはかけない）" />
@@ -171,7 +171,7 @@
                 <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" Width="150" Margin="4,0,0,0"
                           ToolTip="目標のラウドネス（書き出しダイアログと共通）" />
                 <TextBlock Text="{Binding Status}" Margin="8,0,0,0" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
-            </StackPanel>
+            </WrapPanel>
         </WrapPanel>
 
         <!-- エフェクトのつまみ（帯のエフェクト名をクリックすると出る） -->

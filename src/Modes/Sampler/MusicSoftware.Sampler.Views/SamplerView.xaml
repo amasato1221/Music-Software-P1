@@ -69,8 +69,9 @@
         <!-- 中段：左にパッド、右に選んだパッドの編集 -->
         <Grid Grid.Row="1" Margin="8,0">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="340" />
-                <ColumnDefinition Width="*" />
+                <!-- 狭いときはパッドを小さくして、右の編集欄が切れないようにする -->
+                <ColumnDefinition Width="2*" MinWidth="160" MaxWidth="340" />
+                <ColumnDefinition Width="3*" MinWidth="200" />
             </Grid.ColumnDefinitions>
 
             <ItemsControl x:Name="PadGrid" Grid.Column="0" ItemsSource="{Binding Pads}" c:CoachMark.Id="sampler.pads">

@@ -74,13 +74,15 @@ internal static class LayoutInspector
                 problems.Add($"{label}: 横スクロールバーが出ています: {Describe(scroller)}");
             }
 
-            if (IsControl(element) && element.ActualWidth > 0)
+            if (IsControl(element) && !IsPartOfControl(element) && !IsPaddingHeader(element) && element.ActualWidth > 0)
             {
                 // 自分が配置の枠より大きく、枠で切られているときは、その枠も見える範囲に入れる
                 Rect own = Intersect(clip, LayoutClipOf(element, root) ?? bounds);
                 if (LayoutRules.IsCutOff(element.IsVisible, inTimeline, bounds.Left, bounds.Right, own.Left, own.Right))
                 {
-                    problems.Add($"{label}: 部品が見える範囲（{own.Left:0}〜{own.Right:0}）からはみ出しています（{bounds.Left:0}〜{bounds.Right:0}）: {Describe(element)}");
+                    // 最初の1つには、原因（幅を広げている親）を探せるよう親の幅を添える
+                    string chain = problems.Count == 0 ? "\n    親の幅: " + WidthChain(element) : string.Empty;
+                    problems.Add($"{label}: 部品が見える範囲（{own.Left:0}〜{own.Right:0}）からはみ出しています（{bounds.Left:0}〜{bounds.Right:0}）: {Describe(element)}{chain}");
                 }
             }
 
@@ -106,6 +108,33 @@ internal static class LayoutInspector
     /// <summary>ボタン・入力欄・一覧の選択・スライダー（はみ出すと使えなくなる部品）か。</summary>
     private static bool IsControl(FrameworkElement element)
         => element is ButtonBase or TextBoxBase or ComboBox or Slider;
+
+    /// <summary>コンボの中の開くボタンなど、ほかの部品の作りの一部か（その部品の方で調べるので重ねて数えない）。</summary>
+    private static bool IsPartOfControl(FrameworkElement element)
+        => element.TemplatedParent is FrameworkElement owner && IsControl(owner);
+
+    /// <summary>一覧の見出しの右端の余白（GridView が自動で足す見出し。右へ伸びているのが普通）か。</summary>
+    private static bool IsPaddingHeader(FrameworkElement element)
+        => element is GridViewColumnHeader { Role: GridViewColumnHeaderRole.Padding };
+
+    /// <summary>親を8つまで「型#名前 幅（求めた幅）」で並べる。</summary>
+    private static string WidthChain(FrameworkElement element)
+    {
+        var parts = new List<string>();
+        DependencyObject? current = VisualTreeHelper.GetParent(element);
+        while (current is not null && parts.Count < 8)
+        {
+            if (current is FrameworkElement fe)
+            {
+                string name = fe.Name.Length > 0 ? "#" + fe.Name : string.Empty;
+                parts.Add($"{fe.GetType().Name}{name} {fe.ActualWidth:0}（{fe.DesiredSize.Width:0}）");
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return string.Join(" < ", parts);
+    }
 
     /// <summary>中身を自分の範囲で切る部品か（スクロールの中身、ClipToBounds、配置の枠で切られている部品）。</summary>
     private static bool ClipsChildren(FrameworkElement element)

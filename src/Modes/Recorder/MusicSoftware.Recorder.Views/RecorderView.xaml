@@ -35,9 +35,9 @@
                 <StackPanel>
                     <DockPanel>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                            <Button Content="↑" Width="24" ToolTip="前へ（入力側）" Command="{Binding MoveUpCommand}" />
-                            <Button Content="↓" Width="24" Margin="2,0" ToolTip="後ろへ（出力側）" Command="{Binding MoveDownCommand}" />
-                            <Button Content="×" Width="24" ToolTip="取り外す" Command="{Binding RemoveCommand}" />
+                            <Button Content="↑" Width="24" MinWidth="0" ToolTip="前へ（入力側）" Command="{Binding MoveUpCommand}" />
+                            <Button Content="↓" Width="24" MinWidth="0" Margin="2,0" ToolTip="後ろへ（出力側）" Command="{Binding MoveDownCommand}" />
+                            <Button Content="×" Width="24" MinWidth="0" ToolTip="取り外す" Command="{Binding RemoveCommand}" />
                         </StackPanel>
                         <CheckBox IsChecked="{Binding Effect.Enabled}" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Effect.Name}" FontWeight="Bold" />
@@ -94,13 +94,13 @@
                 <StackPanel>
                     <DockPanel>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                            <Button Content="↑" Width="26" ToolTip="上へ"
+                            <Button Content="↑" Width="26" MinWidth="0" ToolTip="上へ"
                                     Command="{Binding DataContext.MoveEffectUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}" />
-                            <Button Content="↓" Width="26" Margin="2,0" ToolTip="下へ"
+                            <Button Content="↓" Width="26" MinWidth="0" Margin="2,0" ToolTip="下へ"
                                     Command="{Binding DataContext.MoveEffectDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}" />
-                            <Button Content="×" Width="26" ToolTip="削除"
+                            <Button Content="×" Width="26" MinWidth="0" ToolTip="削除"
                                     Command="{Binding DataContext.RemoveEffectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}" />
                         </StackPanel>
@@ -261,13 +261,13 @@
 
                 <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Style="{StaticResource NormalModeOnly}" />
 
-                <GroupBox Grid.Column="2" Padding="6" Style="{StaticResource NormalModeOnly}">
-                    <GroupBox.Header>
-                        <TextBlock>
-                            <Run Text="録音一覧（フォルダ: " /><Run Text="{Binding RecordingFolder, Mode=OneWay}" /><Run Text="）" />
-                        </TextBlock>
-                    </GroupBox.Header>
+                <GroupBox Grid.Column="2" Header="録音一覧" Padding="6" Style="{StaticResource NormalModeOnly}">
                     <DockPanel>
+                        <!-- フォルダの場所（長いときは省略し、全体はツールチップで見る。見出しに入れると枠の幅が広がるため分けている） -->
+                        <TextBlock DockPanel.Dock="Top" Margin="0,0,0,4" TextTrimming="CharacterEllipsis" Foreground="{x:Static t:ThemeBrushes.TextDim}"
+                                   ToolTip="{Binding RecordingFolder}">
+                            <Run Text="フォルダ: " /><Run Text="{Binding RecordingFolder, Mode=OneWay}" />
+                        </TextBlock>
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                             <WrapPanel>
                                 <Button Content="再生／停止" Padding="6,2" Command="{Binding PlayRecordingCommand}" />
@@ -279,7 +279,7 @@
                                         IsEnabled="{Binding IsMp3Available}" />
                             </WrapPanel>
                             <WrapPanel Margin="0,4,0,0">
-                                <TextBox Width="220" Text="{Binding RenameText, UpdateSourceTrigger=PropertyChanged}" ToolTip="新しい名前（拡張子なし）" />
+                                <TextBox MinWidth="140" Text="{Binding RenameText, UpdateSourceTrigger=PropertyChanged}" ToolTip="新しい名前（拡張子なし）" />
                                 <Button Content="名前変更" Padding="6,2" Margin="4,0" Command="{Binding RenameRecordingCommand}" />
                             </WrapPanel>
                             <WrapPanel Margin="0,4,0,0">

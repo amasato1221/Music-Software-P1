@@ -7,7 +7,7 @@ using MusicSoftware.Player.Separation.Transcription;
 namespace MusicSoftware.Player.Views;
 
 /// <summary>
-/// 「パート分離」の窓。閉じても分離は続く（ViewModel はプレイヤーが持っている）。
+/// 「パート分離」の窓。閉じても分離は続く（ViewModel はプレイヤーが持っている。進み具合はステータスバーに出し、終わったら知らせる）。
 /// </summary>
 public partial class StemSeparationWindow : Window
 {
@@ -29,7 +29,12 @@ public partial class StemSeparationWindow : Window
         DataContext = viewModel;
         IsIdle = !viewModel.IsBusy;
         viewModel.PropertyChanged += OnViewModelChanged;
-        Closed += (_, _) => viewModel.PropertyChanged -= OnViewModelChanged;
+        viewModel.IsWindowOpen = true;
+        Closed += (_, _) =>
+        {
+            viewModel.PropertyChanged -= OnViewModelChanged;
+            viewModel.IsWindowOpen = false;
+        };
     }
 
     /// <summary>入力できる状態か</summary>

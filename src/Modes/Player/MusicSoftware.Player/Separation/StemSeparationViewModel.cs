@@ -36,6 +36,9 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     private string _saveFolder;
     private StemVocalMode _vocalMode;
     private StemLayout _layout;
+    private AiDevice _device;
+    private AiThreadMode _threads;
+    private bool _isWindowOpen;
     private bool _isBusy;
     private double _progressPercent;
     private bool _isIndeterminate;
@@ -63,6 +66,9 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         _saveFolder = string.IsNullOrWhiteSpace(_settings.SaveFolder) ? deps.DefaultSaveFolder : _settings.SaveFolder;
         _vocalMode = Enum.IsDefined(_settings.VocalMode) ? _settings.VocalMode : StemVocalMode.Auto;
         _layout = Enum.IsDefined(_settings.Layout) ? _settings.Layout : StemLayout.Four;
+        OnnxComputeOptions compute = _settings.ToComputeOptions();
+        _device = compute.Device;
+        _threads = compute.Threads;
 
         ChooseFileCommand = new RelayCommand(ChooseFile, () => !_isBusy);
         SeparateCommand = new RelayCommand(() => _ = SeparateAsync(), () => CanSeparate);
@@ -77,6 +83,15 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     }
 
     // ───────────── 表示する値 ─────────────
+
+    /// <summary>
+    /// 設定に保存した計算のしかたを読む（採譜のモデルを開くたびに呼び、パート分離の窓で選んだものを使う）。
+    /// </summary>
+    public static OnnxComputeOptions LoadComputeOptions(ModeContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.Settings.Load<StemSeparationSettings>(SettingsSection).ToComputeOptions();
+    }
 
     /// <summary>分離する曲</summary>
     public string? SourcePath
@@ -147,6 +162,66 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>AI の計算に使う装置の選択肢（自動・CPU だけ）</summary>
+    public IReadOnlyList<AiDeviceOption> DeviceOptions { get; } = OnnxCompute.Devices.Select(d => new AiDeviceOption(d)).ToList();
+
+    /// <summary>
+    /// 選んでいる装置。変えると設定に保存する（処理中は変えられない）。採譜（トラックに変換）にも使う。
+    /// </summary>
+    public AiDeviceOption SelectedDevice
+    {
+        get => DeviceOptions.First(o => o.Device == _device);
+        set
+        {
+            if (value is null || _isBusy || value.Device == _device)
+            {
+                return;
+            }
+
+            _device = value.Device;
+            OnPropertyChanged();
+            SaveState();
+        }
+    }
+
+    /// <summary>CPU のスレッド数の選択肢（速さ優先・ほかの作業優先）</summary>
+    public IReadOnlyList<AiThreadModeOption> ThreadModeOptions { get; } = OnnxCompute.ThreadModes.Select(m => new AiThreadModeOption(m)).ToList();
+
+    /// <summary>
+    /// 選んでいるスレッド数の決め方。変えると設定に保存する（処理中は変えられない。次の分離から使う）。
+    /// </summary>
+    public AiThreadModeOption SelectedThreadMode
+    {
+        get => ThreadModeOptions.First(o => o.Mode == _threads);
+        set
+        {
+            if (value is null || _isBusy || value.Mode == _threads)
+            {
+                return;
+            }
+
+            _threads = value.Mode;
+            OnPropertyChanged();
+            SaveState();
+        }
+    }
+
+    /// <summary>今の計算のしかた</summary>
+    public OnnxComputeOptions ComputeOptions => new(_device, _threads);
+
+    /// <summary>
+    /// パート分離の窓が開いているか（窓が開いた・閉じたときに画面側が設定する）。
+    /// 閉じている間に分離が終わったら、知らせて窓を開くか尋ねる。
+    /// </summary>
+    public bool IsWindowOpen
+    {
+        get => _isWindowOpen;
+        set => SetProperty(ref _isWindowOpen, value);
+    }
+
+    /// <summary>窓を閉じている間に分離が終わり、「開く」を選んだとき（画面側が窓を開く）</summary>
+    public event EventHandler? ShowWindowRequested;
+
     /// <summary>選んでいる細かさのモデル</summary>
     private StemModelSpec ModelSpec => StemLayouts.Spec(_layout);
 
@@ -176,6 +251,9 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
 
     /// <summary>分ける細かさを変えられるか（処理中でない）</summary>
     public bool CanChangeLayout => !_isBusy;
+
+    /// <summary>計算のしかた（装置・スレッド数）を変えられるか（処理中でない）</summary>
+    public bool CanChangeCompute => !_isBusy;
 
     /// <summary>分離を始められるか（処理中でなく、曲を選んでいる）</summary>
     public bool CanSeparate => !_isBusy && _sourcePath is not null;
@@ -296,6 +374,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         string source = _sourcePath!;
         StemVocalMode vocalMode = _vocalMode;
         StemLayout layout = _layout;
+        OnnxComputeOptions compute = ComputeOptions;
         string folder = _service.MakeOutputFolder(_saveFolder, source);
         UnloadStems();
         CancellationToken token = Begin("分離の準備をしています…（AI モデルの読み込みに少し時間がかかります）");
@@ -309,7 +388,8 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
                 p => _context.Dispatcher.Post(() => ReportSeparation(p, started)),
                 token,
                 vocalMode,
-                layout)).ConfigureAwait(true);
+                layout,
+                compute)).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -334,10 +414,29 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (result!.FallbackReason is { } reason)
+        {
+            _context.Logger.Warn("パート分離の GPU を使えなかったため CPU で計算しました: " + reason.Message, reason);
+        }
+
         TimeSpan elapsed = _deps.Time.GetUtcNow() - started;
-        End($"分離しました（{TimeFormat.Format(elapsed)} かかりました）。" + MergedNote(vocalMode, result!.VocalsMerged, layout));
-        _context.Status.Report("パート分離が終わりました");
-        LoadStems(result!.Folder, result.Files);
+        string device = OnnxCompute.DisplayName(result.Accelerator);
+        End($"分離しました（{TimeFormat.Format(elapsed)} かかりました、計算：{device}）。" + MergedNote(vocalMode, result.VocalsMerged, layout));
+        _context.Status.Report($"パート分離が終わりました（{TimeFormat.Format(elapsed)}）");
+        LoadStems(result.Folder, result.Files);
+        NotifyFinishedWhileClosed();
+    }
+
+    /// <summary>
+    /// 窓を閉じている間に分離が終わったら知らせ、「はい」なら窓を開いてもらう。
+    /// </summary>
+    private void NotifyFinishedWhileClosed()
+    {
+        if (!_isWindowOpen
+            && _context.Dialogs.Confirm(DialogTitle, $"「{ResultSongName()}」のパート分離が終わりました。\nパート分離の窓を開いて聞きますか？"))
+        {
+            ShowWindowRequested?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     /// <summary>モデルを取得する（確認あり）。取得できたら true。</summary>
@@ -512,6 +611,8 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         _settings.SaveFolder = _saveFolder;
         _settings.VocalMode = _vocalMode;
         _settings.Layout = _layout;
+        _settings.Device = _device;
+        _settings.Threads = _threads;
         _context.Settings.Save(SettingsSection, _settings);
     }
 
@@ -707,6 +808,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         }
 
         StatusText = text;
+        _context.Status.Report("パート分離：" + text);   // 窓を閉じていても、ステータスバーで進み具合が分かる
     }
 
     private void ReportDownload(long received, long? total)
@@ -755,6 +857,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanSeparate));
         OnPropertyChanged(nameof(CanChangeVocalMode));
         OnPropertyChanged(nameof(CanChangeLayout));
+        OnPropertyChanged(nameof(CanChangeCompute));
         OnPropertyChanged(nameof(CanConvertToTracks));
         OnPropertyChanged(nameof(CanSliceSamples));
         ChooseFileCommand.RaiseCanExecuteChanged();

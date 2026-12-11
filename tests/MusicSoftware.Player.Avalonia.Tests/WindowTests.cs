@@ -171,6 +171,53 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public void パート分離の窓_計算のしかたを選べ_分離中は選べない() => Ui.Run(() =>
+    {
+        var f = new SeparationFixture();
+        f.InstallModel();
+        f.AddSong(SeparationFixture.Song, 300);
+        using StemSeparationViewModel vm = f.CreateViewModel(windowOpen: false);
+        var window = new StemSeparationWindow(vm, () => null);
+        Assert.True(vm.IsWindowOpen);   // 窓を作ると開いている扱い
+        var duringRun = new List<bool>();
+        f.ModelFactory = _ => new FakeStemModel
+        {
+            OnRun = _ =>
+            {
+                duringRun.Add(window.DeviceBox.IsEnabled);
+                duringRun.Add(window.ThreadModeBox.IsEnabled);
+            },
+        };
+        window.Show();
+        TestWindow.Flush();
+
+        Assert.Equal(2, window.DeviceBox.ItemCount);
+        Assert.Equal(2, window.ThreadModeBox.ItemCount);
+        Assert.Equal(AiDevice.Auto, ((AiDeviceOption)window.DeviceBox.SelectedItem!).Device);
+        Assert.Equal(AiThreadMode.Fast, ((AiThreadModeOption)window.ThreadModeBox.SelectedItem!).Mode);
+
+        window.DeviceBox.SelectedIndex = 1;       // CPU だけ
+        window.ThreadModeBox.SelectedIndex = 1;   // ほかの作業優先
+        TestWindow.Flush();
+        Assert.Equal(new OnnxComputeOptions(AiDevice.CpuOnly, AiThreadMode.Background), vm.ComputeOptions);
+
+        vm.SetSource(SeparationFixture.Song);
+        vm.SeparateCommand.Execute(null);
+        WaitUntil(() => !vm.IsBusy && duringRun.Count > 0);
+        TestWindow.Flush();
+
+        Assert.All(duringRun, Assert.False);
+        Assert.True(window.DeviceBox.IsEnabled);
+        Assert.True(window.ThreadModeBox.IsEnabled);
+        Assert.Equal(new[] { new OnnxComputeOptions(AiDevice.CpuOnly, AiThreadMode.Background) }, f.OpenedModelCompute);
+        Assert.Equal(0, f.Dialogs.ConfirmCount);   // 窓が開いているので完了の確認は出さない
+
+        window.Close();
+        TestWindow.Flush();
+        Assert.False(vm.IsWindowOpen);
+    });
+
+    [Fact]
     public void パート分離の窓_分離中は曲の切り替えを止め_終わったら戻す() => Ui.Run(() =>
     {
         var f = new SeparationFixture();

@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using MusicSoftware.Player.Models;
+using MusicSoftware.Player.Separation;
 
 namespace MusicSoftware.Player.Avalonia;
 
@@ -43,6 +44,11 @@ public partial class PlayerView : UserControl
 
         YouTubeButton.IsVisible = viewModel.YouTubeImport is not null;
         StemSeparationButton.IsVisible = viewModel.StemSeparation is not null;
+        if (viewModel.StemSeparation is { } separation)
+        {
+            // 窓を閉じている間に分離が終わり「開く」を選んだら、窓を開く（分離する曲は変えない）
+            separation.ShowWindowRequested += (_, _) => ShowStemWindow(separation);
+        }
         TrackList.ItemsSource = Tracks.Items;
 
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
@@ -99,6 +105,12 @@ public partial class PlayerView : UserControl
         }
 
         separation.SetSource(SelectedOrCurrentPath());
+        ShowStemWindow(separation);
+    }
+
+    /// <summary>「パート分離」の窓を開く。開いていれば前に出す。</summary>
+    internal void ShowStemWindow(StemSeparationViewModel separation)
+    {
         if (_stemWindow is not null)
         {
             _stemWindow.Activate();

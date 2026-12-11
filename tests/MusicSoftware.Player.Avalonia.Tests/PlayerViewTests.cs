@@ -300,6 +300,43 @@ public sealed class PlayerViewTests
         Assert.Null(view.StemWindow);
     });
 
+    [Fact]
+    public void パート分離の窓_閉じている間に分離が終わり開くを選ぶと窓を開く_曲は変えない() => Ui.Run(() =>
+    {
+        var setup = new PlayerTestSetup(false, true);
+        setup.Stems!.InstallModel();
+        setup.Stems.AddSong(SeparationFixture.Song, 300);
+        using PlayerViewModel vm = setup.CreateViewModel(2);
+        var view = new PlayerView(vm);
+        using var window = new TestWindow(view, 1200, 800);
+        vm.SelectedTrack = vm.Tracks[1];
+        MusicSoftware.Player.Separation.StemSeparationViewModel separation = vm.StemSeparation!;
+
+        // 窓を開いて分離を始め、窓を閉じる（窓が開いている間は尋ねない）
+        view.OpenStemSeparation();
+        Assert.True(separation.IsWindowOpen);
+        view.StemWindow!.Close();
+        TestWindow.Flush();
+        Assert.False(separation.IsWindowOpen);
+        Assert.Null(view.StemWindow);
+
+        separation.SetSource(SeparationFixture.Song);
+        Assert.True(separation.SeparateAsync().IsCompleted);
+        TestWindow.Flush();
+
+        Assert.Equal(1, setup.Player.Dialogs.ConfirmCount);
+        Assert.NotNull(view.StemWindow);
+        Assert.True(separation.IsWindowOpen);
+        Assert.Equal(SeparationFixture.Song, separation.SourcePath);   // 選んでいる曲（Tracks[1]）に変えない
+
+        // 開いていれば、もう一度呼んでも同じ窓
+        StemSeparationWindow opened = view.StemWindow!;
+        view.ShowStemWindow(separation);
+        Assert.Same(opened, view.StemWindow);
+        opened.Close();
+        TestWindow.Flush();
+    });
+
     /// <summary>ドラッグして入り、動かし、落とす（ヘッドレスは入ってからでないと落とせない）。</summary>
     private static void Drop(TestWindow window, Point at, IDataTransfer data)
     {

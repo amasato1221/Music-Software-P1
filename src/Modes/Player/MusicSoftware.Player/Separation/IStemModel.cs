@@ -12,6 +12,12 @@ public interface IStemModel : IDisposable
     /// <summary>出力するパートの数</summary>
     int StemCount { get; }
 
+    /// <summary>今計算に使っている装置（GPU で失敗して CPU に戻ると変わる）。既定は CPU。</summary>
+    OnnxAccelerator Accelerator => OnnxAccelerator.Cpu;
+
+    /// <summary>GPU から CPU に戻した理由（戻していなければ null）。既定は null。</summary>
+    Exception? FallbackReason => null;
+
     /// <summary>
     /// 1区間を分離する。
     /// </summary>

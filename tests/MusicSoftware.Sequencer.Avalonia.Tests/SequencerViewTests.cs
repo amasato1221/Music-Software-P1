@@ -89,13 +89,16 @@ public class SequencerViewTests
         using var w = new TestWindow(view, 1400, 900);
         Grid grid = view.FindControl<Grid>("RollGrid")!;
         grid.ColumnDefinitions[0].Width = new GridLength(300);
+        vm.IsAssistPanelOpen = true;
+        w.Render();
+        Assert.True(view.FindControl<Border>("AssistPanel")!.IsVisible);
 
         Assert.True(vm.ToggleFullScreen());
         w.Render();
         Assert.False(view.FindControl<Border>("MainToolbar")!.IsVisible);
-        Assert.False(view.FindControl<WrapPanel>("ViewBar")!.IsVisible);
-        Assert.False(view.FindControl<WrapPanel>("ChordBar")!.IsVisible);
-        Assert.False(view.FindControl<Expander>("AccompanimentPanel")!.IsVisible);
+        Assert.False(view.FindControl<WrapPanel>("ViewBar")!.IsEffectivelyVisible);
+        Assert.False(view.FindControl<Border>("AssistPanel")!.IsVisible);
+        Assert.False(view.FindControl<ToggleButton>("AssistPanelToggle")!.IsVisible);
         Assert.False(view.FindControl<DockPanel>("TrackPanel")!.IsVisible);
         Assert.False(view.FindControl<GridSplitter>("TrackSplitter")!.IsVisible);
         Assert.True(view.FindControl<Border>("FullScreenBar")!.IsVisible);
@@ -111,6 +114,7 @@ public class SequencerViewTests
         w.Render();
         Assert.True(view.FindControl<Border>("MainToolbar")!.IsVisible);
         Assert.True(view.FindControl<DockPanel>("TrackPanel")!.IsVisible);
+        Assert.True(view.FindControl<Border>("AssistPanel")!.IsVisible);
         Assert.False(view.FindControl<Border>("FullScreenBar")!.IsVisible);
         Assert.Equal(300, grid.ColumnDefinitions[0].Width.Value);
         Assert.Equal(SequencerView.TrackPanelMinWidth, grid.ColumnDefinitions[0].MinWidth);

@@ -33,6 +33,15 @@ public sealed class AudioEditViewTests
         Control view = factory.CreateView();
         Assert.IsType<AudioEditView>(view);
         Assert.Same(module.ViewModel, view.DataContext);
+        Assert.True(DragDrop.GetAllowDrop(view)); // ほかのモードの一覧・Finder からのドロップを受け付ける（Issue #114）
+    });
+
+    [Fact]
+    public void 作成_知らせ先がなければドロップは受け付けない() => Ui.Run(() =>
+    {
+        using IModeModule module = AudioEditMode.Create(_s.CreateContext());
+        Control view = new AudioEditModeViewFactory(module).CreateView();
+        Assert.False(DragDrop.GetAllowDrop(view));
     });
 
     [Fact]

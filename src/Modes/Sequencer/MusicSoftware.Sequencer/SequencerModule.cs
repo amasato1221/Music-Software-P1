@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
@@ -10,8 +11,9 @@ namespace MusicSoftware.Sequencer;
 /// <summary>
 /// シーケンサーモードの窓口（IModeModule）。ITrackImportSink も実装しているので、シェルがほかのモードからのトラックの追加先につなぐ。
 /// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。
+/// IAssetLoadTarget・IAudioImportTarget は、ほかのモードの「送る ▾」・ドラッグで音声ファイルを音声トラックとして受け取る口（Issue #114）。
 /// </summary>
-public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost
+public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IAssetLoadTarget, IAudioImportTarget
 {
     private readonly ModeContext _context;
     private bool _active;
@@ -69,6 +71,52 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
 
     /// <inheritdoc />
     public bool OpenSampleSong() => Sequencer.OpenSampleSong();
+
+    /// <summary>音声を受け取るときの送り先の名前</summary>
+    public const string AudioLoadLabel = "シーケンサーの音声トラックへ";
+
+    /// <inheritdoc />
+    string IAssetLoadTarget.ModeId => ModeIds.Sequencer;
+
+    /// <inheritdoc />
+    public string? GetLoadLabel(AssetKind kind) => AssetKinds.IsAudio(kind) ? AudioLoadLabel : null;
+
+    /// <inheritdoc />
+    public bool LoadAsset(AssetReference asset)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        if (!AssetKinds.IsAudio(asset.Kind) || string.IsNullOrEmpty(asset.FilePath))
+        {
+            return false;
+        }
+
+        return ImportAudio(new[] { asset.FilePath });
+    }
+
+    /// <inheritdoc />
+    public void ImportAudioFiles(IReadOnlyList<string> filePaths)
+    {
+        ArgumentNullException.ThrowIfNull(filePaths);
+        ImportAudio(filePaths);
+    }
+
+    /// <summary>
+    /// 音声ファイルを1つずつ音声トラックにして曲の頭へ置く（まとめて1つの操作として元に戻せる）。
+    /// 今のテンポのまま受け取る。1つでも追加できたら true（結果はシーケンサーがステータスバーに出す）。
+    /// </summary>
+    private bool ImportAudio(IReadOnlyList<string> filePaths)
+    {
+        if (filePaths.Count == 0)
+        {
+            return false;
+        }
+
+        ImportedTrack[] tracks = filePaths
+            .Select(p => (ImportedTrack)new AudioTrackImport(Path.GetFileNameWithoutExtension(p), p))
+            .ToArray();
+        string source = filePaths.Count == 1 ? Path.GetFileName(filePaths[0]) : $"{filePaths.Count} 個の音声ファイル";
+        return Sequencer.ImportTracks(new TrackImportRequest(source, Sequencer.Tempo, tracks)).Succeeded;
+    }
 
     /// <summary>表示中か</summary>
     public bool IsActive => _active;

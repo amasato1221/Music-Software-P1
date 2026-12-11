@@ -60,6 +60,11 @@ public sealed class AssetItemViewModel : ObservableObject
     /// <summary>絞り込みに使う情報</summary>
     public AssetFacts Facts => new(Name, SourceName, _kind, _tags, _isFavorite);
 
+    /// <summary>
+    /// ほかのモードの画面へドラッグで運ぶファイルの場所（音声ファイルのときだけ。プリセット・キットは null。Issue #114）
+    /// </summary>
+    public string? DragFilePath => IsAudio ? Item.FilePath : null;
+
     /// <summary>読み込み先へ渡す素材</summary>
     public AssetReference ToReference() => new(_kind, Name, Item.FilePath, Item.PreviewPreset);
 

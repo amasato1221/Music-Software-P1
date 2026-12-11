@@ -74,6 +74,26 @@ public sealed class RecorderViewTests : IDisposable
         Assert.Throws<ArgumentNullException>(() => new RecorderModeViewFactory((IModeModule)null!));
     }
 
+    // ───── 「送る ▾」（Issue #114） ─────
+
+    [Fact]
+    public void 送るメニュー_押すと自分以外の送り先が並ぶ_選ぶと送る() => Ui.Run(() =>
+    {
+        RecorderViewModel vm = CreateViewModel();
+        var view = new RecorderView { DataContext = vm };
+        using var window = new TestWindow(view, 1200, 800);
+        ContextMenu menu = view.OpenSendMenu()!;
+        TestWindow.Flush();
+        Assert.True(menu.IsOpen);
+        var items = ((IEnumerable<MenuItem>)menu.ItemsSource!).ToArray();
+        Assert.Equal(new object[] { "プレイヤーで再生", "サンプラーのパッドへ" }, items.Select(i => i.Header!));
+        Assert.False(items[0].Command!.CanExecute(null)); // 録音を選んでいない
+        menu.Close();
+
+        view.DataContext = null;
+        Assert.Null(view.OpenSendMenu());
+    });
+
     // ───── 画面 ─────
 
     [Fact]

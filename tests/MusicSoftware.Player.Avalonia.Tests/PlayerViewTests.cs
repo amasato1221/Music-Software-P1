@@ -7,7 +7,9 @@ using Avalonia.Headless;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using MusicSoftware.Player.Avalonia;
+using MusicSoftware.Core.Assets;
 using MusicSoftware.Player.Models;
+using MusicSoftware.Shared.Avalonia.Controls;
 
 namespace MusicSoftware.Player.Avalonia.Tests;
 
@@ -152,6 +154,50 @@ public sealed class PlayerViewTests
         var text = new DataTransfer();
         text.Add(DataTransferItem.CreateText("文字"));
         Assert.Equal(DragDropEffects.None, PlayerView.EffectsFor(text));
+    });
+
+    // 判定条件：曲（ファイルの形も持つ）を先に見る・アプリの中のファイル（Issue #114）
+    [Fact]
+    public void ドラッグ中のデータ_曲はファイルの形も持つが移動_アプリの中のファイルは追加() => Ui.Run(() =>
+    {
+        DataTransfer both = AudioSendUi.CreateDragData(new[] { "a.mp3" });
+        both.Add(DataTransferItem.Create(PlayerView.TrackFormat, new Track("a.mp3")));
+        Assert.Equal(DragDropEffects.Move, PlayerView.EffectsFor(both));
+        Assert.Equal(DragDropEffects.Copy, PlayerView.EffectsFor(AudioSendUi.CreateDragData(new[] { "a.mp3" })));
+    });
+
+    [Fact]
+    public void ウィンドウへのドロップ_ほかのモードの一覧から運んだファイルを追加する() => Ui.Run(() =>
+    {
+        using PlayerViewModel vm = new PlayerTestSetup(false, false).CreateViewModel(1);
+        var view = new PlayerView(vm);
+        using var window = new TestWindow(view, 1200, 800);
+        Point list = view.TrackList.TranslatePoint(new Point(20, 200), window.Window)!.Value;
+        Drop(window, list, AudioSendUi.CreateDragData(new[] { Path.Combine(Path.GetTempPath(), "rec.wav") }));
+        Assert.Equal(2, vm.Tracks.Count);
+        Assert.EndsWith("rec.wav", vm.Tracks[1].Path, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void 右クリックの送る_開くたびに送り先を作り直し_曲を選んでいなければ押せない() => Ui.Run(() =>
+    {
+        var setup = new PlayerTestSetup(false, false);
+        using PlayerViewModel vm = setup.CreateViewModel(2);
+        var view = new PlayerView(vm);
+        using var window = new TestWindow(view, 1200, 800);
+        Assert.Contains(view.SendMenu, (IEnumerable<MenuItem>)view.TrackList.ContextMenu!.ItemsSource!);
+
+        vm.SelectedTrack = null;
+        view.RefreshSendMenu();
+        Assert.False(view.SendMenu.IsEnabled);
+        Assert.Equal(AudioSendService.NoTargetLabel, Assert.Single((IEnumerable<MenuItem>)view.SendMenu.ItemsSource!).Header);
+
+        vm.SelectedTrack = vm.Tracks[1];
+        view.TrackList.RaiseEvent(new ContextRequestedEventArgs()); // 右クリックで開くと作り直す
+        TestWindow.Flush();
+        Assert.True(view.TrackList.ContextMenu.IsOpen);
+        Assert.True(view.SendMenu.IsEnabled);
+        view.TrackList.ContextMenu.Close();
     });
 
     [Fact]

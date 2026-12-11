@@ -273,7 +273,9 @@ public class SequencerViewTests
         var factory = new SequencerModeViewFactory(context);
         var vm = Assert.IsType<SequencerViewModel>(factory.Module.ViewModel);
         Assert.IsType<PlatformMp3Encoder>(vm.Mp3Encoder);
-        Assert.IsType<SequencerView>(factory.CreateView());
+        Control created = factory.CreateView();
+        Assert.IsType<SequencerView>(created);
+        Assert.True(global::Avalonia.Input.DragDrop.GetAllowDrop(created)); // ほかのモードからのドロップを受け付ける（Issue #114）
 
         var placeholder = new SequencerModeViewFactory(new PlaceholderModeModule("seq", "シーケンサー", "説明", 30), context);
         Assert.IsType<PlaceholderView>(placeholder.CreateView());

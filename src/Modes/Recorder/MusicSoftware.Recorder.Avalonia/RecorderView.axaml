@@ -228,7 +228,8 @@
                                 <CheckBox Content="エフェクトをかけて試聴" IsChecked="{Binding PreviewWithEffects}" VerticalAlignment="Center" Margin="4,0"
                                           ToolTip.Tip="試聴の音に今のエフェクトをかけます（録音ファイルは変わりません。VST3 プラグインは除きます）" />
                                 <Button Content="削除" Padding="6,2" Margin="4,0" Command="{Binding DeleteRecordingCommand}" ToolTip.Tip="ごみ箱へ移動" />
-                                <Button Content="プレイヤーへ" Padding="6,2" Command="{Binding SendToPlayerCommand}" ToolTip.Tip="プレイヤーで再生" />
+                                <Button x:Name="SendButton" Content="送る ▾" Padding="6,2" Click="OnSendMenu"
+                                        ToolTip.Tip="選んでいる録音をプレイヤー・シーケンサー・サンプラー・オーディオ編集へ送ります（一覧からドラッグしても渡せます）" />
                                 <!-- Mac は MP3 書き出しを外したため、押せない表示になる（IsMp3Available が false） -->
                                 <Button x:Name="Mp3Button" Content="MP3 に変換" Padding="6,2" Margin="4,0" Command="{Binding ConvertToMp3Command}"
                                         IsEnabled="{Binding IsMp3Available}" />

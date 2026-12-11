@@ -34,6 +34,8 @@ public static class ModeCatalog
 
         // 素材ブラウザの読み込み先・素材の知らせ元。全モードを作ったあとに登録する
         var assetRouter = new AssetLoadRouter(context.Navigator);
+        // 各モードの「送る ▾」・ドラッグの送り先も同じ一覧を使う（Issue #114）
+        context.AudioSend.Router = assetRouter;
         var creators = new ModeCreator[]
         {
             new(ModeIds.Player, "プレイヤー", 10, () => new PlayerModeViewFactory(context)),

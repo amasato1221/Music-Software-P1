@@ -9,6 +9,7 @@ using MusicSoftware.Audio.SoundFonts;
 using MusicSoftware.Audio.Synthesis;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Feedback;
+using MusicSoftware.Core.FileOpen;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
@@ -76,12 +77,13 @@ internal sealed class AppHost : IDisposable
     private readonly FilteringMidiInput _modeMidiInput;
     private bool _disposed;
 
-    private AppHost(ShellViewModel shell, IReadOnlyList<IModeViewFactory> factories, AppServices services, FilteringMidiInput modeMidiInput)
+    private AppHost(ShellViewModel shell, IReadOnlyList<IModeViewFactory> factories, AppServices services, FilteringMidiInput modeMidiInput, FileOpenRouter fileOpener)
     {
         Shell = shell;
         Factories = factories;
         Services = services;
         _modeMidiInput = modeMidiInput;
+        FileOpener = fileOpener;
     }
 
     /// <summary>シェル</summary>
@@ -92,6 +94,9 @@ internal sealed class AppHost : IDisposable
 
     /// <summary>メイン画面が使うデバイス類</summary>
     public AppServices Services { get; }
+
+    /// <summary>ダブルクリック・起動引数・「ファイルを開く」の知らせで渡されたファイルを、拡張子に合うモードで開く</summary>
+    public FileOpenRouter FileOpener { get; }
 
     /// <summary>組み立てる。デバイスを開けなくても起動は続ける（ステータスバーで知らせる）。</summary>
     public static AppHost Start(AppHostOptions options)
@@ -185,7 +190,8 @@ internal sealed class AppHost : IDisposable
             Feedback = options.Feedback,
             ReadLog = options.ReadLog,
         };
-        return new AppHost(shell, factories, services, modeMidiInput);
+        var fileOpener = new FileOpenRouter(factories.Select(f => f.Module).OfType<IFileOpenTarget>(), bridge, bridge);
+        return new AppHost(shell, factories, services, modeMidiInput, fileOpener);
 
         // 出力デバイスが変わったら、ステータスバーの名前を画面のスレッドで変える
         void OnDeviceChanged(object? sender, EventArgs e) => options.Dispatcher.Post(() => shell.OutputDeviceName = audioOutput.DeviceName);

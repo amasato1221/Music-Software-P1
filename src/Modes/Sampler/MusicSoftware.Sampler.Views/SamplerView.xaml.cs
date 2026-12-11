@@ -19,6 +19,9 @@ public partial class SamplerView : UserControl
         _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
         InitializeComponent();
         DataContext = viewModel;
+
+        // 音声ファイルは選択中のパッドから順に読み込む
+        MusicSoftware.Shared.Wpf.Controls.FileDrop.Attach(this, files => _viewModel.DropFiles(files));
         Keyboard.NotePressed += (_, e) => _viewModel.PressNote(e.Note, e.Velocity);
         Keyboard.NoteReleased += (_, e) => _viewModel.ReleaseNote(e.Note);
 

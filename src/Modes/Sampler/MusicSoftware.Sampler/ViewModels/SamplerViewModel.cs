@@ -627,6 +627,25 @@ public sealed class SamplerViewModel : ObservableObject
         LoadFilesIntoPads(_dialogs.OpenFiles("サンプラーに読み込む音声ファイル（複数選ぶと次のパッドへ順に入ります）", _decoder.DialogFilter, true));
 
     /// <summary>
+    /// ドロップされたファイルを受け取る。音声ファイル（フォルダは中の音声ファイル）を選択中のパッドから順に読み込む。
+    /// 音声ファイルがなければステータスバーで知らせる。
+    /// </summary>
+    /// <returns>読み込む音声ファイルがあったら true</returns>
+    public bool DropFiles(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        Core.FileOpen.DroppedFileSet set = Core.FileOpen.DroppedFiles.Split(paths);
+        if (set.Audio.Count == 0)
+        {
+            _status.Report(Core.FileOpen.DroppedFileSet.UnsupportedMessage(set));
+            return false;
+        }
+
+        LoadFilesIntoPads(set.Audio);
+        return true;
+    }
+
+    /// <summary>
     /// 音声ファイルを選択中のパッドから順に読み込む（ファイル選択・スマホからの取り込みで使う）。
     /// 録音中は読み込まない。
     /// </summary>

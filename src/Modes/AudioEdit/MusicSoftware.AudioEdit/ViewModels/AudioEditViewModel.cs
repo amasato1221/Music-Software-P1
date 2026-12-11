@@ -224,6 +224,28 @@ public sealed class AudioEditViewModel : ObservableObject
         await OpenFileAsync(files[0]).ConfigureAwait(true);
     }
 
+    /// <summary>
+    /// ドロップされたファイルを受け取る。最初の音声ファイル（フォルダは中の音声ファイル）を開く。
+    /// 処理中なら何もせず、編集中の音があれば破棄してよいか確認する。音声ファイルがなければステータスバーで知らせる。
+    /// </summary>
+    public async Task DropFilesAsync(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        Core.FileOpen.DroppedFileSet set = Core.FileOpen.DroppedFiles.Split(paths);
+        if (set.Audio.Count == 0)
+        {
+            _status.Report(Core.FileOpen.DroppedFileSet.UnsupportedMessage(set));
+            return;
+        }
+
+        if (IsBusy || !ConfirmDiscard())
+        {
+            return;
+        }
+
+        await OpenFileAsync(set.Audio[0]).ConfigureAwait(true);
+    }
+
     /// <summary>指定したファイルを開く（確認なし）。</summary>
     public async Task OpenFileAsync(string path)
     {

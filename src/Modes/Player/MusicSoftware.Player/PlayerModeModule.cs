@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.FileOpen;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
 
@@ -6,8 +7,9 @@ namespace MusicSoftware.Player;
 
 /// <summary>
 /// プレイヤーモードの本体。IPlaylistSink も実装しているので、シェルが自動でほかのモードからの曲の追加先につなぐ。
+/// IFileOpenTarget は、音声ファイルを起動引数・「プログラムから開く」で渡されたときの受け口。
 /// </summary>
-public sealed class PlayerModeModule : IModeModule, IPlaylistSink
+public sealed class PlayerModeModule : IModeModule, IPlaylistSink, IFileOpenTarget
 {
     private readonly PlayerViewModel _viewModel;
 
@@ -55,6 +57,20 @@ public sealed class PlayerModeModule : IModeModule, IPlaylistSink
 
     /// <inheritdoc />
     public void Enqueue(IEnumerable<string> filePaths, bool playNow) => _viewModel.Enqueue(filePaths, playNow);
+
+    /// <inheritdoc />
+    string IFileOpenTarget.ModeId => Id;
+
+    /// <inheritdoc />
+    public bool CanOpenFile(string path) => SupportedFormats.IsAudio(path);
+
+    /// <summary>プレイリストに追加し、最初の曲をすぐ再生する。</summary>
+    public bool OpenFiles(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        _viewModel.Enqueue(paths, playNow: true);
+        return paths.Count > 0;
+    }
 
     /// <inheritdoc />
     public void Dispose() => _viewModel.Dispose();

@@ -1,6 +1,7 @@
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Editing;
+using MusicSoftware.Core.FileOpen;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Sequencer.ViewModels;
@@ -9,9 +10,9 @@ namespace MusicSoftware.Sequencer;
 
 /// <summary>
 /// シーケンサーモードの窓口（IModeModule）。ITrackImportSink も実装しているので、シェルがほかのモードからのトラックの追加先につなぐ。
-/// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。
+/// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。IFileOpenTarget は、曲ファイル（.msproj）のダブルクリックの受け口。
 /// </summary>
-public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost
+public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IFileOpenTarget
 {
     private readonly ModeContext _context;
     private bool _active;
@@ -69,6 +70,19 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
 
     /// <inheritdoc />
     public bool OpenSampleSong() => Sequencer.OpenSampleSong();
+
+    /// <inheritdoc />
+    string IFileOpenTarget.ModeId => Id;
+
+    /// <inheritdoc />
+    public bool CanOpenFile(string path) => FileKinds.IsProject(path);
+
+    /// <summary>曲ファイルを開く（一度に開ける曲は1つなので、最初の1つだけを開く）。</summary>
+    public bool OpenFiles(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        return paths.Count > 0 && Sequencer.OpenFile(paths[0]);
+    }
 
     /// <summary>表示中か</summary>
     public bool IsActive => _active;

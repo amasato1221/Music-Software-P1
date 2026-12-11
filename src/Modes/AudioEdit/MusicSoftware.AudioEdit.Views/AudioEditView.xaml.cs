@@ -18,6 +18,9 @@ public partial class AudioEditView : UserControl
         InitializeComponent();
         DataContext = viewModel;
 
+        // 音声ファイルを落とすと開く（編集中なら確認する）
+        MusicSoftware.Shared.Wpf.Controls.FileDrop.Attach(this, files => _ = _viewModel.DropFilesAsync(files));
+
         // 再生位置の表示は画面が出ている間だけ更新する
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         _timer.Tick += (_, _) => _viewModel.RefreshPosition();

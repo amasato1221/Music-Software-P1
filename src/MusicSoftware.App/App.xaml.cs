@@ -10,6 +10,7 @@ using MusicSoftware.Audio.Modes;
 using MusicSoftware.Audio.Platform;
 using MusicSoftware.Audio.Synthesis;
 using MusicSoftware.Core.Changelog;
+using MusicSoftware.Core.FileOpen;
 using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
@@ -41,6 +42,12 @@ public partial class App : Application
     private IMidiInputDevice? _midiInput;
     private MusicSoftware.Audio.Midi.FilteringMidiInput? _modeMidiInput;
     private MusicSoftware.App.PhoneImport.PhoneImportComponents? _phoneImport;
+
+    /// <summary>起動時に渡された開くファイル（ダブルクリックした曲など。Program が引数から取り出す）</summary>
+    internal IReadOnlyList<string> StartupFiles { get; init; } = Array.Empty<string>();
+
+    /// <summary>2つ目に起動したアプリからファイルを受け取る待ち受け役（すでに別のアプリが待ち受けていれば null）</summary>
+    internal SingleInstanceChannel? SingleInstance { get; init; }
 
     /// <summary>%APPDATA%\MusicSoftwareP1</summary>
     public static string RoamingDataFolder =>
@@ -233,12 +240,49 @@ public partial class App : Application
         mainWindow = new MainWindow(shell, factories, services);
         MainWindow = mainWindow;
         mainWindow.Show();
+
+        // ダブルクリック・起動引数で渡されたファイルを拡張子に合うモードで開く。2つ目に起動したアプリから届いたファイルも同じ
+        var fileOpener = new FileOpenRouter(factories.Select(f => f.Module).OfType<IFileOpenTarget>(), bridge, bridge);
+        OpenStartupFiles(fileOpener, mainWindow);
+        SingleInstance?.StartListening(files => Dispatcher.BeginInvoke(() =>
+        {
+            BringToFront(mainWindow);
+            fileOpener.Open(files);
+        }));
         ShowWhatsNew(shell, mainWindow);
         AskCrashReportConsent(shell, mainWindow);
         ShowWelcome(shell, mainWindow);
 
         // 起動の邪魔をしないよう、更新の確認は裏で行う
         _ = shell.CheckForUpdateAsync(manual: false);
+    }
+
+    /// <summary>起動時に渡されたファイルを、メイン画面が出たあと（ようこそ画面などより先）に開く。</summary>
+    private void OpenStartupFiles(FileOpenRouter fileOpener, Window owner)
+    {
+        if (StartupFiles.Count == 0)
+        {
+            return;
+        }
+
+        _logger.Info($"起動時に渡されたファイルを開きます（{StartupFiles.Count} 件）");
+        owner.Dispatcher.BeginInvoke(() => fileOpener.Open(StartupFiles), DispatcherPriority.Loaded);
+    }
+
+    /// <summary>メイン画面を前に出す（最小化していれば元に戻す）。</summary>
+    private static void BringToFront(Window window)
+    {
+        if (window.WindowState == WindowState.Minimized)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+
+        window.Activate();
+
+        // ほかのアプリが前にあっても確実に前に出すため、一瞬だけ最前面にする
+        window.Topmost = true;
+        window.Topmost = false;
+        window.Focus();
     }
 
     /// <summary>アプリに埋め込んだ CHANGELOG.md を読む。読めなければ null。</summary>

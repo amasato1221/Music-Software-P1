@@ -961,17 +961,48 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
 
         string? path = _context.Dialogs.OpenFiles("プロジェクトを開く", ProjectFilter, false).FirstOrDefault();
-        if (path is null)
+        return path is not null && LoadProjectFile(path);
+    }
+
+    /// <summary>
+    /// 指定した曲ファイルを開く（ダブルクリック・起動引数・ドラッグ＆ドロップ）。
+    /// 保存していない変更があれば確認し、取り消したら false。
+    /// </summary>
+    public bool OpenFile(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        return ConfirmDiscard() && LoadProjectFile(path);
+    }
+
+    /// <summary>
+    /// ドロップされたファイルを受け取る。曲ファイル（.msproj）があれば最初の1つを開き、
+    /// なければ音声ファイル（フォルダは中の音声ファイル）を音声トラックとして追加する。どちらもなければステータスバーで知らせる。
+    /// </summary>
+    /// <returns>開いた・追加したら true</returns>
+    public bool DropFiles(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        Core.FileOpen.DroppedFileSet set = Core.FileOpen.DroppedFiles.Split(paths);
+        if (set.Projects.Count > 0)
         {
-            return false;
+            return OpenFile(set.Projects[0]);
         }
 
-        return TryFile("プロジェクトを開けませんでした。", path, () =>
+        if (set.Audio.Count > 0)
+        {
+            return AddAudioTrackFiles(set.Audio) > 0;
+        }
+
+        _context.Status.Report(Core.FileOpen.DroppedFileSet.UnsupportedMessage(set));
+        return false;
+    }
+
+    private bool LoadProjectFile(string path) =>
+        TryFile("プロジェクトを開けませんでした。", path, () =>
         {
             Document.Load(ProjectSerializer.Load(path), path);
             _context.Status.Report($"開きました：{Path.GetFileName(path)}");
         });
-    }
 
     /// <summary>
     /// サンプル曲（<see cref="SampleSong"/>）を「無題」として開く（ようこそ画面から）。
@@ -1188,6 +1219,17 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     public int AddAudioTrackFromFiles()
     {
         IReadOnlyList<string> files = _context.Dialogs.OpenFiles("音声トラックにする音声ファイルを選ぶ", AudioClips.Decoder.DialogFilter, multiselect: true);
+        return AddAudioTrackFiles(files);
+    }
+
+    /// <summary>
+    /// 音声ファイルを1ファイル1トラックの音声トラックとして追加する（ファイルの選択・ドロップ）。
+    /// クリップは再生位置のある小節の頭に置く。
+    /// </summary>
+    /// <returns>追加したトラックの数</returns>
+    public int AddAudioTrackFiles(IReadOnlyList<string> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
         if (files.Count == 0)
         {
             return 0;

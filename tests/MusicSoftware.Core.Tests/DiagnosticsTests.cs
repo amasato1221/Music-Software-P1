@@ -36,6 +36,68 @@ public class PrivacyScrubberTests
         Assert.Equal(expected, _scrubber.Scrub(text));
     }
 
+    [Theory]
+    // Mac のパスも拡張子だけ残す（空白・日本語を含む名前、外付けディスク、スタックトレース、~/、file://）
+    [InlineData("開けません: /Users/taro/My Music/好きな曲 1.mp3", "開けません: …/*.mp3")]
+    [InlineData("/Volumes/USB ドライブ/曲.wav を読み込み", "…/*.wav を読み込み")]
+    [InlineData("at X.Y() in /Users/runner/work/src/Player.cs:line 42", "at X.Y() in …/*.cs:line 42")]
+    [InlineData("~/Music/a.flac", "…/*.flac")]
+    [InlineData("file:///Users/taro/a.m4a", "…/*.m4a")]
+    // 点を含むフォルダ名（後ろに / が続くものは拡張子とみなさない）
+    [InlineData("/Users/taro/Music.v2/a.flac", "…/*.flac")]
+    // 日本語の直後や引用符の中でも伏せる
+    [InlineData("ファイル/Users/taro/a.mp3が開けません", "ファイル…/*.mp3が開けません")]
+    [InlineData("\"/Users/taro/a.mp3\" を開く", "\"…/*.mp3\" を開く")]
+    // 区切りが / の Windows のパスも、場所の部分は伏せる
+    [InlineData("C:/Users/taro/a.mp3", "C:…/*.mp3")]
+    // Windows と Mac のパスが混ざっていても両方伏せる
+    [InlineData(@"C:\Users\taro\a.mp3 と /Users/taro/b.wav", @"…\*.mp3 と …/*.wav")]
+    // 拡張子がないパスは丸ごと伏せる
+    [InlineData("フォルダ /Users/someone/Music がありません", "フォルダ （パス） がありません")]
+    [InlineData("保存先 ~/Music", "保存先 （パス）")]
+    [InlineData("~/", "（パス）")]
+    [InlineData(@"C:\data /Users/x", "（パス） （パス）")]
+    // 6文字以上の拡張子は拡張子とみなさない
+    [InlineData("/x/file.toolongext", "（パス）")]
+    // 迷う短い語は伏せる側に倒す
+    [InlineData("cmd /c", "cmd （パス）")]
+    public void Macのパスも拡張子だけ残す(string text, string expected)
+    {
+        Assert.Equal(expected, _scrubber.Scrub(text));
+    }
+
+    [Theory]
+    // URL（:// の / は直後が / なので始まりにならず、後ろの / は英字や / の直後）
+    [InlineData("https://example.com/a.mp3")]
+    // 英数字・記号の直後の / は場所の始まりとみなさない
+    [InlineData("A/B テスト")]
+    [InlineData("2026/12/11")]
+    [InlineData("./x")]
+    [InlineData("_/x")]
+    [InlineData("~~/x")]
+    [InlineData("%/x")]
+    [InlineData("-/x")]
+    [InlineData("…/x")]
+    // / の直後が空白・/・* なら始まりとみなさない
+    [InlineData("速度 1.0 / キー")]
+    [InlineData("a //b")]
+    [InlineData("/*")]
+    // 伏せた後の文字はもう一度通しても変わらない
+    [InlineData(@"…/*.mp3 と …\*.wav と （パス）")]
+    public void Macのパスでないものは伏せない(string text)
+    {
+        Assert.Equal(text, _scrubber.Scrub(text));
+    }
+
+    [Fact]
+    public void Macのユーザー名とパスを両方伏せる()
+    {
+        var scrubber = new PrivacyScrubber("hanako", "Hanakos-MacBook-Air");
+        Assert.Equal(
+            "（ユーザー） が （PC） で …/*.mp3 を開けない",
+            scrubber.Scrub("hanako が Hanakos-MacBook-Air で /Users/hanako/Music/曲.mp3 を開けない"));
+    }
+
     [Fact]
     public void ユーザー名とPC名_大文字小文字を問わず伏せる()
     {

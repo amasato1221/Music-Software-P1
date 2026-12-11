@@ -125,6 +125,35 @@ public class DetailTests
         Assert.Equal(2, module.Keys.Count);
     });
 
+    // つまみにフォーカスがあるときのキーの振り分け（Issue #127）。
+    // 「押した」×「つまみにフォーカス」×「つまみで使うキー」の組み合わせ（複数条件網羅）
+    [Fact]
+    public void つまみにフォーカスがあるときはつまみのキーをモードへ渡さない() => Ui.Run(() =>
+    {
+        var module = new TestModule("t", 1);
+        var knob = new Shared.Avalonia.Controls.KnobControl { Value = 0.5, SmallChange = 0.1 };
+        var button = new Button { Content = "ほかの部品" };
+        var view = new StackPanel { Children = { knob, button } };
+        using var f = new ShellFixture(new List<Shared.Avalonia.Modes.IModeViewFactory> { new TestFactory(module, () => view) });
+
+        // 押した・つまみ・つまみのキー → つまみが動き、モードには離したときだけ届く（離したときは振り分けない）
+        knob.Focus();
+        Press(f.Window, Key.Up);
+        Assert.Equal(0.6, knob.Value, 6);
+        Assert.DoesNotContain(module.Keys, k => k.Key == "Up" && k.IsDown);
+        Assert.Contains(module.Keys, k => k.Key == "Up" && !k.IsDown);
+
+        // 押した・つまみ・つまみで使わないキー → モードへ
+        Press(f.Window, Key.C);
+        Assert.Contains(module.Keys, k => k.Key == "C" && k.IsDown);
+
+        // 押した・つまみ以外・矢印キー → モードへ（シーケンサーの移調などはこれまでどおり）
+        button.Focus();
+        Press(f.Window, Key.Down);
+        Assert.Contains(module.Keys, k => k.Key == "Down" && k.IsDown);
+        Assert.Equal(0.6, knob.Value, 6);
+    });
+
     [Fact]
     public void 表示前でフォーカスがなくてもキーを渡す() => Ui.Run(() =>
     {

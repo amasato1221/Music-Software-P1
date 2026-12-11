@@ -21,6 +21,9 @@ public sealed class SequencerSettings
     /// <summary>ピアノロールの下にチャンネルラックを並べて表示するか</summary>
     public bool ShowRackBelowRoll { get; set; } = true;
 
+    /// <summary>トラック一覧を縮小表示にするか（音量・パンの行を隠して1トラック1行にする。Issue #117）</summary>
+    public bool CompactTrackList { get; set; }
+
     /// <summary>ピアノロールの下のチャンネルラックの高さ（画面の単位）</summary>
     public double RackHeight { get; set; } = 180;
 

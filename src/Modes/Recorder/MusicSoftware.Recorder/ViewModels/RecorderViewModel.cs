@@ -652,10 +652,90 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// キー入力。録音一覧やプリセットの名前入力欄で文字を打つときに誤って録音が始まらないよう、
-    /// このモードではキー操作を割り当てない（ボタンで操作する）。
+    /// キー入力（詳細設計書 2.9、Issue #122）。楽器を構えたまま操作できるよう、R で録音開始／停止、
+    /// Space で一時停止／再開、T でチューナーのオン／オフをする。キーの付け替えと MIDI（フットスイッチなど）は
+    /// キー割り当てで行い、ここへは「元のキー」で届く。文字入力欄にフォーカスがあるときは画面側でキーを渡さないので、
+    /// 名前の入力中に録音が始まることはない。Ctrl・Alt 付きはシェルのショートカット用に残す。
+    /// 押したときだけ動かし、押しっぱなしの繰り返しでは動かさない。離したときも処理済みとして返す
+    /// （フォーカスのあるボタンが Space を離したときに押されないように）。
     /// </summary>
-    public bool HandleKey(KeyInput key) => false;
+    /// <returns>処理した場合 true</returns>
+    public bool HandleKey(KeyInput key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (key.Ctrl || key.Alt)
+        {
+            return false;
+        }
+
+        Action? action = key.Key switch
+        {
+            "R" => ToggleRecordByKey,
+            "Space" => TogglePauseByKey,
+            "T" => ToggleTunerByKey,
+            _ => null,
+        };
+        if (action is null)
+        {
+            return false;
+        }
+
+        if (key.IsDown && !key.IsRepeat)
+        {
+            action();
+        }
+
+        return true;
+    }
+
+    // R：ループ録音中ならループ録音を止める → 録音中・一時停止中なら停止して保存 →
+    // テイク録音の画面ならループ録音を始める → それ以外は録音を始める
+    private void ToggleRecordByKey()
+    {
+        if (TakeComp.IsLoopRecording)
+        {
+            TakeComp.StopCommand.Execute(null);
+        }
+        else if (_state != RecordingState.Stopped)
+        {
+            StopCommand.Execute(null);
+        }
+        else if (IsTakeMode)
+        {
+            if (TakeComp.StartCommand.CanExecute(null))
+            {
+                TakeComp.StartCommand.Execute(null);
+            }
+            else
+            {
+                _context.Status.Report("今はループ録音を始められません。");
+            }
+        }
+        else
+        {
+            RecordCommand.Execute(null);
+        }
+    }
+
+    // Space：録音中なら一時停止、一時停止中なら再開。停止中は何もしない
+    private void TogglePauseByKey()
+    {
+        if (_state == RecordingState.Recording)
+        {
+            Pause();
+        }
+        else if (_state == RecordingState.Paused)
+        {
+            Record();
+        }
+    }
+
+    // T：チューナーのオン／オフ
+    private void ToggleTunerByKey()
+    {
+        TunerEnabled = !TunerEnabled;
+        _context.Status.Report(TunerEnabled ? "チューナーをオンにしました。" : "チューナーをオフにしました。");
+    }
 
     /// <inheritdoc />
     public void Dispose()

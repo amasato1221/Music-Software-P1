@@ -104,6 +104,18 @@ public sealed class ShortcutCatalog
 
         list.Add(Cmd(AudioEditScope, "AudioEdit.PlayStop", "試聴／停止", K("Space")));
 
+        // 楽器を構えたまま操作できるように（Issue #122）。MIDI のフットスイッチ（CC64 など）にも割り当てられる
+        string r = ModeIds.Recorder;
+        list.Add(Cmd(r, "Recorder.RecordStop", "録音開始／停止（テイク録音の画面ではループ録音）", K("R")));
+        list.Add(Cmd(r, "Recorder.PauseResume", "録音の一時停止／再開", K("Space")));
+        list.Add(Cmd(r, "Recorder.Tuner", "チューナーのオン／オフ", K("T")));
+
+        // 鍵盤（A～P、Z/X、パッド）と重ならないキーにする。キー名 Prior/Next は PageUp/PageDown
+        list.Add(Cmd(ModeIds.Synth, "Synth.PreviousPreset", "前のプリセット", K("Prior")));
+        list.Add(Cmd(ModeIds.Synth, "Synth.NextPreset", "次のプリセット", K("Next")));
+        list.Add(Cmd(SamplerScope, "Sampler.PreviousKit", "前のキットを開く", K("Prior")));
+        list.Add(Cmd(SamplerScope, "Sampler.NextKit", "次のキットを開く", K("Next")));
+
         var reserved = new List<ReservedKeys>
         {
             new(ModeIds.App, Array.Empty<string>(), false, new KeyChord("F4", Alt: true), "Windows の「閉じる」に使います"),

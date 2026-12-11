@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -118,6 +119,9 @@ public sealed class MainWindow : Window
         DockHost.Layout = _root;
 
         MainMenu = BuildMenu();
+
+        // Mac はウィンドウ内のメニューを隠し、画面上部のメニューバーに出す（中身は UpdateMenuGestures で作る）
+        MainMenu.IsVisible = _os != OsKind.MacOS;
         StatusBar = BuildStatusBar();
         FullScreenHost = new ContentControl { IsVisible = false, Focusable = false };
         var body = new Grid();
@@ -238,6 +242,18 @@ public sealed class MainWindow : Window
 
     /// <summary>意見・要望を送る</summary>
     internal MenuItem FeedbackMenuItem { get; private set; } = null!;
+
+    /// <summary>ファイルメニュー</summary>
+    internal MenuItem FileMenu { get; private set; } = null!;
+
+    /// <summary>バージョン情報</summary>
+    internal MenuItem AboutMenuItem { get; private set; } = null!;
+
+    /// <summary>Mac の画面上部のメニューバー（ウィンドウのメニュー。Mac 以外は null）</summary>
+    internal NativeMenu? MacWindowMenu { get; private set; }
+
+    /// <summary>Mac のアプリ名のメニュー（Mac 以外は null）</summary>
+    internal NativeMenu? MacAppMenu { get; private set; }
 
     /// <summary>今の配置</summary>
     internal IRootDock Layout => _root;
@@ -611,6 +627,7 @@ public sealed class MainWindow : Window
         var menu = new Menu();
 
         var file = new MenuItem { Header = "ファイル(_F)" };
+        FileMenu = file;
         file.Items.Add(new MenuItem
         {
             Header = "終了(_X)",
@@ -623,7 +640,7 @@ public sealed class MainWindow : Window
         EditMenu = new MenuItem { Header = "編集(_E)" };
         UndoMenuItem = new MenuItem { Command = _shell.UndoCommand };
         RedoMenuItem = new MenuItem { Command = _shell.RedoCommand };
-        HistoryMenu = new MenuItem { Header = "操作の履歴(_H)" };
+        HistoryMenu = new MenuItem { Header = "操作の履歴(_H)", Tag = SubmenuTag.Instance };
         EditMenu.Items.Add(UndoMenuItem);
         EditMenu.Items.Add(RedoMenuItem);
         EditMenu.Items.Add(new Separator());
@@ -681,7 +698,8 @@ public sealed class MainWindow : Window
         ToolTip.SetTip(notices, "URLから取り込み（YouTube）とパート分離の注意書きを読みます");
         notices.Click += (_, _) => _ = new UsageNoticesWindow(PlayerUsageNotices.All).ShowDialog<bool>(this);
         help.Items.Add(notices);
-        help.Items.Add(new MenuItem { Header = "バージョン情報(_A)…", Command = _shell.OpenAboutCommand });
+        AboutMenuItem = new MenuItem { Header = "バージョン情報(_A)…", Command = _shell.OpenAboutCommand };
+        help.Items.Add(AboutMenuItem);
         menu.Items.Add(help);
         return menu;
     }
@@ -735,6 +753,33 @@ public sealed class MainWindow : Window
         KeyAssignMenuItem.InputGesture = GestureOf("App.KeyAssign");
         UndoMenuItem.InputGesture = GestureOf("Edit.Undo");
         RedoMenuItem.InputGesture = GestureOf("Edit.Redo");
+        if (_os == OsKind.MacOS)
+        {
+            BuildMacMenus();
+        }
+    }
+
+    /// <summary>
+    /// Mac の画面上部のメニューバーを作り直す（キー割り当てが変わったときも作り直してキーを合わせる）。
+    /// アプリ名のメニューに「について・設定・キー割り当て・隠す・終了」、その右にファイル（ウィンドウを閉じる）と
+    /// ウィンドウ内のメニューの写し（編集・表示・ツール・ヘルプ。アプリ名のメニューへ移した項目は除く）を並べる。
+    /// </summary>
+    private void BuildMacMenus()
+    {
+        var moved = new HashSet<MenuItem> { FileMenu, SettingsMenuItem, KeyAssignMenuItem, AboutMenuItem };
+        NativeMenu window = MacMenuBar.Mirror(MainMenu.Items, moved);
+        window.Items.Insert(0, MacMenuBar.BuildFileMenu(Close));
+        MacWindowMenu = window;
+        NativeMenu.SetMenu(this, window);
+
+        MacAppMenu = MacMenuBar.BuildAppMenu(
+            _shell.OpenAboutCommand,
+            _shell.OpenSettingsCommand,
+            SettingsMenuItem.InputGesture,
+            _shell.OpenKeyAssignCommand,
+            () => MacMenuBar.HideApp(MacMenuBar.EnterBackgroundOf(Application.Current!.TryGetFeature<IActivatableLifetime>())),
+            _shell.ExitCommand);
+        NativeMenu.SetMenu(Application.Current!, MacAppMenu);
     }
 
     // 操作に割り当てた先頭のキー（メニューに出す）

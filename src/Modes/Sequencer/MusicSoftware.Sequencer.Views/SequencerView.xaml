@@ -59,6 +59,9 @@
                 <Button Content="開く" Command="{Binding OpenCommand}" ToolTip="プロジェクト（.msproj）を開く" />
                 <Button Content="保存" Command="{Binding SaveCommand}" ToolTip="上書き保存（Ctrl+S）" />
                 <Button Content="名前を付けて保存" Command="{Binding SaveAsCommand}" />
+                <Button Content="素材をまとめて保存…" Command="{Binding CollectAndSaveCommand}"
+                        ToolTip="音声トラックのファイルを曲ファイルの隣の「曲名_素材」フォルダへコピーして保存する（フォルダごと渡せば別の PC・Mac でも鳴る）" />
+                <Button Content="ファイルの探し直し…" Command="{Binding RelinkFilesCommand}" ToolTip="見つからない音声ファイルの場所を指定し直す" />
                 <Separator Style="{StaticResource Theme.VerticalSeparator}" />
                 <Button Content="MIDI読込" Command="{Binding ImportMidiCommand}" ToolTip="標準 MIDI ファイル（.mid）を読み込む" />
                 <Button Content="MIDI書出" Command="{Binding ExportMidiCommand}" ToolTip="標準 MIDI ファイル（Type 1）に書き出す" />

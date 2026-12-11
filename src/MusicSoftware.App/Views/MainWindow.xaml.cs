@@ -595,8 +595,17 @@ public partial class MainWindow : Window
         _phoneImportWindow.Show();
     }
 
-    /// <summary>「意見・要望を送る」画面を開く。開く前のアプリの画面を撮っておき、添えるかは利用者が選ぶ。</summary>
-    private void OnFeedbackClick(object sender, RoutedEventArgs e)
+    /// <summary>「意見・要望を送る」画面を開けるか（送り先がないとき＝画面プレビューのテストなどでは開けない）</summary>
+    internal bool CanSendFeedback => _services.Feedback is not null;
+
+    /// <summary>メニューの「意見・要望を送る」</summary>
+    private void OnFeedbackClick(object sender, RoutedEventArgs e) => OpenFeedback();
+
+    /// <summary>
+    /// 「意見・要望を送る」画面を開く。開く前のアプリの画面を撮っておき、添えるかは利用者が選ぶ。
+    /// 前回の異常終了の案内からも開く（Issue #105）。
+    /// </summary>
+    internal void OpenFeedback()
     {
         if (_services.Feedback is null)
         {

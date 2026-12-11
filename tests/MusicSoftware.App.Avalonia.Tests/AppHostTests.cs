@@ -136,6 +136,36 @@ public class AppHostTests
     }
 
     [Fact]
+    public void 生楽器の音源の読み込み中と読み込み後をステータスバー向けに知らせる()
+    {
+        var proxies = new Proxies();
+        var messages = new List<string>();
+        using var loaded = new ManualResetEventSlim(false);
+        AppHost.ConnectModes(
+            Factories(new InstrumentModule("i")), proxies.Playlist, proxies.Tracks, proxies.Synth, SoundFont, new ListLogger(),
+            m =>
+            {
+                lock (messages)
+                {
+                    messages.Add(m);
+                }
+
+                if (m == MusicSoftware.Audio.SoundFonts.SoundFontBank.LoadedMessage)
+                {
+                    loaded.Set();
+                }
+            });
+
+        // GM の音色の楽器を作ると、裏で読み込みが始まる
+        using var synth = proxies.Synth.Target!.Create("GM: アコースティックピアノ");
+        Assert.True(loaded.Wait(TimeSpan.FromSeconds(30)));
+        lock (messages)
+        {
+            Assert.Equal(new[] { "生楽器の音源を読み込み中…", "生楽器の音源を読み込みました" }, messages);
+        }
+    }
+
+    [Fact]
     public void 楽器の作成元がなければ音源があっても足さない()
     {
         var proxies = new Proxies();
@@ -233,4 +263,17 @@ internal sealed class SinkModule : PlainModule, IPlaylistSink, ITrackImportSink,
     public TrackImportResult Import(TrackImportRequest request) => throw new NotSupportedException();
 
     public ISynthesizer Create(string? presetName = null) => throw new NotSupportedException();
+}
+
+/// <summary>音色を1つも持たない楽器を作るモード（生楽器の音源と組み合わせる確認用）。</summary>
+internal sealed class InstrumentModule : PlainModule, ISynthesizerFactory
+{
+    public InstrumentModule(string id)
+        : base(id)
+    {
+    }
+
+    public ISynthesizer Create(string? presetName = null) =>
+        new MusicSoftware.Audio.SoundFonts.SoundFontSynthesizer(
+            new MusicSoftware.Audio.SoundFonts.SoundFontBank(Path.Combine(Path.GetTempPath(), "ない.sf2")));
 }

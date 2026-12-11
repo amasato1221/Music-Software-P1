@@ -145,7 +145,9 @@ internal sealed class AppHost : IDisposable
         };
 
         IReadOnlyList<IModeViewFactory> factories = options.CreateModes(context, logger);
-        ConnectModes(factories, playlistSink, trackImportSink, synthFactory, options.SoundFontPath, logger);
+        ConnectModes(
+            factories, playlistSink, trackImportSink, synthFactory, options.SoundFontPath, logger,
+            message => options.Dispatcher.Post(() => bridge.Report(message)));
         context.SamplerImport.Connect(factories.Select(f => f.Module));
 
         // 更新の系統は設定画面で変えられるので、確認のたびに今の設定を読む（シェルを作る前は安定版）
@@ -201,7 +203,8 @@ internal sealed class AppHost : IDisposable
         TrackImportSinkProxy trackImportSink,
         SynthesizerFactoryProxy synthFactory,
         string soundFontPath,
-        IAppLogger logger)
+        IAppLogger logger,
+        Action<string>? reportStatus = null)
     {
         var instrumentSources = new List<ISynthesizerFactory>();
         foreach (IModeModule module in factories.Select(f => f.Module))
@@ -225,6 +228,12 @@ internal sealed class AppHost : IDisposable
         var soundFontBank = new SoundFontBank(soundFontPath);
         if (instrumentSources.Count > 0 && soundFontBank.IsAvailable)
         {
+            // 波形は GM の音色を選んだとき・GM を含む曲を開いたときに裏で読む。読み込み中はステータスバーで知らせる
+            if (reportStatus is not null)
+            {
+                soundFontBank.ReportLoadingTo(reportStatus);
+            }
+
             instrumentSources.Add(new SoundFontSynthesizerFactory(soundFontBank));
         }
         else if (soundFontBank.LastError is not null)

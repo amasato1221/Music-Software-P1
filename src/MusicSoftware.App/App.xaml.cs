@@ -176,6 +176,8 @@ public partial class App : Application
             System.IO.Path.Combine(AppContext.BaseDirectory, "SoundFonts", "GeneralUser-GS.sf2"));
         if (instrumentSources.Count > 0 && soundFontBank.IsAvailable)
         {
+            // 波形は GM の音色を選んだとき・GM を含む曲を開いたときに裏で読む。読み込み中はステータスバーで知らせる
+            soundFontBank.ReportLoadingTo(message => dispatcher.Post(() => bridge.Report(message)));
             instrumentSources.Add(new MusicSoftware.Audio.SoundFonts.SoundFontSynthesizerFactory(soundFontBank));
         }
         else if (soundFontBank.LastError is not null)

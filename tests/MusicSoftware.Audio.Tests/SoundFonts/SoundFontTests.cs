@@ -1,6 +1,16 @@
+using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.SoundFonts;
+using static MusicSoftware.Audio.Tests.SoundFonts.TaskWait;
 
 namespace MusicSoftware.Audio.Tests.SoundFonts;
+
+/// <summary>テスト用の小道具。</summary>
+internal static class TaskWait
+{
+    /// <summary>決めた時間（ミリ秒）までに終わったか（終わらなくても待ち続けない）。</summary>
+    public static async Task<bool> Completes(Task task, int milliseconds) =>
+        await Task.WhenAny(task, Task.Delay(milliseconds)) == task;
+}
 
 /// <summary>GM 音色名（GmPresets・GmPreset）のテスト。</summary>
 public class GmPresetsTests
@@ -226,6 +236,153 @@ public sealed class SoundFontBankTests : IDisposable
         Assert.False(bank.IsAvailable);
         Assert.NotNull(bank.LastError);
     }
+
+    [Fact]
+    public void 作成_読み込む処理がnullなら例外()
+    {
+        Assert.Throws<ArgumentNullException>(() => new SoundFontBank("a.sf2", null!));
+    }
+
+    [Fact]
+    public async Task 裏で読み込む_読み込み中は待たずにnull_終われば使える_知らせは始まりと終わりの1回ずつ()
+    {
+        string path = Temp(TestSoundFont.Build((0, 0, "Piano")));
+        using var gate = new ManualResetEventSlim(false);
+        int loads = 0;
+        var bank = new SoundFontBank(path, p =>
+        {
+            Interlocked.Increment(ref loads);
+            gate.Wait(TimeSpan.FromSeconds(10));
+            return new MeltySynth.SoundFont(p);
+        });
+        var events = new List<string>();
+        bank.LoadStarted += (_, _) => { lock (events) { events.Add("始め"); } };
+        bank.LoadFinished += (_, _) => { lock (events) { events.Add("終わり"); } };
+
+        // 読み込み前：読み込み中でも読み込み済みでもない（IsLoading の _loadTask が null の側）
+        Assert.False(bank.IsLoading);
+        Assert.False(bank.IsLoaded);
+        Assert.Null(bank.TryGetSoundFont());
+
+        Task<MeltySynth.SoundFont?> task = bank.LoadAsync();
+        Assert.Same(task, bank.LoadAsync()); // 2回目は同じ処理
+
+        // 読み込み中：待たずに null が返る
+        Assert.True(bank.IsLoading);
+        Assert.False(bank.IsLoaded);
+        Assert.Null(bank.TryGetSoundFont());
+        Assert.False(task.IsCompleted);
+
+        gate.Set();
+        Assert.True(await Completes(task, 10000));
+
+        // 読み込み後
+        Assert.NotNull(await task);
+        Assert.False(bank.IsLoading);
+        Assert.True(bank.IsLoaded);
+        Assert.Same(await task, bank.TryGetSoundFont());
+        Assert.Same(await task, bank.GetSoundFont());
+        Assert.Equal(1, loads);
+        lock (events)
+        {
+            Assert.Equal(new[] { "始め", "終わり" }, events);
+        }
+    }
+
+    [Fact]
+    public async Task 読み込み中にGetSoundFontを呼ぶと終わるまで待って同じものを返す()
+    {
+        string path = Temp(TestSoundFont.Build((0, 0, "Piano")));
+        using var gate = new ManualResetEventSlim(false);
+        var bank = new SoundFontBank(path, p =>
+        {
+            gate.Wait(TimeSpan.FromSeconds(10));
+            return new MeltySynth.SoundFont(p);
+        });
+        Task<MeltySynth.SoundFont?> task = bank.LoadAsync();
+        Task<MeltySynth.SoundFont?> waiting = Task.Run(bank.GetSoundFont);
+        Assert.False(await Completes(waiting, 100)); // まだ終わらない
+        gate.Set();
+        Assert.True(await Completes(waiting, 10000));
+        Assert.Same(await task, await waiting);
+    }
+
+    [Fact]
+    public void 読めなかったときは理由が残り_終わりの知らせはその理由()
+    {
+        var bank = new SoundFontBank("broken.sf2", _ => throw new IOException("読めない"));
+        var messages = new List<string>();
+        bank.ReportLoadingTo(m => { lock (messages) { messages.Add(m); } });
+
+        Assert.Null(bank.GetSoundFont());
+        Assert.False(bank.IsLoaded); // 終わっているが SoundFont が無い側
+        Assert.False(bank.IsLoading);
+        Assert.Null(bank.TryGetSoundFont());
+        Assert.Equal("読めない", bank.LastError);
+        lock (messages)
+        {
+            Assert.Equal(new[] { SoundFontBank.LoadingMessage, "生楽器の音源を読み込めませんでした: 読めない" }, messages);
+        }
+
+        // 読み直さない
+        Assert.True(bank.LoadAsync().IsCompleted);
+    }
+
+    [Fact]
+    public void 読み込めたときの知らせは読み込み中と読み込みました()
+    {
+        var bank = new SoundFontBank(Temp(TestSoundFont.Build((0, 0, "Piano"))));
+        var messages = new List<string>();
+        bank.ReportLoadingTo(m => { lock (messages) { messages.Add(m); } });
+        Assert.NotNull(bank.GetSoundFont());
+        lock (messages)
+        {
+            Assert.Equal(new[] { SoundFontBank.LoadingMessage, SoundFontBank.LoadedMessage }, messages);
+        }
+    }
+
+    [Fact]
+    public void 終わりの文_読み込み前で理由が無ければ原因不明()
+    {
+        var bank = new SoundFontBank("a.sf2", _ => throw new IOException());
+        Assert.Equal("生楽器の音源を読み込めませんでした: 原因不明", bank.LoadResultMessage());
+    }
+
+    [Fact]
+    public void 知らせ先がnullなら例外()
+    {
+        var bank = new SoundFontBank("a.sf2");
+        Assert.Throws<ArgumentNullException>(() => bank.ReportLoadingTo(null!));
+    }
+
+    [Fact]
+    public void 読み込み失敗として扱わない例外はそのまま伝わり_終わりの知らせは出さない()
+    {
+        var bank = new SoundFontBank("a.sf2", _ => throw new InvalidOperationException("想定外"));
+        int finished = 0;
+        bank.LoadFinished += (_, _) => finished++;
+        Assert.Throws<InvalidOperationException>(() => bank.GetSoundFont());
+        Assert.Equal(0, finished);
+        Assert.False(bank.IsLoaded);
+        Assert.Null(bank.LastError);
+    }
+
+    [Fact]
+    public void 始まりの知らせが例外でも読み込みは始まる()
+    {
+        var bank = new SoundFontBank(Temp(TestSoundFont.Build((0, 0, "Piano"))));
+        bank.LoadStarted += (_, _) => throw new InvalidOperationException("知らせ失敗");
+        Assert.Throws<InvalidOperationException>(() => { _ = bank.LoadAsync(); });
+        Assert.NotNull(bank.GetSoundFont()); // 始めた処理が終わるのを待てる
+        Assert.True(bank.IsLoaded);
+    }
+
+    [Fact]
+    public async Task 知らせ先が無くても読み込める()
+    {
+        var bank = new SoundFontBank(Temp(TestSoundFont.Build((0, 0, "Piano"))));
+        Assert.NotNull(await bank.LoadAsync());
+    }
 }
 
 /// <summary>SoundFontSynthesizer・SoundFontSynthesizerFactory のテスト。</summary>
@@ -237,8 +394,14 @@ public sealed class SoundFontSynthesizerTests : IDisposable
     public SoundFontSynthesizerTests()
     {
         _path = TestSoundFont.WriteTemp(TestSoundFont.Build((0, 0, "Piano"), (0, 33, "Bass"), (128, 0, "Standard")));
+
+        // 波形は裏で読むため、鳴ることを確かめるテストでは先に読み込みを終えておく
         _bank = new SoundFontBank(_path);
+        Assert.NotNull(_bank.GetSoundFont());
     }
+
+    /// <summary>まだ波形を読んでいない音源（読み込み前のふるまいを確かめる用）。</summary>
+    private SoundFontBank Unloaded() => new(_path);
 
     public void Dispose() => File.Delete(_path);
 
@@ -259,8 +422,20 @@ public sealed class SoundFontSynthesizerTests : IDisposable
     [Fact]
     public void 作成_音色を指定しなければ最初の音色で_波形はまだ読まない()
     {
-        using var synth = new SoundFontSynthesizer(_bank);
+        SoundFontBank bank = Unloaded();
+        using var synth = new SoundFontSynthesizer(bank);
         Assert.Equal("GM: アコースティックピアノ", synth.PresetName);
+        Assert.False(synth.IsLoaded);
+        Assert.False(bank.IsLoading); // 音色一覧を調べるために作るだけでは読み込みを始めない
+        Assert.Equal(bank.PresetNames, synth.PresetNames);
+        Assert.Equal(0f, Peak(synth));
+        Assert.False(bank.IsLoading); // Read でも読み込みは始めない
+    }
+
+    [Fact]
+    public void 作成_音色を指定しなければ_読み込み済みの音源でも最初の操作までは準備しない()
+    {
+        using var synth = new SoundFontSynthesizer(_bank);
         Assert.False(synth.IsLoaded);
         Assert.Equal(48000, synth.WaveFormat.SampleRate);
         Assert.Equal(2, synth.WaveFormat.Channels);
@@ -271,13 +446,27 @@ public sealed class SoundFontSynthesizerTests : IDisposable
     [Fact]
     public void 作成_音源に無い音色名なら最初の音色のまま()
     {
-        using var synth = new SoundFontSynthesizer(_bank, "GM: チェロ");
+        SoundFontBank bank = Unloaded();
+        using var synth = new SoundFontSynthesizer(bank, "GM: チェロ");
         Assert.Equal("GM: アコースティックピアノ", synth.PresetName);
         Assert.False(synth.IsLoaded);
+        Assert.False(bank.IsLoading);
     }
 
     [Fact]
-    public void 作成_音色を指定すると読み込んで鳴らせる()
+    public async Task 作成_音色を指定すると裏で読み込みを始める()
+    {
+        SoundFontBank bank = Unloaded();
+        using var synth = new SoundFontSynthesizer(bank, "GM: エレキベース(指)");
+        Assert.True(bank.IsLoading || bank.IsLoaded);
+        Assert.NotNull(await bank.LoadAsync());
+        synth.NoteOn(57, 1f);
+        Assert.True(synth.IsLoaded);
+        Assert.True(Peak(synth) > 0.01f);
+    }
+
+    [Fact]
+    public void 作成_読み込み済みの音源で音色を指定するとすぐ鳴らせる()
     {
         using var synth = new SoundFontSynthesizer(_bank, "GM: エレキベース(指)");
         Assert.Equal("GM: エレキベース(指)", synth.PresetName);
@@ -299,7 +488,54 @@ public sealed class SoundFontSynthesizerTests : IDisposable
     }
 
     [Fact]
-    public void 最初のNoteOnで読み込んで音が出る_NoteOffとAllNotesOffで止まる()
+    public async Task 最初のNoteOnで裏の読み込みを始め_その音は鳴らさない()
+    {
+        SoundFontBank bank = Unloaded();
+        using var synth = new SoundFontSynthesizer(bank);
+        synth.NoteOn(69, 0.8f);
+        Assert.True(bank.IsLoading || bank.IsLoaded);
+        Assert.NotNull(await bank.LoadAsync());
+        Assert.False(synth.IsLoaded);
+        Assert.Equal(0f, Peak(synth)); // 読み込み中に来た音は鳴らない
+        Assert.True(synth.IsLoaded);    // 読み込みが終わった後の Read で準備する
+        synth.NoteOn(69, 0.8f);
+        Assert.True(Peak(synth) > 0.01f);
+    }
+
+    [Fact]
+    public async Task 読み込み中のNoteOnは待たずに戻り_音を作る処理も止まらない()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        var bank = new SoundFontBank(_path, p =>
+        {
+            gate.Wait(TimeSpan.FromSeconds(10));
+            return new MeltySynth.SoundFont(p);
+        });
+        using var synth = new SoundFontSynthesizer(bank, "GM: エレキベース(指)");
+        try
+        {
+            Assert.True(bank.IsLoading);
+
+            // 読み込みが終わらないままでも、NoteOn と Read はすぐ戻る（以前はここで読み込みを待っていた）
+            Assert.True(await Completes(Task.Run(() => synth.NoteOn(57, 1f)), 2000));
+            Assert.True(await Completes(Task.Run(() => Peak(synth)), 2000));
+            Assert.False(synth.IsLoaded);
+            Assert.Equal(0f, Peak(synth));
+        }
+        finally
+        {
+            gate.Set();
+        }
+
+        Assert.NotNull(await bank.LoadAsync());
+        synth.NoteOn(57, 1f);
+        Assert.True(synth.IsLoaded);
+        Assert.Equal("GM: エレキベース(指)", synth.PresetName);
+        Assert.True(Peak(synth) > 0.01f);
+    }
+
+    [Fact]
+    public void NoteOnで音が出る_NoteOffとAllNotesOffで止まる()
     {
         using var synth = new SoundFontSynthesizer(_bank);
         synth.NoteOn(69, 0.8f);
@@ -322,6 +558,13 @@ public sealed class SoundFontSynthesizerTests : IDisposable
     [InlineData(128)]
     public void 範囲外のノート番号は無視する(int note)
     {
+        SoundFontBank bank = Unloaded();
+        using (var unloaded = new SoundFontSynthesizer(bank))
+        {
+            unloaded.NoteOn(note, 1f);
+            Assert.False(bank.IsLoading); // 読み込みも始めない
+        }
+
         using var synth = new SoundFontSynthesizer(_bank);
         synth.NoteOn(note, 1f);
         Assert.False(synth.IsLoaded);
@@ -333,12 +576,14 @@ public sealed class SoundFontSynthesizerTests : IDisposable
     [Fact]
     public void 読み込み前の操作は何もしない()
     {
-        using var synth = new SoundFontSynthesizer(_bank);
+        SoundFontBank bank = Unloaded();
+        using var synth = new SoundFontSynthesizer(bank);
         synth.NoteOff(60);
         synth.AllNotesOff();
         synth.SetPitchBend(2f);
         synth.SetControl(7, 0.5f);
         Assert.False(synth.IsLoaded);
+        Assert.False(bank.IsLoading);
     }
 
     [Theory]
@@ -391,11 +636,13 @@ public sealed class SoundFontSynthesizerTests : IDisposable
     [Fact]
     public void 音源に無い音色やGMでない名前は読み込まない()
     {
-        using var synth = new SoundFontSynthesizer(_bank);
+        SoundFontBank bank = Unloaded();
+        using var synth = new SoundFontSynthesizer(bank);
         synth.LoadPreset("GM: チェロ");
         synth.LoadPreset("シンセベース");
         Assert.Equal("GM: アコースティックピアノ", synth.PresetName);
         Assert.False(synth.IsLoaded);
+        Assert.False(bank.IsLoading);
     }
 
     [Fact]
@@ -417,6 +664,36 @@ public sealed class SoundFontSynthesizerTests : IDisposable
         {
             File.Delete(path);
         }
+    }
+
+    [Fact]
+    public async Task 読み込み中に音色を替えると_読み込み後に替えた音色で鳴る()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        var bank = new SoundFontBank(_path, p =>
+        {
+            gate.Wait(TimeSpan.FromSeconds(10));
+            return new MeltySynth.SoundFont(p);
+        });
+        using var synth = new SoundFontSynthesizer(bank, "GM: アコースティックピアノ");
+        synth.LoadPreset("GMドラム: スタンダード");
+        Assert.False(synth.IsLoaded);
+        gate.Set();
+        Assert.NotNull(await bank.LoadAsync());
+        synth.NoteOn(36, 1f);
+        Assert.Equal(SoundFontSynthesizer.DrumChannel, synth.ActiveChannel);
+        Assert.True(Peak(synth) > 0.01f);
+    }
+
+    [Fact]
+    public async Task 片付けた後は読み込みが終わっても準備しない()
+    {
+        SoundFontBank bank = Unloaded();
+        var synth = new SoundFontSynthesizer(bank, "GM: アコースティックピアノ");
+        synth.Dispose();
+        Assert.NotNull(await bank.LoadAsync());
+        Assert.Equal(0f, Peak(synth));
+        Assert.False(synth.IsLoaded);
     }
 
     [Fact]
@@ -468,6 +745,20 @@ public sealed class SoundFontSynthesizerTests : IDisposable
         using var plain = factory.Create();
         Assert.Equal("GM: アコースティックピアノ", plain.PresetName);
     }
+
+    [Fact]
+    public void 作成元_音色を指定すると読み込みを始め_指定しなければ始めない()
+    {
+        var factory = new SoundFontSynthesizerFactory(Unloaded());
+        using (ISynthesizer probe = factory.Create())
+        {
+            Assert.False(factory.Bank.IsLoading); // 音色一覧を調べるだけのときは読まない
+            Assert.False(factory.Bank.IsLoaded);
+        }
+
+        using ISynthesizer synth = factory.Create("GM: エレキベース(指)");
+        Assert.True(factory.Bank.IsLoading || factory.Bank.IsLoaded);
+    }
 }
 
 /// <summary>同梱の音源ファイル（GeneralUser GS）が正しく使えるかの確認。</summary>
@@ -489,6 +780,7 @@ public class BundledSoundFontTests
     public void 同梱音源にGMの128音色とドラムキット13種があり_ピアノとドラムが鳴る()
     {
         var bank = new SoundFontBank(BundledPath());
+        Assert.NotNull(bank.GetSoundFont());
         Assert.Equal(128, bank.Presets.Count(p => !p.IsDrumKit));
         Assert.Equal(13, bank.Presets.Count(p => p.IsDrumKit));
 

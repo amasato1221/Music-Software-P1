@@ -21,6 +21,8 @@
     <AvaloniaResource Include="..\MusicSoftware.App\Assets\app.ico" Link="Assets\app.ico" />
     <!-- 更新履歴（リポジトリ直下の CHANGELOG.md をそのまま埋め込む） -->
     <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CHANGELOG.md" Link="CHANGELOG.md" />
+    <!-- 使い方の手引き（docs/使い方/*.md をそのまま埋め込み、「ヘルプ → 使い方」で表示する。WPF 版と同じ） -->
+    <EmbeddedResource Include="..\..\docs\使い方\*.md" LogicalName="UserGuide/%(Filename)%(Extension)" Link="UserGuide\%(Filename)%(Extension)" />
     <!-- 生楽器の音源（GeneralUser GS、GM 音色）。WPF 版と同じく、アプリと同じフォルダの SoundFonts に置く -->
     <Content Include="..\MusicSoftware.App\Assets\SoundFonts\**\*" Link="SoundFonts\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

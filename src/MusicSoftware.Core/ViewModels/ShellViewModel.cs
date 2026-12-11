@@ -1,6 +1,7 @@
 using MusicSoftware.Core.Changelog;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Editing;
+using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Layout;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
@@ -89,6 +90,9 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         OpenSettingsCommand = new RelayCommand(() => SettingsRequested?.Invoke(this, EventArgs.Empty));
         OpenAboutCommand = new RelayCommand(() => AboutRequested?.Invoke(this, EventArgs.Empty));
         ShowChangelogCommand = new RelayCommand(() => ChangelogRequested?.Invoke(this, EventArgs.Empty));
+        ShowUserGuideCommand = new RelayCommand(() => UserGuideRequested?.Invoke(this, EventArgs.Empty));
+        ShowWelcomeCommand = new RelayCommand(() => WelcomeRequested?.Invoke(this, EventArgs.Empty));
+        ShowTourCommand = new RelayCommand(() => TourRequested?.Invoke(this, EventArgs.Empty));
         ExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty));
         SwitchModeCommand = new RelayCommand(p => SwitchTo(p as string ?? string.Empty), _ => true);
         OpenKeyAssignCommand = new RelayCommand(() => KeyAssignRequested?.Invoke(this, EventArgs.Empty));
@@ -173,6 +177,15 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     /// <summary>更新履歴を開く要求</summary>
     public event EventHandler? ChangelogRequested;
 
+    /// <summary>使い方の手引きを開く要求</summary>
+    public event EventHandler? UserGuideRequested;
+
+    /// <summary>ようこそ画面を開く要求</summary>
+    public event EventHandler? WelcomeRequested;
+
+    /// <summary>機能ツアーを始める要求</summary>
+    public event EventHandler? TourRequested;
+
     /// <summary>モードの一覧（タブの並び順）</summary>
     public IReadOnlyList<IModeModule> Modes { get; }
 
@@ -210,6 +223,24 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
 
     /// <summary>更新履歴（新しい版が先頭）。<see cref="LoadChangelog"/> で読み込む。</summary>
     public IReadOnlyList<ChangelogEntry> Changelog { get; private set; } = Array.Empty<ChangelogEntry>();
+
+    /// <summary>使い方の手引きを表示（「ヘルプ → 使い方」）</summary>
+    public RelayCommand ShowUserGuideCommand { get; }
+
+    /// <summary>ようこそ画面を表示（「ヘルプ → ようこそ画面」）</summary>
+    public RelayCommand ShowWelcomeCommand { get; }
+
+    /// <summary>機能ツアーを始める（「ヘルプ → 機能ツアー」）</summary>
+    public RelayCommand ShowTourCommand { get; }
+
+    /// <summary>使い方の手引きのページ（docs/使い方/ の順）。<see cref="LoadUserGuide"/> で読み込む。</summary>
+    public IReadOnlyList<UserGuidePage> UserGuide { get; private set; } = Array.Empty<UserGuidePage>();
+
+    /// <summary>使い方の手引きで最初に見せるページ（表示中のモードのページ。なければ先頭、ページがなければ -1）</summary>
+    public int UserGuideStartIndex => UserGuideParser.IndexFor(UserGuide, CurrentModeId);
+
+    /// <summary>起動時にようこそ画面を出すか（<see cref="Initialize"/> のあとに使う。初めての起動で、まだ出していないときだけ）</summary>
+    public bool NeedsWelcome => WelcomeGuide.ShouldShowOnStartup(_appSettings.WelcomeShown, usedBefore: _appSettings.LastModeId is not null);
 
     /// <summary>キー割り当て画面を開く</summary>
     public RelayCommand OpenKeyAssignCommand { get; }
@@ -626,17 +657,17 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
 
     /// <summary>
     /// <see cref="Initialize"/> と <see cref="LoadChangelog"/> のあとに呼ぶ。
-    /// 更新して最初の起動なら、今の版の変更点を返す（それ以外は null）。
+    /// 更新して最初の起動なら、前に見た版より新しく今の版までの変更点を返す（新しい順。出さないときは空）。
+    /// 開発者版では、開発中の版の項目も「開発中」として含める（<see cref="WhatsNewPolicy"/>）。
     /// 今の版を「見た版」として記録し、次からは出さない。
     /// </summary>
-    public ChangelogEntry? TakeWhatsNew()
+    public IReadOnlyList<ChangelogEntry> TakeWhatsNew()
     {
-        ChangelogEntry? entry = ChangelogParser.Find(Changelog, AppVersion);
-        bool show = WhatsNewPolicy.ShouldShow(
+        IReadOnlyList<ChangelogEntry> entries = WhatsNewPolicy.SelectEntries(
+            Changelog,
             _appSettings.LastSeenVersion,
             usedBefore: _appSettings.LastModeId is not null,
-            AppVersion,
-            hasEntry: entry is not null);
+            AppVersion);
 
         if (_appSettings.LastSeenVersion != AppVersion)
         {
@@ -645,7 +676,76 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
             _settings.Flush();
         }
 
-        return show ? entry : null;
+        return entries;
+    }
+
+    /// <summary>使い方の手引き（docs/使い方/*.md の中身、ファイル名の順）を読み込む。null や読めないものは飛ばす。</summary>
+    public void LoadUserGuide(IEnumerable<string?> markdowns)
+    {
+        UserGuide = UserGuideParser.Parse(markdowns);
+        OnPropertyChanged(nameof(UserGuide));
+    }
+
+    /// <summary>ようこそ画面を出したことを記録する（次の起動からは出さない）。すでに記録済みなら何もしない。</summary>
+    public void MarkWelcomeShown()
+    {
+        if (_appSettings.WelcomeShown)
+        {
+            return;
+        }
+
+        _appSettings.WelcomeShown = true;
+        _settings.Save(ModeIds.App, _appSettings);
+        _settings.Flush();
+    }
+
+    /// <summary>
+    /// ようこそ画面で選んだことを行う：そのモードを開き、次にすることをステータスバーに出す。
+    /// 「サンプル曲を開く」はシーケンサー（<see cref="ISampleSongHost"/>）にサンプル曲を開かせる。「機能ツアーを見る」は <see cref="TourRequested"/> を出す。
+    /// </summary>
+    /// <returns>行えたら true。サンプル曲を開けるモードがない・取り消した・開けなかったら false</returns>
+    /// <exception cref="ArgumentOutOfRangeException">選択肢にない値</exception>
+    public bool ApplyWelcomeChoice(WelcomeChoice choice)
+    {
+        WelcomeItem item = WelcomeGuide.Find(choice) ?? throw new ArgumentOutOfRangeException(nameof(choice), choice, "ようこそ画面の選択肢にない値です。");
+        if (choice == WelcomeChoice.Tour)
+        {
+            TourRequested?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+
+        if (choice == WelcomeChoice.OpenSample)
+        {
+            ISampleSongHost? host = Modes.OfType<ISampleSongHost>().FirstOrDefault();
+            if (host is null)
+            {
+                Report(WelcomeGuide.SampleUnavailableMessage);
+                return false;
+            }
+
+            SwitchTo(item.ModeId!);
+            if (!host.OpenSampleSong())
+            {
+                return false;
+            }
+        }
+        else
+        {
+            SwitchTo(item.ModeId!);
+        }
+
+        Report(item.Hint!);
+        return true;
+    }
+
+    /// <summary>機能ツアーの場所を見せる前に呼ぶ。モードの指定があればそのモード（パネルなら表示）へ切り替える。</summary>
+    public void ApplyTourStep(TourStep step)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        if (step.ModeId is not null)
+        {
+            SwitchTo(step.ModeId);
+        }
     }
 
     /// <summary>不具合の情報を送ることへの同意をまだ聞いていないか</summary>

@@ -7,8 +7,11 @@ using MusicSoftware.Sequencer.ViewModels;
 
 namespace MusicSoftware.Sequencer;
 
-/// <summary>シーケンサーモードの窓口（IModeModule）。ITrackImportSink も実装しているので、シェルがほかのモードからのトラックの追加先につなぐ。</summary>
-public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink
+/// <summary>
+/// シーケンサーモードの窓口（IModeModule）。ITrackImportSink も実装しているので、シェルがほかのモードからのトラックの追加先につなぐ。
+/// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。
+/// </summary>
+public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost
 {
     private readonly ModeContext _context;
     private bool _active;
@@ -63,6 +66,9 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
 
     /// <inheritdoc />
     public TrackImportResult Import(TrackImportRequest request) => Sequencer.ImportTracks(request);
+
+    /// <inheritdoc />
+    public bool OpenSampleSong() => Sequencer.OpenSampleSong();
 
     /// <summary>表示中か</summary>
     public bool IsActive => _active;

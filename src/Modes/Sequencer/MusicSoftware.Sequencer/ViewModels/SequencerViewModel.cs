@@ -973,6 +973,22 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         });
     }
 
+    /// <summary>
+    /// サンプル曲（<see cref="SampleSong"/>）を「無題」として開く（ようこそ画面から）。
+    /// 保存していない変更があれば確認し、取り消したら false。
+    /// </summary>
+    public bool OpenSampleSong()
+    {
+        if (!ConfirmDiscard())
+        {
+            return false;
+        }
+
+        Document.Load(SampleSong.Create(), null);
+        _context.Status.Report($"開きました：{SampleSong.Name}");
+        return true;
+    }
+
     /// <summary>上書き保存する（未保存なら名前を付けて保存）。</summary>
     public bool Save() => Document.FilePath is { } path ? SaveTo(path) : SaveAs();
 

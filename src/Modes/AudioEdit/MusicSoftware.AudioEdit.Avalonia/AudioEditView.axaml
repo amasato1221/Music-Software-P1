@@ -117,7 +117,7 @@
         <!-- 上段：開く・保存・最初に戻す（横幅に収まらないときは折り返す） -->
         <Border Grid.Row="0" Classes="toolbarBand" Padding="8,6">
             <WrapPanel>
-                <Button Content="開く…" Command="{Binding OpenCommand}" ToolTip.Tip="WAV・MP3 などの音声ファイルを開く（10 分まで）" />
+                <Button Content="開く…" c:CoachMark.Id="audioedit.open" Command="{Binding OpenCommand}" ToolTip.Tip="WAV・MP3 などの音声ファイルを開く（10 分まで）" />
                 <TextBlock Text="{Binding FileName}" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,0,0" />
                 <TextBlock Text="長さ" Classes="label" />
                 <TextBlock Text="{Binding DurationText}" VerticalAlignment="Center" />

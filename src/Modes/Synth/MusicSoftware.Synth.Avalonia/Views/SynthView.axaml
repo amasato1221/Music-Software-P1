@@ -40,7 +40,7 @@
         <Border Grid.Row="0" Classes="toolbarBand" Padding="8,6">
             <WrapPanel>
                 <TextBlock Text="プリセット" VerticalAlignment="Center" Margin="0,0,6,0" />
-                <ComboBox x:Name="PresetBox" ItemsSource="{Binding PresetNames}" SelectedItem="{Binding SelectedPreset}" Width="180" />
+                <ComboBox x:Name="PresetBox" ItemsSource="{Binding PresetNames}" SelectedItem="{Binding SelectedPreset}" Width="180" c:CoachMark.Id="synth.preset" />
                 <TextBlock x:Name="ModifiedMark" Text="＊編集中" Foreground="{x:Static t:ThemeBrushes.Warning}" VerticalAlignment="Center" Margin="6,0,0,0"
                            IsVisible="{Binding IsModified}" />
                 <Button x:Name="SaveButton" Content="保存" Command="{Binding SavePresetCommand}" Margin="8,0,0,0" Padding="10,2" />
@@ -235,7 +235,7 @@
         </c:SectionPager>
 
         <!-- 下段：画面の鍵盤（3オクターブ） -->
-        <c:PianoKeyboardView x:Name="PianoKeys" Grid.Row="2" Margin="8,4,8,8"
+        <c:PianoKeyboardView x:Name="PianoKeys" c:CoachMark.Id="synth.keyboard" Grid.Row="2" Margin="8,4,8,8"
                              LowestNote="{Binding KeyboardLowestNote}" OctaveCount="3"
                              PressedNotes="{Binding PressedNotes}" />
     </Grid>

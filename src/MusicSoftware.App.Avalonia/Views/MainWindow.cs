@@ -17,6 +17,7 @@ using Dock.Model.Core.Events;
 using MusicSoftware.App.Avalonia.Docking;
 using MusicSoftware.Core.Changelog;
 using MusicSoftware.Core.Diagnostics;
+using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Platform;
@@ -24,6 +25,7 @@ using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.Shortcuts;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Player;
+using MusicSoftware.Shared.Avalonia.Controls;
 using MusicSoftware.Shared.Avalonia.Input;
 using MusicSoftware.Shared.Avalonia.Modes;
 using MusicSoftware.Shared.Avalonia.Services;
@@ -66,6 +68,7 @@ public sealed class MainWindow : Window
 
     // 全画面表示の前のウィンドウの状態と、全画面用の置き場所へ移した中身
     private bool _isFullScreen;
+    private TaskCompletionSource? _tourDone;
     private WindowState _savedState;
     private IModeDockable? _fullScreenDockable;
 
@@ -126,7 +129,15 @@ public sealed class MainWindow : Window
         root.Children.Add(MainMenu);
         root.Children.Add(StatusBar);
         root.Children.Add(body);
-        Content = root;
+        CoachMark.SetId(MainMenu, TourTargets.Menu);
+        CoachMark.SetId(DockHost, TourTargets.Modes);
+
+        // 機能ツアーのコーチマークは画面全体（メニューも含む）に重ねる
+        TourOverlay = new CoachMarkOverlay();
+        var layers = new Grid();
+        layers.Children.Add(root);
+        layers.Children.Add(TourOverlay);
+        Content = layers;
 
         _factory.ActiveDockableChanged += OnActiveDockableChanged;
         _factory.DockableHidden += (_, e) => SyncPanelVisible(e.Dockable);
@@ -143,6 +154,9 @@ public sealed class MainWindow : Window
         shell.AboutRequested += (_, _) => _ = new AboutWindow(shell).ShowDialog<bool>(this);
         shell.ReleaseNotesRequested += (_, _) => _ = new ReleaseNotesWindow(shell).ShowDialog<bool>(this);
         shell.ChangelogRequested += (_, _) => _ = new ChangelogWindow("更新履歴", shell.Changelog).ShowDialog<bool>(this);
+        shell.UserGuideRequested += (_, _) => _ = new UserGuideWindow(shell.UserGuide, shell.UserGuideStartIndex).ShowDialog<bool>(this);
+        shell.WelcomeRequested += (_, _) => _ = new WelcomeWindow(shell).ShowDialog<bool>(this);
+        shell.TourRequested += (_, _) => _ = RunTourAsync();
         shell.ExitRequested += (_, _) => Close();
         shell.PropertyChanged += (_, e) =>
         {
@@ -234,21 +248,131 @@ public sealed class MainWindow : Window
     /// <summary>全画面表示中か</summary>
     internal bool IsInFullScreen => _isFullScreen;
 
-    /// <summary>更新して最初の起動なら、この版の変更点を見せる（失敗してもログに残すだけ）。</summary>
+    /// <summary>更新して最初の起動なら、前に見た版から今の版までの変更点を見せる（失敗してもログに残すだけ）。</summary>
     public async Task ShowWhatsNewAsync()
     {
         try
         {
-            ChangelogEntry? entry = _shell.TakeWhatsNew();
-            if (entry is not null)
+            IReadOnlyList<ChangelogEntry> entries = _shell.TakeWhatsNew();
+            if (entries.Count > 0)
             {
-                await new ChangelogWindow("新しいバージョンの変更点", new[] { entry }).ShowDialog<bool>(this);
+                await new ChangelogWindow("新しいバージョンの変更点", entries).ShowDialog<bool>(this);
             }
         }
         catch (Exception ex)
         {
             _services.Logger.Warn("変更点の表示に失敗しました", ex);
         }
+    }
+
+    /// <summary>初めての起動なら機能ツアーのあとに「ようこそ」画面を出す（出したことを記録し、次からは出さない）。</summary>
+    public async Task ShowWelcomeOnStartupAsync()
+    {
+        if (!_shell.NeedsWelcome)
+        {
+            return;
+        }
+
+        // 初めての起動：機能ツアーで一通り案内してから、何から始めるかを選んでもらう
+        _shell.MarkWelcomeShown();
+        await RunTourAsync();
+        await new WelcomeWindow(_shell).ShowDialog<bool>(this);
+    }
+
+    /// <summary>機能ツアーのコーチマーク</summary>
+    internal CoachMarkOverlay TourOverlay { get; }
+
+    /// <summary>機能ツアーの途中か</summary>
+    internal TourSession? Tour { get; private set; }
+
+    /// <summary>
+    /// 機能ツアーを始め、終わる（最後まで進む・スキップ）まで待つ。場所ごとにモードを切り替え、画面が描かれてから部品を探して囲む。
+    /// すでにツアー中なら、そのツアーが終わるのを待つだけ。
+    /// </summary>
+    public Task RunTourAsync()
+    {
+        if (_tourDone is not null)
+        {
+            return _tourDone.Task;
+        }
+
+        var session = new TourSession(FeatureTour.Steps);
+        var done = new TaskCompletionSource();
+        _tourDone = done;
+        Tour = session;
+
+        void ShowCurrent()
+        {
+            _shell.ApplyTourStep(session.Current);
+
+            // 切り替えたモードの画面が並べ終わってから部品を探す（初めて開くモードは画面を作るところからなので、配置より後の優先度で）
+            Dispatcher.UIThread.Post(
+                () =>
+                {
+                    if (ReferenceEquals(Tour, session))
+                    {
+                        TourOverlay.Show(session, () => LocateTourTarget(session.Current.TargetId));
+                    }
+                },
+                DispatcherPriority.Background);
+        }
+
+        void OnNext(object? sender, EventArgs e)
+        {
+            if (session.MoveNext())
+            {
+                ShowCurrent();
+            }
+            else
+            {
+                Finish();
+            }
+        }
+
+        void OnBack(object? sender, EventArgs e)
+        {
+            if (session.MoveBack())
+            {
+                ShowCurrent();
+            }
+        }
+
+        void OnSkip(object? sender, EventArgs e)
+        {
+            session.Skip();
+            Finish();
+        }
+
+        void Finish()
+        {
+            TourOverlay.NextRequested -= OnNext;
+            TourOverlay.BackRequested -= OnBack;
+            TourOverlay.SkipRequested -= OnSkip;
+            TourOverlay.Hide();
+            Tour = null;
+            _tourDone = null;
+            done.TrySetResult();
+        }
+
+        TourOverlay.NextRequested += OnNext;
+        TourOverlay.BackRequested += OnBack;
+        TourOverlay.SkipRequested += OnSkip;
+        ShowCurrent();
+        return done.Task;
+    }
+
+    /// <summary>目印の付いた部品を、コーチマークの面の上の四角で返す（見えていなければ null）。</summary>
+    internal TourRect? LocateTourTarget(string? targetId)
+    {
+        if (targetId is null || CoachMark.Find(this, targetId) is not { } target)
+        {
+            return null;
+        }
+
+        // 探すのはこのウィンドウの中だけなので、重ねた面（同じウィンドウ）への座標の変換は必ずできる
+        Point topLeft = target.TranslatePoint(default, TourOverlay).GetValueOrDefault();
+
+        return new TourRect(topLeft.X, topLeft.Y, target.Bounds.Width, target.Bounds.Height);
     }
 
     /// <summary>まだ聞いていなければ、不具合の情報を作成者へ送るかを聞く（初回だけ）。</summary>
@@ -533,6 +657,17 @@ public sealed class MainWindow : Window
         menu.Items.Add(tools);
 
         var help = new MenuItem { Header = "ヘルプ(_H)" };
+        CoachMark.SetId(help, TourTargets.Help);
+        var guide = new MenuItem { Header = "使い方(_G)…", Command = _shell.ShowUserGuideCommand };
+        ToolTip.SetTip(guide, "モードごとの操作の説明を読みます（今のモードのページから開きます）");
+        help.Items.Add(guide);
+        var welcome = new MenuItem { Header = "ようこそ画面(_W)…", Command = _shell.ShowWelcomeCommand };
+        ToolTip.SetTip(welcome, "初回起動のときの案内を開きます（やりたいことからモードを開く・サンプル曲を開く）");
+        help.Items.Add(welcome);
+        var tour = new MenuItem { Header = "機能ツアー(_T)", Command = _shell.ShowTourCommand };
+        ToolTip.SetTip(tour, "画面を切り替えながら、どこで何ができるかを順に案内します");
+        help.Items.Add(tour);
+        help.Items.Add(new Separator());
         help.Items.Add(new MenuItem { Header = "更新履歴(_H)…", Command = _shell.ShowChangelogCommand });
         help.Items.Add(new MenuItem { Header = "更新を確認(_U)", Command = _shell.CheckUpdateCommand });
 
@@ -866,7 +1001,8 @@ public sealed class MainWindow : Window
             _keyRepeat.OnUp(e.Key);
         }
 
-        if (FocusManager.GetFocusedElement() is TextBox)
+        // 機能ツアーの間はショートカットを使わず、コーチマークの操作（→・←・Enter・Esc）に回す
+        if (Tour is not null || FocusManager.GetFocusedElement() is TextBox)
         {
             return false;
         }

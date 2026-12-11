@@ -9,10 +9,12 @@ using AvalonDock;
 using AvalonDock.Controls;
 using AvalonDock.Layout;
 using MusicSoftware.App.Docking;
+using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Player;
+using MusicSoftware.Shared.Wpf.Controls;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Shared.Wpf.Services;
 
@@ -76,6 +78,9 @@ public partial class MainWindow : Window
         shell.AboutRequested += (_, _) => new AboutWindow(shell) { Owner = this }.ShowDialog();
         shell.ReleaseNotesRequested += (_, _) => new ReleaseNotesWindow(shell) { Owner = this }.ShowDialog();
         shell.ChangelogRequested += (_, _) => new ChangelogWindow("更新履歴", shell.Changelog) { Owner = this }.ShowDialog();
+        shell.UserGuideRequested += (_, _) => new UserGuideWindow(shell.UserGuide, shell.UserGuideStartIndex) { Owner = this }.ShowDialog();
+        shell.WelcomeRequested += (_, _) => new WelcomeWindow(shell) { Owner = this }.ShowDialog();
+        shell.TourRequested += (_, _) => _ = RunTourAsync();
         shell.ExitRequested += (_, _) => Close();
         shell.PropertyChanged += (_, e) =>
         {
@@ -414,8 +419,107 @@ public partial class MainWindow : Window
     }
 
     /// <summary>キー入力をシェルへ渡す。文字入力欄にフォーカスがあるときは渡さない。</summary>
+    /// <summary>機能ツアーの途中か</summary>
+    public TourSession? Tour { get; private set; }
+
+    private TaskCompletionSource? _tourDone;
+
+    /// <summary>
+    /// 機能ツアーを始め、終わる（最後まで進む・スキップ）まで待つ。場所ごとにモードを切り替え、画面が並べ終わってから部品を探して囲む。
+    /// すでにツアー中なら、そのツアーが終わるのを待つだけ（Mac 版の MainWindow.RunTourAsync と同じ流れ）。
+    /// </summary>
+    public Task RunTourAsync()
+    {
+        if (_tourDone is not null)
+        {
+            return _tourDone.Task;
+        }
+
+        var session = new TourSession(FeatureTour.Steps);
+        var done = new TaskCompletionSource();
+        _tourDone = done;
+        Tour = session;
+
+        void ShowCurrent()
+        {
+            _shell.ApplyTourStep(session.Current);
+
+            // 切り替えたモードの画面が並べ終わってから部品を探す（初めて開くモードは画面を作るところからなので、配置より後の優先度で）
+            Dispatcher.BeginInvoke(
+                () =>
+                {
+                    if (ReferenceEquals(Tour, session))
+                    {
+                        TourOverlay.Show(session, () => LocateTourTarget(session.Current.TargetId));
+                    }
+                },
+                DispatcherPriority.Background);
+        }
+
+        void OnNext(object? sender, EventArgs e)
+        {
+            if (session.MoveNext())
+            {
+                ShowCurrent();
+            }
+            else
+            {
+                Finish();
+            }
+        }
+
+        void OnBack(object? sender, EventArgs e)
+        {
+            if (session.MoveBack())
+            {
+                ShowCurrent();
+            }
+        }
+
+        void OnSkip(object? sender, EventArgs e)
+        {
+            session.Skip();
+            Finish();
+        }
+
+        void Finish()
+        {
+            TourOverlay.NextRequested -= OnNext;
+            TourOverlay.BackRequested -= OnBack;
+            TourOverlay.SkipRequested -= OnSkip;
+            TourOverlay.Hide();
+            Tour = null;
+            _tourDone = null;
+            done.TrySetResult();
+        }
+
+        TourOverlay.NextRequested += OnNext;
+        TourOverlay.BackRequested += OnBack;
+        TourOverlay.SkipRequested += OnSkip;
+        ShowCurrent();
+        return done.Task;
+    }
+
+    /// <summary>目印の付いた部品を、コーチマークの面の上の四角で返す（見えていなければ null）。</summary>
+    public TourRect? LocateTourTarget(string? targetId)
+    {
+        if (targetId is null || CoachMark.Find(this, targetId) is not { } target)
+        {
+            return null;
+        }
+
+        Point topLeft = target.TranslatePoint(default, TourOverlay);
+        return new TourRect(topLeft.X, topLeft.Y, target.ActualWidth, target.ActualHeight);
+    }
+
     private bool RouteKey(KeyEventArgs e, bool isDown)
     {
+        // 機能ツアーの間はショートカットを使わず、コーチマークの操作（→・←・Enter・Esc）に回す
+        if (Tour is not null)
+        {
+            return false;
+        }
+
         if (Keyboard.FocusedElement is TextBoxBase or PasswordBox or ComboBox { IsEditable: true })
         {
             return false;

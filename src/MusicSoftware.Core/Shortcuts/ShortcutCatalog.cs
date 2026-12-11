@@ -93,6 +93,7 @@ public sealed class ShortcutCatalog
         list.Add(Cmd(s, "Sequencer.Save", "保存", C("S")));
         list.Add(Cmd(s, "Sequencer.Delete", "選んだ音を消す", K("Delete"), K("Back")));
         list.Add(Cmd(s, "Sequencer.Quantize", "クオンタイズ", K("Q")));
+        list.Add(Cmd(s, "Sequencer.SplitClip", "音声クリップを再生位置で分割", C("T")));
         list.Add(Cmd(s, "Sequencer.TransposeUp", "半音上げる", K("Up")));
         list.Add(Cmd(s, "Sequencer.TransposeDown", "半音下げる", K("Down")));
         list.Add(Cmd(s, "Sequencer.OctaveUp", "1オクターブ上げる", new KeyChord("Up", Shift: true)));

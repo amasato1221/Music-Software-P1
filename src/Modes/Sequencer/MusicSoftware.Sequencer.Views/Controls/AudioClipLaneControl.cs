@@ -12,7 +12,8 @@ namespace MusicSoftware.Sequencer.Views.Controls;
 
 /// <summary>
 /// 音声トラックを選んだときに、ピアノロールの代わりに出す打ち込み欄。クリップを波形で描き、
-/// 押して選ぶ・ドラッグで移動（グリッドに合わせる）・Delete で削除を <see cref="AudioClipEditor"/> に渡す。
+/// 押して選ぶ・ドラッグで移動／端の伸縮（グリッドに合わせる）・上端でフェードと音量・ダブルクリックで音量を戻す・
+/// Delete で削除を <see cref="AudioClipEditor"/> に渡す（再生位置での分割は Ctrl+T のキー操作から）。
 /// 時間軸（表示位置・拡大率・ルーラー）はピアノロールと同じ寸法・同じ値を使う。
 /// </summary>
 public sealed class AudioClipLaneControl : FrameworkElement
@@ -26,6 +27,9 @@ public sealed class AudioClipLaneControl : FrameworkElement
     private static readonly Pen ClipPen = Frozen(new Pen(Brushes.Black, 1));
     private static readonly Pen SelectedPen = Frozen(new Pen(Brushes.White, 2));
     private static readonly Pen WavePen = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0xE0, 0x10, 0x12, 0x16)), 1));
+    private static readonly Pen FadePen = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF)), 1));
+    private static readonly Brush FadeShade = Frozen(new SolidColorBrush(Color.FromArgb(0x50, 0x00, 0x00, 0x00)));
+    private static readonly Brush HandleBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xF0, 0xF0, 0xF0)));
     private static readonly Pen PlayheadPen = ThemeBrushes.CreatePen(DawPalette.Playhead, 1.5);
     private static readonly Typeface Font = new("Yu Gothic UI");
 
@@ -98,8 +102,11 @@ public sealed class AudioClipLaneControl : FrameworkElement
         // ── 左の欄（ピアノロールの鍵盤の位置）──
         dc.DrawRectangle(RulerBrush, null, new Rect(0, top, left, h));
         dc.DrawText(Text("音声", 11), new Point(6, top + 4));
-        dc.DrawText(Text("ドラッグ：移動", 9), new Point(4, top + 24));
-        dc.DrawText(Text("Delete：削除", 9), new Point(4, top + 38));
+        int line = 0;
+        foreach (string hint in ClipHints.Lines)
+        {
+            dc.DrawText(Text(hint, 9), new Point(4, top + 24 + (14 * line++)));
+        }
     }
 
     /// <inheritdoc />
@@ -124,9 +131,13 @@ public sealed class AudioClipLaneControl : FrameworkElement
             _draggingRuler = true;
             vm.Seek(SnapTick(vm, vm.PianoRoll.XToTick(x)));
         }
+        else if (e.ClickCount == 2)
+        {
+            vm.AudioClipEditor.DoubleClick(x, p.Y - PianoRollControl.RulerHeight);
+        }
         else
         {
-            _draggingClip = vm.AudioClipEditor.MouseDown(x);
+            _draggingClip = vm.AudioClipEditor.MouseDown(x, p.Y - PianoRollControl.RulerHeight);
         }
 
         if (_draggingRuler || _draggingClip)
@@ -146,18 +157,20 @@ public sealed class AudioClipLaneControl : FrameworkElement
             return;
         }
 
-        double x = e.GetPosition(this).X - PianoRollControl.KeyWidth;
+        Point p = e.GetPosition(this);
+        double x = p.X - PianoRollControl.KeyWidth;
+        double y = p.Y - PianoRollControl.RulerHeight;
         if (_draggingRuler)
         {
             vm.Seek(SnapTick(vm, vm.PianoRoll.XToTick(Math.Max(0, x))));
         }
         else if (_draggingClip)
         {
-            vm.AudioClipEditor.MouseMove(x);
+            vm.AudioClipEditor.MouseMove(x, y);
         }
         else
         {
-            Cursor = e.GetPosition(this).Y >= PianoRollControl.RulerHeight && vm.AudioClipEditor.HitTest(x) is not null ? Cursors.SizeWE : null;
+            Cursor = y >= 0 ? CursorFor(vm.AudioClipEditor.PartAt(x, y)) : null;
         }
     }
 
@@ -204,6 +217,15 @@ public sealed class AudioClipLaneControl : FrameworkElement
         freezable.Freeze();
         return freezable;
     }
+
+    /// <summary>押した場所に合わせたカーソル（移動・端は左右、音量は上下、フェードは手）。</summary>
+    private static Cursor? CursorFor(ClipPart part) => part switch
+    {
+        ClipPart.Move or ClipPart.TrimStart or ClipPart.TrimEnd => Cursors.SizeWE,
+        ClipPart.Gain => Cursors.SizeNS,
+        ClipPart.FadeIn or ClipPart.FadeOut => Cursors.Hand,
+        _ => null,
+    };
 
     private static long SnapTick(SequencerViewModel vm, double tick) =>
         Math.Max(0, Editing.Quantizer.Round((long)Math.Round(tick), vm.PianoRoll.GridTicks));
@@ -286,12 +308,13 @@ public sealed class AudioClipLaneControl : FrameworkElement
         int index = project.Tracks.IndexOf(track);
         Brush fill = ThemeBrushes.Create(TrackColors.ForIndex(Math.Max(0, index)));
         double secondsPerTick = 60.0 / (SequencerProject.ClampTempo(project.Tempo) * project.TicksPerQuarter);
-        const double pad = 6;
+        const double pad = AudioClipEditor.ClipTop;
         double clipTop = pad;
         double clipHeight = Math.Max(10, h - (pad * 2));
         foreach (AudioClipRegion clip in track.Clips)
         {
-            long start = editor.DisplayStartTick(clip);
+            AudioClipState state = editor.Display(clip);
+            long start = state.StartTick;
             long end = editor.DisplayEndTick(clip);
             double x1 = roll.TickToX(start);
             double x2 = Math.Max(x1 + 2, roll.TickToX(end));
@@ -307,32 +330,74 @@ public sealed class AudioClipLaneControl : FrameworkElement
             dc.PushClip(new RectangleGeometry(rect));
             if (data is not null)
             {
-                DrawWave(dc, roll, data, start, secondsPerTick, Math.Max(0, x1), Math.Min(w, x2), clipTop + (clipHeight / 2), (clipHeight / 2) - 2);
+                double half = (clipHeight / 2) - 2;
+                DrawWave(dc, roll, data, start, state.OffsetSeconds, secondsPerTick, Math.Max(0, x1), Math.Min(w, x2), clipTop + (clipHeight / 2), half * ClipHints.WaveScale(state.GainDb), half);
             }
 
-            string label = data is null ? $"{clip.Name}（ファイルが見つかりません）" : clip.Name;
+            DrawFades(dc, state, x1, x2, clipTop, clipHeight, 1 / secondsPerTick * roll.PixelsPerTick, selected);
+            string label = ClipHints.Label(data is null ? $"{clip.Name}（ファイルが見つかりません）" : clip.Name, state.GainDb);
             dc.DrawText(Text(label, 11), new Point(x1 + 4, clipTop + 2));
             dc.Pop();
         }
     }
 
-    /// <summary>見えている範囲だけ、1ピクセルごとのピークを縦線で描く。</summary>
-    private static void DrawWave(DrawingContext dc, PianoRollViewModel roll, AudioClipData data, long startTick, double secondsPerTick, double from, double to, double center, double half)
+    /// <summary>フェードの線（端から上端のつまみまで）と影、選択中はつまみの四角を描く。</summary>
+    private static void DrawFades(DrawingContext dc, AudioClipState state, double x1, double x2, double top, double height, double pixelsPerSecond, bool selected)
+    {
+        double bottom = top + height;
+        double fadeIn = x1 + (state.FadeInSeconds * pixelsPerSecond);
+        double fadeOut = x2 - (state.FadeOutSeconds * pixelsPerSecond);
+        if (state.FadeInSeconds > 0)
+        {
+            dc.DrawGeometry(FadeShade, null, Triangle(new Point(x1, top), new Point(fadeIn, top), new Point(x1, bottom)));
+            dc.DrawLine(FadePen, new Point(x1, bottom), new Point(fadeIn, top));
+        }
+
+        if (state.FadeOutSeconds > 0)
+        {
+            dc.DrawGeometry(FadeShade, null, Triangle(new Point(x2, top), new Point(fadeOut, top), new Point(x2, bottom)));
+            dc.DrawLine(FadePen, new Point(fadeOut, top), new Point(x2, bottom));
+        }
+
+        if (selected)
+        {
+            const double size = 7;
+            dc.DrawRectangle(HandleBrush, ClipPen, new Rect(fadeIn - (size / 2), top, size, size));
+            dc.DrawRectangle(HandleBrush, ClipPen, new Rect(fadeOut - (size / 2), top, size, size));
+        }
+    }
+
+    private static StreamGeometry Triangle(Point a, Point b, Point c)
+    {
+        var geometry = new StreamGeometry();
+        using (StreamGeometryContext g = geometry.Open())
+        {
+            g.BeginFigure(a, true, true);
+            g.LineTo(b, false, false);
+            g.LineTo(c, false, false);
+        }
+
+        geometry.Freeze();
+        return geometry;
+    }
+
+    /// <summary>見えている範囲だけ、1ピクセルごとのピークを縦線で描く（使い始めの分ずらし、音量に合わせて高さを変える）。</summary>
+    private static void DrawWave(DrawingContext dc, PianoRollViewModel roll, AudioClipData data, long startTick, double offsetSeconds, double secondsPerTick, double from, double to, double center, double half, double limit)
     {
         var geometry = new StreamGeometry();
         using (StreamGeometryContext g = geometry.Open())
         {
             for (double x = Math.Floor(from); x < to; x++)
             {
-                double s0 = (roll.XToTick(x) - startTick) * secondsPerTick;
-                double s1 = (roll.XToTick(x + 1) - startTick) * secondsPerTick;
+                double s0 = offsetSeconds + ((roll.XToTick(x) - startTick) * secondsPerTick);
+                double s1 = offsetSeconds + ((roll.XToTick(x + 1) - startTick) * secondsPerTick);
                 float peak = data.PeakBetween(s0, s1);
                 if (peak <= 0)
                 {
                     continue;
                 }
 
-                double dy = Math.Max(0.5, peak * half);
+                double dy = Math.Max(0.5, Math.Min(peak * half, limit));
                 g.BeginFigure(new Point(x + 0.5, center - dy), false, false);
                 g.LineTo(new Point(x + 0.5, center + dy), true, false);
             }

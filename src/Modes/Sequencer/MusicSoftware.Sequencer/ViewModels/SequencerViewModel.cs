@@ -117,6 +117,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         PianoRoll.IsNoteAllowed = IsNoteAllowed;
         PianoRoll.Chord = ChordSymbol.Parse(_chordText);
         AudioClipEditor = new AudioClipEditor(Document, PianoRoll);
+        AudioClipEditor.SourceSeconds = clip => AudioClips.Get(clip.FilePath)?.DurationSeconds;
         Automation = new AutomationViewModel(Document, () => PianoRoll.GridTicks, () => Player.IsPlaying, () => Player.PositionTick)
         {
             ExtraParameters = MixerAutomationParameters,
@@ -1323,6 +1324,21 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     public bool DeleteSelection() => IsAudioTrackSelected ? AudioClipEditor.DeleteSelected() : PianoRoll.DeleteSelection();
 
     /// <summary>
+    /// 音声トラックのクリップを再生位置で2つに分ける（元に戻せる）。再生位置にクリップがなければステータスバーで知らせる。
+    /// </summary>
+    /// <returns>分けたら true</returns>
+    public bool SplitClipAtPosition()
+    {
+        if (AudioClipEditor.SplitAt(PositionTick))
+        {
+            return true;
+        }
+
+        _context.Status.Report("再生位置にかかっている音声クリップがありません（クリップの端ちょうどでは分けられません）。");
+        return false;
+    }
+
+    /// <summary>
     /// 受け取れるトラックの種類か（MIDI ノートのトラックと音声トラック）。
     /// 変換の種類が増えたら、ここと <see cref="CreateImportedTrack"/> に種類を足す。
     /// </summary>
@@ -2015,6 +2031,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             case "S":
                 Save();
                 return true;
+            case "T" when IsAudioTrackSelected:
+                SplitClipAtPosition();
+                return true;
             default:
                 return false;
         }
@@ -2299,7 +2318,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// 音声クリップの長さをファイルの実際の長さに合わせる（ファイルが差し替えられた場合のため。履歴には残さない）。
+    /// 音声クリップの使う範囲をファイルの実際の長さに収める（ファイルが差し替えられた場合のため。長さが分からないクリップはファイルの残り全部にする。履歴には残さない）。
     /// 読めないファイルがあれば数をステータスバーに出す（そのクリップは無音で、保存した長さのまま表示する）。
     /// </summary>
     /// <returns>読めなかったクリップの数</returns>
@@ -2311,7 +2330,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         {
             if (AudioClips.Get(clip.FilePath) is { } data)
             {
-                clip.DurationSeconds = data.DurationSeconds;
+                clip.FitToSource(data.DurationSeconds);
             }
             else
             {

@@ -137,7 +137,7 @@ public static class ProjectSerializer
 
     /// <summary>
     /// トラックの種類と音声クリップを直す（版1のファイルには種類もクリップもないので MIDI トラックになる）。
-    /// 場所が空のクリップ・位置が負のクリップは捨て、長さが数でなければ 0 にする（再生時にファイルから求め直す）。
+    /// 場所が空のクリップ・位置が負のクリップは捨て、長さ・使い始め・フェード・音量を直す（<see cref="AudioClipRegion.Normalize"/>。長さは再生時にファイルから求め直す）。
     /// 音声トラックはノートと楽器の設定を持たず、MIDI トラックはクリップを持たない。
     /// </summary>
     internal static void NormalizeClips(SequencerTrack track)
@@ -153,10 +153,7 @@ public static class ProjectSerializer
         foreach (AudioClipRegion clip in track.Clips)
         {
             clip.Name ??= Path.GetFileNameWithoutExtension(clip.FilePath);
-            if (!double.IsFinite(clip.DurationSeconds) || clip.DurationSeconds < 0)
-            {
-                clip.DurationSeconds = 0;
-            }
+            clip.Normalize();
         }
 
         if (track.IsAudio)

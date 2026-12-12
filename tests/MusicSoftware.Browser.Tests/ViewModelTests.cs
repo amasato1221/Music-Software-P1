@@ -481,3 +481,19 @@ public class BrowserViewModelTests : IDisposable
         Assert.Empty(result.Items);
     }
 }
+
+/// <summary>素材の項目をほかのモードへドラッグで運ぶファイル（Issue #114）。</summary>
+public class AssetItemDragTests
+{
+    [Theory]
+    [InlineData(AssetKind.Loop, "/l.wav", "/l.wav")]           // 音声 → ファイルを運ぶ
+    [InlineData(AssetKind.LongAudio, "/s.mp3", "/s.mp3")]
+    [InlineData(AssetKind.SynthPreset, null, null)]            // プリセット → 運ばない
+    [InlineData(AssetKind.SamplerKit, null, null)]
+    public void 音声だけファイルを運ぶ(AssetKind kind, string? path, string? expected)
+    {
+        var library = new AssetLibrary(new AssetLibraryData());
+        var vm = new AssetItemViewModel(new AssetItem("k", kind, "n", "s", path), library);
+        Assert.Equal(expected, vm.DragFilePath);
+    }
+}

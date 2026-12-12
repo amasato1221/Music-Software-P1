@@ -8,7 +8,7 @@ namespace MusicSoftware.Synth.Tests.ViewModels;
 
 /// <summary>
 /// SynthViewModel のプリセット切り替えキー（PageUp=Prior／PageDown=Next、Issue #122）のテスト。
-/// 命令・判定条件・条件・複数条件網羅（MCC 表は「キー割り当て_テスト仕様書.md」3.10）。
+/// 命令・判定条件・条件・複数条件網羅（MCC 表は「キー割り当て_テスト仕様書.md」3.11）。
 /// </summary>
 public sealed class SynthPresetKeyTests : IDisposable
 {

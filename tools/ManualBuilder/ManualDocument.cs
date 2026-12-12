@@ -20,6 +20,7 @@ public sealed record TocEntry(int Level, string Id, string Html);
 /// <item><c>::: include パス</c>：ほかの Markdown（docs/使い方/ のページ）を差し込む。先頭の「# 見出し」の行は除く。</item>
 /// <item><c>::: windows</c> / <c>::: mac</c>：OS ごとの書き分け（<see cref="PlatformText"/>）。</item>
 /// <item><c>::: screen 名前 見出し</c>：画面写真と番号の枠（<see cref="ScreenFigure"/>）。</item>
+/// <item><c>::: versions ファイル名</c>：版ごとの機能の一覧表（<see cref="VersionMatrix"/>）。</item>
 /// </list>
 /// 「#」の見出しは章として新しいページから始め、「#」「##」を目次に載せる。
 /// </summary>
@@ -57,6 +58,7 @@ public static partial class ManualDocument
         {
             string name = Path.GetFileName(file);
             string text = ExpandIncludes(File.ReadAllText(file), Path.GetDirectoryName(file)!, name);
+            text = VersionMatrix.Expand(text, Path.GetDirectoryName(file)!, options.Platform, options.Version, name);
             text = PlatformText.Apply(text, options.Platform, options.Version, name);
             text = ExpandScreens(text, store, warnings, name);
             body.Append(Markdown.ToHtml(text, Pipeline));

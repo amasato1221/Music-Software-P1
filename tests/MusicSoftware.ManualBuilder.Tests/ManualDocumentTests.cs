@@ -149,4 +149,20 @@ public class ManualDocumentTests
         Assert.Equal("<h1 id=\"sec-1\">A</h1><h2 id=\"sec-2\">B <em>b</em></h2><h3>C</h3>", html);
         Assert.Equal(new[] { new TocEntry(1, "sec-1", "A"), new TocEntry(2, "sec-2", "B <em>b</em>") }, toc);
     }
+
+    [Fact]
+    public void 版ごとの機能の一覧表を入れて目次に載せる()
+    {
+        using var dir = new TempDir();
+        dir.Write("manual/35_v.md", "# 版ごとの機能\n\n::: mac\nMac の説明\n:::\n\n::: versions 版.txt\n");
+        dir.Write("manual/版.txt", "版: 0.1.0 0.2.0\nMac版の最初の版: 0.2.0\n[全体]\nA | 0.1.0 | 0.2.0\n");
+        var options = new ManualOptions { Platform = TargetPlatform.Mac, SourceDir = Path.Combine(dir.Path, "manual"), ImagesDir = dir.Path, Version = "0.2.0", HtmlPath = "x.html" };
+        string html = ManualDocument.Build(options, Today).Html;
+        Assert.Contains("<li class=\"toc-2\"><a href=\"#sec-2\">全体</a></li>", html, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"matrix-page\"><h2 id=\"sec-2\">全体</h2>", html, StringComparison.Ordinal);
+        Assert.Contains("— Mac 版はまだありません", html, StringComparison.Ordinal);
+        Assert.Contains("0.2.0<small>この版</small>", html, StringComparison.Ordinal);
+        Assert.Contains("Mac の説明", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("版: 0.1.0", html, StringComparison.Ordinal);   // 一覧ファイル（.txt）は章として読まない
+    }
 }

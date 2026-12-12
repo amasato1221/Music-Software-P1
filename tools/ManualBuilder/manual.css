@@ -50,3 +50,29 @@ figcaption { font-size: 9pt; color: #5a6478; text-align: center; margin-top: 1.5
 ol.legend { list-style: none; padding: 0; margin: 2mm 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1mm 6mm; font-size: 9.5pt; }
 ol.legend .num { display: inline-block; width: 5mm; height: 5mm; border-radius: 50%; background: #ff4fd8; color: #fff; font-weight: 700;
   font-size: 8pt; line-height: 5mm; text-align: center; margin-right: 2mm; }
+/* 版ごとの機能の一覧表（縦＝版、横＝機能）。表ごとに A4 横向きのページにする */
+@page wide { size: A4 landscape; margin: 12mm 14mm 12mm 14mm; }
+.matrix-page { page: wide; break-before: page; }
+.matrix-page h2 { margin-top: 0; }
+.matrix-legend { font-size: 9pt; color: #3a4157; margin: 0 0 2mm; }
+.matrix-legend span { display: inline-block; min-width: 5mm; text-align: center; font-weight: 700; border-radius: 1mm; padding: 0 1mm; }
+table.matrix { table-layout: fixed; width: auto; font-size: 9pt; margin: 0 0 2mm; }
+table.matrix th, table.matrix td { padding: 0.4mm 0.5mm; text-align: center; vertical-align: middle; line-height: 1.25; }
+table.matrix th.ver { width: 20mm; white-space: nowrap; background: #e7edf6; }
+table.matrix th.ver small { display: block; font-size: 7pt; color: #0b5e78; font-weight: 700; }
+/* 機能の名前は縦書きにして、たくさんの列を並べられるようにする */
+table.matrix th.feat { width: 16mm; height: 42mm; vertical-align: bottom; font-weight: 700; font-size: 8.5pt; background: #e7edf6; }
+table.matrix th.feat span { writing-mode: vertical-rl; display: inline-block; max-height: 41mm; text-align: left; }
+table.matrix td { font-size: 11pt; font-weight: 700; line-height: 1.15; }
+.matrix .yes, .matrix-legend .yes { color: #11804a; }
+.matrix .part, .matrix-legend .part { color: #b7791f; }
+.matrix .no, .matrix-legend .no { color: #a3acbd; font-weight: 400; }
+/* その版で変わったマス：使えるようになった＝緑、一部だけ＝黄、使えなくなった＝赤の地 */
+.matrix td.yes.changed { background: #c9f2d9; }
+.matrix td.part.changed { background: #fde9b8; }
+.matrix td.no.changed { background: #f8c9c9; color: #b42318; font-weight: 700; }
+.matrix-legend .changed-sample { background: #c9f2d9; color: #1d2330; font-weight: 400; }
+.matrix tr.current th, .matrix tr.current td { border-top: 0.6mm solid #19c3e6; border-bottom: 0.6mm solid #19c3e6; }
+.matrix td.none { color: #8a93a6; font-weight: 400; font-size: 9pt; background: #f3f5f9; }
+.matrix-notes { font-size: 8.5pt; margin: 0; padding-left: 0; list-style: none; columns: 2; }
+.matrix-notes li { margin: 0.3mm 0; }

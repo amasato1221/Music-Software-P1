@@ -8,7 +8,14 @@ namespace MusicSoftware.Player.Separation;
 /// <param name="Folder">保存したフォルダ</param>
 /// <param name="Files">パートごとのファイル（モデルの出力の順）</param>
 /// <param name="VocalsMerged">ボーカルを「その他」にまとめて保存したか（ボーカルなし、または自動判定でボーカルが見つからなかった）</param>
-public sealed record StemSeparationResult(string Folder, IReadOnlyList<(StemKind Kind, string Path)> Files, bool VocalsMerged = false);
+/// <param name="Accelerator">分離の計算に使った装置（途中で GPU から CPU に戻したときは CPU）</param>
+/// <param name="FallbackReason">GPU から CPU に戻した理由（戻していなければ null）</param>
+public sealed record StemSeparationResult(
+    string Folder,
+    IReadOnlyList<(StemKind Kind, string Path)> Files,
+    bool VocalsMerged = false,
+    OnnxAccelerator Accelerator = OnnxAccelerator.Cpu,
+    Exception? FallbackReason = null);
 
 /// <summary>
 /// 曲を4パートか6パート（ボーカルなしならそれより1つ少ない）に分けて WAV に保存する処理と、保存先の名前の決め方、パートを混ぜた書き出し。
@@ -23,6 +30,7 @@ public sealed class StemSeparationService : IDisposable
     private readonly object _modelLock = new();
     private IStemModel? _model;
     private StemModelSpec? _modelSpec;
+    private OnnxComputeOptions? _modelCompute;
 
     /// <summary>作成する。</summary>
     public StemSeparationService(StemSeparationDependencies deps)
@@ -70,13 +78,15 @@ public sealed class StemSeparationService : IDisposable
     /// <param name="cancellationToken">中止</param>
     /// <param name="vocalMode">ボーカルの扱い（省略時は「あり」＝パートを全部残す）</param>
     /// <param name="layout">分ける細かさ（省略時は 4パート）</param>
+    /// <param name="compute">計算のしかた（省略時は自動・速さ優先）</param>
     public StemSeparationResult Separate(
         string sourcePath,
         string outputFolder,
         Action<double>? progress,
         CancellationToken cancellationToken,
         StemVocalMode vocalMode = StemVocalMode.Present,
-        StemLayout layout = StemLayout.Four)
+        StemLayout layout = StemLayout.Four,
+        OnnxComputeOptions? compute = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputFolder);
@@ -84,14 +94,14 @@ public sealed class StemSeparationService : IDisposable
         // 分離中にモデルを破棄しないよう、分離の間はモデルの鍵を持つ（Dispose は分離が止まるまで待つ）
         lock (_modelLock)
         {
-            return SeparateCore(sourcePath, outputFolder, progress, cancellationToken, vocalMode, StemLayouts.Spec(layout));
+            return SeparateCore(sourcePath, outputFolder, progress, cancellationToken, vocalMode, StemLayouts.Spec(layout), compute ?? OnnxComputeOptions.Default);
         }
     }
 
     private StemSeparationResult SeparateCore(
-        string sourcePath, string outputFolder, Action<double>? progress, CancellationToken cancellationToken, StemVocalMode vocalMode, StemModelSpec spec)
+        string sourcePath, string outputFolder, Action<double>? progress, CancellationToken cancellationToken, StemVocalMode vocalMode, StemModelSpec spec, OnnxComputeOptions compute)
     {
-        IStemModel model = GetModel(spec);
+        IStemModel model = GetModel(spec, compute);
         var allFiles = spec.Kinds.Select(k => (Kind: k, Path: Path.Combine(outputFolder, StemKinds.FileName(k)))).ToList();
         var withoutVocals = allFiles.Where(f => f.Kind != StemKind.Vocals).ToList();
         string mergedTemp = Path.Combine(outputFolder, MergedTempFileName);
@@ -134,7 +144,7 @@ public sealed class StemSeparationService : IDisposable
                 FinishAuto(allFiles, mergedTemp, merged);
             }
 
-            return new StemSeparationResult(outputFolder, merged ? withoutVocals : allFiles, merged);
+            return new StemSeparationResult(outputFolder, merged ? withoutVocals : allFiles, merged, model.Accelerator, model.FallbackReason);
         }
         catch
         {
@@ -263,11 +273,11 @@ public sealed class StemSeparationService : IDisposable
     }
 
     /// <summary>
-    /// モデルを開く（同じモデルなら開いたものを使う。違うモデルなら、メモリを空けるため前のモデルを閉じてから開く）。_modelLock を持って呼ぶ。
+    /// モデルを開く（同じモデル・同じ計算のしかたなら開いたものを使う。違えば、メモリを空けるため前のモデルを閉じてから開く）。_modelLock を持って呼ぶ。
     /// </summary>
-    private IStemModel GetModel(StemModelSpec spec)
+    private IStemModel GetModel(StemModelSpec spec, OnnxComputeOptions compute)
     {
-        if (_model is not null && _modelSpec == spec)
+        if (_model is not null && _modelSpec == spec && _modelCompute == compute)
         {
             return _model;
         }
@@ -275,10 +285,12 @@ public sealed class StemSeparationService : IDisposable
         _model?.Dispose();
         _model = null;
         _modelSpec = null;
+        _modelCompute = null;
         try
         {
-            _model = _deps.OpenModel(_deps.ModelPathFor(spec), spec.StemCount);
+            _model = _deps.OpenModel(_deps.ModelPathFor(spec), spec.StemCount, compute);
             _modelSpec = spec;
+            _modelCompute = compute;
             return _model;
         }
         catch (InvalidDataException ex)
@@ -310,6 +322,7 @@ public sealed class StemSeparationService : IDisposable
             _model?.Dispose();
             _model = null;
             _modelSpec = null;
+            _modelCompute = null;
         }
     }
 }

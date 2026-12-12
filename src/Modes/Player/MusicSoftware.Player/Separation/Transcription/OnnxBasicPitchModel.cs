@@ -17,28 +17,33 @@ public sealed class OnnxBasicPitchModel : INotePosteriorModel
     /// <summary>音の出だしの確からしさの出力の名前</summary>
     public const string OnsetOutputName = "StatefulPartitionedCall:2";
 
-    private readonly InferenceSession _session;
+    private readonly OnnxSessionRunner _runner;
     private readonly float[] _input = new float[BasicPitch.WindowSamples];
     private readonly long[] _inputShape = [1, BasicPitch.WindowSamples, 1];
     private readonly string[] _inputNames = [InputName];
     private readonly string[] _outputNames = [NoteOutputName, OnsetOutputName];
     private readonly RunOptions _runOptions = new();
 
-    private OnnxBasicPitchModel(InferenceSession session)
+    private OnnxBasicPitchModel(OnnxSessionRunner runner)
     {
-        _session = session;
+        _runner = runner;
     }
 
+    /// <summary>今計算に使っている装置</summary>
+    public OnnxAccelerator Accelerator => _runner.Accelerator;
+
     /// <summary>モデルのファイルを開き、入出力の形を確かめる。</summary>
+    /// <param name="path">.onnx ファイル</param>
+    /// <param name="options">計算のしかた（装置・スレッド数）</param>
     /// <exception cref="InvalidDataException">壊れている、または形が違う</exception>
-    public static OnnxBasicPitchModel Open(string path)
+    public static OnnxBasicPitchModel Open(string path, OnnxComputeOptions options)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        InferenceSession session;
+        ArgumentNullException.ThrowIfNull(options);
+        OnnxSessionRunner runner;
         try
         {
-            using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL };
-            session = new InferenceSession(path, options);
+            runner = OnnxSessionRunner.OpenFile(path, options);
         }
         catch (OnnxRuntimeException ex)
         {
@@ -47,12 +52,12 @@ public sealed class OnnxBasicPitchModel : INotePosteriorModel
 
         try
         {
-            Validate(session.InputMetadata, session.OutputMetadata);
-            return new OnnxBasicPitchModel(session);
+            Validate(runner.Session.InputMetadata, runner.Session.OutputMetadata);
+            return new OnnxBasicPitchModel(runner);
         }
         catch
         {
-            session.Dispose();
+            runner.Dispose();
             throw;
         }
     }
@@ -94,7 +99,8 @@ public sealed class OnnxBasicPitchModel : INotePosteriorModel
 
         window.CopyTo(_input);
         using OrtValue inputValue = OrtValue.CreateTensorValueFromMemory(_input, _inputShape);
-        using IDisposableReadOnlyCollection<OrtValue> results = _session.Run(_runOptions, _inputNames, [inputValue], _outputNames);
+        using IDisposableReadOnlyCollection<OrtValue> results =
+            _runner.Run(session => session.Run(_runOptions, _inputNames, [inputValue], _outputNames));
         results[0].GetTensorDataAsSpan<float>().CopyTo(frames);
         results[1].GetTensorDataAsSpan<float>().CopyTo(onsets);
     }
@@ -103,6 +109,6 @@ public sealed class OnnxBasicPitchModel : INotePosteriorModel
     public void Dispose()
     {
         _runOptions.Dispose();
-        _session.Dispose();
+        _runner.Dispose();
     }
 }

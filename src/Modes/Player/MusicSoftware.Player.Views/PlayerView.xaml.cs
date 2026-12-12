@@ -5,6 +5,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using MusicSoftware.Player.Models;
+using MusicSoftware.Player.Separation;
 using MusicSoftware.Shared.Wpf.Controls;
 
 namespace MusicSoftware.Player.Views;
@@ -31,6 +32,11 @@ public partial class PlayerView : UserControl
         DataContext = viewModel;
         YouTubeButton.Visibility = viewModel.YouTubeImport is null ? Visibility.Collapsed : Visibility.Visible;
         StemSeparationButton.Visibility = viewModel.StemSeparation is null ? Visibility.Collapsed : Visibility.Visible;
+        if (viewModel.StemSeparation is { } separation)
+        {
+            // 窓を閉じている間に分離が終わり「開く」を選んだら、窓を開く（分離する曲は変えない）
+            separation.ShowWindowRequested += (_, _) => ShowStemWindow(separation);
+        }
 
         // 検索文字で一覧を絞り込む
         ICollectionView view = CollectionViewSource.GetDefaultView(viewModel.Tracks);
@@ -91,6 +97,12 @@ public partial class PlayerView : UserControl
         }
 
         separation.SetSource(SelectedOrCurrentPath());
+        ShowStemWindow(separation);
+    }
+
+    /// <summary>「パート分離」の窓を開く。開いていれば前に出す。</summary>
+    private void ShowStemWindow(StemSeparationViewModel separation)
+    {
         if (_stemWindow is not null)
         {
             _stemWindow.Activate();

@@ -18,6 +18,9 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <TextBlock Text="出力デバイス" VerticalAlignment="Center" />
                 <ComboBox Grid.Column="1" ItemsSource="{Binding OutputDevices}" SelectedItem="{Binding SelectedOutput}" Margin="0,2" />
@@ -31,10 +34,21 @@
                           Visibility="{Binding IsOutputModeSupported, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock Grid.Row="4" Grid.Column="1" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0,4,0,0"
                            Visibility="{Binding IsOutputModeSupported, Converter={StaticResource BoolToVisibility}}"
-                           Text="低遅延（排他モード）にすると、ギターを弾いてから音が出るまでの遅れが小さくなります。使っている間は、ほかのアプリ（ブラウザや動画など）の音が出なくなります。開けないときは標準に戻して鳴らします。" />
-                <TextBlock Grid.Row="5" Text="今の遅れ" VerticalAlignment="Top" Margin="0,6,0,0"
+                           Text="低遅延（排他モード）や ASIO にすると、ギターを弾いてから音が出るまでの遅れが小さくなります。使っている間は、ほかのアプリ（ブラウザや動画など）の音が出なくなることがあります。開けないときは標準に戻して鳴らします。" />
+                <TextBlock Grid.Row="6" Text="ASIO ドライバー" VerticalAlignment="Center" Margin="0,6,0,0"
+                           Visibility="{Binding IsAsioSelected, Converter={StaticResource BoolToVisibility}}" />
+                <DockPanel Grid.Row="6" Grid.Column="1" Margin="0,6,0,2" LastChildFill="True"
+                           Visibility="{Binding IsAsioSelected, Converter={StaticResource BoolToVisibility}}">
+                    <Button DockPanel.Dock="Right" Content="ドライバーの設定…" Margin="6,0,0,0" Padding="6,0" Command="{Binding ShowAsioControlPanelCommand}"
+                            ToolTip="バッファの大きさなどを、オーディオインターフェースのメーカーの画面で変えます" />
+                    <ComboBox ItemsSource="{Binding AsioDrivers}" SelectedItem="{Binding SelectedAsioDriver}" />
+                </DockPanel>
+                <TextBlock Grid.Row="7" Grid.Column="1" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Visibility="{Binding IsAsioSelected, Converter={StaticResource BoolToVisibility}}"
+                           Text="ASIO では出力デバイスとバッファの欄は使いません。録音の入力も同じ装置の入力（ASIO 入力 1+2 など）から選びます。48kHz で開きます。" />
+                <TextBlock Grid.Row="8" Text="今の遅れ" VerticalAlignment="Top" Margin="0,6,0,0"
                            Visibility="{Binding HasLatencyText, Converter={StaticResource BoolToVisibility}}" />
-                <TextBlock Grid.Row="5" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding LatencyText}"
+                <TextBlock Grid.Row="8" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding LatencyText}"
                            Visibility="{Binding HasLatencyText, Converter={StaticResource BoolToVisibility}}" />
             </Grid>
         </GroupBox>

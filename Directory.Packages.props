@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="NAudio" Version="3.3.0" />
+    <PackageVersion Include="NAudio.Asio" Version="3.3.0" />
     <PackageVersion Include="NAudio.Core" Version="3.3.0" />
     <PackageVersion Include="NAudio.Midi" Version="3.3.0" />
     <PackageVersion Include="NAudio.Vst3" Version="3.3.0" />

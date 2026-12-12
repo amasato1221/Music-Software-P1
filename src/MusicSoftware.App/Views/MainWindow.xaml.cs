@@ -707,6 +707,20 @@ public partial class MainWindow : Window
     /// <param name="percent">表示の大きさ（90/100/125/150）</param>
     public void ApplyUiScale(int percent) => UiScaleTransform.Apply(ScaleRoot, UiScale.ToFactor(percent));
 
+    /// <summary>ASIO ドライバーの設定画面（メーカーのもの）を開く。</summary>
+    private void ShowAsioControlPanel(string driverName)
+    {
+        try
+        {
+            _services.AudioOutput.ShowAsioControlPanel(driverName);
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("ASIO の設定画面を開けませんでした", ex);
+            MessageBox.Show(this, $"ASIO の設定画面を開けませんでした。\n{ex.Message}", "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void OpenSettings()
     {
         var devices = new List<DeviceChoice>();
@@ -722,10 +736,11 @@ public partial class MainWindow : Window
         }
 
         double? inputLatency = _services.AudioInput.IsRunning ? _services.AudioInput.Latency.TotalMilliseconds : null;
-        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi)
+        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi, _services.AudioOutput.GetAsioDrivers())
         {
             IsOutputModeSupported = _services.AudioOutput.SupportsExclusiveMode,
-            LatencyText = AudioLatencyText.Describe(_services.AudioOutput.Latency.TotalMilliseconds, inputLatency, _services.AudioOutput.IsExclusive),
+            AsioControlPanel = ShowAsioControlPanel,
+            LatencyText = AudioLatencyText.Describe(_services.AudioOutput.Latency.TotalMilliseconds, inputLatency, _services.AudioOutput.ActiveMode),
         };
         if (new SettingsWindow(vm) { Owner = this }.ShowDialog() != true)
         {
@@ -737,8 +752,8 @@ public partial class MainWindow : Window
         {
             try
             {
-                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs, updated.OutputMode);
-                if (AudioLatencyText.FallbackMessage(updated.OutputMode, _services.AudioOutput.IsExclusive) is string fallback)
+                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs, updated.OutputMode, updated.AsioDriverName);
+                if (AudioLatencyText.FallbackMessage(updated.OutputMode, _services.AudioOutput.ActiveMode) is string fallback)
                 {
                     MessageBox.Show(this, fallback, "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
@@ -800,8 +815,8 @@ public partial class MainWindow : Window
         _shell.ChangeOutputDevice(deviceId);
         try
         {
-            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs, _shell.AppSettings.OutputMode);
-            if (AudioLatencyText.FallbackMessage(_shell.AppSettings.OutputMode, _services.AudioOutput.IsExclusive) is string fallback)
+            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs, _shell.AppSettings.OutputMode, _shell.AppSettings.AsioDriverName);
+            if (AudioLatencyText.FallbackMessage(_shell.AppSettings.OutputMode, _services.AudioOutput.ActiveMode) is string fallback)
             {
                 _shell.Report(fallback);
             }

@@ -504,7 +504,7 @@ public class SettingsViewModelTests
     {
         var vm = new SettingsViewModel(new AppSettings(), Outputs, Midis);
         Assert.Equal(AudioOutputMode.Shared, vm.OutputMode.Value);
-        Assert.Same(AudioOutputModeChoice.All, vm.OutputModes);
+        Assert.Equal(new[] { AudioOutputMode.Shared, AudioOutputMode.Exclusive }, vm.OutputModes.Select(c => c.Value));   // ASIO ドライバーなし
 
         vm = new SettingsViewModel(new AppSettings { OutputMode = AudioOutputMode.Exclusive }, Outputs, Midis);
         Assert.Equal(AudioOutputMode.Exclusive, vm.OutputMode.Value);
@@ -515,6 +515,112 @@ public class SettingsViewModelTests
         Assert.Equal(AudioOutputMode.Shared, vm.OutputMode.Value);
         Assert.Equal(AudioOutputMode.Shared, vm.ToSettings().OutputMode);
         Assert.True(vm.AudioChanged);
+    }
+
+    private static readonly string[] Asio = { "ASIO4ALL v2", "Focusrite USB ASIO" };
+
+    /// <summary>
+    /// 判定の最後の項「ASIO を選んでいる && ドライバーが変わった」の真・真／真・偽（前の 3 項はすべて偽）。
+    /// 偽・真／偽・偽は次のテスト。
+    /// </summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void 音声出力の変更判定_ASIOドライバー(bool changeDriver, bool expected)
+    {
+        var vm = new SettingsViewModel(new AppSettings { OutputMode = AudioOutputMode.Asio, AsioDriverName = Asio[0] }, Outputs, Midis, Asio);
+        Assert.True(vm.IsAsioSelected);
+        if (changeDriver) vm.SelectedAsioDriver = Asio[1];
+        Assert.Equal(expected, vm.AudioChanged);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void 音声出力の変更判定_ASIO以外ではドライバーを変えても開き直さない(bool changeDriver)
+    {
+        var vm = new SettingsViewModel(new AppSettings { OutputMode = AudioOutputMode.Shared, AsioDriverName = Asio[0] }, Outputs, Midis, Asio);
+        Assert.False(vm.IsAsioSelected);
+        if (changeDriver) vm.SelectedAsioDriver = Asio[1];
+        Assert.False(vm.AudioChanged);              // 偽・真／偽・偽
+        Assert.Equal(changeDriver ? Asio[1] : Asio[0], vm.ToSettings().AsioDriverName);
+    }
+
+    [Fact]
+    public void ASIO_ドライバーがあれば選択肢に出る_保存したドライバーを選ぶ()
+    {
+        var vm = new SettingsViewModel(new AppSettings { OutputMode = AudioOutputMode.Asio, AsioDriverName = Asio[1] }, Outputs, Midis, new[] { Asio[0], Asio[1], Asio[1] });
+        Assert.Equal(3, vm.OutputModes.Count);
+        Assert.Equal(AudioOutputMode.Asio, vm.OutputMode.Value);
+        Assert.Equal(Asio, vm.AsioDrivers);         // 重複は 1 つにする
+        Assert.Equal(Asio[1], vm.SelectedAsioDriver);
+        Assert.True(vm.IsAsioSelected);
+        Assert.False(vm.AudioChanged);
+        AppSettings s = vm.ToSettings();
+        Assert.Equal((AudioOutputMode.Asio, Asio[1]), (s.OutputMode, s.AsioDriverName));
+    }
+
+    [Fact]
+    public void ASIO_保存したドライバーがなければ最初のドライバー_nullを選ぶと最初に戻す()
+    {
+        var vm = new SettingsViewModel(new AppSettings { OutputMode = AudioOutputMode.Asio, AsioDriverName = "消えた" }, Outputs, Midis, Asio);
+        Assert.Equal(Asio[0], vm.SelectedAsioDriver);
+        Assert.True(vm.AudioChanged);               // ドライバー名が変わったので開き直す
+        vm.SelectedAsioDriver = Asio[1];
+        vm.SelectedAsioDriver = null;
+        Assert.Equal(Asio[0], vm.SelectedAsioDriver);
+    }
+
+    [Fact]
+    public void ASIO_ドライバーがなければ選択肢に出さず_保存値がASIOなら標準に戻す_ドライバー名は残す()
+    {
+        var vm = new SettingsViewModel(new AppSettings { OutputMode = AudioOutputMode.Asio, AsioDriverName = "外した装置" }, Outputs, Midis);
+        Assert.Equal(2, vm.OutputModes.Count);
+        Assert.Equal(AudioOutputMode.Shared, vm.OutputMode.Value);
+        Assert.Empty(vm.AsioDrivers);
+        Assert.Null(vm.SelectedAsioDriver);
+        Assert.True(vm.AudioChanged);               // 方式が変わった
+        Assert.Equal("外した装置", vm.ToSettings().AsioDriverName);
+    }
+
+    [Fact]
+    public void ASIO_方式を変えるとドライバー欄の表示が変わる()
+    {
+        var vm = new SettingsViewModel(new AppSettings(), Outputs, Midis, Asio);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        vm.OutputMode = vm.OutputModes[0];          // 同じ値では通知しない
+        Assert.Empty(changed);
+        vm.OutputMode = vm.OutputModes[2];
+        Assert.True(vm.IsAsioSelected);
+        Assert.Equal(new[] { nameof(vm.OutputMode), nameof(vm.IsAsioSelected) }, changed);
+    }
+
+    /// <summary>ドライバー設定のボタン「開く処理がある && ドライバーを選んでいる」の複数条件網羅（4通り）。</summary>
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, false)]
+    public void ASIO_ドライバーの設定ボタン(bool hasAction, bool hasDriver, bool expected)
+    {
+        string? opened = null;
+        var vm = new SettingsViewModel(new AppSettings(), Outputs, Midis, hasDriver ? Asio : null)
+        {
+            AsioControlPanel = hasAction ? d => opened = d : null,
+        };
+        Assert.Equal(expected, vm.ShowAsioControlPanelCommand.CanExecute(null));
+        if (expected)
+        {
+            int raised = 0;
+            vm.ShowAsioControlPanelCommand.CanExecuteChanged += (_, _) => raised++;
+            vm.SelectedAsioDriver = Asio[1];
+            Assert.Equal(1, raised);
+            vm.SelectedAsioDriver = Asio[1];          // 同じ値では通知しない
+            Assert.Equal(1, raised);
+            vm.ShowAsioControlPanelCommand.Execute(null);
+            Assert.Equal(Asio[1], opened);
+        }
     }
 
     [Theory]

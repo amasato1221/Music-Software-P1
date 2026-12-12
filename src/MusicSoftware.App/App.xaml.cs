@@ -131,8 +131,8 @@ public partial class App : Application
         _audioOutput = platform.AudioOutput;
         try
         {
-            _audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs, appSettings.OutputMode);
-            if (AudioLatencyText.FallbackMessage(appSettings.OutputMode, _audioOutput.IsExclusive) is string fallback)
+            _audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs, appSettings.OutputMode, appSettings.AsioDriverName);
+            if (AudioLatencyText.FallbackMessage(appSettings.OutputMode, _audioOutput.ActiveMode) is string fallback)
             {
                 bridge.Report(fallback);
             }

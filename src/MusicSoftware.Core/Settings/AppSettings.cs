@@ -28,6 +28,9 @@ public sealed class AppSettings
     /// <summary>出力の方式（標準＝共有モード／低遅延＝排他モード）。排他モードは Windows のみ。</summary>
     public AudioOutputMode OutputMode { get; set; } = AudioOutputMode.Shared;
 
+    /// <summary>ASIO ドライバーの名前（出力の方式が ASIO のときに使う。null は最初のドライバー）</summary>
+    public string? AsioDriverName { get; set; }
+
     /// <summary>MIDI 入力デバイス名（null は最初のデバイス）</summary>
     public string? MidiInputDevice { get; set; }
 

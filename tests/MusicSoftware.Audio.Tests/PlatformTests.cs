@@ -24,6 +24,20 @@ public class PlatformTests
         Assert.Equal(("dev", 30), output.LastStart);
         device.Start(null, 50, AudioOutputMode.Shared);
         Assert.Equal((null, 50), output.LastStart);
+        device.Start("dev2", 20, AudioOutputMode.Asio, "ドライバー");
+        Assert.Equal(("dev2", 20), output.LastStart);
+        Assert.Empty(device.GetAsioDrivers());
+        device.ShowAsioControlPanel("ドライバー");      // 何もしない
+        Assert.Equal(AudioOutputMode.Shared, device.ActiveMode);
+    }
+
+    [Theory]
+    [InlineData(false, AudioOutputMode.Shared)]
+    [InlineData(true, AudioOutputMode.Exclusive)]
+    public void 出力の既定の実装_今の方式は排他かどうかで決まる(bool exclusive, AudioOutputMode expected)
+    {
+        IAudioOutput output = new ExclusiveFlagOutput(exclusive);
+        Assert.Equal(expected, output.ActiveMode);
     }
 
     [Fact]
@@ -205,6 +219,27 @@ public class PlatformTests
         public void Dispose()
         {
         }
+    }
+
+    private sealed class ExclusiveFlagOutput(bool exclusive) : IAudioOutput
+    {
+        public event EventHandler? DeviceChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public WaveFormat MixFormat => WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+
+        public float MasterVolume { get; set; }
+
+        public string DeviceName => "偽物";
+
+        public TimeSpan Latency => TimeSpan.Zero;
+
+        public bool IsExclusive => exclusive;
+
+        public IDisposable AddSource(ISampleProvider source, string name) => throw new NotSupportedException();
     }
 
     private sealed class FakeInputDevice : IAudioInputDevice

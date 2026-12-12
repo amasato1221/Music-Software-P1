@@ -22,6 +22,7 @@ public sealed class SettingsViewModel : ObservableObject
     private DeviceChoice _selectedMidi;
     private int _bufferMs;
     private AudioOutputModeChoice _outputMode;
+    private string? _selectedAsioDriver;
     private bool _autoUpdate;
     private UpdateChannelChoice _updateChannel;
     private bool _sendCrashReports;
@@ -34,7 +35,12 @@ public sealed class SettingsViewModel : ObservableObject
     /// <param name="current">現在の設定</param>
     /// <param name="outputDevices">出力デバイスの一覧（既定のデバイスは含めない）</param>
     /// <param name="midiDevices">MIDI 入力デバイス名の一覧</param>
-    public SettingsViewModel(AppSettings current, IEnumerable<DeviceChoice> outputDevices, IEnumerable<string> midiDevices)
+    /// <param name="asioDrivers">ASIO ドライバー名の一覧（なければ ASIO を選べない）</param>
+    public SettingsViewModel(
+        AppSettings current,
+        IEnumerable<DeviceChoice> outputDevices,
+        IEnumerable<string> midiDevices,
+        IEnumerable<string>? asioDrivers = null)
     {
         _original = current ?? throw new ArgumentNullException(nameof(current));
         ArgumentNullException.ThrowIfNull(outputDevices);
@@ -48,7 +54,14 @@ public sealed class SettingsViewModel : ObservableObject
         _selectedOutput = OutputDevices.FirstOrDefault(d => d.Id == current.OutputDeviceId) ?? OutputDevices[0];
         _selectedMidi = MidiDevices.FirstOrDefault(d => d.Id == current.MidiInputDevice) ?? MidiDevices[0];
         _bufferMs = AppSettings.BufferChoices.Contains(current.BufferMs) ? current.BufferMs : 50;
-        _outputMode = AudioOutputModeChoice.Find(current.OutputMode);
+        // ASIO ドライバーがなくなっていたら ASIO を選べないので標準に戻す。ドライバーは保存したものか最初のもの
+        AsioDrivers = (asioDrivers ?? Array.Empty<string>()).Distinct().ToList();
+        OutputModes = AudioOutputModeChoice.Available(AsioDrivers.Count > 0);
+        _outputMode = OutputModes.FirstOrDefault(c => c.Value == current.OutputMode) ?? OutputModes[0];
+        _selectedAsioDriver = AsioDrivers.FirstOrDefault(d => d == current.AsioDriverName) ?? AsioDrivers.FirstOrDefault();
+        ShowAsioControlPanelCommand = new RelayCommand(
+            () => AsioControlPanel!(SelectedAsioDriver!),
+            () => AsioControlPanel is not null && SelectedAsioDriver is not null);
         _autoUpdate = current.AutoUpdate;
         _updateChannel = UpdateChannelChoice.Find(current.UpdateChannel);
         _sendCrashReports = current.SendCrashReports == true;
@@ -88,17 +101,48 @@ public sealed class SettingsViewModel : ObservableObject
         set => SetProperty(ref _bufferMs, value);
     }
 
-    /// <summary>出力の方式の選択肢</summary>
-    public IReadOnlyList<AudioOutputModeChoice> OutputModes => AudioOutputModeChoice.All;
+    /// <summary>出力の方式の選択肢（ASIO ドライバーがなければ ASIO は出さない）</summary>
+    public IReadOnlyList<AudioOutputModeChoice> OutputModes { get; }
 
     /// <summary>出力の方式</summary>
     public AudioOutputModeChoice OutputMode
     {
         get => _outputMode;
-        set => SetProperty(ref _outputMode, value ?? AudioOutputModeChoice.All[0]);
+        set
+        {
+            if (SetProperty(ref _outputMode, value ?? OutputModes[0]))
+            {
+                OnPropertyChanged(nameof(IsAsioSelected));
+            }
+        }
     }
 
-    /// <summary>この OS で低遅延（排他モード）を選べるか（false なら方式の欄を出さない）</summary>
+    /// <summary>ASIO を選んでいるか（ドライバーの欄を出す）</summary>
+    public bool IsAsioSelected => OutputMode.Value == AudioOutputMode.Asio;
+
+    /// <summary>ASIO ドライバー名の一覧</summary>
+    public IReadOnlyList<string> AsioDrivers { get; }
+
+    /// <summary>選んでいる ASIO ドライバー（ドライバーがなければ null）</summary>
+    public string? SelectedAsioDriver
+    {
+        get => _selectedAsioDriver;
+        set
+        {
+            if (SetProperty(ref _selectedAsioDriver, value ?? AsioDrivers.FirstOrDefault()))
+            {
+                ShowAsioControlPanelCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>ASIO ドライバーの設定画面（メーカーのもの）を開く処理。開けない OS では null</summary>
+    public Action<string>? AsioControlPanel { get; init; }
+
+    /// <summary>選んでいる ASIO ドライバーの設定画面を開く</summary>
+    public RelayCommand ShowAsioControlPanelCommand { get; }
+
+    /// <summary>この OS で出力の方式（排他モード・ASIO）を選べるか（false なら方式の欄を出さない）</summary>
     public bool IsOutputModeSupported { get; init; }
 
     /// <summary>今の音の遅れ（設定画面を開いた時点の値。分からなければ null）</summary>
@@ -176,7 +220,10 @@ public sealed class SettingsViewModel : ObservableObject
 
     /// <summary>音声出力の設定が変わったか（変わった場合は出力デバイスを開き直す）</summary>
     public bool AudioChanged =>
-        SelectedOutput.Id != _original.OutputDeviceId || BufferMs != _original.BufferMs || OutputMode.Value != _original.OutputMode;
+        SelectedOutput.Id != _original.OutputDeviceId
+        || BufferMs != _original.BufferMs
+        || OutputMode.Value != _original.OutputMode
+        || (IsAsioSelected && SelectedAsioDriver != _original.AsioDriverName);
 
     /// <summary>MIDI 入力の設定が変わったか</summary>
     public bool MidiChanged => SelectedMidi.Id != _original.MidiInputDevice;
@@ -191,6 +238,7 @@ public sealed class SettingsViewModel : ObservableObject
         OutputDeviceId = SelectedOutput.Id,
         BufferMs = BufferMs,
         OutputMode = OutputMode.Value,
+        AsioDriverName = SelectedAsioDriver ?? _original.AsioDriverName,
         MidiInputDevice = SelectedMidi.Id,
         AutoUpdate = AutoUpdate,
         UpdateChannel = UpdateChannel.Value,

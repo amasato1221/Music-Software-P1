@@ -544,18 +544,37 @@ public partial class App : Application
         }
     }
 
-    /// <summary>更新して最初の起動なら、メイン画面が出たあとに前に見た版から今の版までの変更点を見せる。</summary>
-    private void ShowWhatsNew(ShellViewModel shell, Window owner)
+    /// <summary>
+    /// 更新して最初の起動なら、メイン画面が出たあとに前に見た版から今の版までの変更点を見せ、
+    /// 閉じたらその版で追加・変更された場所を新機能ツアーで案内する。
+    /// </summary>
+    private void ShowWhatsNew(ShellViewModel shell, MainWindow owner)
     {
         try
         {
             IReadOnlyList<ChangelogEntry> entries = shell.TakeWhatsNew();
-            if (entries.Count > 0)
-            {
-                owner.Dispatcher.BeginInvoke(
-                    () => new ChangelogWindow("新しいバージョンの変更点", entries) { Owner = owner }.ShowDialog(),
-                    DispatcherPriority.ApplicationIdle);
-            }
+            owner.Dispatcher.BeginInvoke(
+                () =>
+                {
+                    if (entries.Count > 0)
+                    {
+                        new ChangelogWindow("新しいバージョンの変更点", entries) { Owner = owner }.ShowDialog();
+                    }
+
+                    try
+                    {
+                        IReadOnlyList<TourStep> tour = shell.TakeWhatsNewTour();
+                        if (tour.Count > 0)
+                        {
+                            _ = owner.RunTourAsync(tour);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Warn("新機能ツアーの表示に失敗しました", ex);
+                    }
+                },
+                DispatcherPriority.ApplicationIdle);
         }
         catch (Exception ex)
         {

@@ -380,6 +380,32 @@ public class ScreenPreviewTests
         Assert.True(tour.IsCompleted);
         Assert.Null(window.Tour);
 
+        // 新機能ツアー（更新後に、その版で追加・変更された場所だけを案内する）：定義したすべての場所で部品を囲める
+        _step = "新機能ツアーの表示";
+        var whatsNew = MusicSoftware.Core.Help.WhatsNewTour.BuildSteps(MusicSoftware.Core.Help.WhatsNewTour.Items);
+        Task whatsNewTour = window.RunTourAsync(whatsNew);
+        for (int i = 0; i < whatsNew.Count; i++)
+        {
+            _step = $"新機能ツアー {i + 1}（{whatsNew[i].TargetId}）";
+            Pump();
+            Assert.True(window.TourOverlay.Visibility == Visibility.Visible, _step);
+            Assert.Equal(whatsNew[i].Title, window.TourOverlay.TitleText.Text);
+            if (i == 0)
+            {
+                Assert.True(window.TourOverlay.Highlight is null, "最初の案内は中央に出す");
+            }
+            else
+            {
+                Assert.True(window.TourOverlay.Highlight is not null, $"{whatsNew[i].TargetId} が見つからない");
+            }
+
+            window.TourOverlay.NextButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        }
+
+        Pump();
+        Assert.True(whatsNewTour.IsCompleted);
+        Assert.Null(window.Tour);
+
         _step = "終了処理";
         window.Close();
         Pump();

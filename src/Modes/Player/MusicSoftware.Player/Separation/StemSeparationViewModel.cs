@@ -414,14 +414,20 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
             return;
         }
 
+        string fallbackNote = string.Empty;
         if (result!.FallbackReason is { } reason)
         {
+            // GPU で失敗した PC では次も失敗するので、次からは CPU だけで計算する（GPU を試して失敗する時間をなくす。「計算」でいつでも自動に戻せる）
             _context.Logger.Warn("パート分離の GPU を使えなかったため CPU で計算しました: " + reason.Message, reason);
+            _device = AiDevice.CpuOnly;
+            OnPropertyChanged(nameof(SelectedDevice));
+            SaveState();
+            fallbackNote = OnnxCompute.DescribeFallback(reason) + "、CPU で計算しました。次からは「CPU だけ」で計算します（「計算」で自動に戻せます）。";
         }
 
         TimeSpan elapsed = _deps.Time.GetUtcNow() - started;
         string device = OnnxCompute.DisplayName(result.Accelerator);
-        End($"分離しました（{TimeFormat.Format(elapsed)} かかりました、計算：{device}）。" + MergedNote(vocalMode, result.VocalsMerged, layout));
+        End($"分離しました（{TimeFormat.Format(elapsed)} かかりました、計算：{device}）。" + fallbackNote + MergedNote(vocalMode, result.VocalsMerged, layout));
         _context.Status.Report($"パート分離が終わりました（{TimeFormat.Format(elapsed)}）");
         LoadStems(result.Folder, result.Files);
         NotifyFinishedWhileClosed();

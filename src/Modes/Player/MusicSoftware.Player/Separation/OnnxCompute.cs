@@ -108,6 +108,20 @@ public static class OnnxCompute
     };
 
     /// <summary>
+    /// GPU から CPU に戻した理由を、画面に出す短い文にする。
+    /// Windows のエラー番号 8007000E（E_OUTOFMEMORY）はメモリ不足。DirectML は、モデルの中の1つの計算が一度に扱える大きさを超えたときもこの番号になる
+    /// （HTDemucs の音を組み立て直す処理 ISTFT で起きる。2026-12-12 RTX 4070 SUPER で確認）。
+    /// </summary>
+    /// <param name="reason">戻した理由の例外</param>
+    public static string DescribeFallback(Exception reason)
+    {
+        ArgumentNullException.ThrowIfNull(reason);
+        return reason.Message.Contains("8007000E", StringComparison.OrdinalIgnoreCase)
+            ? "GPU のメモリが足りない、または一度に扱える大きさを超えたため"
+            : "GPU の準備や計算に失敗したため";
+    }
+
+    /// <summary>
     /// 試す装置の順。最後は必ず CPU（GPU が使えなかったときに戻る先）。
     /// </summary>
     /// <param name="device">装置の選び方</param>
@@ -144,6 +158,16 @@ public static class OnnxCompute
         mode == AiThreadMode.Background ? Math.Max(1, (processorCount / 2) - 1) : 0;
 
     /// <summary>
+    /// DirectML で計算するときに必ず入れるセッションの設定。
+    /// DirectML の「計算をまとめる」最適化（graph fusion）は HTDemucs でエラーを出さずに誤った結果（CPU との差が 1 万以上）を返すため切る。
+    /// 切ると CPU との差は 0.00004 以下になる（2026-12-12 RTX 4070 SUPER での実測）。
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> DirectMLSessionConfig { get; } = new Dictionary<string, string>
+    {
+        ["ep.dml.disable_graph_fusion"] = "1",
+    };
+
+    /// <summary>
     /// セッションの設定を作る（呼んだ側が Dispose する）。GPU の登録に失敗したら例外（呼んだ側で次の装置を試す）。
     /// </summary>
     /// <param name="accelerator">使う装置</param>
@@ -164,6 +188,11 @@ public static class OnnxCompute
                     // DirectML はメモリの使い回しの計画と並列実行に対応しない（ONNX Runtime の決まり）
                     options.EnableMemoryPattern = false;
                     options.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
+                    foreach (KeyValuePair<string, string> entry in DirectMLSessionConfig)
+                    {
+                        options.AddSessionConfigEntry(entry.Key, entry.Value);
+                    }
+
                     options.AppendExecutionProvider_DML(0);
                     break;
                 case OnnxAccelerator.CoreML:

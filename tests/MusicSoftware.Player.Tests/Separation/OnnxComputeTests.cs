@@ -151,6 +151,14 @@ public class OnnxComputeTests
     }
 
     [Fact]
+    public void DirectML_では計算をまとめる最適化を必ず切る()
+    {
+        // 切らないと HTDemucs の結果がエラーなしで壊れる（音質を落とさない条件）
+        Assert.Equal("1", OnnxCompute.DirectMLSessionConfig["ep.dml.disable_graph_fusion"]);
+        Assert.Single(OnnxCompute.DirectMLSessionConfig);
+    }
+
+    [Fact]
     public void CoreML_は_Mac_だけで登録できる()
     {
         if (OperatingSystem.IsMacOS()

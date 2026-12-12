@@ -158,6 +158,16 @@ public static class OnnxCompute
         mode == AiThreadMode.Background ? Math.Max(1, (processorCount / 2) - 1) : 0;
 
     /// <summary>
+    /// DirectML で計算するときに必ず入れるセッションの設定。
+    /// DirectML の「計算をまとめる」最適化（graph fusion）は HTDemucs でエラーを出さずに誤った結果（CPU との差が 1 万以上）を返すため切る。
+    /// 切ると CPU との差は 0.00004 以下になる（2026-12-12 RTX 4070 SUPER での実測）。
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> DirectMLSessionConfig { get; } = new Dictionary<string, string>
+    {
+        ["ep.dml.disable_graph_fusion"] = "1",
+    };
+
+    /// <summary>
     /// セッションの設定を作る（呼んだ側が Dispose する）。GPU の登録に失敗したら例外（呼んだ側で次の装置を試す）。
     /// </summary>
     /// <param name="accelerator">使う装置</param>
@@ -178,6 +188,11 @@ public static class OnnxCompute
                     // DirectML はメモリの使い回しの計画と並列実行に対応しない（ONNX Runtime の決まり）
                     options.EnableMemoryPattern = false;
                     options.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
+                    foreach (KeyValuePair<string, string> entry in DirectMLSessionConfig)
+                    {
+                        options.AddSessionConfigEntry(entry.Key, entry.Value);
+                    }
+
                     options.AppendExecutionProvider_DML(0);
                     break;
                 case OnnxAccelerator.CoreML:

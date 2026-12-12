@@ -15,6 +15,7 @@ using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Platform;
+using MusicSoftware.Core.Recovery;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.Update;
@@ -45,6 +46,14 @@ public partial class App : Application
     private RunMarkerStore? _runMarker;
     private IReadOnlyList<RunMarker> _previousAbnormalExits = Array.Empty<RunMarker>();
     private DateTime _startedLocal;
+    private bool _previousRunCrashed;
+    private IReadOnlyList<RecoveryItem> _recoveryItems = Array.Empty<RecoveryItem>();
+    private bool _crashGuideInRecovery;
+    private AutoSaveCoordinator? _autoSave;
+    private DispatcherTimer? _autoSaveTimer;
+
+    /// <summary>自動保存の間隔を確かめる周期（実際の間隔は設定の分数。AutoSaveCoordinator.Tick）</summary>
+    private static readonly TimeSpan AutoSaveCheckPeriod = TimeSpan.FromSeconds(15);
 
     /// <summary>%APPDATA%\MusicSoftwareP1</summary>
     public static string RoamingDataFolder =>
@@ -82,6 +91,7 @@ public partial class App : Application
         // 実行中の印を書き、前回の起動の印が残っていれば異常終了として覚えておく（Issue #105。知らせるのは同意の確認の後）
         _runMarker = new RunMarkerStore(Path.Combine(LocalDataFolder, "run"), _logger);
         _previousAbnormalExits = _runMarker.Begin(Environment.ProcessId, ProcessLiveness.CurrentStartUtc(), AppVersion);
+        _previousRunCrashed = _previousAbnormalExits.Count > 0; // 復元の確認画面の見出し用（HandlePreviousAbnormalExit が一覧を空にするため先に取る）
         if (VcRuntimeLoader.Describe(vcRuntime) is { } vcRuntimeText)
         {
             _logger.Info(vcRuntimeText);
@@ -261,7 +271,20 @@ public partial class App : Application
         MainWindow = mainWindow;
         mainWindow.Show();
         ShowWhatsNew(shell, mainWindow);
+
+        // 自動保存（Issue #104）。前回までの作業の残りは、この起動で書き始める前に探しておく
+        var autoSaveStore = new AutoSaveStore(Path.Combine(LocalDataFolder, "autosave"), _logger);
+        _autoSave = new AutoSaveCoordinator(
+            factories.Select(f => f.Module).OfType<IAutoSaveSource>(),
+            autoSaveStore,
+            ProcessIdentity.Current,
+            DateTime.UtcNow,
+            _logger);
+        _recoveryItems = autoSaveStore.FindRecoverable(ProcessIdentity.IsAlive);
+
+        // 送信の同意 → 前回の異常終了の送信・案内 → 前回の作業の復元 の順に出す
         AskCrashReportConsent(shell, mainWindow);
+        StartAutoSave(shell);
         ShowWelcome(shell, mainWindow);
 
         // 起動の邪魔をしないよう、更新の確認は裏で行う
@@ -309,6 +332,53 @@ public partial class App : Application
             DispatcherPriority.ApplicationIdle);
     }
 
+    /// <summary>
+    /// 前回までの起動で保存していない作業が残っていれば、復元するかを聞く（Issue #104。送信の同意・異常終了の扱いのあとに呼ぶ）。
+    /// 前回が異常終了だったか（Issue #105）は同じ画面の見出しに出し、送信に同意していないときの案内もこの画面にまとめる。
+    /// </summary>
+    private void OfferRecovery(ShellViewModel shell, MainWindow owner)
+    {
+        IReadOnlyList<RecoveryItem> items = _recoveryItems;
+        _recoveryItems = Array.Empty<RecoveryItem>();
+        if (items.Count == 0 || _autoSave is null)
+        {
+            return;
+        }
+
+        var viewModel = new RecoveryViewModel(items, _previousRunCrashed, _crashGuideInRecovery, owner.CanSendFeedback);
+        var window = new RecoveryWindow(viewModel) { Owner = owner };
+        window.ShowDialog();
+        RecoveryOutcome outcome = _autoSave.Resolve(window.Choice, items);
+        _logger.Info($"前回の作業の復元: {window.Choice}（{items.Count} 件、復元 {outcome.RestoredSourceIds.Count} 件）");
+        if (outcome.RestoredSourceIds.Count > 0)
+        {
+            shell.SwitchTo(outcome.RestoredSourceIds[0]);
+        }
+
+        if (outcome.FailedNames.Count > 0)
+        {
+            MessageBox.Show(
+                owner,
+                $"次の作業を復元できませんでした：{string.Join("、", outcome.FailedNames)}\n\nコピーは残してあるので、次の起動でもう一度お聞きします。",
+                "前回の作業の復元",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+
+        if (viewModel.OpenFeedbackAfterClose)
+        {
+            owner.OpenFeedback();
+        }
+    }
+
+    /// <summary>保存していない作業の自動保存を始める。間隔は設定画面で変わるので、確かめるたびに今の設定を読む。</summary>
+    private void StartAutoSave(ShellViewModel shell)
+    {
+        _autoSaveTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = AutoSaveCheckPeriod };
+        _autoSaveTimer.Tick += (_, _) => _autoSave?.Tick(DateTime.UtcNow, shell.AppSettings.AutoSaveMinutes);
+        _autoSaveTimer.Start();
+    }
+
     /// <summary>今日のログを読む（書き込み中でも読めるように共有して開く）。読めなければ null。</summary>
     private string? ReadTodayLog()
     {
@@ -337,9 +407,15 @@ public partial class App : Application
     {
         if (!shell.NeedsCrashReportConsent)
         {
-            if (_previousAbnormalExits.Count > 0)
+            if (_previousAbnormalExits.Count > 0 || _recoveryItems.Count > 0)
             {
-                owner.Dispatcher.BeginInvoke(() => HandlePreviousAbnormalExit(shell, owner), DispatcherPriority.ApplicationIdle);
+                owner.Dispatcher.BeginInvoke(
+                    () =>
+                    {
+                        HandlePreviousAbnormalExit(shell, owner);
+                        OfferRecovery(shell, owner);
+                    },
+                    DispatcherPriority.ApplicationIdle);
             }
 
             return;
@@ -361,6 +437,7 @@ public partial class App : Application
                     MessageBoxResult.No);
                 shell.SetCrashReportConsent(answer == MessageBoxResult.Yes);
                 HandlePreviousAbnormalExit(shell, owner);
+                OfferRecovery(shell, owner);
             },
             DispatcherPriority.ApplicationIdle);
     }
@@ -390,7 +467,12 @@ public partial class App : Application
                 shell.Report(AbnormalExitPolicy.ReportedStatus);
                 break;
             case AbnormalExitAction.Guide:
-                if (owner.CanSendFeedback)
+                if (_recoveryItems.Count > 0)
+                {
+                    // このあと出す「前回の作業の復元」の画面に案内をまとめる（Issue #104）
+                    _crashGuideInRecovery = true;
+                }
+                else if (owner.CanSendFeedback)
                 {
                     MessageBoxResult open = MessageBox.Show(
                         owner,
@@ -435,6 +517,9 @@ public partial class App : Application
     /// <inheritdoc />
     protected override void OnExit(ExitEventArgs e)
     {
+        // 正常に終了したので、この起動で書いた自動保存のコピーは要らない（Issue #104）
+        _autoSaveTimer?.Stop();
+        _autoSave?.CompleteCleanExit();
         _phoneImport?.Dispose();
         _modeMidiInput?.Dispose();
         _midiInput?.Dispose();

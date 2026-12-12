@@ -1,4 +1,5 @@
 using MusicSoftware.Core.PhoneImport;
+using MusicSoftware.Core.Recovery;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.Update;
 
@@ -25,6 +26,7 @@ public sealed class SettingsViewModel : ObservableObject
     private bool _sendCrashReports;
     private PhoneImportDestinationChoice _phoneImportDestination;
     private bool _phoneImportAlwaysOn;
+    private AutoSaveIntervalChoice _autoSaveInterval;
     private UiScaleChoice _uiScale;
 
     /// <summary>作成する。</summary>
@@ -50,6 +52,7 @@ public sealed class SettingsViewModel : ObservableObject
         _sendCrashReports = current.SendCrashReports == true;
         _phoneImportDestination = PhoneImportDestinationChoice.Find(current.PhoneImportDestination);
         _phoneImportAlwaysOn = current.PhoneImportAlwaysOn;
+        _autoSaveInterval = AutoSaveIntervalChoice.Find(current.AutoSaveMinutes);
         _uiScale = UiScaleChoice.Find(current.UiScalePercent);
     }
 
@@ -127,6 +130,16 @@ public sealed class SettingsViewModel : ObservableObject
         set => SetProperty(ref _phoneImportAlwaysOn, value);
     }
 
+    /// <summary>自動保存の間隔の選択肢</summary>
+    public IReadOnlyList<AutoSaveIntervalChoice> AutoSaveIntervals => AutoSaveIntervalChoice.All;
+
+    /// <summary>保存していない作業を自動保存する間隔</summary>
+    public AutoSaveIntervalChoice AutoSaveInterval
+    {
+        get => _autoSaveInterval;
+        set => SetProperty(ref _autoSaveInterval, value ?? AutoSaveIntervalChoice.Find(AutoSaveIntervalChoice.DefaultMinutes));
+    }
+
     /// <summary>表示の大きさの選択肢</summary>
     public IReadOnlyList<UiScaleChoice> UiScales => UiScaleChoice.All;
 
@@ -166,6 +179,7 @@ public sealed class SettingsViewModel : ObservableObject
         PhoneImportDestination = PhoneImportDestination.Value,
         PhoneImportAlwaysOn = PhoneImportAlwaysOn,
         PhoneImportKey = _original.PhoneImportKey,
+        AutoSaveMinutes = AutoSaveInterval.Minutes,
         UiScalePercent = UiScale.Percent,
     };
 }

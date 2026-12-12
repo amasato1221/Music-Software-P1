@@ -3,6 +3,7 @@ using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Recovery;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Sequencer.ViewModels;
 
@@ -10,10 +11,10 @@ namespace MusicSoftware.Sequencer;
 
 /// <summary>
 /// シーケンサーモードの窓口（IModeModule）。ITrackImportSink も実装しているので、シェルがほかのモードからのトラックの追加先につなぐ。
-/// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。
+/// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。IAutoSaveSource は、保存していない曲の自動保存と復元の窓口。
 /// IAssetLoadTarget・IAudioImportTarget は、ほかのモードの「送る ▾」・ドラッグで音声ファイルを音声トラックとして受け取る口（Issue #114）。
 /// </summary>
-public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode
+public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode, IAutoSaveSource
 {
     private readonly ModeContext _context;
     private bool _active;
@@ -73,6 +74,24 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
 
     /// <inheritdoc />
     public bool OpenSampleSong() => Sequencer.OpenSampleSong();
+
+    /// <inheritdoc />
+    public string AutoSaveId => Id;
+
+    /// <inheritdoc />
+    public string AutoSaveName => DisplayName;
+
+    /// <inheritdoc />
+    public bool HasUnsavedChanges => Sequencer.Document.IsDirty;
+
+    /// <inheritdoc />
+    public bool IsAutoSaveBusy => Sequencer.IsRecording;
+
+    /// <inheritdoc />
+    public AutoSaveSnapshot CaptureAutoSave() => Sequencer.CaptureAutoSave();
+
+    /// <inheritdoc />
+    public bool RestoreAutoSave(string content, string? originalPath) => Sequencer.RestoreAutoSave(content, originalPath);
 
     /// <summary>音声を受け取るときの送り先の名前</summary>
     public const string AudioLoadLabel = "シーケンサーの音声トラックへ";

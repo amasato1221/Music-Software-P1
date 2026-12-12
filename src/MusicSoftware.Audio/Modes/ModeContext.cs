@@ -2,6 +2,7 @@ using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Platform;
 using MusicSoftware.Audio.Plugins;
+using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Platform;
@@ -59,6 +60,9 @@ public sealed class ModeContext
 
     /// <summary>サンプラーのパッドへの音声ファイルの送り先（App がサンプラーにつなぐ。つながなければ送れない）</summary>
     public SamplerImportProxy SamplerImport { get; init; } = new();
+
+    /// <summary>音声ファイルをほかのモードへ送る「送る ▾」の窓口（App の ModeCatalog が送り先の一覧につなぐ。つながなければ送り先なし）</summary>
+    public AudioSendService AudioSend { get; init; } = new();
 
     /// <summary>音声ファイルの読み込み（OS ごとの実装。既定は WAV・AIFF のみ）</summary>
     public IAudioFileReaders AudioFiles { get; init; } = BasicAudioFileReaders.Instance;

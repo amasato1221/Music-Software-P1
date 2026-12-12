@@ -2,12 +2,17 @@ using MusicSoftware.Audio.Modes;
 using MusicSoftware.AudioEdit.Audio;
 using MusicSoftware.AudioEdit.Pages;
 using MusicSoftware.AudioEdit.ViewModels;
+using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.AudioEdit;
 
-/// <summary>オーディオ編集モード本体。試聴用の再生器を共通ミキサーへつなぐ。</summary>
-public sealed class AudioEditModeModule : IModeModule
+/// <summary>
+/// オーディオ編集モード本体。試聴用の再生器を共通ミキサーへつなぐ。
+/// IAssetLoadTarget・IAudioImportTarget は、ほかのモードの「送る ▾」・ドラッグで音声ファイルを開く口（Issue #114）。
+/// </summary>
+public sealed class AudioEditModeModule : IModeModule, IAssetLoadTarget, IAudioImportTarget
 {
     private readonly IDisposable? _output;
     private bool _disposed;
@@ -76,6 +81,33 @@ public sealed class AudioEditModeModule : IModeModule
     public void SaveState()
     {
         // 保存する設定はまだない
+    }
+
+    /// <summary>音声を受け取るときの送り先の名前</summary>
+    public const string AudioLoadLabel = "オーディオ編集で開く";
+
+    /// <inheritdoc />
+    string IAssetLoadTarget.ModeId => AudioEditMode.Id;
+
+    /// <inheritdoc />
+    public string? GetLoadLabel(AssetKind kind) => AssetKinds.IsAudio(kind) ? AudioLoadLabel : null;
+
+    /// <inheritdoc />
+    public bool LoadAsset(AssetReference asset)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        return AssetKinds.IsAudio(asset.Kind) && !string.IsNullOrEmpty(asset.FilePath)
+            && AudioEditViewModel.BeginOpenFile(asset.FilePath);
+    }
+
+    /// <summary>音声ファイルを開く（オーディオ編集は1つずつ扱うので先頭のファイルだけ）。</summary>
+    public void ImportAudioFiles(IReadOnlyList<string> filePaths)
+    {
+        ArgumentNullException.ThrowIfNull(filePaths);
+        if (filePaths.Count > 0)
+        {
+            AudioEditViewModel.BeginOpenFile(filePaths[0]);
+        }
     }
 
     /// <inheritdoc />

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Player.Chords;
@@ -157,6 +158,12 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     /// <summary>再生中（または最後に再生した）曲</summary>
     public Track? CurrentTrack => Playlist.Current;
+
+    /// <summary>
+    /// プレイリストの「送る ▾」メニューの項目（開くたびに作る）。選択中の曲をほかのモード（シーケンサー・サンプラー・オーディオ編集）へ送る。
+    /// </summary>
+    public IReadOnlyList<AudioSendMenuItem> CreateSendMenu() =>
+        _context.AudioSend.CreateMenu(ModeIds.Player, () => SelectedTrack?.Path);
 
     /// <summary>一覧で選択中の曲</summary>
     public Track? SelectedTrack

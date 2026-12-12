@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using MusicSoftware.Browser.ViewModels;
+using MusicSoftware.Shared.Avalonia.Controls;
 using MusicSoftware.Shared.Avalonia.Theme;
 
 namespace MusicSoftware.Browser.Avalonia;
@@ -16,6 +17,9 @@ public partial class BrowserView : UserControl
     {
         InitializeComponent();
         ItemList.DoubleTapped += (_, _) => PreviewSelected();
+
+        // 音声の項目は、ほかのモードの画面（シーケンサー・サンプラー・オーディオ編集）へドラッグで渡せる
+        AudioSendUi.AttachDragSource(ItemList, item => (item as AssetItemViewModel)?.DragFilePath);
         Root.SizeChanged += (_, e) => ApplyWidth(e.NewSize.Width);
         ApplyWidth(double.NaN);
     }

@@ -1,3 +1,4 @@
+using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Recorder.Effects;
 using MusicSoftware.Recorder.ViewModels;
@@ -184,8 +185,9 @@ public class ViewModelLibraryTests : ViewModelTestBase
         Assert.Equal("a", vm.RenameText);
         Assert.True(vm.RenameRecordingCommand.CanExecute(null));
         Assert.True(vm.DeleteRecordingCommand.CanExecute(null));
-        Assert.True(vm.SendToPlayerCommand.CanExecute(null));
+        Assert.True(vm.CreateSendMenu()[0].Command.CanExecute(null));
         vm.SelectedRecording = null;
+        Assert.False(vm.CreateSendMenu()[0].Command.CanExecute(null));
         Assert.Equal("", vm.RenameText);
         vm.RenameText = null!;
         Assert.Equal("", vm.RenameText);
@@ -324,16 +326,33 @@ public class ViewModelLibraryTests : ViewModelTestBase
     }
 
     [Fact]
-    public void プレイヤーへ_追加して再生しプレイヤーに切り替える()
+    public void 送るメニュー_自分以外の送り先が並び_プレイヤーを選ぶと追加して再生しプレイヤーに切り替える()
     {
         string path = MakeWav("a.wav");
         using RecorderViewModel vm = Create();
         vm.Activate();
         Select(vm, "a.wav");
-        vm.SendToPlayerCommand.Execute(null);
+        IReadOnlyList<AudioSendMenuItem> menu = vm.CreateSendMenu();
+        Assert.Equal(new[] { "プレイヤーで再生", "サンプラーのパッドへ" }, menu.Select(m => m.Label));
+        menu[0].Command.Execute(null);
         Assert.Equal(new[] { path }, Env.Sink.Calls[0].Files);
         Assert.True(Env.Sink.Calls[0].PlayNow);
         Assert.Equal(ModeIds.Player, Env.Navigator.CurrentModeId);
+    }
+
+    [Fact]
+    public void 送るメニュー_サンプラーを選ぶと選んだ録音をサンプラーへ送って切り替える()
+    {
+        string path = MakeWav("a.wav");
+        using RecorderViewModel vm = Create();
+        vm.Activate();
+        Select(vm, "a.wav");
+        vm.CreateSendMenu()[1].Command.Execute(null);
+        AssetReference sent = Assert.Single(Env.SamplerTarget.Loaded);
+        Assert.Equal(path, sent.FilePath);
+        Assert.Equal("a", sent.Name);
+        Assert.Empty(Env.Sink.Calls);
+        Assert.Equal("sampler", Env.Navigator.CurrentModeId);
     }
 
     // ── MP3 ──

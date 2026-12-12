@@ -275,7 +275,8 @@
                                 <CheckBox Content="エフェクトをかけて試聴" IsChecked="{Binding PreviewWithEffects}" VerticalAlignment="Center" Margin="4,0"
                                           ToolTip="試聴の音に今のエフェクトをかけます（録音ファイルは変わりません。VST3 プラグインは除きます）" />
                                 <Button Content="削除" Padding="6,2" Margin="4,0" Command="{Binding DeleteRecordingCommand}" ToolTip="ごみ箱へ移動" />
-                                <Button Content="プレイヤーへ" Padding="6,2" Command="{Binding SendToPlayerCommand}" ToolTip="プレイヤーで再生" />
+                                <Button Content="送る ▾" Padding="6,2" Click="OnSendMenu"
+                                        ToolTip="選んでいる録音をプレイヤー・シーケンサー・サンプラー・オーディオ編集へ送ります（一覧からドラッグしても渡せます）" />
                                 <Button Content="MP3 に変換" Padding="6,2" Margin="4,0" Command="{Binding ConvertToMp3Command}"
                                         IsEnabled="{Binding IsMp3Available}" />
                             </WrapPanel>
@@ -289,7 +290,7 @@
                                 <Button Content="一覧の更新" Padding="6,2" Command="{Binding RefreshRecordingsCommand}" />
                             </WrapPanel>
                         </StackPanel>
-                        <ListView ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}" c:ListViewColumnFit.IsEnabled="True">
+                        <ListView x:Name="RecordingList" ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}" c:ListViewColumnFit.IsEnabled="True">
                             <ListView.View>
                                 <GridView>
                                     <GridViewColumn Header="ファイル名" Width="220" c:ListViewColumnFit.Weight="1" DisplayMemberBinding="{Binding FileName}" />

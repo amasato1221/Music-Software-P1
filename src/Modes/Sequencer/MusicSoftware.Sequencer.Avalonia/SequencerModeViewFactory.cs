@@ -1,9 +1,11 @@
 using Avalonia.Controls;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Sequencer.AudioTracks;
 using MusicSoftware.Sequencer.Export;
 using MusicSoftware.Sequencer.ViewModels;
+using MusicSoftware.Shared.Avalonia.Controls;
 using MusicSoftware.Shared.Avalonia.Modes;
 
 namespace MusicSoftware.Sequencer.Avalonia;
@@ -43,8 +45,19 @@ public sealed class SequencerModeViewFactory : IModeViewFactory
     /// <inheritdoc />
     public Control CreateView() => Module.ViewModel switch
     {
-        SequencerViewModel vm => new SequencerView(vm) { Dialogs = _context.Dialogs, Shell = _context.DesktopShell },
+        SequencerViewModel vm => WithAudioDrop(new SequencerView(vm) { Dialogs = _context.Dialogs, Shell = _context.DesktopShell }),
         PlaceholderViewModel placeholder => new PlaceholderView(placeholder),
         _ => throw new InvalidOperationException("シーケンサーの画面がありません。"),
     };
+
+    /// <summary>画面全体で音声ファイルのドロップを受け付ける（ほかのモードの一覧・Finder から。Issue #114）。</summary>
+    private Control WithAudioDrop(Control view)
+    {
+        if (Module is IAudioImportTarget target)
+        {
+            AudioSendUi.AttachDropTarget(view, target, _context.Status);
+        }
+
+        return view;
+    }
 }

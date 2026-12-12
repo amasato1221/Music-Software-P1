@@ -3,6 +3,7 @@ using System.Globalization;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
@@ -121,7 +122,6 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         PlayRecordingCommand = new RelayCommand(TogglePreview, () => IsPreviewPlaying || _selectedRecording is not null);
         RenameRecordingCommand = new RelayCommand(RenameRecording, () => _selectedRecording is not null);
         DeleteRecordingCommand = new RelayCommand(DeleteRecording, () => _selectedRecording is not null);
-        SendToPlayerCommand = new RelayCommand(SendToPlayer, () => _selectedRecording is not null);
         ConvertToMp3Command = new RelayCommand(() => RunSafe(ConvertToMp3Async), CanConvertToMp3);
         ApplyEffectsToFileCommand = new RelayCommand(() => RunSafe(ApplyEffectsToFileAsync), () => !_isProcessing);
         CancelProcessingCommand = new RelayCommand(CancelProcessing, () => _isProcessing);
@@ -542,9 +542,6 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
 
     /// <summary>ごみ箱へ移動（D-02 で確認）</summary>
     public RelayCommand DeleteRecordingCommand { get; }
-
-    /// <summary>プレイヤーで再生</summary>
-    public RelayCommand SendToPlayerCommand { get; }
 
     /// <summary>MP3 に変換</summary>
     public RelayCommand ConvertToMp3Command { get; }
@@ -1451,13 +1448,11 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         RefreshRecordings();
     }
 
-    private void SendToPlayer()
-    {
-        string path = _selectedRecording!.FilePath;
-        StopPreview();
-        _context.PlaylistSink.Enqueue(new[] { path }, playNow: true);
-        _context.Navigator.SwitchTo(ModeIds.Player);
-    }
+    /// <summary>
+    /// 録音一覧の「送る ▾」メニューの項目（開くたびに作る）。選んでいる録音を、試聴を止めてから送り先のモードへ送る。
+    /// </summary>
+    public IReadOnlyList<AudioSendMenuItem> CreateSendMenu() =>
+        _context.AudioSend.CreateMenu(ModeIds.Recorder, () => _selectedRecording?.FilePath, StopPreview);
 
     private bool CanConvertToMp3() => !_isProcessing && _selectedRecording is not null && _selectedRecording.IsWav;
 
@@ -1579,7 +1574,6 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         PlayRecordingCommand.RaiseCanExecuteChanged();
         RenameRecordingCommand.RaiseCanExecuteChanged();
         DeleteRecordingCommand.RaiseCanExecuteChanged();
-        SendToPlayerCommand.RaiseCanExecuteChanged();
         ConvertToMp3Command.RaiseCanExecuteChanged();
         ApplyEffectsToFileCommand.RaiseCanExecuteChanged();
         CancelProcessingCommand.RaiseCanExecuteChanged();

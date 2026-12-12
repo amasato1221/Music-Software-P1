@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using MusicSoftware.Player.Models;
+using MusicSoftware.Shared.Avalonia.Controls;
 
 namespace MusicSoftware.Player.Avalonia;
 
@@ -51,6 +52,11 @@ public partial class PlayerView : UserControl
         TrackList.AddHandler(PointerMovedEvent, OnListPointerMoved, RoutingStrategies.Tunnel);
         TrackList.AddHandler(PointerReleasedEvent, (_, _) => ClearDrag(), RoutingStrategies.Tunnel);
         TrackList.DoubleTapped += OnListDoubleTapped;
+
+        // 右クリックの「送る」：開くたびにその時点の送り先で作り直す（Issue #114）
+        SendMenu = new MenuItem { Header = "送る" };
+        TrackList.ContextMenu = new ContextMenu { ItemsSource = new[] { SendMenu } };
+        TrackList.ContextMenu.Opening += (_, _) => RefreshSendMenu();
         DetachedFromVisualTree += (_, _) => Tracks.Dispose();
     }
 
@@ -62,6 +68,16 @@ public partial class PlayerView : UserControl
 
     /// <summary>開いている「パート分離」の窓</summary>
     internal StemSeparationWindow? StemWindow => _stemWindow;
+
+    /// <summary>右クリックの「送る」（下に送り先が並ぶ）</summary>
+    internal MenuItem SendMenu { get; } = null!;
+
+    /// <summary>右クリックの「送る」の下を、その時点の送り先で作り直す。</summary>
+    internal void RefreshSendMenu()
+    {
+        SendMenu.ItemsSource = AudioSendUi.CreateMenuItems(_viewModel.CreateSendMenu());
+        SendMenu.IsEnabled = _viewModel.SelectedTrack is not null;
+    }
 
     /// <summary>ドラッグ中の曲（テスト用）</summary>
     internal Track? DragTrack => _dragTrack;
@@ -136,9 +152,10 @@ public partial class PlayerView : UserControl
     internal static Track? FindTrack(object? source) => (source as StyledElement)?.DataContext as Track;
 
     /// <summary>ドラッグ中のデータから、受け付ける操作を決める（ファイルは追加、曲は移動）。</summary>
+    /// <remarks>並べ替えの曲はファイルの形も持つ（ほかのモードへ渡すため）ので、曲の形を先に調べる。</remarks>
     internal static DragDropEffects EffectsFor(IDataTransfer data) =>
-        data.Contains(DataFormat.File) ? DragDropEffects.Copy
-        : data.Contains(TrackFormat) ? DragDropEffects.Move
+        data.Contains(TrackFormat) ? DragDropEffects.Move
+        : AudioSendUi.HasPaths(data) ? DragDropEffects.Copy
         : DragDropEffects.None;
 
     private string? SelectedOrCurrentPath() => (_viewModel.SelectedTrack ?? _viewModel.CurrentTrack)?.Path;
@@ -167,13 +184,13 @@ public partial class PlayerView : UserControl
 
     private void OnDrop(object? sender, DragEventArgs e)
     {
-        if (e.DataTransfer.Contains(DataFormat.File) && e.DataTransfer.TryGetFiles() is { } files)
-        {
-            AddDroppedPaths(files.Select(f => f.TryGetLocalPath()).OfType<string>());
-        }
-        else if (e.DataTransfer.TryGetValue(TrackFormat) is { } moving)
+        if (e.DataTransfer.TryGetValue(TrackFormat) is { } moving)
         {
             MoveDroppedTrack(moving, FindTrack(e.Source));
+        }
+        else if (AudioSendUi.GetDroppedPaths(e.DataTransfer) is { } paths)
+        {
+            AddDroppedPaths(paths);
         }
 
         e.Handled = true;
@@ -196,11 +213,12 @@ public partial class PlayerView : UserControl
             return;
         }
 
-        var data = new DataTransfer();
+        // 並べ替え用の曲に加えて、ほかのモードの画面へ落とせるようにファイルの場所も入れる
+        DataTransfer data = AudioSendUi.CreateDragData(new[] { _dragTrack!.Path });
         data.Add(DataTransferItem.Create(TrackFormat, _dragTrack!));
         PointerPressedEventArgs press = _dragPress;
         ClearDrag();
-        _ = DragDrop.DoDragDropAsync(press, data, DragDropEffects.Move);
+        _ = DragDrop.DoDragDropAsync(press, data, DragDropEffects.Move | DragDropEffects.Copy);
     }
 
     private void ClearDrag()

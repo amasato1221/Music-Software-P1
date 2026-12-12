@@ -335,7 +335,7 @@
                                                     Command="{Binding DataContext.OpenInstrumentEditorCommand, ElementName=Root}" CommandParameter="{Binding}"
                                                     Visibility="{Binding UsesVst3, Converter={StaticResource BoolToVisibility}}"
                                                     ToolTip="VST3 楽器の画面を開く" />
-                                            <ToggleButton DockPanel.Dock="Right" Content="⏺" Style="{StaticResource Theme.MuteToggle}" IsChecked="{Binding IsArmed}" Margin="0,0,2,0"
+                                            <ToggleButton DockPanel.Dock="Right" Content="⏺" AutomationProperties.Name="録音待ち" Style="{StaticResource Theme.MuteToggle}" IsChecked="{Binding IsArmed}" Margin="0,0,2,0"
                                                           Visibility="{Binding IsAudio, Converter={StaticResource BoolToVisibility}}"
                                                           ToolTip="録音待ち（⏺ 録音で、曲を再生しながらこのトラックへ入力の音を録る）" />
                                             <TextBlock DockPanel.Dock="Left" Text="♪" Margin="0,0,3,0" ToolTip="音声トラック"

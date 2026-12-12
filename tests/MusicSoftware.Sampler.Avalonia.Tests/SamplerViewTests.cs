@@ -74,11 +74,12 @@ public sealed class SamplerViewTests : IDisposable
     });
 
     [Fact]
-    public void SPA02b_作成_知らせ先がなければドロップは受け付けない() => Ui.Run(() =>
+    public void SPA02b_作成_知らせ先がなくてもPCのファイルのドロップは受け付ける() => Ui.Run(() =>
     {
+        // ほかのモードからの受け取り口（Issue #114）はつながないが、PC のファイルを落として読み込む口（Issue #113）は画面が持つ
         using IModeModule module = new SamplerModeViewFactory(_s.CreateContext()).Module;
         Control view = new SamplerModeViewFactory(module).CreateView();
-        Assert.False(DragDrop.GetAllowDrop(view));
+        Assert.True(DragDrop.GetAllowDrop(view));
     });
 
     [Fact]

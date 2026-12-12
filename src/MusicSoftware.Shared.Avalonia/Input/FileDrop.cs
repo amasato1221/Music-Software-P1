@@ -15,10 +15,12 @@ public static class FileDrop
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(dropped);
         DragDrop.SetAllowDrop(element, true);
+        // ファイルのときだけ扱ったことにする。ほかのモードの一覧からのドラッグ（アプリの中だけの形式、AudioSendUi）は
+        // 同じ部品につないだ別の受け取り口へ回す（Issue #113 と #114 の両方の受け取り口を同じ画面に付けるため）
         element.AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
             e.DragEffects = EffectsFor(e.DataTransfer);
-            e.Handled = true;
+            e.Handled = e.DragEffects != DragDropEffects.None;
         });
         element.AddHandler(DragDrop.DropEvent, (_, e) =>
         {
@@ -26,9 +28,8 @@ public static class FileDrop
             if (files.Count > 0)
             {
                 dropped(files);
+                e.Handled = true;
             }
-
-            e.Handled = true;
         });
     }
 

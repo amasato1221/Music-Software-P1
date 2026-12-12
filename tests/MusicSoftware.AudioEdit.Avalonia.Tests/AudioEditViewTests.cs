@@ -37,11 +37,12 @@ public sealed class AudioEditViewTests
     });
 
     [Fact]
-    public void 作成_知らせ先がなければドロップは受け付けない() => Ui.Run(() =>
+    public void 作成_知らせ先がなくてもPCのファイルのドロップは受け付ける() => Ui.Run(() =>
     {
+        // ほかのモードからの受け取り口（Issue #114）はつながないが、PC のファイルを落として開く口（Issue #113）は画面が持つ
         using IModeModule module = AudioEditMode.Create(_s.CreateContext());
         Control view = new AudioEditModeViewFactory(module).CreateView();
-        Assert.False(DragDrop.GetAllowDrop(view));
+        Assert.True(DragDrop.GetAllowDrop(view));
     });
 
     [Fact]

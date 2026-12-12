@@ -44,6 +44,39 @@ public class FileDropTests
         Assert.Throws<ArgumentNullException>(() => FileDrop.Attach(border, null!));
     });
 
+    [Fact]
+    public void ファイル以外のドラッグは扱わずに同じ部品のほかの受け取り口へ回す() => Ui.Run(() =>
+    {
+        // アプリの中だけの形式（ほかのモードの一覧からのドラッグ）を受ける口を、FileDrop の後に同じ部品へつなぐ
+        var border = new Border { Background = global::Avalonia.Media.Brushes.Black };
+        var dropped = new List<IReadOnlyList<string>>();
+        FileDrop.Attach(border, dropped.Add);
+        int otherOver = 0;
+        int otherDrop = 0;
+        border.AddHandler(DragDrop.DragOverEvent, (_, e) =>
+        {
+            otherOver++;
+            e.DragEffects = DragDropEffects.Copy;
+            e.Handled = true;
+        });
+        border.AddHandler(DragDrop.DropEvent, (_, e) =>
+        {
+            otherDrop++;
+            e.Handled = true;
+        });
+        using var window = new TestWindow(border);
+
+        // ファイル：FileDrop が扱い、ほかの口へは届かない
+        Assert.Equal(DragDropEffects.Copy, Drop(window, FileData("a.wav")));
+        Assert.Single(dropped);
+        Assert.Equal((0, 0), (otherOver, otherDrop));
+
+        // ファイル以外：FileDrop は扱わず、ほかの口が受け取る
+        Assert.Equal(DragDropEffects.Copy, Drop(window, TextData()));
+        Assert.Single(dropped);
+        Assert.Equal((1, 1), (otherOver, otherDrop));
+    });
+
     /// <summary>ドラッグして入り、動かし、落とす（ヘッドレスは入ってからでないと落とせない）。動かしたときに決めた操作を返す。</summary>
     private static DragDropEffects Drop(TestWindow window, IDataTransfer data)
     {

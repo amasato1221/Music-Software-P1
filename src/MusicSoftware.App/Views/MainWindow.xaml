@@ -99,7 +99,7 @@
                         <Button x:Name="SoundingModeButton" Content="{Binding SoundingText}" Command="{Binding ShowSoundingModeCommand}"
                                 Margin="8,0,2,0" Padding="6,0" Background="Transparent" BorderThickness="0" Cursor="Hand"
                                 ToolTip="クリックして音を出しているモードへ移る" />
-                        <Button x:Name="StopAllSoundButton" Content="■" Command="{Binding StopAllSoundCommand}"
+                        <Button x:Name="StopAllSoundButton" Content="■" AutomationProperties.Name="すべての音を止める" Command="{Binding StopAllSoundCommand}"
                                 Padding="6,0" Background="Transparent" BorderThickness="0" Cursor="Hand"
                                 ToolTip="{Binding StopAllSoundToolTip}" />
                     </StackPanel>

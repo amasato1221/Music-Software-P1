@@ -178,7 +178,8 @@
               <StackPanel Width="84" Margin="4">
                 <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" />
                 <w:KnobControl AutomationProperties.Name="{Binding Name}" Minimum="{Binding Min}" Maximum="{Binding Max}" DefaultValue="{Binding Default}"
-                               Value="{Binding Value}" Width="40" Height="40" ToolTip.Tip="ダブルクリックで初期値" />
+                               Value="{Binding Value}" Width="40" Height="40" IsValueInputEnabled="{Binding AcceptsNumberInput}"
+                               ToolTip.Tip="Enter で数値を入力、ダブルクリックで初期値" />
                 <TextBlock Text="{Binding ValueText}" HorizontalAlignment="Center" FontSize="10" />
               </StackPanel>
             </DataTemplate>

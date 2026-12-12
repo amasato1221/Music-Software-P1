@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Automation.Peers;
+using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Media;
 using MusicSoftware.Core.Theme;
 using MusicSoftware.Shared.Avalonia.Automation;
@@ -11,6 +13,8 @@ namespace MusicSoftware.Shared.Avalonia.Controls;
 
 /// <summary>
 /// つまみ（WPF 版と同じ動き）。上下ドラッグまたはホイールで値を変える（Shift で細かく）。ダブルクリックで既定値に戻す。
+/// フォーカス中は ↑↓←→（Shift で細かく）・PageUp/PageDown・Home（既定値）でも動かせ、輪の外側に枠を出す。
+/// IsValueInputEnabled が true なら Enter・F2 で数値の入力欄を出す（Enter で確定、Esc で取り消し、ほかを押すと確定）。
 /// Minimum・Maximum・Value・SmallChange は RangeBase のものを使う。
 /// </summary>
 public sealed class KnobControl : RangeBase
@@ -18,6 +22,10 @@ public sealed class KnobControl : RangeBase
     /// <summary>既定値（ダブルクリックで戻る値）</summary>
     public static readonly StyledProperty<double> DefaultValueProperty =
         AvaloniaProperty.Register<KnobControl, double>(nameof(DefaultValue));
+
+    /// <summary>数値の入力欄を使えるか（値と表示の単位が同じエフェクトのつまみだけで使う）</summary>
+    public static readonly StyledProperty<bool> IsValueInputEnabledProperty =
+        AvaloniaProperty.Register<KnobControl, bool>(nameof(IsValueInputEnabled));
 
     /// <summary>指定がないときの大きさ（幅・高さ）</summary>
     public const double DefaultSize = 48;
@@ -35,9 +43,13 @@ public sealed class KnobControl : RangeBase
     private const double SweepAngle = 270;
     private static readonly IPen BodyPen = ThemeBrushes.CreatePen(DawPalette.Border, 1);
     private static readonly IPen PointerPen = ThemeBrushes.CreatePen(DawPalette.Text, 2, PenLineCap.Round);
+    private static readonly IPen FocusPen = ThemeBrushes.CreatePen(DawPalette.Accent, 1.5);
     private Point _dragStart;
     private double _valueAtDragStart;
     private bool _dragging;
+    private Popup? _inputPopup;
+    private TextBox? _inputBox;
+    private bool _editing;
 
     static KnobControl()
     {
@@ -48,7 +60,10 @@ public sealed class KnobControl : RangeBase
         SmallChangeProperty.OverrideDefaultValue<KnobControl>(DefaultSmallChange);
         WidthProperty.OverrideDefaultValue<KnobControl>(DefaultSize);
         HeightProperty.OverrideDefaultValue<KnobControl>(DefaultSize);
-        AffectsRender<KnobControl>(ValueProperty, MinimumProperty, MaximumProperty);
+        AffectsRender<KnobControl>(ValueProperty, MinimumProperty, MaximumProperty, IsFocusedProperty);
+
+        // フォーカスの枠は Render で輪の外側に描く（標準の四角い枠は出さない）
+        FocusAdornerProperty.OverrideDefaultValue<KnobControl>(null);
     }
 
     /// <summary>既定値</summary>
@@ -58,8 +73,150 @@ public sealed class KnobControl : RangeBase
         set => SetValue(DefaultValueProperty, value);
     }
 
+    /// <summary>数値の入力欄を使えるか</summary>
+    public bool IsValueInputEnabled
+    {
+        get => GetValue(IsValueInputEnabledProperty);
+        set => SetValue(IsValueInputEnabledProperty, value);
+    }
+
     /// <summary>ドラッグ中か</summary>
     public bool IsDragging => _dragging;
+
+    /// <summary>数値の入力欄を出しているか</summary>
+    public bool IsEditing => _editing;
+
+    /// <summary>数値の入力欄（一度も出していないときは null）</summary>
+    public TextBox? InputBox => _inputBox;
+
+    /// <summary>このキーをつまみで扱うか（メイン画面のショートカットより優先させるかの判定に使う）。</summary>
+    public bool HandlesKey(Key key, KeyModifiers modifiers) => ToKnobKey(key, modifiers) != KnobKey.None;
+
+    /// <summary>キー操作を行う。扱ったら true。</summary>
+    public bool HandleKey(Key key, KeyModifiers modifiers)
+    {
+        KnobKey action = ToKnobKey(key, modifiers);
+        if (action == KnobKey.None)
+        {
+            return false;
+        }
+
+        if (action == KnobKey.BeginInput)
+        {
+            BeginValueInput();
+            return true;
+        }
+
+        Value = KnobInput.ValueForKey(action, modifiers.HasFlag(KeyModifiers.Shift), Value, Minimum, Maximum, SmallChange, DefaultValue);
+        return true;
+    }
+
+    /// <summary>数値の入力欄を出す（使えないとき・出しているときは何もしない）。</summary>
+    public void BeginValueInput()
+    {
+        if (!IsValueInputEnabled || IsEditing)
+        {
+            return;
+        }
+
+        // 入力欄は最初に使うときに作り、以後は使い回す（欄と Popup は必ず一緒に作る）
+        if (_inputBox is null)
+        {
+            _inputBox = new TextBox
+            {
+                MinWidth = Math.Max(Bounds.Width, 56),
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+            };
+            ToolTip.SetTip(_inputBox, "数値を入力して Enter（Esc で取り消し）");
+            _inputBox.KeyDown += OnInputBoxKeyDown;
+            _inputBox.LostFocus += (_, _) => CommitValueInput(refocus: false);
+            _inputPopup = new Popup
+            {
+                Child = _inputBox,
+                PlacementTarget = this,
+                Placement = PlacementMode.Center,
+                IsLightDismissEnabled = true,
+            };
+
+            // 欄の外をクリックして閉じたときも確定する（Enter・Esc で閉じたときは先に _editing が false になっている）
+            _inputPopup.Closed += (_, _) => CommitValueInput(refocus: false);
+
+            // 配色などのスタイルを受け継ぐため、つまみの論理的な子にする
+            LogicalChildren.Add(_inputPopup);
+        }
+
+        _inputBox.Text = KnobInput.Format(Value);
+        _editing = true;
+        _inputPopup!.IsOpen = true;
+        _inputBox.Focus();
+        _inputBox.SelectAll();
+    }
+
+    /// <summary>入力欄の数値で確定して閉じる。読めない文字なら値は変えない。値を変えたら true。</summary>
+    public bool CommitValueInput(bool refocus = true)
+    {
+        if (!IsEditing)
+        {
+            return false;
+        }
+
+        bool parsed = KnobInput.TryParse(_inputBox!.Text, Minimum, Maximum, out double value);
+        CloseValueInput(refocus);
+        if (parsed)
+        {
+            Value = value;
+        }
+
+        return parsed;
+    }
+
+    /// <summary>入力欄を取り消して閉じる。</summary>
+    public void CancelValueInput()
+    {
+        if (IsEditing)
+        {
+            CloseValueInput(refocus: true);
+        }
+    }
+
+    private void CloseValueInput(bool refocus)
+    {
+        _editing = false;
+        _inputPopup!.IsOpen = false;
+        if (refocus)
+        {
+            Focus();
+        }
+    }
+
+    private void OnInputBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Enter)
+        {
+            CommitValueInput();
+            e.Handled = true;
+        }
+        else if (e.Key is Key.Escape)
+        {
+            CancelValueInput();
+            e.Handled = true;
+        }
+    }
+
+    private KnobKey ToKnobKey(Key key, KeyModifiers modifiers) => KnobInput.FromKeyName(
+        key.ToString(), modifiers.HasFlag(KeyModifiers.Control), modifiers.HasFlag(KeyModifiers.Alt), IsValueInputEnabled);
+
+    /// <inheritdoc />
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        // 先に処理されたキー（Handled）はここへ来ない
+        if (HandleKey(e.Key, e.KeyModifiers))
+        {
+            e.Handled = true;
+        }
+    }
 
     /// <summary>ドラッグで動かした量（上が正、ピクセル）から値を求める。Shift なら 10 分の 1 の細かさにする。</summary>
     public static double ValueFromDrag(double startValue, double deltaUp, double minimum, double maximum, bool fine)
@@ -85,6 +242,12 @@ public sealed class KnobControl : RangeBase
         if (radius <= 0)
         {
             return;
+        }
+
+        // フォーカス中は輪の外側（余白の 3 ピクセル）に枠を描き、操作中のつまみを分かるようにする
+        if (IsFocused)
+        {
+            context.DrawEllipse(null, FocusPen, center, radius + 1.5, radius + 1.5);
         }
 
         // DAW 風：外側に溝の輪（全範囲）と値までの輪（アクセント色）、内側に暗いつまみと指示線

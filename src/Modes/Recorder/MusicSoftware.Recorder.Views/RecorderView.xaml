@@ -23,7 +23,8 @@
             <StackPanel Width="78" Margin="2">
                 <c:KnobControl AutomationProperties.Name="{Binding Name}" Minimum="{Binding Min}" Maximum="{Binding Max}" DefaultValue="{Binding Default}"
                                Value="{Binding Value, Mode=TwoWay}" SmallChange="{Binding SmallChange}" HorizontalAlignment="Center"
-                               ToolTip="上下にドラッグ／ホイールで変更、ダブルクリックで初期値" />
+                               IsValueInputEnabled="{Binding AcceptsNumberInput}"
+                               ToolTip="上下にドラッグ／ホイール／↑↓キーで変更、Enter で数値を入力、ダブルクリックで初期値" />
                 <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" FontSize="11" />
                 <TextBlock Text="{Binding ValueText}" HorizontalAlignment="Center" FontSize="11" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
             </StackPanel>

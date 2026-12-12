@@ -368,9 +368,23 @@ public sealed class SamplerViewModel : ObservableObject
         SetPressed(note, false);
     }
 
-    /// <summary>PC キーボードの入力を処理する。サンプラーで使ったキーなら true。</summary>
+    /// <summary>
+    /// PC キーボードの入力を処理する。サンプラーで使ったキーなら true。
+    /// パッド・鍵盤のほか、PageUp（Prior）／PageDown（Next）で前／次のキットを開く（Issue #122）。
+    /// </summary>
     public bool HandleKey(KeyInput key)
     {
+        ArgumentNullException.ThrowIfNull(key);
+        if (!key.Ctrl && !key.Alt && !key.Shift && key.Key is "Prior" or "Next")
+        {
+            if (key.IsDown && !key.IsRepeat)
+            {
+                StepKit(key.Key == "Next" ? +1 : -1);
+            }
+
+            return true;
+        }
+
         SamplerKeyAction action = _mapper.Handle(key);
         switch (action.Type)
         {
@@ -831,6 +845,47 @@ public sealed class SamplerViewModel : ObservableObject
         SelectedKitName = name;
         _status.Report($"キット「{name}」を保存しました（シーケンサーの音色にも出ます）");
         return true;
+    }
+
+    /// <summary>
+    /// 保存したキットの一覧の並びで、前（step=-1）・次（step=+1）のキットを開く。端では反対の端へ回る。
+    /// 今開いているキットが一覧にないとき（新しいキットなど）は先頭から数える。
+    /// 保存していない変更があれば、開く前に破棄してよいか確認する（<see cref="OpenKit"/>）。
+    /// </summary>
+    /// <returns>開いた場合 true</returns>
+    public bool StepKit(int step)
+    {
+        int count = KitNames.Count;
+        if (count == 0)
+        {
+            _status.Report("保存したキットがありません");
+            return false;
+        }
+
+        int current = IndexOfKit(CurrentKitName);   // ないとき（新しいキットで null も）は -1
+        int from = current < 0 ? (step > 0 ? -1 : 0) : current;
+        string name = KitNames[(((from + step) % count) + count) % count];
+        if (!OpenKit(name))
+        {
+            return false;
+        }
+
+        SelectedKitName = name;
+        return true;
+    }
+
+    // キット名は大文字小文字を区別しない（ファイル名のため）
+    private int IndexOfKit(string? name)
+    {
+        for (int i = 0; i < KitNames.Count; i++)
+        {
+            if (string.Equals(KitNames[i], name, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     private void LoadSelectedKit()

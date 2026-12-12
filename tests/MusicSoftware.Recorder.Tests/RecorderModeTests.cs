@@ -44,7 +44,8 @@ public class RecorderModeTests : IDisposable
         Assert.True(_env.Input.IsRunning);
         module.OnDeactivated();
         Assert.False(_env.Input.IsRunning);
-        Assert.False(module.HandleKey(new KeyInput("R", true, false, false, false, false)));
+        Assert.False(module.HandleKey(new KeyInput("Q", true, false, false, false, false)));
+        Assert.True(module.HandleKey(new KeyInput("T", true, false, false, false, false)));   // チューナー（キー操作は ViewModelKeyTests）
         Assert.True(await module.CanCloseAsync());
         module.SaveState();
         Assert.True(_env.Settings.Sections.ContainsKey(ModeIds.Recorder));

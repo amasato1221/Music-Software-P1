@@ -111,15 +111,15 @@
                             <TextBlock Text="パン" FontSize="10" />
                             <TextBlock Text="{Binding PanText}" FontSize="10" HorizontalAlignment="Right" />
                         </DockPanel>
-                        <w:KnobControl Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding Pan}" Width="34" Height="34"
+                        <w:KnobControl Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding Pan}" AutomationProperties.Name="パン" Width="34" Height="34"
                                        ToolTip="ダブルクリックで中央" />
                     </StackPanel>
 
                     <!-- ミュート・ソロ -->
                     <UniformGrid DockPanel.Dock="Top" Rows="1" Margin="0,4,0,0">
-                        <ToggleButton Content="M" IsChecked="{Binding Mute}" ToolTip="ミュート" Margin="1" Style="{StaticResource Theme.MuteToggle}" Width="Auto"
+                        <ToggleButton Content="M" AutomationProperties.Name="ミュート" IsChecked="{Binding Mute}" ToolTip="ミュート" Margin="1" Style="{StaticResource Theme.MuteToggle}" Width="Auto"
                                       Visibility="{Binding HasChannelControls, Converter={StaticResource BoolToVisibility}}" />
-                        <ToggleButton Content="S" IsChecked="{Binding Solo}" ToolTip="ソロ" Margin="1" Style="{StaticResource Theme.SoloToggle}" Width="Auto"
+                        <ToggleButton Content="S" AutomationProperties.Name="ソロ" IsChecked="{Binding Solo}" ToolTip="ソロ" Margin="1" Style="{StaticResource Theme.SoloToggle}" Width="Auto"
                                       Visibility="{Binding IsTrack, Converter={StaticResource BoolToVisibility}}" />
                     </UniformGrid>
 
@@ -152,9 +152,9 @@
             <Button Content="＋バス" Command="{Binding AddBusCommand}" Padding="8,2"
                     ToolTip="バスを追加（最大4本）。トラックの「送り」で音を集め、リバーブなどを共有する" />
             <StackPanel Orientation="Horizontal" Margin="12,0,0,0" Visibility="{Binding HasPages, Converter={StaticResource BoolToVisibility}}">
-                <Button Content="◀" Command="{Binding PreviousPageCommand}" ToolTip="前の帯" />
+                <Button Content="◀" AutomationProperties.Name="前の帯" Command="{Binding PreviousPageCommand}" ToolTip="前の帯" />
                 <TextBlock Text="{Binding PageText}" Margin="6,0" />
-                <Button Content="▶" Command="{Binding NextPageCommand}" ToolTip="次の帯" />
+                <Button Content="▶" AutomationProperties.Name="次の帯" Command="{Binding NextPageCommand}" ToolTip="次の帯" />
             </StackPanel>
 
             <!-- マスタリングの試聴（書き出しのマスタリング補助と同じ処理を再生音にかける。設定は書き出しと共有） -->
@@ -202,7 +202,7 @@
                         <DataTemplate>
                             <StackPanel Width="84" Margin="4">
                                 <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                <w:KnobControl Minimum="{Binding Min}" Maximum="{Binding Max}" DefaultValue="{Binding Default}"
+                                <w:KnobControl AutomationProperties.Name="{Binding Name}" Minimum="{Binding Min}" Maximum="{Binding Max}" DefaultValue="{Binding Default}"
                                                Value="{Binding Value}" Width="40" Height="40" IsValueInputEnabled="{Binding AcceptsNumberInput}"
                                                ToolTip="Enter で数値を入力、ダブルクリックで初期値" />
                                 <TextBlock Text="{Binding ValueText}" HorizontalAlignment="Center" FontSize="10" />

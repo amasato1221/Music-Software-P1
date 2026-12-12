@@ -21,7 +21,7 @@
         <!-- エフェクトのパラメーター1つ（つまみ＋名前＋値） -->
         <DataTemplate x:Key="ParameterTemplate" DataType="{x:Type vm:EffectParameterViewModel}">
             <StackPanel Width="78" Margin="2">
-                <c:KnobControl Minimum="{Binding Min}" Maximum="{Binding Max}" DefaultValue="{Binding Default}"
+                <c:KnobControl AutomationProperties.Name="{Binding Name}" Minimum="{Binding Min}" Maximum="{Binding Max}" DefaultValue="{Binding Default}"
                                Value="{Binding Value, Mode=TwoWay}" SmallChange="{Binding SmallChange}" HorizontalAlignment="Center"
                                IsValueInputEnabled="{Binding AcceptsNumberInput}"
                                ToolTip="上下にドラッグ／ホイール／↑↓キーで変更、Enter で数値を入力、ダブルクリックで初期値" />
@@ -36,9 +36,9 @@
                 <StackPanel>
                     <DockPanel>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                            <Button Content="↑" Width="24" ToolTip="前へ（入力側）" Command="{Binding MoveUpCommand}" />
-                            <Button Content="↓" Width="24" Margin="2,0" ToolTip="後ろへ（出力側）" Command="{Binding MoveDownCommand}" />
-                            <Button Content="×" Width="24" ToolTip="取り外す" Command="{Binding RemoveCommand}" />
+                            <Button Content="↑" AutomationProperties.Name="前へ" Width="24" ToolTip="前へ（入力側）" Command="{Binding MoveUpCommand}" />
+                            <Button Content="↓" AutomationProperties.Name="後ろへ" Width="24" Margin="2,0" ToolTip="後ろへ（出力側）" Command="{Binding MoveDownCommand}" />
+                            <Button Content="×" AutomationProperties.Name="取り外す" Width="24" ToolTip="取り外す" Command="{Binding RemoveCommand}" />
                         </StackPanel>
                         <CheckBox IsChecked="{Binding Effect.Enabled}" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Effect.Name}" FontWeight="Bold" />
@@ -95,13 +95,13 @@
                 <StackPanel>
                     <DockPanel>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                            <Button Content="↑" Width="26" ToolTip="上へ"
+                            <Button Content="↑" AutomationProperties.Name="上へ" Width="26" ToolTip="上へ"
                                     Command="{Binding DataContext.MoveEffectUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}" />
-                            <Button Content="↓" Width="26" Margin="2,0" ToolTip="下へ"
+                            <Button Content="↓" AutomationProperties.Name="下へ" Width="26" Margin="2,0" ToolTip="下へ"
                                     Command="{Binding DataContext.MoveEffectDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}" />
-                            <Button Content="×" Width="26" ToolTip="削除"
+                            <Button Content="×" AutomationProperties.Name="削除" Width="26" ToolTip="削除"
                                     Command="{Binding DataContext.RemoveEffectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}" />
                         </StackPanel>

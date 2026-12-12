@@ -55,9 +55,9 @@
       <TextBlock Text="表示" VerticalAlignment="Center" Margin="10,0,3,0" />
       <ComboBox ItemsSource="{Binding Steps.BarChoices}" SelectedItem="{Binding Steps.BarsShown}" Width="60" VerticalAlignment="Center" />
       <TextBlock Text="小節" VerticalAlignment="Center" Margin="3,0,8,0" />
-      <Button Content="◀" Command="{Binding Steps.PreviousPageCommand}" Margin="2" Padding="8,3" ToolTip.Tip="前の小節へ" />
+      <Button Content="◀" AutomationProperties.Name="前の小節へ" Command="{Binding Steps.PreviousPageCommand}" Margin="2" Padding="8,3" ToolTip.Tip="前の小節へ" />
       <TextBlock Text="{Binding Steps.PageText}" VerticalAlignment="Center" MinWidth="80" TextAlignment="Center" />
-      <Button Content="▶" Command="{Binding Steps.NextPageCommand}" Margin="2" Padding="8,3" ToolTip.Tip="次の小節へ" />
+      <Button Content="▶" AutomationProperties.Name="次の小節へ" Command="{Binding Steps.NextPageCommand}" Margin="2" Padding="8,3" ToolTip.Tip="次の小節へ" />
       <TextBlock Text="スイング" VerticalAlignment="Center" Margin="12,0,3,0" />
       <Slider x:Name="SwingSlider" Minimum="0" Maximum="100" Value="{Binding Swing}" Width="80" VerticalAlignment="Center"
               IsSnapToTickEnabled="True" TickFrequency="1"
@@ -77,8 +77,8 @@
                 <DockPanel Grid.Column="0" Margin="0,0,4,0">
                   <Border DockPanel.Dock="Left" Width="4" Margin="0,3,3,3" CornerRadius="2" Classes="selmark" Classes.selected="{Binding IsSelected}"
                           ToolTip.Tip="選択中のトラック（ピアノロールで編集中）" />
-                  <ToggleButton DockPanel.Dock="Left" Content="M" Classes="small mute" IsChecked="{Binding Track.Mute}" ToolTip.Tip="ミュート" Margin="0,2" />
-                  <ToggleButton DockPanel.Dock="Left" Content="S" Classes="small solo" IsChecked="{Binding Track.Solo}" ToolTip.Tip="ソロ" Margin="2,2" />
+                  <ToggleButton DockPanel.Dock="Left" Content="M" AutomationProperties.Name="ミュート" Classes="small mute" IsChecked="{Binding Track.Mute}" ToolTip.Tip="ミュート" Margin="0,2" />
+                  <ToggleButton DockPanel.Dock="Left" Content="S" AutomationProperties.Name="ソロ" Classes="small solo" IsChecked="{Binding Track.Solo}" ToolTip.Tip="ソロ" Margin="2,2" />
                   <Slider DockPanel.Dock="Left" Minimum="0" Maximum="1" Value="{Binding Track.Volume}" Width="52" VerticalAlignment="Center"
                           ToolTip.Tip="音量" />
                   <Slider DockPanel.Dock="Left" Minimum="0" Maximum="1" Value="{Binding Track.Pan}" Width="38" VerticalAlignment="Center"

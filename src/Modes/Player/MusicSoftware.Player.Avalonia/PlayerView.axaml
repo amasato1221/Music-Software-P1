@@ -72,18 +72,19 @@
 
                     <!-- 操作ボタン -->
                     <WrapPanel Margin="0,4,0,0">
-                        <Button Classes="transport" Content="⏮" Command="{Binding PreviousCommand}" ToolTip.Tip="前の曲（Ctrl+←）" />
+                        <Button Classes="transport" Content="⏮" AutomationProperties.Name="前の曲" Command="{Binding PreviousCommand}" ToolTip.Tip="前の曲（Ctrl+←）" />
                         <Button x:Name="PlayPauseButton" Classes="transport" Command="{Binding PlayPauseCommand}" ToolTip.Tip="再生／一時停止（Space）"
-                                Content="{Binding IsPlaying, Converter={x:Static conv:PlayerConverters.PlayPauseIcon}}" />
-                        <Button Classes="transport" Content="⏹" Command="{Binding StopCommand}" ToolTip.Tip="停止" />
-                        <Button Classes="transport" Content="⏭" Command="{Binding NextCommand}" ToolTip.Tip="次の曲（Ctrl+→）" />
+                                Content="{Binding IsPlaying, Converter={x:Static conv:PlayerConverters.PlayPauseIcon}}"
+                                AutomationProperties.Name="{Binding IsPlaying, Converter={x:Static conv:PlayerConverters.PlayPauseName}}" />
+                        <Button Classes="transport" Content="⏹" AutomationProperties.Name="停止" Command="{Binding StopCommand}" ToolTip.Tip="停止" />
+                        <Button Classes="transport" Content="⏭" AutomationProperties.Name="次の曲" Command="{Binding NextCommand}" ToolTip.Tip="次の曲（Ctrl+→）" />
                         <ToggleButton Margin="12,2,2,2" Padding="8,3" IsChecked="{Binding Shuffle}" Content="🔀 シャッフル" Focusable="False" />
                         <Button Content="🔁 リピート" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="なし → 全曲 → 1曲" />
                         <Button Content="A-B" Command="{Binding ABRepeatCommand}" ToolTip.Tip="1回目：A 地点、2回目：B 地点、3回目：解除" />
                         <TextBlock Text="音量" Margin="12,0,4,0" Classes="label" />
                         <Slider Width="120" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" Focusable="False" ToolTip.Tip="音量（↑↓）" />
                         <TextBlock Text="{Binding VolumePercent, StringFormat={}{0}%}" Width="40" Margin="4,0" Classes="label" />
-                        <ToggleButton Padding="6,3" Margin="2" IsChecked="{Binding IsMuted}" Content="🔇" ToolTip.Tip="ミュート（M）" Focusable="False" />
+                        <ToggleButton Padding="6,3" Margin="2" IsChecked="{Binding IsMuted}" Content="🔇" AutomationProperties.Name="ミュート" ToolTip.Tip="ミュート（M）" Focusable="False" />
                     </WrapPanel>
                 </StackPanel>
             </Border>
@@ -183,8 +184,8 @@
                 <Button x:Name="StemSeparationButton" sc:CoachMark.Id="player.stems" Content="パート分離" Click="OnOpenStemSeparation" ToolTip.Tip="選んだ曲をボーカル・ドラム・ベース・その他に分ける" />
                 <Button Content="削除" Command="{Binding RemoveSelectedCommand}" ToolTip.Tip="選択中の曲を削除（Delete）" />
                 <Button Content="全削除" Command="{Binding ClearCommand}" />
-                <Button Content="↑" Command="{Binding MoveUpCommand}" ToolTip.Tip="上へ" />
-                <Button Content="↓" Command="{Binding MoveDownCommand}" ToolTip.Tip="下へ" />
+                <Button Content="↑" AutomationProperties.Name="上へ" Command="{Binding MoveUpCommand}" ToolTip.Tip="上へ" />
+                <Button Content="↓" AutomationProperties.Name="下へ" Command="{Binding MoveDownCommand}" ToolTip.Tip="下へ" />
                 <Button Content="開く" Command="{Binding OpenPlaylistCommand}" ToolTip.Tip="M3U / M3U8 を開く" />
                 <Button Content="保存" Command="{Binding SavePlaylistCommand}" ToolTip.Tip="M3U8 で保存（Ctrl+S）" />
             </WrapPanel>

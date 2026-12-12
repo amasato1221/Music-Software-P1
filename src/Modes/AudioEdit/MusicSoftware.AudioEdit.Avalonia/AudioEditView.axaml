@@ -48,8 +48,8 @@
                     <TextBlock Text="{Binding DetectedText}" VerticalAlignment="Center" Foreground="{x:Static t:ThemeBrushes.Accent}" Margin="0,0,12,0" />
                     <TextBlock Text="テンポ" Classes="inline" />
                     <TextBox Text="{Binding Bpm, StringFormat=0.0}" Classes="number" ToolTip.Tip="グリッドの元になるテンポ（20～300 BPM）" />
-                    <Button Content="½" Command="{Binding HalveTempoCommand}" Margin="4,0,0,0" ToolTip.Tip="テンポを半分にする" />
-                    <Button Content="×2" Command="{Binding DoubleTempoCommand}" ToolTip.Tip="テンポを倍にする" />
+                    <Button Content="½" AutomationProperties.Name="テンポを半分にする" Command="{Binding HalveTempoCommand}" Margin="4,0,0,0" ToolTip.Tip="テンポを半分にする" />
+                    <Button Content="×2" AutomationProperties.Name="テンポを倍にする" Command="{Binding DoubleTempoCommand}" ToolTip.Tip="テンポを倍にする" />
                     <TextBlock Text="最初の拍" VerticalAlignment="Center" Margin="12,0,4,0" />
                     <TextBox Text="{Binding FirstBeatSeconds, StringFormat=0.000}" Classes="number" ToolTip.Tip="最初の拍の位置（秒）" />
                     <TextBlock Text="秒" VerticalAlignment="Center" Margin="2,0,4,0" />

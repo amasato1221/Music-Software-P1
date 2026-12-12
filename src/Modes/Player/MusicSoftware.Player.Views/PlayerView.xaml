@@ -71,28 +71,30 @@
 
             <!-- 操作ボタン -->
             <WrapPanel Margin="0,4,0,0">
-                <Button Style="{StaticResource TransportButton}" Content="⏮" Command="{Binding PreviousCommand}" ToolTip="前の曲（Ctrl+←）" />
+                <Button Style="{StaticResource TransportButton}" Content="⏮" AutomationProperties.Name="前の曲" Command="{Binding PreviousCommand}" ToolTip="前の曲（Ctrl+←）" />
                 <Button Command="{Binding PlayPauseCommand}" ToolTip="再生／一時停止（Space）">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource TransportButton}">
                             <Setter Property="Content" Value="▶" />
+                            <Setter Property="AutomationProperties.Name" Value="再生" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsPlaying}" Value="True">
                                     <Setter Property="Content" Value="⏸" />
+                                    <Setter Property="AutomationProperties.Name" Value="一時停止" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </Button.Style>
                 </Button>
-                <Button Style="{StaticResource TransportButton}" Content="⏹" Command="{Binding StopCommand}" ToolTip="停止" />
-                <Button Style="{StaticResource TransportButton}" Content="⏭" Command="{Binding NextCommand}" ToolTip="次の曲（Ctrl+→）" />
+                <Button Style="{StaticResource TransportButton}" Content="⏹" AutomationProperties.Name="停止" Command="{Binding StopCommand}" ToolTip="停止" />
+                <Button Style="{StaticResource TransportButton}" Content="⏭" AutomationProperties.Name="次の曲" Command="{Binding NextCommand}" ToolTip="次の曲（Ctrl+→）" />
                 <ToggleButton Margin="12,2,2,2" Padding="8,3" IsChecked="{Binding Shuffle}" Content="🔀 シャッフル" Focusable="False" />
                 <Button Content="🔁 リピート" Command="{Binding CycleRepeatCommand}" ToolTip="なし → 全曲 → 1曲" />
                 <Button Content="A-B" Command="{Binding ABRepeatCommand}" ToolTip="1回目：A 地点、2回目：B 地点、3回目：解除" />
                 <TextBlock Text="音量" Margin="12,0,4,0" VerticalAlignment="Center" />
                 <Slider Width="120" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" Focusable="False" ToolTip="音量（↑↓）" />
                 <TextBlock Text="{Binding VolumePercent, StringFormat={}{0}%}" Width="40" Margin="4,0" VerticalAlignment="Center" />
-                <ToggleButton Padding="6,3" Margin="2" IsChecked="{Binding IsMuted}" Content="🔇" ToolTip="ミュート（M）" Focusable="False" />
+                <ToggleButton Padding="6,3" Margin="2" IsChecked="{Binding IsMuted}" Content="🔇" AutomationProperties.Name="ミュート" ToolTip="ミュート（M）" Focusable="False" />
             </WrapPanel>
             </StackPanel>
             </Border>
@@ -200,8 +202,8 @@
                 <Button x:Name="StemSeparationButton" controls:CoachMark.Id="player.stems" Content="パート分離" Click="OnOpenStemSeparation" ToolTip="選んだ曲をボーカル・ドラム・ベース・その他に分ける" />
                 <Button Content="削除" Command="{Binding RemoveSelectedCommand}" ToolTip="選択中の曲を削除（Delete）" />
                 <Button Content="全削除" Command="{Binding ClearCommand}" />
-                <Button Content="↑" Command="{Binding MoveUpCommand}" ToolTip="上へ" />
-                <Button Content="↓" Command="{Binding MoveDownCommand}" ToolTip="下へ" />
+                <Button Content="↑" AutomationProperties.Name="上へ" Command="{Binding MoveUpCommand}" ToolTip="上へ" />
+                <Button Content="↓" AutomationProperties.Name="下へ" Command="{Binding MoveDownCommand}" ToolTip="下へ" />
                 <Button Content="開く" Command="{Binding OpenPlaylistCommand}" ToolTip="M3U / M3U8 を開く" />
                 <Button Content="保存" Command="{Binding SavePlaylistCommand}" ToolTip="M3U8 で保存（Ctrl+S）" />
             </WrapPanel>

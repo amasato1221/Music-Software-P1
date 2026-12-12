@@ -28,7 +28,7 @@
         <!-- エフェクトのパラメーター1つ（つまみ＋名前＋値） -->
         <DataTemplate x:Key="ParameterTemplate" x:DataType="vm:EffectParameterViewModel">
             <StackPanel Width="78" Margin="2">
-                <c:KnobControl Minimum="{Binding Min}" Maximum="{Binding Max}" DefaultValue="{Binding Default}"
+                <c:KnobControl AutomationProperties.Name="{Binding Name}" Minimum="{Binding Min}" Maximum="{Binding Max}" DefaultValue="{Binding Default}"
                                Value="{Binding Value, Mode=TwoWay}" SmallChange="{Binding SmallChange}" HorizontalAlignment="Center"
                                IsValueInputEnabled="{Binding AcceptsNumberInput}"
                                ToolTip.Tip="上下にドラッグ／ホイール／↑↓キーで変更、Enter で数値を入力、ダブルクリックで初期値" />
@@ -43,9 +43,9 @@
                 <StackPanel>
                     <DockPanel>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                            <Button Classes="icon" Content="↑" Width="24" ToolTip.Tip="前へ（入力側）" Command="{Binding MoveUpCommand}" />
-                            <Button Classes="icon" Content="↓" Width="24" Margin="2,0" ToolTip.Tip="後ろへ（出力側）" Command="{Binding MoveDownCommand}" />
-                            <Button Classes="icon" Content="×" Width="24" ToolTip.Tip="取り外す" Command="{Binding RemoveCommand}" />
+                            <Button Classes="icon" Content="↑" AutomationProperties.Name="前へ" Width="24" ToolTip.Tip="前へ（入力側）" Command="{Binding MoveUpCommand}" />
+                            <Button Classes="icon" Content="↓" AutomationProperties.Name="後ろへ" Width="24" Margin="2,0" ToolTip.Tip="後ろへ（出力側）" Command="{Binding MoveDownCommand}" />
+                            <Button Classes="icon" Content="×" AutomationProperties.Name="取り外す" Width="24" ToolTip.Tip="取り外す" Command="{Binding RemoveCommand}" />
                         </StackPanel>
                         <CheckBox IsChecked="{Binding Effect.Enabled}" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Effect.Name}" FontWeight="Bold" />
@@ -84,13 +84,13 @@
                 <StackPanel>
                     <DockPanel>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                            <Button Classes="icon" Content="↑" Width="26" ToolTip.Tip="上へ"
+                            <Button Classes="icon" Content="↑" AutomationProperties.Name="上へ" Width="26" ToolTip.Tip="上へ"
                                     Command="{Binding $parent[local:RecorderView].((vm:RecorderViewModel)DataContext).MoveEffectUpCommand}"
                                     CommandParameter="{Binding}" />
-                            <Button Classes="icon" Content="↓" Width="26" Margin="2,0" ToolTip.Tip="下へ"
+                            <Button Classes="icon" Content="↓" AutomationProperties.Name="下へ" Width="26" Margin="2,0" ToolTip.Tip="下へ"
                                     Command="{Binding $parent[local:RecorderView].((vm:RecorderViewModel)DataContext).MoveEffectDownCommand}"
                                     CommandParameter="{Binding}" />
-                            <Button Classes="icon" Content="×" Width="26" ToolTip.Tip="削除"
+                            <Button Classes="icon" Content="×" AutomationProperties.Name="削除" Width="26" ToolTip.Tip="削除"
                                     Command="{Binding $parent[local:RecorderView].((vm:RecorderViewModel)DataContext).RemoveEffectCommand}"
                                     CommandParameter="{Binding}" />
                         </StackPanel>

@@ -86,6 +86,7 @@ public partial class MainWindow : Window
         shell.ManualRequested += (_, _) => OpenManual();
         shell.WelcomeRequested += (_, _) => new WelcomeWindow(shell) { Owner = this }.ShowDialog();
         shell.TourRequested += (_, _) => _ = RunTourAsync();
+        shell.WhatsNewTourRequested += (_, _) => _ = RunTourAsync(shell.LatestWhatsNewTourSteps);
         shell.ExitRequested += (_, _) => Close();
         shell.PropertyChanged += (_, e) =>
         {
@@ -475,14 +476,15 @@ public partial class MainWindow : Window
     /// 機能ツアーを始め、終わる（最後まで進む・スキップ）まで待つ。場所ごとにモードを切り替え、画面が並べ終わってから部品を探して囲む。
     /// すでにツアー中なら、そのツアーが終わるのを待つだけ（Mac 版の MainWindow.RunTourAsync と同じ流れ）。
     /// </summary>
-    public Task RunTourAsync()
+    /// <param name="steps">案内する場所（null は機能ツアー全体の <see cref="FeatureTour.Steps"/>。新機能ツアーでは WhatsNewTour.BuildSteps の結果）</param>
+    public Task RunTourAsync(IReadOnlyList<TourStep>? steps = null)
     {
         if (_tourDone is not null)
         {
             return _tourDone.Task;
         }
 
-        var session = new TourSession(FeatureTour.Steps);
+        var session = new TourSession(steps ?? FeatureTour.Steps);
         var done = new TaskCompletionSource();
         _tourDone = done;
         Tour = session;

@@ -72,6 +72,15 @@ public static class TourTargets
     /// <summary>ヘルプのメニュー</summary>
     public const string Help = "app.help";
 
+    /// <summary>ファイルのメニュー（新機能ツアー 0.14.0）</summary>
+    public const string FileMenu = "app.fileMenu";
+
+    /// <summary>ツールのメニュー（設定。新機能ツアー 0.14.0）</summary>
+    public const string ToolsMenu = "app.toolsMenu";
+
+    /// <summary>メイン画面のステータスバー（再生中・すべての音を止める・出力デバイス。新機能ツアー 0.14.0）</summary>
+    public const string StatusBar = "app.statusBar";
+
     /// <summary>プレイヤーの「＋ 曲」</summary>
     public const string PlayerAdd = "player.add";
 
@@ -86,6 +95,12 @@ public static class TourTargets
 
     /// <summary>シンセの鍵盤</summary>
     public const string SynthKeyboard = "synth.keyboard";
+
+    /// <summary>シーケンサーの「入力補助」の開閉つまみ（新機能ツアー 0.14.0）</summary>
+    public const string SequencerAssist = "sequencer.assist";
+
+    /// <summary>シーケンサーのトラック一覧（新機能ツアー 0.14.0）</summary>
+    public const string SequencerTracks = "sequencer.tracks";
 
     /// <summary>シーケンサーの「＋トラック」</summary>
     public const string SequencerAddTrack = "sequencer.addTrack";

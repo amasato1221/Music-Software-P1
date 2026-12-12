@@ -28,6 +28,7 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
     private readonly IAppLogger _logger;
     private readonly TimeProvider _time;
     private AppSettings _appSettings = new();
+    private IReadOnlyList<WhatsNewTourItem> _pendingWhatsNewTour = Array.Empty<WhatsNewTourItem>();
     private int _selectedIndex = -1;
     private string _statusMessage = string.Empty;
     private DateTimeOffset _statusExpiry;
@@ -102,6 +103,9 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
         OpenManualCommand = new RelayCommand(() => ManualRequested?.Invoke(this, EventArgs.Empty));
         ShowWelcomeCommand = new RelayCommand(() => WelcomeRequested?.Invoke(this, EventArgs.Empty));
         ShowTourCommand = new RelayCommand(() => TourRequested?.Invoke(this, EventArgs.Empty));
+        ShowWhatsNewTourCommand = new RelayCommand(
+            () => WhatsNewTourRequested?.Invoke(this, EventArgs.Empty),
+            () => WhatsNewTour.Latest(WhatsNewTourItems, AppVersion).Count > 0);
         ExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty));
         SwitchModeCommand = new RelayCommand(p => SwitchTo(p as string ?? string.Empty), _ => true);
         OpenKeyAssignCommand = new RelayCommand(() => KeyAssignRequested?.Invoke(this, EventArgs.Empty));
@@ -202,6 +206,9 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
     /// <summary>機能ツアーを始める要求</summary>
     public event EventHandler? TourRequested;
 
+    /// <summary>この版の新機能ツアーを始める要求（案内する場所は <see cref="LatestWhatsNewTourSteps"/>）</summary>
+    public event EventHandler? WhatsNewTourRequested;
+
     /// <summary>モードの一覧（タブの並び順）</summary>
     public IReadOnlyList<IModeModule> Modes { get; }
 
@@ -251,6 +258,15 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
 
     /// <summary>機能ツアーを始める（「ヘルプ → 機能ツアー」）</summary>
     public RelayCommand ShowTourCommand { get; }
+
+    /// <summary>この版の新機能ツアーを始める（「ヘルプ → この版の新機能ツアー」。案内がない版では押せない）</summary>
+    public RelayCommand ShowWhatsNewTourCommand { get; }
+
+    /// <summary>新機能ツアーの定義（既定は <see cref="WhatsNewTour.Items"/>。テストで差し替える）</summary>
+    public IReadOnlyList<WhatsNewTourItem> WhatsNewTourItems { get; set; } = WhatsNewTour.Items;
+
+    /// <summary>「ヘルプ → この版の新機能ツアー」で案内する場所（最初の「新しい機能・変更点」を含む。なければ空）</summary>
+    public IReadOnlyList<TourStep> LatestWhatsNewTourSteps => WhatsNewTour.BuildSteps(WhatsNewTour.Latest(WhatsNewTourItems, AppVersion));
 
     /// <summary>使い方の手引きのページ（docs/使い方/ の順）。<see cref="LoadUserGuide"/> で読み込む。</summary>
     public IReadOnlyList<UserGuidePage> UserGuide { get; private set; } = Array.Empty<UserGuidePage>();
@@ -808,20 +824,62 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
     /// </summary>
     public IReadOnlyList<ChangelogEntry> TakeWhatsNew()
     {
+        bool usedBefore = _appSettings.LastModeId is not null;
         IReadOnlyList<ChangelogEntry> entries = WhatsNewPolicy.SelectEntries(
             Changelog,
             _appSettings.LastSeenVersion,
-            usedBefore: _appSettings.LastModeId is not null,
+            usedBefore,
             AppVersion);
+
+        // 新機能ツアーで案内する項目も、見た版を書き換える前に選んでおく（TakeWhatsNewTour で受け取る）
+        _pendingWhatsNewTour = WhatsNewTour.Select(WhatsNewTourItems, _appSettings.LastSeenVersion, usedBefore, AppVersion, _appSettings.SeenWhatsNewTourIds);
 
         if (_appSettings.LastSeenVersion != AppVersion)
         {
+            if (_appSettings.LastSeenVersion is null && !usedBefore)
+            {
+                // 初めての起動：初回の機能ツアーで全体を見るので、今の版までの案内は見たことにする
+                MarkWhatsNewTourSeen(WhatsNewTour.KnownAtFirstLaunch(WhatsNewTourItems, AppVersion));
+            }
+
             _appSettings.LastSeenVersion = AppVersion;
             _settings.Save(ModeIds.App, _appSettings);
             _settings.Flush();
         }
 
         return entries;
+    }
+
+    /// <summary>
+    /// <see cref="TakeWhatsNew"/> のあと（変更点の画面を閉じたあと）に呼ぶ。更新して最初の起動なら、新機能ツアーで案内する場所を返す
+    /// （最初の「新しい機能・変更点」を含む。出さないときは空）。返した項目は見たと記録し、次からは出さない。
+    /// </summary>
+    public IReadOnlyList<TourStep> TakeWhatsNewTour()
+    {
+        IReadOnlyList<WhatsNewTourItem> selected = _pendingWhatsNewTour;
+        _pendingWhatsNewTour = Array.Empty<WhatsNewTourItem>();
+        if (selected.Count == 0)
+        {
+            return Array.Empty<TourStep>();
+        }
+
+        MarkWhatsNewTourSeen(selected.Select(item => item.Id));
+        _settings.Save(ModeIds.App, _appSettings);
+        _settings.Flush();
+        return WhatsNewTour.BuildSteps(selected);
+    }
+
+    // 見た新機能ツアーの項目を設定に足す（保存は呼び出し側）
+    private void MarkWhatsNewTourSeen(IEnumerable<string> ids)
+    {
+        List<string> seen = _appSettings.SeenWhatsNewTourIds ??= new List<string>();
+        foreach (string id in ids)
+        {
+            if (!seen.Contains(id))
+            {
+                seen.Add(id);
+            }
+        }
     }
 
     /// <summary>使い方の手引き（docs/使い方/*.md の中身、ファイル名の順）を読み込む。null や読めないものは飛ばす。</summary>

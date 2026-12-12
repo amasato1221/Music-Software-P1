@@ -19,7 +19,7 @@
             <Menu x:Name="MainMenu" DockPanel.Dock="Top" sc:CoachMark.Id="app.menu">
                 <!-- 新規・開く・保存・名前を付けて保存・書き出しは表示中のモードへ渡す（対応していないモードでは押せない）。
                      見出し（モードごとの名前）と最近使ったファイルは、開いたときにコードで作る -->
-                <MenuItem x:Name="FileMenu" Header="ファイル(_F)" SubmenuOpened="OnFileMenuOpened">
+                <MenuItem x:Name="FileMenu" Header="ファイル(_F)" SubmenuOpened="OnFileMenuOpened" sc:CoachMark.Id="app.fileMenu">
                     <MenuItem x:Name="FileNewMenuItem" Header="新規(_N)" Command="{Binding FileNewCommand}" />
                     <MenuItem x:Name="FileOpenMenuItem" Header="開く(_O)…" Command="{Binding FileOpenCommand}" />
                     <MenuItem x:Name="RecentFilesMenu" Header="最近使ったファイル(_R)" />
@@ -47,7 +47,7 @@
                 </MenuItem>
                 <!-- 項目はコードで作る（モード画面・パネル・配置を元に戻す） -->
                 <MenuItem Header="表示(_V)" x:Name="ViewMenu" SubmenuOpened="OnViewMenuOpened" />
-                <MenuItem Header="ツール(_T)">
+                <MenuItem Header="ツール(_T)" sc:CoachMark.Id="app.toolsMenu">
                     <MenuItem x:Name="SettingsMenuItem" Header="設定(_S)…" Command="{Binding OpenSettingsCommand}" />
                     <MenuItem x:Name="KeyAssignMenuItem" Header="キー割り当て(_K)…" Command="{Binding OpenKeyAssignCommand}" />
                     <Separator />
@@ -57,6 +57,8 @@
                 <MenuItem x:Name="HelpMenu" Header="ヘルプ(_H)" sc:CoachMark.Id="app.help">
                     <MenuItem Header="機能ツアー(_T)" Command="{Binding ShowTourCommand}"
                               ToolTip="画面の主な場所を順に囲んで、どんな機能があるかを案内します" />
+                    <MenuItem x:Name="WhatsNewTourMenuItem" Header="この版の新機能ツアー(_V)" Command="{Binding ShowWhatsNewTourCommand}"
+                              ToolTip="この版で追加・変更された場所だけを順に囲んで案内します" />
                     <MenuItem Header="使い方(_G)…" Command="{Binding ShowUserGuideCommand}"
                               ToolTip="モードごとの操作の説明を読みます（今のモードのページから開きます）" />
                     <MenuItem x:Name="ManualMenuItem" Header="説明書（PDF）(_M)…" Command="{Binding OpenManualCommand}"
@@ -77,7 +79,7 @@
             </Menu>
 
             <!-- ステータスバー -->
-            <StatusBar x:Name="MainStatusBar" DockPanel.Dock="Bottom" Padding="4,0">
+            <StatusBar x:Name="MainStatusBar" DockPanel.Dock="Bottom" Padding="4,0" sc:CoachMark.Id="app.statusBar">
                 <StatusBar.ItemsPanel>
                     <ItemsPanelTemplate>
                         <DockPanel LastChildFill="True" />

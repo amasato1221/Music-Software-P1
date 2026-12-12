@@ -243,6 +243,7 @@ public sealed class SettingsViewModel : ObservableObject
         AutoUpdate = AutoUpdate,
         UpdateChannel = UpdateChannel.Value,
         LastSeenVersion = _original.LastSeenVersion,
+        SeenWhatsNewTourIds = _original.SeenWhatsNewTourIds,
         WelcomeShown = _original.WelcomeShown,
         SendCrashReports = SendCrashReports,
         KeyBindings = _original.KeyBindings,

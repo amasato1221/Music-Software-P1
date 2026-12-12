@@ -137,6 +137,7 @@ public sealed class MainWindow : Window
         root.Children.Add(body);
         CoachMark.SetId(MainMenu, TourTargets.Menu);
         CoachMark.SetId(DockHost, TourTargets.Modes);
+        CoachMark.SetId(StatusBar, TourTargets.StatusBar);
 
         // 機能ツアーのコーチマークは画面全体（メニューも含む）に重ねる
         TourOverlay = new CoachMarkOverlay();
@@ -167,6 +168,7 @@ public sealed class MainWindow : Window
         shell.ManualRequested += (_, _) => OpenManual();
         shell.WelcomeRequested += (_, _) => _ = new WelcomeWindow(shell).ShowDialog<bool>(this);
         shell.TourRequested += (_, _) => _ = RunTourAsync();
+        shell.WhatsNewTourRequested += (_, _) => _ = RunTourAsync(shell.LatestWhatsNewTourSteps);
         shell.ExitRequested += (_, _) => Close();
         shell.PropertyChanged += (_, e) =>
         {
@@ -289,7 +291,10 @@ public sealed class MainWindow : Window
     /// <summary>全画面表示中か</summary>
     internal bool IsInFullScreen => _isFullScreen;
 
-    /// <summary>更新して最初の起動なら、前に見た版から今の版までの変更点を見せる（失敗してもログに残すだけ）。</summary>
+    /// <summary>
+    /// 更新して最初の起動なら、前に見た版から今の版までの変更点を見せ、閉じたらその版で追加・変更された場所を新機能ツアーで案内する
+    /// （失敗してもログに残すだけ）。
+    /// </summary>
     public async Task ShowWhatsNewAsync()
     {
         try
@@ -298,6 +303,12 @@ public sealed class MainWindow : Window
             if (entries.Count > 0)
             {
                 await new ChangelogWindow("新しいバージョンの変更点", entries).ShowDialog<bool>(this);
+            }
+
+            IReadOnlyList<TourStep> tour = _shell.TakeWhatsNewTour();
+            if (tour.Count > 0)
+            {
+                await RunTourAsync(tour);
             }
         }
         catch (Exception ex)
@@ -330,14 +341,15 @@ public sealed class MainWindow : Window
     /// 機能ツアーを始め、終わる（最後まで進む・スキップ）まで待つ。場所ごとにモードを切り替え、画面が描かれてから部品を探して囲む。
     /// すでにツアー中なら、そのツアーが終わるのを待つだけ。
     /// </summary>
-    public Task RunTourAsync()
+    /// <param name="steps">案内する場所（null は機能ツアー全体の <see cref="FeatureTour.Steps"/>。新機能ツアーでは WhatsNewTour.BuildSteps の結果）</param>
+    public Task RunTourAsync(IReadOnlyList<TourStep>? steps = null)
     {
         if (_tourDone is not null)
         {
             return _tourDone.Task;
         }
 
-        var session = new TourSession(FeatureTour.Steps);
+        var session = new TourSession(steps ?? FeatureTour.Steps);
         var done = new TaskCompletionSource();
         _tourDone = done;
         Tour = session;
@@ -654,6 +666,7 @@ public sealed class MainWindow : Window
         // 新規・開く・保存・名前を付けて保存・書き出しは表示中のモードへ渡す（対応していないモードでは押せない）。
         // 見出し（モードごとの名前）と最近使ったファイルは、開いたときに作り直す
         var file = new MenuItem { Header = "ファイル(_F)" };
+        CoachMark.SetId(file, TourTargets.FileMenu);
         FileMenu = file;
         FileMenuItems = new Dictionary<FileCommand, MenuItem>
         {
@@ -715,6 +728,7 @@ public sealed class MainWindow : Window
         menu.Items.Add(ViewMenu);
 
         var tools = new MenuItem { Header = "ツール(_T)" };
+        CoachMark.SetId(tools, TourTargets.ToolsMenu);
         SettingsMenuItem = new MenuItem { Header = "設定(_S)…", Command = _shell.OpenSettingsCommand };
         KeyAssignMenuItem = new MenuItem { Header = "キー割り当て(_K)…", Command = _shell.OpenKeyAssignCommand };
         var phone = new MenuItem { Header = "スマホから取り込み(_P)…" };
@@ -740,6 +754,9 @@ public sealed class MainWindow : Window
         var tour = new MenuItem { Header = "機能ツアー(_T)", Command = _shell.ShowTourCommand };
         ToolTip.SetTip(tour, "画面を切り替えながら、どこで何ができるかを順に案内します");
         help.Items.Add(tour);
+        WhatsNewTourMenuItem = new MenuItem { Header = "この版の新機能ツアー(_V)", Command = _shell.ShowWhatsNewTourCommand };
+        ToolTip.SetTip(WhatsNewTourMenuItem, "この版で追加・変更された場所だけを順に囲んで案内します");
+        help.Items.Add(WhatsNewTourMenuItem);
         help.Items.Add(new Separator());
         help.Items.Add(new MenuItem { Header = "更新履歴(_H)…", Command = _shell.ShowChangelogCommand });
         help.Items.Add(new MenuItem { Header = "更新を確認(_U)", Command = _shell.CheckUpdateCommand });
@@ -1177,6 +1194,9 @@ public sealed class MainWindow : Window
 
     /// <summary>「ヘルプ → 説明書（PDF）」の項目</summary>
     internal MenuItem ManualMenuItem { get; private set; } = null!;
+
+    /// <summary>「ヘルプ → この版の新機能ツアー」の項目</summary>
+    internal MenuItem WhatsNewTourMenuItem { get; private set; } = null!;
 
     /// <summary>
     /// アプリに同梱した説明書（PDF）を OS の既定のアプリ（Mac はプレビュー）で開く。なければリリースのページを案内する（UserManual）。

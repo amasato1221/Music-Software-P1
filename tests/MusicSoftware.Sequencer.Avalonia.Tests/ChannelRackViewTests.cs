@@ -75,7 +75,7 @@ public class ChannelRackViewTests
         Assert.Equal(GhostTrackMode.None, vm.GhostTrackMode);
 
         Assert.Contains(view.GetVisualDescendants().OfType<RadioButton>(), r => Equals(r.Content, "チャンネルラック"));
-        Assert.Contains(view.GetVisualDescendants().OfType<CheckBox>(), c => Equals(c.Content, "下にチャンネルラック"));
+        Assert.Contains(view.GetVisualDescendants().OfType<CheckBox>(), c => Equals(c.Content, "下にラック"));
     });
 
     [Fact]

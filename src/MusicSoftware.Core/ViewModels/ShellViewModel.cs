@@ -5,6 +5,7 @@ using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Layout;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.Shortcuts;
@@ -71,7 +72,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         AppVersion = appVersion;
 
         // キー割り当て。読み込むまでは初期値で動かす
-        ShortcutCatalog = ShortcutCatalog.Create(Modes.Select(m => (m.Id, m.DisplayName)).ToList());
+        ShortcutCatalog = ShortcutCatalog.Create(Modes.Select(m => (m.Id, m.DisplayName)).ToList(), OsInfo.Current);
         _shortcuts = new ShortcutBindings(ShortcutCatalog);
         _router = new ShortcutRouter(_shortcuts);
         MidiShortcuts = new MidiShortcutFilter(() => CurrentModeId, () => _router, id => _dispatcher.Post(() => ExecuteShortcut(id)));

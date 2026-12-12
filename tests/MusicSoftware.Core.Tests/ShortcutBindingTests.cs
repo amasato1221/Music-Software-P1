@@ -1,4 +1,5 @@
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Shortcuts;
 
 namespace MusicSoftware.Core.Tests;
@@ -295,5 +296,18 @@ public class ShortcutBindingTests
     {
         ShortcutCatalog catalog = ShortcutCatalog.Create(Modes.Append((ShortcutCatalog.SamplerScope, "サンプラー")).ToList());
         Assert.Equal("サンプラーのパッド・鍵盤に使います", ShortcutConflicts.FindReserved(new ShortcutBindings(catalog), "App.KeyAssign", new KeyChord("C")));
+    }
+
+    // Issue #123：Mac ではキー割り当て画面で ⌘Q を選ぶと理由が出て、Alt+F4 は使える
+    [Theory]
+    [InlineData("Player.Mute", "Q", true, false, "Mac の「終了」（⌘Q）に使います")]
+    [InlineData("Sequencer.Quantize", "W", true, false, "Mac の「ウィンドウを閉じる」（⌘W）に使います")]
+    [InlineData("App.KeyAssign", "H", true, false, "Mac の「隠す」（⌘H）に使います")]
+    [InlineData("Player.Mute", "F4", false, true, null)]
+    [InlineData("Sequencer.Quantize", "A", false, false, "シーケンサーの鍵盤に使います")]
+    public void 衝突_Macの使えないキー(string commandId, string key, bool ctrl, bool alt, string? expected)
+    {
+        ShortcutCatalog catalog = ShortcutCatalog.Create(Modes, OsKind.MacOS);
+        Assert.Equal(expected, ShortcutConflicts.FindReserved(new ShortcutBindings(catalog), commandId, new KeyChord(key, ctrl, false, alt)));
     }
 }

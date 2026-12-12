@@ -11,10 +11,10 @@ namespace MusicSoftware.Sequencer;
 
 /// <summary>
 /// シーケンサーモードの窓口（IModeModule）。ITrackImportSink も実装しているので、シェルがほかのモードからのトラックの追加先につなぐ。
-/// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。IAutoSaveSource は、保存していない曲の自動保存と復元の窓口。
+/// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。IAutoSaveSource は、保存していない曲の自動保存と復元の窓口。IUnsavedChangesMode は終了時のまとめての保存確認に使う。
 /// IAssetLoadTarget・IAudioImportTarget は、ほかのモードの「送る ▾」・ドラッグで音声ファイルを音声トラックとして受け取る口（Issue #114）。
 /// </summary>
-public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode, IAutoSaveSource
+public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode, IAutoSaveSource, IUnsavedChangesMode
 {
     private readonly ModeContext _context;
     private bool _active;
@@ -185,7 +185,13 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
     public bool HandleKey(KeyInput key) => Sequencer.HandleKey(key);
 
     /// <inheritdoc />
-    public Task<bool> CanCloseAsync() => Task.FromResult(Sequencer.ConfirmDiscard());
+    public Task<bool> CanCloseAsync() => Task.FromResult(Sequencer.ConfirmSaveChanges());
+
+    /// <inheritdoc />
+    public string? UnsavedName => Sequencer.UnsavedName;
+
+    /// <inheritdoc />
+    public Task<bool> SaveChangesAsync() => Task.FromResult(Sequencer.Save());
 
     /// <inheritdoc />
     public void SaveState() => Sequencer.SaveSettings();

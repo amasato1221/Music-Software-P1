@@ -210,7 +210,7 @@ public sealed class AudioEditViewModel : ObservableObject
     /// <summary>ファイルを選んで開く。</summary>
     public async Task OpenAsync()
     {
-        if (IsBusy || !ConfirmDiscard())
+        if (IsBusy || !await ConfirmSaveChangesAsync().ConfigureAwait(true))
         {
             return;
         }
@@ -333,19 +333,19 @@ public sealed class AudioEditViewModel : ObservableObject
         _status.Report("開いたときの音に戻しました");
     }
 
-    /// <summary>編集後の音を WAV で保存する。保存した音を新しい基準にする。</summary>
-    public async Task SaveAsAsync()
+    /// <summary>編集後の音を WAV で保存する。保存した音を新しい基準にする。保存できたら true。</summary>
+    public async Task<bool> SaveAsAsync()
     {
         if (_clip is null || IsBusy)
         {
-            return;
+            return false;
         }
 
         string defaultName = Path.GetFileNameWithoutExtension(_filePath!) + "_編集.wav";
         string? path = _dialogs.SaveFile("編集した音を保存", AudioClipIo.SaveFilter, defaultName);
         if (path is null)
         {
-            return;
+            return false;
         }
 
         Func<AudioClip, AudioClip> render = SelectedPage.CreateRenderer();
@@ -361,7 +361,7 @@ public sealed class AudioEditViewModel : ObservableObject
             "保存できませんでした").ConfigureAwait(true);
         if (saved is null)
         {
-            return;
+            return false;
         }
 
         Stop();
@@ -371,6 +371,7 @@ public sealed class AudioEditViewModel : ObservableObject
         OnPropertyChanged(nameof(FilePath));
         OnPropertyChanged(nameof(FileName));
         _status.Report($"保存しました：{FileName}");
+        return true;
     }
 
     /// <summary>再生位置を動かす（0～1）。試聴中ならその位置から鳴らし直す。</summary>
@@ -432,17 +433,33 @@ public sealed class AudioEditViewModel : ObservableObject
         return true;
     }
 
-    /// <summary>保存していない編集があれば確認する。続けてよければ true。</summary>
-    public bool ConfirmClose() => ConfirmDiscard();
+    /// <summary>保存していない編集の名前（開いているファイル名）。編集がなければ null（終了時のまとめての確認に使う）。</summary>
+    public string? UnsavedName => IsDirty ? Path.GetFileName(_filePath) : null;
+
+    /// <summary>
+    /// 続けてよいか（終了・開くの前）。保存していない編集があれば「保存する／保存しない／キャンセル」を聞く。
+    /// 「保存する」で保存できた、または「保存しない」なら true。キャンセル・保存を取りやめた・失敗したら false。
+    /// </summary>
+    public async Task<bool> ConfirmSaveChangesAsync()
+    {
+        if (UnsavedName is not { } name)
+        {
+            return true;
+        }
+
+        return _dialogs.AskSave("オーディオ編集", UnsavedChangesPrompt.SingleMessage(name)) switch
+        {
+            SaveChoice.Save => await SaveAsAsync().ConfigureAwait(true),
+            SaveChoice.DontSave => true,
+            _ => false,
+        };
+    }
 
     private static string FormatTime(double seconds)
     {
         var t = TimeSpan.FromSeconds(Math.Max(0, seconds));
         return string.Create(CultureInfo.InvariantCulture, $"{(int)t.TotalMinutes}:{t.Seconds:00}.{t.Milliseconds / 100}");
     }
-
-    private bool ConfirmDiscard() =>
-        !IsDirty || _dialogs.Confirm("オーディオ編集", "保存していない編集があります。捨てて続けますか？");
 
     private RelayCommand Command(Action execute, Func<bool> canExecute)
     {

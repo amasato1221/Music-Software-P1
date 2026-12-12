@@ -74,7 +74,7 @@ public sealed class SamplerViewModel : ObservableObject
         ClearPadCommand = new RelayCommand(ClearPad, () => SelectedHasSample && !IsRecording);
         SelectPadCommand = new RelayCommand(p => SelectedPadIndex = Convert.ToInt32(p, System.Globalization.CultureInfo.InvariantCulture), _ => true);
         NewKitCommand = new RelayCommand(NewKit, () => !IsRecording);
-        SaveKitCommand = new RelayCommand(SaveKit, () => !IsRecording);
+        SaveKitCommand = new RelayCommand(() => SaveKit(), () => !IsRecording);
         LoadKitCommand = new RelayCommand(LoadSelectedKit, () => SelectedKitName is not null && !IsRecording);
         DeleteKitCommand = new RelayCommand(DeleteSelectedKit, () => SelectedKitName is not null && !IsRecording);
         OctaveUpCommand = new RelayCommand(() => ChangeOctave(1), () => Octave < SamplerKeyMapper.MaxOctave);
@@ -452,9 +452,45 @@ public sealed class SamplerViewModel : ObservableObject
         Octave = _mapper.Octave,
     };
 
-    /// <summary>終了してよいか。保存していない音があれば確認する。</summary>
-    public bool ConfirmClose() => !IsDirty || !_pads.Any(p => p.Buffer is not null)
-        || _dialogs.Confirm("サンプラー", "保存していないキットの変更があります。保存せずに終了しますか？");
+    /// <summary>
+    /// 保存していないキットの名前（保存するときの名前＝入力中の名前、空なら開いているキットの名前、それもなければ「無題のキット」）。
+    /// 保存していない変更がない・音が1つもないときは null（終了時のまとめての確認に使う）。
+    /// </summary>
+    public string? UnsavedName
+    {
+        get
+        {
+            if (!IsDirty || !_pads.Any(p => p.Buffer is not null))
+            {
+                return null;
+            }
+
+            string typed = KitName.Trim();
+            return typed.Length > 0 ? typed : CurrentKitName ?? "無題のキット";
+        }
+    }
+
+    /// <summary>
+    /// 続けてよいか（終了・新規・開くの前）。保存していない音があれば「保存する／保存しない／キャンセル」を聞く。
+    /// 「保存する」で保存できた、または「保存しない」なら true。キャンセル・保存できなかった（名前がないなど）ら false。
+    /// </summary>
+    public bool ConfirmSaveChanges()
+    {
+        if (UnsavedName is not { } name)
+        {
+            return true;
+        }
+
+        return _dialogs.AskSave("サンプラー", UnsavedChangesPrompt.SingleMessage(name)) switch
+        {
+            SaveChoice.Save => SaveKit(),
+            SaveChoice.DontSave => true,
+            _ => false,
+        };
+    }
+
+    /// <summary>今のキットを、入力中の名前で保存する（終了時のまとめての確認から）。保存できたら true。</summary>
+    public bool SaveCurrentKit() => SaveKit();
 
     /// <summary>録音の入力を受け取る（音声スレッド）。</summary>
     internal void OnInputData(object? sender, AudioInputEventArgs e)
@@ -758,7 +794,7 @@ public sealed class SamplerViewModel : ObservableObject
 
     private void NewKit()
     {
-        if (!ConfirmDiscard())
+        if (!ConfirmSaveChanges())
         {
             return;
         }
@@ -768,25 +804,25 @@ public sealed class SamplerViewModel : ObservableObject
         _status.Report("新しいキットにしました");
     }
 
-    private void SaveKit()
+    private bool SaveKit()
     {
         string name = KitName.Trim();
         if (!KitRepository.IsValidName(name))
         {
             _dialogs.ShowError("キットの保存", $"キットの名前を入力してください（{KitRepository.MaxNameLength} 文字まで。\\ / : * ? \" < > | は使えません）。");
-            return;
+            return false;
         }
 
         bool overwrite = _kits.Exists(name) && !string.Equals(name, CurrentKitName, StringComparison.OrdinalIgnoreCase);
         if (overwrite && !_dialogs.Confirm("キットの保存", $"「{name}」はすでにあります。上書きしますか？"))
         {
-            return;
+            return false;
         }
 
         if (_kits.Save(name, CurrentKit) != KitSaveResult.Saved)
         {
             _dialogs.ShowError("キットの保存", $"「{name}」を保存できませんでした。ログを確認してください。");
-            return;
+            return false;
         }
 
         CurrentKitName = name;
@@ -794,6 +830,7 @@ public sealed class SamplerViewModel : ObservableObject
         RefreshKitNames();
         SelectedKitName = name;
         _status.Report($"キット「{name}」を保存しました（シーケンサーの音色にも出ます）");
+        return true;
     }
 
     private void LoadSelectedKit()
@@ -814,7 +851,7 @@ public sealed class SamplerViewModel : ObservableObject
             return false;
         }
 
-        if (!ConfirmDiscard())
+        if (!ConfirmSaveChanges())
         {
             return false;
         }
@@ -891,9 +928,6 @@ public sealed class SamplerViewModel : ObservableObject
         RefreshKitNames();
         _status.Report($"キット「{name}」を削除しました");
     }
-
-    private bool ConfirmDiscard() => !IsDirty || !_pads.Any(p => p.Buffer is not null)
-        || _dialogs.Confirm("サンプラー", "保存していない変更があります。破棄してよいですか？");
 
     private void ApplyKit(string? name, SamplerKit? kit)
     {

@@ -12,7 +12,7 @@ namespace MusicSoftware.AudioEdit;
 /// オーディオ編集モード本体。試聴用の再生器を共通ミキサーへつなぐ。
 /// IAssetLoadTarget・IAudioImportTarget は、ほかのモードの「送る ▾」・ドラッグで音声ファイルを開く口（Issue #114）。
 /// </summary>
-public sealed class AudioEditModeModule : IModeModule, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode
+public sealed class AudioEditModeModule : IModeModule, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode, IUnsavedChangesMode
 {
     private readonly IDisposable? _output;
     private bool _disposed;
@@ -76,7 +76,13 @@ public sealed class AudioEditModeModule : IModeModule, IAssetLoadTarget, IAudioI
     public bool HandleKey(KeyInput key) => AudioEditViewModel.HandleKey(key);
 
     /// <inheritdoc />
-    public Task<bool> CanCloseAsync() => Task.FromResult(AudioEditViewModel.ConfirmClose());
+    public Task<bool> CanCloseAsync() => AudioEditViewModel.ConfirmSaveChangesAsync();
+
+    /// <inheritdoc />
+    public string? UnsavedName => AudioEditViewModel.UnsavedName;
+
+    /// <inheritdoc />
+    public Task<bool> SaveChangesAsync() => AudioEditViewModel.SaveAsAsync();
 
     /// <inheritdoc />
     public void SaveState()

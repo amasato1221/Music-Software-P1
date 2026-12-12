@@ -84,9 +84,12 @@ public class SequencerModeTests
         var module = new SequencerModule(env.CreateContext());
         Assert.True(module.HandleKey(new KeyInput("Space", true, false, false, false, false)));
         Assert.True(await module.CanCloseAsync());
+        Assert.Null(((IUnsavedChangesMode)module).UnsavedName);
         module.Sequencer.Document.MarkSettingsChanged();
         env.Dialogs.ConfirmResults.Enqueue(false);
         Assert.False(await module.CanCloseAsync());
+        Assert.Equal("無題", module.UnsavedName);
+        Assert.False(await module.SaveChangesAsync()); // 保存先を選ばなかった
         module.SaveState();
         Assert.IsType<SequencerSettings>(env.Settings.Values[ModeIds.Sequencer]);
         module.OnActivated();

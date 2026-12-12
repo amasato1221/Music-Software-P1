@@ -79,9 +79,11 @@ public sealed class PhoneImportServer : IDisposable
         _slots.Dispose();
     }
 
-    private async Task AcceptLoopAsync(TcpListener listener, CancellationToken cancellationToken)
+    internal async Task AcceptLoopAsync(TcpListener listener, CancellationToken cancellationToken)
     {
-        // 止めると AcceptTcpClientAsync が例外で終わるので、そこでループを抜ける
+        // 止めると AcceptTcpClientAsync が例外で終わるので、そこでループを抜ける。
+        // 接続を閉じて次の待ち受けに戻る間に止められると、止まったリスナーで待ち受けを始めて
+        // InvalidOperationException（Not listening）になるので、それも終わりとして扱う。
         while (true)
         {
             TcpClient client;
@@ -89,7 +91,7 @@ public sealed class PhoneImportServer : IDisposable
             {
                 client = await listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException)
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException or InvalidOperationException)
             {
                 return;
             }

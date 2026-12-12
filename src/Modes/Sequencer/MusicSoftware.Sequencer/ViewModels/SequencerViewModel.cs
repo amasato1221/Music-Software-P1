@@ -139,6 +139,8 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         OpenCommand = new RelayCommand(() => Open());
         SaveCommand = new RelayCommand(() => Save());
         SaveAsCommand = new RelayCommand(() => SaveAs());
+        CollectAndSaveCommand = new RelayCommand(() => CollectAndSave());
+        RelinkFilesCommand = new RelayCommand(() => RelinkFiles());
         ImportMidiCommand = new RelayCommand(() => ImportMidi());
         ExportMidiCommand = new RelayCommand(() => ExportMidi());
         ExportAudioCommand = new RelayCommand(() => _ = ExportAudioAsync(), () => !IsExporting);
@@ -400,6 +402,11 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// 書き出しダイアログを開く処理（画面側が入れる）。OK なら true。null ならダイアログを出さず書き出さない。
     /// </summary>
     public Func<ExportDialogViewModel, bool>? ExportDialogHandler { get; set; }
+
+    /// <summary>
+    /// 「ファイルの探し直し」画面（D-12）を開く処理（画面側が入れる）。反映なら true。null なら画面を出さない。
+    /// </summary>
+    public Func<ClipRelinkViewModel, bool>? RelinkDialogHandler { get; set; }
 
     /// <summary>ディザの乱数の種（テスト用。null なら毎回変わる）</summary>
     internal int? DitherSeed { get; set; }
@@ -869,6 +876,12 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>名前を付けて保存</summary>
     public RelayCommand SaveAsCommand { get; }
 
+    /// <summary>素材をまとめて保存（Issue #109）</summary>
+    public RelayCommand CollectAndSaveCommand { get; }
+
+    /// <summary>ファイルの探し直し（Issue #109）</summary>
+    public RelayCommand RelinkFilesCommand { get; }
+
     /// <summary>MIDI 読み込み</summary>
     public RelayCommand ImportMidiCommand { get; }
 
@@ -1056,12 +1069,107 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         return false;
     }
 
-    private bool LoadProjectFile(string path) =>
-        TryFile("プロジェクトを開けませんでした。", path, () =>
+    private bool LoadProjectFile(string path)
+    {
+        ClipLocateResult? located = null;
+        bool opened = TryFile("プロジェクトを開けませんでした。", path, () =>
         {
-            Document.Load(ProjectSerializer.Load(path), path);
+            // 別の PC・Mac から持ってきた曲でも音声ファイルを見つけられるよう、読み込んだ直後に探す（Issue #109）
+            SequencerProject project = ProjectSerializer.Load(path);
+            located = ClipFileLocator.LocateAll(project, path);
+            Document.Load(project, path);
             _context.Status.Report($"開きました：{Path.GetFileName(path)}");
         });
+        if (opened && located!.Missing.Count > 0)
+        {
+            ShowRelinkDialog(located.Missing);
+        }
+
+        return opened;
+    }
+
+    /// <summary>
+    /// 素材をまとめて保存する（Issue #109）。音声クリップのファイルを曲ファイルの隣の「曲名_素材」フォルダへコピーしてから保存する。
+    /// 未保存なら先に保存先を選ばせる。コピーできなかったファイルは知らせ、そのクリップは元の場所のまま保存する。
+    /// </summary>
+    /// <returns>保存できたら true</returns>
+    public bool CollectAndSave()
+    {
+        string? path = Document.FilePath ?? _context.Dialogs.SaveFile("素材をまとめて保存", ProjectFilter, DefaultFileName(ProjectSerializer.Extension));
+        if (path is null)
+        {
+            return false;
+        }
+
+        ClipCollectResult result = ClipAssetCollector.Collect(Document.Project, path);
+        if (result.Copied > 0)
+        {
+            Document.MarkSettingsChanged();
+        }
+
+        if (!SaveTo(path))
+        {
+            return false;
+        }
+
+        _context.Status.Report($"素材をまとめて保存しました：{result.Copied} 個のファイルを「{Path.GetFileName(result.Folder)}」へコピー");
+        if (result.Failed.Count > 0)
+        {
+            _context.Dialogs.ShowError(DialogTitle, "次のファイルはコピーできませんでした（見つからない・読めない）。曲ファイルには元の場所のまま保存しました。\n" + string.Join("\n", result.Failed));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// ファイルの探し直し（Issue #109）。見つからない音声ファイルを探し直し、それでもないものは「ファイルの探し直し」画面を出す。
+    /// </summary>
+    /// <returns>場所を直したクリップがあれば true</returns>
+    public bool RelinkFiles()
+    {
+        ClipLocateResult located = ClipFileLocator.LocateAll(Document.Project, Document.FilePath);
+        if (located.Relocated > 0)
+        {
+            RefreshClipDurations();
+            Document.MarkSettingsChanged();
+        }
+
+        if (located.Missing.Count == 0)
+        {
+            _context.Status.Report(located.Relocated > 0 ? $"{located.Relocated} 個の音声クリップの場所を直しました。" : "見つからない音声ファイルはありません。");
+            return located.Relocated > 0;
+        }
+
+        return ShowRelinkDialog(located.Missing) || located.Relocated > 0;
+    }
+
+    private bool ShowRelinkDialog(IReadOnlyList<string> missing)
+    {
+        if (RelinkDialogHandler is null)
+        {
+            return false;
+        }
+
+        var dialog = new ClipRelinkViewModel(
+            Document.Project,
+            missing,
+            item => _context.Dialogs.OpenFiles($"「{item.FileName}」の場所を指定", AudioClips.Decoder.DialogFilter, false).FirstOrDefault());
+        if (!RelinkDialogHandler(dialog))
+        {
+            return false;
+        }
+
+        int changed = dialog.Apply();
+        if (changed == 0)
+        {
+            return false;
+        }
+
+        RefreshClipDurations();
+        Document.MarkSettingsChanged();
+        _context.Status.Report($"{changed} 個の音声クリップの場所を直しました。");
+        return true;
+    }
 
     /// <summary>
     /// サンプル曲（<see cref="SampleSong"/>）を「無題」として開く（ようこそ画面から）。
@@ -2390,6 +2498,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         return TryFile("保存できませんでした。", path, () =>
         {
             CapturePluginStates();
+            ClipFileLocator.UpdateRelativePaths(Document.Project, path);
             ProjectSerializer.Save(Document.Project, path);
             Document.MarkSaved(path);
             _context.Status.Report($"保存しました：{Path.GetFileName(path)}");

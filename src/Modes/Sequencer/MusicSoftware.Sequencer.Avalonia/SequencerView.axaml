@@ -78,6 +78,9 @@
                   <MenuItem Header="開く…" Command="{Binding OpenCommand}" ToolTip.Tip="プロジェクト（.msproj）を開く" />
                   <MenuItem Header="保存" Command="{Binding SaveCommand}" InputGesture="Ctrl+S" ToolTip.Tip="上書き保存" />
                   <MenuItem Header="名前を付けて保存…" Command="{Binding SaveAsCommand}" />
+                  <MenuItem Header="素材をまとめて保存…" Command="{Binding CollectAndSaveCommand}"
+                            ToolTip.Tip="音声トラックのファイルを曲ファイルの隣の「曲名_素材」フォルダへコピーして保存する（フォルダごと渡せば別の PC・Mac でも鳴る）" />
+                  <MenuItem Header="ファイルの探し直し…" Command="{Binding RelinkFilesCommand}" ToolTip.Tip="見つからない音声ファイルの場所を指定し直す" />
                   <Separator />
                   <MenuItem Header="MIDI 読み込み…" Command="{Binding ImportMidiCommand}" ToolTip.Tip="標準 MIDI ファイル（.mid）を読み込む" />
                   <MenuItem Header="MIDI 書き出し…" Command="{Binding ExportMidiCommand}" ToolTip.Tip="標準 MIDI ファイル（Type 1）に書き出す" />

@@ -47,6 +47,13 @@ public sealed class AudioClipRegion
     /// <summary>音声ファイルの場所（絶対パス。ファイルはコピーせず、そのまま参照する）</summary>
     public string FilePath { get; set; } = "";
 
+    /// <summary>
+    /// 曲ファイル（.msproj）のフォルダから見た音声ファイルの場所（区切りは「/」）。保存のときに求め直す。
+    /// 別の PC・Mac へ曲ファイルを移したとき、絶対パスで見つからなければこれで探す（<see cref="AudioTracks.ClipFileLocator"/>）。
+    /// 未保存・別のドライブなど、相対で表せないときは null
+    /// </summary>
+    public string? RelativePath { get; set; }
+
     /// <summary>表示名</summary>
     public string Name { get; set; } = "";
 
@@ -91,7 +98,7 @@ public sealed class AudioClipRegion
     public static double DbToLinear(double db) => Math.Pow(10, db / 20);
 
     /// <summary>複製する。</summary>
-    public AudioClipRegion Clone() => new(FilePath, StartTick, DurationSeconds, Name) { State = State };
+    public AudioClipRegion Clone() => new(FilePath, StartTick, DurationSeconds, Name) { State = State, RelativePath = RelativePath };
 
     /// <summary>
     /// 読み込んだ値を直す。数でない・負の値は 0、音量は範囲に収め、フェードは長さに収める（長さが 0＝分からないときはフェードを直さない）。

@@ -1030,7 +1030,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     public bool OpenFile(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        return ConfirmDiscard() && LoadProjectFile(path);
+        return ConfirmSaveChanges() && LoadProjectFile(path);
     }
 
     /// <summary>

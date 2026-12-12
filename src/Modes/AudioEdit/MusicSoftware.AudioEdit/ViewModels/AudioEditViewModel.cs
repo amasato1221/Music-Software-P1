@@ -231,13 +231,35 @@ public sealed class AudioEditViewModel : ObservableObject
     public bool BeginOpenFile(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        if (IsBusy || !ConfirmDiscard())
+        if (IsBusy)
         {
             return false;
         }
 
-        _ = OpenFileAsync(path);
-        return true;
+        // 保存していない編集があれば「保存する／保存しない／キャンセル」を聞く（ConfirmSaveChangesAsync と同じ聞き方）
+        SaveChoice choice = UnsavedName is { } name
+            ? _dialogs.AskSave("オーディオ編集", UnsavedChangesPrompt.SingleMessage(name))
+            : SaveChoice.DontSave;
+        switch (choice)
+        {
+            case SaveChoice.Save:
+                _ = SaveThenOpenAsync(path);
+                return true;
+            case SaveChoice.DontSave:
+                _ = OpenFileAsync(path);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>保存してから開く。保存を取りやめた・失敗したときは開かない。</summary>
+    private async Task SaveThenOpenAsync(string path)
+    {
+        if (await SaveAsAsync().ConfigureAwait(true))
+        {
+            await OpenFileAsync(path).ConfigureAwait(true);
+        }
     }
 
     /// <summary>
@@ -254,7 +276,7 @@ public sealed class AudioEditViewModel : ObservableObject
             return;
         }
 
-        if (IsBusy || !ConfirmDiscard())
+        if (IsBusy || !await ConfirmSaveChangesAsync().ConfigureAwait(true))
         {
             return;
         }

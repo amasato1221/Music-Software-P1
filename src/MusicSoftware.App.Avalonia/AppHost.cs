@@ -107,7 +107,11 @@ internal sealed class AppHost : IDisposable
         IAudioOutputDevice audioOutput = platform.AudioOutput;
         try
         {
-            audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs);
+            audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs, appSettings.OutputMode);
+            if (AudioLatencyText.FallbackMessage(appSettings.OutputMode, audioOutput.IsExclusive) is string fallback)
+            {
+                bridge.Report(fallback);
+            }
         }
         catch (Exception ex)
         {

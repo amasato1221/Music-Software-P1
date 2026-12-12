@@ -34,8 +34,10 @@
                     <CheckBox Content="クリック" IsChecked="{Binding ClickEnabled}" VerticalAlignment="Center" Margin="0,0,10,0"
                               ToolTip.Tip="ループ中もメトロノームを鳴らす（カウントインは常に鳴ります）" />
                     <TextBlock Text="遅れ補正" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <CheckBox Content="自動＋" IsChecked="{Binding AutoLatency}" VerticalAlignment="Center" Margin="0,0,4,0"
+                              ToolTip.Tip="出力の遅れと入力の遅れを測って、自動で録音の位置をそろえます。右の欄はさらに足す手動の調整です" />
                     <TextBox Width="48" Text="{Binding LatencyMs, UpdateSourceTrigger=LostFocus}" VerticalContentAlignment="Center"
-                             ToolTip.Tip="録音がクリックより遅れて聞こえるときに増やします（0～500ミリ秒）" />
+                             ToolTip.Tip="手動の調整。自動で補正しても録音がクリックより遅れて聞こえるときに増やします（0～500ミリ秒）" />
                     <TextBlock Text="ms" VerticalAlignment="Center" Margin="2,0,10,0" />
                 </WrapPanel>
                 <WrapPanel Margin="0,6,0,0" IsEnabled="{Binding CanEditSettings}">

@@ -15,6 +15,9 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <TextBlock Text="出力デバイス" VerticalAlignment="Center" />
                 <ComboBox Grid.Column="1" ItemsSource="{Binding OutputDevices}" SelectedItem="{Binding SelectedOutput}" Margin="0,2" />
@@ -22,6 +25,17 @@
                 <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding BufferChoices}" SelectedItem="{Binding BufferMs}" Margin="0,2" />
                 <TextBlock Grid.Row="2" Grid.Column="1" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0,4,0,0"
                            Text="小さいほど遅れが少なくなりますが、音が途切れやすくなります。途切れる場合は大きくしてください。" />
+                <TextBlock Grid.Row="3" Text="出力の方式" VerticalAlignment="Center" Margin="0,6,0,0"
+                           Visibility="{Binding IsOutputModeSupported, Converter={StaticResource BoolToVisibility}}" />
+                <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding OutputModes}" SelectedItem="{Binding OutputMode}" Margin="0,6,0,2"
+                          Visibility="{Binding IsOutputModeSupported, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Visibility="{Binding IsOutputModeSupported, Converter={StaticResource BoolToVisibility}}"
+                           Text="低遅延（排他モード）にすると、ギターを弾いてから音が出るまでの遅れが小さくなります。使っている間は、ほかのアプリ（ブラウザや動画など）の音が出なくなります。開けないときは標準に戻して鳴らします。" />
+                <TextBlock Grid.Row="5" Text="今の遅れ" VerticalAlignment="Top" Margin="0,6,0,0"
+                           Visibility="{Binding HasLatencyText, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock Grid.Row="5" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding LatencyText}"
+                           Visibility="{Binding HasLatencyText, Converter={StaticResource BoolToVisibility}}" />
             </Grid>
         </GroupBox>
         <GroupBox Header="表示" Padding="8" Margin="0,8,0,0">

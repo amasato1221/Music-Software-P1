@@ -664,7 +664,12 @@ public partial class MainWindow : Window
             _services.Logger.Warn("デバイスの一覧を取得できませんでした", ex);
         }
 
-        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi);
+        double? inputLatency = _services.AudioInput.IsRunning ? _services.AudioInput.Latency.TotalMilliseconds : null;
+        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi)
+        {
+            IsOutputModeSupported = _services.AudioOutput.SupportsExclusiveMode,
+            LatencyText = AudioLatencyText.Describe(_services.AudioOutput.Latency.TotalMilliseconds, inputLatency, _services.AudioOutput.IsExclusive),
+        };
         if (new SettingsWindow(vm) { Owner = this }.ShowDialog() != true)
         {
             return;
@@ -675,7 +680,11 @@ public partial class MainWindow : Window
         {
             try
             {
-                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs);
+                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs, updated.OutputMode);
+                if (AudioLatencyText.FallbackMessage(updated.OutputMode, _services.AudioOutput.IsExclusive) is string fallback)
+                {
+                    MessageBox.Show(this, fallback, "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
             catch (Exception ex)
             {
@@ -734,7 +743,11 @@ public partial class MainWindow : Window
         _shell.ChangeOutputDevice(deviceId);
         try
         {
-            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs);
+            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs, _shell.AppSettings.OutputMode);
+            if (AudioLatencyText.FallbackMessage(_shell.AppSettings.OutputMode, _services.AudioOutput.IsExclusive) is string fallback)
+            {
+                _shell.Report(fallback);
+            }
         }
         catch (Exception ex)
         {

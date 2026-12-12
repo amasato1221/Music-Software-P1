@@ -430,6 +430,9 @@ public sealed class FakeAudioInput : IAudioInput
 
     public WaveFormat? CurrentFormat { get; set; }
 
+    /// <summary>入力の遅れ（既定 0）</summary>
+    public TimeSpan Latency { get; set; }
+
     public IReadOnlyList<AudioDeviceInfo> GetDevices() => DevicesError is null ? Devices : throw DevicesError;
 
     public void Start(string? deviceId, WaveFormat requestedFormat)

@@ -187,6 +187,10 @@
                 <ComboBox ItemsSource="{Binding Inversions}" DisplayMemberBinding="{ReflectionBinding Value}"
                           SelectedValueBinding="{ReflectionBinding Key}" SelectedValue="{Binding Inversion}" Width="110" Margin="4,2" />
                 <TextBlock Text="{Binding ChordError}" Classes="error" Margin="2,0,8,0" TextWrapping="Wrap" />
+                <TextBlock Text="定番の進行" />
+                <ComboBox x:Name="ProgressionPresetBox" ItemsSource="{Binding ProgressionPresets}" SelectedItem="{Binding SelectedProgressionPreset}"
+                          Width="200" Margin="0,2" VerticalAlignment="Center" AutomationProperties.Name="定番の進行"
+                          ToolTip.Tip="一覧から選ぶと、今のキーに合わせたコード名が「コード進行」に入る（マイナー系のスケールでは平行調で置く）。そのあと「入力」やコードトラックの「コード進行から作る」で使う" />
                 <TextBlock Text="コード進行" />
                 <TextBox Text="{Binding ProgressionText}" Width="180"
                          ToolTip.Tip="「|」で小節を区切る。1小節に2つ書くと半分ずつ。- は休み、% は前のコード。再生位置の小節から入力" />

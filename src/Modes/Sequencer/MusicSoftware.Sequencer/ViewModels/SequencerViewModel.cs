@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Text.Json;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Effects;
@@ -73,6 +74,8 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     private volatile ISynthesizer? _inputSynth;
     private string _chordText = "C";
     private string _progressionText = "C | Am | F | G7";
+    private ProgressionPreset? _selectedProgressionPreset;
+    private bool _fillingPreset;
     private string? _progressionError;
     private string _noteNumberText = "60 62 64 65 67";
     private string? _noteNumberError;
@@ -164,6 +167,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         RemoveTrackCommand = new RelayCommand(() => RemoveTrack(), () => Document.Project.Tracks.Count > 1);
         AddAudioTrackCommand = new RelayCommand(() => AddAudioTrackFromFiles(), () => Document.Project.Tracks.Count < SequencerProject.MaxTracks);
         InputProgressionCommand = new RelayCommand(() => InputProgression());
+        PropertyChanged += OnOwnPropertyChanged;
         // 一覧の行のボタンから引数付きで呼ぶ。引数が届く前に実行可否を聞かれても無効にならないよう、可否は判定しない
         OpenInstrumentEditorCommand = new RelayCommand(p => OpenInstrumentEditor(p as TrackViewModel), null);
         InputNoteNumbersCommand = new RelayCommand(() => InputNoteNumbers());
@@ -564,8 +568,35 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         get => _progressionText;
         set
         {
-            _progressionText = value ?? string.Empty;
+            string text = value ?? string.Empty;
+            if (!_fillingPreset && _selectedProgressionPreset is not null && text != _progressionText)
+            {
+                // 手で書き換えたら定番の進行の選択を外す（キーを変えても入れ直さない。同じ進行を選び直せるようにする）
+                _selectedProgressionPreset = null;
+                OnPropertyChanged(nameof(SelectedProgressionPreset));
+            }
+
+            _progressionText = text;
             OnPropertyChanged();
+        }
+    }
+
+    /// <summary>選べる定番のコード進行</summary>
+    public IReadOnlyList<ProgressionPreset> ProgressionPresets => MusicSoftware.Sequencer.Harmony.ProgressionPresets.All;
+
+    /// <summary>
+    /// 選んだ定番のコード進行。選ぶと今のキーに移調して <see cref="ProgressionText"/> に入れる。
+    /// 選んだまま（文字を書き換えずに）キーやスケールを変えると、新しいキーで入れ直す。
+    /// </summary>
+    public ProgressionPreset? SelectedProgressionPreset
+    {
+        get => _selectedProgressionPreset;
+        set
+        {
+            if (SetProperty(ref _selectedProgressionPreset, value))
+            {
+                FillProgressionPreset();
+            }
         }
     }
 
@@ -2413,6 +2444,35 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         else if (value.Preset is not null)
         {
             synth.LoadPreset(value.Preset);
+        }
+    }
+
+    /// <summary>選んでいる定番の進行を、今のキーとスケールで <see cref="ProgressionText"/> に入れる。</summary>
+    private void FillProgressionPreset()
+    {
+        if (_selectedProgressionPreset is not { } preset)
+        {
+            return;
+        }
+
+        _fillingPreset = true;
+        try
+        {
+            ProgressionText = preset.ToText(Document.Project.KeyRoot, SelectedScale);
+        }
+        finally
+        {
+            _fillingPreset = false;
+        }
+
+        ProgressionError = null;
+    }
+
+    private void OnOwnPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(KeyRoot) or nameof(SelectedScale))
+        {
+            FillProgressionPreset();
         }
     }
 

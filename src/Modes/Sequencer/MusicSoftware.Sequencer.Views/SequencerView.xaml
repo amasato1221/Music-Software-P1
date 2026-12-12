@@ -95,7 +95,7 @@
                 <Button Style="{StaticResource Theme.TransportButton}" Content="▶ / ⏸" AutomationProperties.Name="再生・停止" Command="{Binding PlayCommand}" ToolTip="再生・停止（Space）" />
                 <Button Style="{StaticResource Theme.TransportButton}" Content="⏹" AutomationProperties.Name="停止" Command="{Binding StopCommand}" ToolTip="停止" />
                 <ToggleButton Style="{StaticResource Theme.RecordToggle}" Content="⏺ 録音" IsChecked="{Binding IsRecording, Mode=OneWay}"
-                              Command="{Binding RecordCommand}" ToolTip="選択中のトラックへ録音（MIDI キーボード／PC キーボード）" />
+                              Command="{Binding RecordCommand}" ToolTip="選択中のトラックへ録音（MIDI キーボード／PC キーボード）。録音待ち（⏺）の音声トラックがあれば、曲を再生しながら入力の音を録る（入力の設定は右の入力補助パネル）" />
                 <!-- 再生位置（液晶風の表示） -->
                 <Border Style="{StaticResource Theme.Lcd}">
                     <TextBlock Text="{Binding PositionText}" Style="{StaticResource Theme.LcdText}" />
@@ -244,6 +244,23 @@
                     </WrapPanel>
                 </StackPanel>
             </Expander>
+            <!-- 音声トラックへの録音の入力（Issue #115）。録音待ち（⏺）の音声トラックへ録るときに使う -->
+            <Expander x:Name="AudioRecordingSection" Header="音声の録音（入力）" IsExpanded="True" Margin="0,4,0,4">
+                <WrapPanel x:Name="AudioRecordingBar" DataContext="{Binding AudioRecording}">
+                    <TextBlock Text="入力" VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" Width="200" VerticalAlignment="Center"
+                              ToolTip="録音待ちの音声トラックへ録るときの入力デバイス" />
+                    <CheckBox Content="ステレオ" IsChecked="{Binding Stereo}" VerticalAlignment="Center" Margin="0,4,8,0"
+                              ToolTip="オフはモノラル（歌・ギター1本向け）" />
+                    <TextBlock Text="遅れ補正" VerticalAlignment="Center" Margin="0,4,2,0" />
+                    <TextBox Text="{Binding LatencyMs, UpdateSourceTrigger=LostFocus}" Width="40" VerticalAlignment="Center" Margin="0,4,0,0"
+                             ToolTip="録った音を前へずらすミリ秒（0～500）。伴奏より遅れて録れるときに増やす" />
+                    <TextBlock Text="ms" VerticalAlignment="Center" Margin="2,4,0,0" />
+                    <TextBlock Text="レベル" VerticalAlignment="Center" Margin="0,4,4,0" />
+                    <ProgressBar Value="{Binding InputLevel, Mode=OneWay}" Minimum="0" Maximum="1" Width="200" Height="8" VerticalAlignment="Center" Margin="0,4,0,0"
+                                 ToolTip="入力の大きさ（録音中だけ動く）" />
+                </WrapPanel>
+            </Expander>
             </StackPanel>
             </ScrollViewer>
             </Border>
@@ -311,6 +328,9 @@
                                                     Command="{Binding DataContext.OpenInstrumentEditorCommand, ElementName=Root}" CommandParameter="{Binding}"
                                                     Visibility="{Binding UsesVst3, Converter={StaticResource BoolToVisibility}}"
                                                     ToolTip="VST3 楽器の画面を開く" />
+                                            <ToggleButton DockPanel.Dock="Right" Content="⏺" Style="{StaticResource Theme.MuteToggle}" IsChecked="{Binding IsArmed}" Margin="0,0,2,0"
+                                                          Visibility="{Binding IsAudio, Converter={StaticResource BoolToVisibility}}"
+                                                          ToolTip="録音待ち（⏺ 録音で、曲を再生しながらこのトラックへ入力の音を録る）" />
                                             <TextBlock DockPanel.Dock="Left" Text="♪" Margin="0,0,3,0" ToolTip="音声トラック"
                                                        Visibility="{Binding IsAudio, Converter={StaticResource BoolToVisibility}}" />
                                             <TextBlock Text="{Binding Name}" Margin="0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />

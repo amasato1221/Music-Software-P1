@@ -170,6 +170,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         ApplyLengthCommand = new RelayCommand(() => Score.ApplyInputDurationToSelection());
         AddSoundFileRowsCommand = new RelayCommand(() => AddSoundFileRows());
         Accompaniment = new AccompanimentViewModel(Document, m => _context.Status.Report(m), () => PositionTick, () => ProgressionText);
+        AudioRecording = new AudioRecordingViewModel(context, _settings, Document, Clock, () => Player.PositionTick, () => AudioClips, StopTransport);
 
         _sourceHandle = context.AudioOutput.AddSource(Player, "シーケンサー");
         OnProjectReplaced();
@@ -181,6 +182,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>音声トラックの打ち込み欄（クリップの選択・移動・削除）</summary>
     public AudioClipEditor AudioClipEditor { get; }
+
+    /// <summary>音声トラックへの直接録音（録音待ち・入力デバイス・遅れの補正。Issue #115）</summary>
+    public AudioRecordingViewModel AudioRecording { get; }
 
     /// <summary>
     /// 音声クリップのファイルを読む部品。画面側が MP3 なども読めるものに差し替える（差し替えると再生データを作り直す）。
@@ -1740,7 +1744,15 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     public void StopTransport()
     {
         FinishAutomationRecording();
-        if (IsRecording)
+        if (AudioRecording.IsRecording)
+        {
+            // 音声の録音：再生を止めてから閉じ、録った音を録り始めた位置に置く
+            Player.Stop();
+            IsRecording = false;
+            Player.StopAtEnd = true;
+            AudioRecording.Finish();
+        }
+        else if (IsRecording)
         {
             IReadOnlyList<NoteEvent> notes = Recorder.Stop(Player.PositionTick);
             IsRecording = false;
@@ -1775,6 +1787,12 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (AudioRecording.ArmedTrack is not null)
+        {
+            StartAudioRecording();
+            return;
+        }
+
         if (NoteTrackOrReport() is null)
         {
             return;
@@ -1793,11 +1811,39 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         RefreshPosition();
     }
 
+    /// <summary>
+    /// 録音待ちの音声トラックへ、曲を再生しながら入力の音を録る（Issue #115）。
+    /// ループがオンならループ範囲の始めから終わりまでを1回録って自動で止まる。オフなら再生位置から、止めるまで録る。
+    /// カウントインがオンなら1小節前からメトロノームを鳴らす。
+    /// </summary>
+    private void StartAudioRecording()
+    {
+        if (IsPlaying)
+        {
+            Player.Stop();
+        }
+
+        LoopRange loop = Document.Project.Loop;
+        long start = loop.IsActive ? loop.StartTick : Math.Max(0, PositionTick);
+        if (!AudioRecording.Start(start, loop.IsActive ? loop.EndTick : null))
+        {
+            RefreshPosition();
+            return;
+        }
+
+        MasteringPreview.OnPlaybackStarting();
+        Player.StopAtEnd = false;
+        Player.Start(start, CountInEnabled ? Clock.TicksPerBar : 0);
+        IsRecording = true;
+        RefreshPosition();
+    }
+
     /// <summary>再生位置などを画面へ反映する（画面のタイマーから定期的に呼ぶ）。</summary>
     public void RefreshPosition()
     {
         PositionTick = Player.PositionTick;
         IsPlaying = Player.IsPlaying;
+        AudioRecording.RefreshLevel();
 
         // 最後まで再生して自動で止まったときも、記録した動きを書き込む
         if (!Player.IsPlaying)
@@ -1909,6 +1955,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         _exportCancel?.Cancel();
+        AudioRecording.Dispose();
         MasteringPreview.Dispose();
         Player.Stop();
         _sourceHandle.Dispose();
@@ -2273,6 +2320,8 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     private void OnProjectReplaced()
     {
+        // 曲を開き直したときは、録った音は保存だけしてトラックには置かない
+        AudioRecording.Finish(keep: false);
         if (IsRecording)
         {
             Recorder.Stop(0);
@@ -2434,6 +2483,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             }
         }
 
+        AudioRecording.AttachRows(Tracks);
         SyncSelectedTrack();
     }
 

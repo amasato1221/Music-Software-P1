@@ -157,3 +157,30 @@ public sealed class SplitClipCommand : IEditCommand
         _clip.State = _before;
     }
 }
+
+/// <summary>音声クリップを置く操作（録音した音など）。元に戻すとクリップを外す（ファイルは消さない）。</summary>
+public sealed class AddClipCommand : IEditCommand
+{
+    private readonly SequencerTrack _track;
+    private readonly AudioClipRegion _clip;
+
+    /// <summary>作成する。</summary>
+    /// <param name="track">置く音声トラック</param>
+    /// <param name="clip">置くクリップ</param>
+    /// <param name="name">操作の名前（元に戻すの表示）</param>
+    public AddClipCommand(SequencerTrack track, AudioClipRegion clip, string name = "音声クリップの追加")
+    {
+        _track = track ?? throw new ArgumentNullException(nameof(track));
+        _clip = clip ?? throw new ArgumentNullException(nameof(clip));
+        Name = name;
+    }
+
+    /// <inheritdoc />
+    public string Name { get; }
+
+    /// <inheritdoc />
+    public void Execute() => _track.Clips.Add(_clip);
+
+    /// <inheritdoc />
+    public void Undo() => _track.Clips.Remove(_clip);
+}

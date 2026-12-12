@@ -925,7 +925,7 @@ public sealed class SequencerViewModelTests : IDisposable
         Assert.Equal(2, Vm.Document.SelectedTrack!.Notes.Count);
         Assert.True(Vm.HandleKey(Key("X", ctrl: true)));
         Assert.Single(Vm.Document.SelectedTrack!.Notes);
-        Assert.True(Vm.HandleKey(Key("S", ctrl: true)));
+        Assert.False(Vm.HandleKey(Key("S", ctrl: true)));   // 保存はシェルのファイルメニュー（Ctrl+S）から SequencerModule を通して行う
         Assert.False(Vm.HandleKey(Key("Q", ctrl: true)));
         Assert.False(Vm.HandleKey(Key("Z", down: false, ctrl: true)));
     }

@@ -9,6 +9,7 @@ using AvalonDock;
 using AvalonDock.Controls;
 using AvalonDock.Layout;
 using MusicSoftware.App.Docking;
+using MusicSoftware.Core.Files;
 using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Settings;
@@ -384,6 +385,48 @@ public partial class MainWindow : Window
         KeyAssignMenuItem.InputGestureText = _shell.KeyTextOf("App.KeyAssign");
         UndoMenuItem.InputGestureText = _shell.KeyTextOf("Edit.Undo");
         RedoMenuItem.InputGestureText = _shell.KeyTextOf("Edit.Redo");
+        FileNewMenuItem.InputGestureText = _shell.KeyTextOf("File.New");
+        FileOpenMenuItem.InputGestureText = _shell.KeyTextOf("File.Open");
+        FileSaveMenuItem.InputGestureText = _shell.KeyTextOf("File.Save");
+        FileSaveAsMenuItem.InputGestureText = _shell.KeyTextOf("File.SaveAs");
+        FileExportMenuItem.InputGestureText = _shell.KeyTextOf("File.Export");
+    }
+
+    /// <summary>
+    /// 「ファイル」メニューを開いたときに、表示中のモードに合わせて見出しと押せるかを直し、最近使ったファイルを作り直す。
+    /// </summary>
+    private void OnFileMenuOpened(object sender, RoutedEventArgs e)
+    {
+        // 「最近使ったファイル」を開いたときもここへ届く（イベントが親へ伝わる）ので、ファイルメニュー自身のときだけ作り直す
+        if (!ReferenceEquals(e.OriginalSource, sender))
+        {
+            return;
+        }
+
+        FileNewMenuItem.Header = _shell.FileCommandText(FileCommand.New);
+        FileOpenMenuItem.Header = _shell.FileCommandText(FileCommand.Open);
+        FileSaveMenuItem.Header = _shell.FileCommandText(FileCommand.Save);
+        FileSaveAsMenuItem.Header = _shell.FileCommandText(FileCommand.SaveAs);
+        FileExportMenuItem.Header = _shell.FileCommandText(FileCommand.Export);
+        _shell.RefreshFileCommands();
+
+        RecentFilesMenu.Items.Clear();
+        IReadOnlyList<RecentFile> files = _shell.RecentFiles;
+        for (int i = 0; i < files.Count; i++)
+        {
+            RecentFile file = files[i];
+            var item = new MenuItem { Header = _shell.RecentFileHeader(i), ToolTip = file.Path };
+            item.Click += (_, _) => _shell.OpenRecentFile(file);
+            RecentFilesMenu.Items.Add(item);
+        }
+
+        if (files.Count > 0)
+        {
+            RecentFilesMenu.Items.Add(new Separator());
+        }
+
+        RecentFilesMenu.Items.Add(new MenuItem { Header = "一覧を消去(_C)", Command = _shell.ClearRecentFilesCommand });
+        RecentFilesMenu.IsEnabled = files.Count > 0;
     }
 
     private void OpenKeyAssign()

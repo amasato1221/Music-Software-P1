@@ -17,7 +17,7 @@ namespace MusicSoftware.Core.ViewModels;
 /// メイン画面（シェル）の状態と操作。タブによるモード切替、キー入力の振り分け、
 /// ステータスバー、自動更新の表示、終了処理を受け持つ。
 /// </summary>
-public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNavigator
+public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, IModeNavigator
 {
     /// <summary>ステータスメッセージを表示しておく時間</summary>
     public static readonly TimeSpan StatusDuration = TimeSpan.FromSeconds(5);
@@ -110,6 +110,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         StopAllSoundCommand = new RelayCommand(() => StopAllSound());
         ShowSoundingModeCommand = new RelayCommand(() => ShowSoundingMode(), () => HasSoundingMode);
         RefreshSounding();
+        InitializeFileCommands();
     }
 
     /// <summary>パネル（素材ブラウザなど）を表示して前に出す要求。引数はモードID。</summary>
@@ -320,6 +321,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
             OnPropertyChanged(nameof(CurrentModeId));
             OnPropertyChanged(nameof(IsFullScreen));
             ObserveHistory();
+            RefreshFileCommands();
         }
     }
 
@@ -443,6 +445,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     public void Initialize()
     {
         _appSettings = _settings.Load<AppSettings>(ModeIds.App);
+        LoadRecentFiles(_appSettings);
         var bindings = new ShortcutBindings(ShortcutCatalog);
         int invalid = bindings.Load(_appSettings.KeyBindings, _appSettings.MidiBindings);
         if (invalid > 0)
@@ -532,6 +535,20 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
                 if (key.IsDown)
                 {
                     StopAllSound();
+                    return true;
+                }
+
+                return target.HandleKey(key);
+            case KeyRouteKind.AppCommand when FileCommandOf(route.CommandId!) is { } fileCommand:
+                // ファイルの操作も、パッドや鍵盤に使う文字キー（S・O など）より先に処理する。表示中のモードが
+                // 対応していないとき・離したときはモードへそのまま渡す。押しっぱなしの繰り返しでは画面を何度も開かない
+                if (key.IsDown && CanExecuteFile(fileCommand))
+                {
+                    if (!key.IsRepeat)
+                    {
+                        ExecuteFile(fileCommand);
+                    }
+
                     return true;
                 }
 
@@ -703,6 +720,11 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
             case StopAllSoundId:
                 return StopAllSound();
             default:
+                if (FileCommandOf(commandId) is { } fileCommand)
+                {
+                    return ExecuteFile(fileCommand);
+                }
+
                 if (commandId.StartsWith(modePrefix, StringComparison.Ordinal))
                 {
                     SwitchTo(commandId[modePrefix.Length..]);

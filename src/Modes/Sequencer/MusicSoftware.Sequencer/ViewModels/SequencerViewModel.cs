@@ -1037,7 +1037,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// 指定した曲ファイルを開く（ダブルクリック・起動引数・ドラッグ＆ドロップ）。
+    /// 指定した曲ファイルを開く（ダブルクリック・起動引数・ドラッグ＆ドロップ・「最近使ったファイル」）。
     /// 保存していない変更があれば確認し、取り消したら false。
     /// </summary>
     public bool OpenFile(string path)
@@ -1069,6 +1069,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         return false;
     }
 
+    /// <summary>開いたり保存したりしたプロジェクトファイル（「最近使ったファイル」に記録する）</summary>
+    public event EventHandler<string>? FileUsed;
+
     private bool LoadProjectFile(string path)
     {
         ClipLocateResult? located = null;
@@ -1080,9 +1083,13 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             Document.Load(project, path);
             _context.Status.Report($"開きました：{Path.GetFileName(path)}");
         });
-        if (opened && located!.Missing.Count > 0)
+        if (opened)
         {
-            ShowRelinkDialog(located.Missing);
+            FileUsed?.Invoke(this, path);
+            if (located!.Missing.Count > 0)
+            {
+                ShowRelinkDialog(located.Missing);
+            }
         }
 
         return opened;
@@ -2279,9 +2286,6 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             case "A":
                 PianoRoll.SelectAll();
                 return true;
-            case "S":
-                Save();
-                return true;
             case "T" when IsAudioTrackSelected:
                 SplitClipAtPosition();
                 return true;
@@ -2495,7 +2499,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     private bool SaveTo(string path)
     {
-        return TryFile("保存できませんでした。", path, () =>
+        bool saved = TryFile("保存できませんでした。", path, () =>
         {
             CapturePluginStates();
             ClipFileLocator.UpdateRelativePaths(Document.Project, path);
@@ -2503,6 +2507,12 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             Document.MarkSaved(path);
             _context.Status.Report($"保存しました：{Path.GetFileName(path)}");
         });
+        if (saved)
+        {
+            FileUsed?.Invoke(this, path);
+        }
+
+        return saved;
     }
 
     private bool TryFile(string message, string path, Action action)

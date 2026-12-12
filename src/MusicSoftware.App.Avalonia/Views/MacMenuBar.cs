@@ -122,15 +122,46 @@ internal static partial class MacMenuBar
         return menu;
     }
 
-    /// <summary>Mac のファイルメニュー（ウィンドウを閉じる ⌘W だけ。終了はアプリ名のメニューにある）。</summary>
+    /// <summary>
+    /// Mac のファイルメニュー。ウィンドウ内のファイルメニュー（新規・開く・最近使ったファイル・保存など）を写し、
+    /// 最後にウィンドウを閉じる（⌘W）を足す。終了はアプリ名のメニューにあるので <paramref name="exclude"/> で外す。
+    /// 開く直前に元のメニューの SubmenuOpened を送ってから作り直す（見出し・最近使ったファイルを今の状態にする）。
+    /// </summary>
     /// <param name="close">ウィンドウを閉じる</param>
-    public static NativeMenuItem BuildFileMenu(Action close)
+    /// <param name="source">写すウィンドウ内のファイルメニュー（null ならウィンドウを閉じるだけ）</param>
+    /// <param name="exclude">写さない項目（終了など）</param>
+    public static NativeMenuItem BuildFileMenu(Action close, MenuItem? source = null, IReadOnlySet<MenuItem>? exclude = null)
     {
         ArgumentNullException.ThrowIfNull(close);
-        var closeItem = new NativeMenuItem("ウィンドウを閉じる") { Gesture = new KeyGesture(Key.W, KeyModifiers.Meta) };
-        closeItem.Click += (_, _) => close();
+        IReadOnlySet<MenuItem> skip = exclude ?? new HashSet<MenuItem>();
         var menu = new NativeMenu();
-        menu.Items.Add(closeItem);
+        void Build()
+        {
+            menu.Items.Clear();
+            if (source is not null)
+            {
+                Fill(menu, source.Items, skip);
+                if (menu.Items.Count > 0 && menu.Items[^1] is not NativeMenuItemSeparator)
+                {
+                    menu.Items.Add(new NativeMenuItemSeparator());
+                }
+            }
+
+            var closeItem = new NativeMenuItem("ウィンドウを閉じる") { Gesture = new KeyGesture(Key.W, KeyModifiers.Meta) };
+            closeItem.Click += (_, _) => close();
+            menu.Items.Add(closeItem);
+        }
+
+        Build();
+        if (source is not null)
+        {
+            menu.NeedsUpdate += (_, _) =>
+            {
+                source.RaiseEvent(new RoutedEventArgs(MenuItem.SubmenuOpenedEvent, source));
+                Build();
+            };
+        }
+
         return new NativeMenuItem("ファイル") { Menu = menu };
     }
 

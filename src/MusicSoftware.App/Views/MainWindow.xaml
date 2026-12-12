@@ -17,7 +17,17 @@
             <!-- メニュー -->
             <!-- メニュー・ステータスバー・配置した画面は、モードが全画面表示を求めている間は隠す（MainWindow.ApplyFullScreen） -->
             <Menu x:Name="MainMenu" DockPanel.Dock="Top" sc:CoachMark.Id="app.menu">
-                <MenuItem Header="ファイル(_F)">
+                <!-- 新規・開く・保存・名前を付けて保存・書き出しは表示中のモードへ渡す（対応していないモードでは押せない）。
+                     見出し（モードごとの名前）と最近使ったファイルは、開いたときにコードで作る -->
+                <MenuItem x:Name="FileMenu" Header="ファイル(_F)" SubmenuOpened="OnFileMenuOpened">
+                    <MenuItem x:Name="FileNewMenuItem" Header="新規(_N)" Command="{Binding FileNewCommand}" />
+                    <MenuItem x:Name="FileOpenMenuItem" Header="開く(_O)…" Command="{Binding FileOpenCommand}" />
+                    <MenuItem x:Name="RecentFilesMenu" Header="最近使ったファイル(_R)" />
+                    <Separator />
+                    <MenuItem x:Name="FileSaveMenuItem" Header="保存(_S)" Command="{Binding FileSaveCommand}" />
+                    <MenuItem x:Name="FileSaveAsMenuItem" Header="名前を付けて保存(_A)…" Command="{Binding FileSaveAsCommand}" />
+                    <MenuItem x:Name="FileExportMenuItem" Header="書き出し(_E)…" Command="{Binding FileExportCommand}" />
+                    <Separator />
                     <MenuItem Header="終了(_X)" Command="{Binding ExitCommand}" InputGestureText="Alt+F4" />
                 </MenuItem>
                 <MenuItem Header="編集(_E)" SubmenuOpened="OnEditMenuOpened">

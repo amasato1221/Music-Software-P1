@@ -112,6 +112,35 @@ public sealed class PhoneImportServerTests : IDisposable
     }
 
     [Fact]
+    public async Task 受け付けのループ_止まったリスナーで待ち受けても例外を出さずに終わる()
+    {
+        // 接続を閉じて次の待ち受けに戻る間に Stop された場合（InvalidOperationException: Not listening）
+        using PhoneImportServer server = Create();
+        var stopped = new TcpListener(IPAddress.Loopback, 0); // Start していない＝止まった状態
+        Task loop = server.AcceptLoopAsync(stopped, CancellationToken.None);
+        Assert.True(await Task.WhenAny(loop, Task.Delay(5000)) == loop);
+        Assert.True(loop.IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public async Task 受け付けのループ_取り消し済みなら例外を出さずに終わる()
+    {
+        using PhoneImportServer server = Create();
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            Task loop = server.AcceptLoopAsync(listener, new CancellationToken(canceled: true));
+            Assert.True(await Task.WhenAny(loop, Task.Delay(5000)) == loop);
+            Assert.True(loop.IsCompletedSuccessfully);
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Fact]
     public async Task 処理中の想定外のエラー_ログに残して続ける()
     {
         using PhoneImportServer server = Create(onResult: _ => throw new InvalidOperationException("想定外"));

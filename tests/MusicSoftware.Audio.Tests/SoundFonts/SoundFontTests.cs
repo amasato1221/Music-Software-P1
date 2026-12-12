@@ -10,6 +10,40 @@ internal static class TaskWait
     /// <summary>決めた時間（ミリ秒）までに終わったか（終わらなくても待ち続けない）。</summary>
     public static async Task<bool> Completes(Task task, int milliseconds) =>
         await Task.WhenAny(task, Task.Delay(milliseconds)) == task;
+
+    /// <summary>
+    /// 処理を専用のスレッドで呼び、呼び出しそのものにかかった時間を返す（30秒で終わらなければ TimeSpan.MaxValue）。
+    /// スレッドプールに頼むと、CI の PC が混んでいるときに始まるまでの待ちまで数えてしまうため、専用のスレッドを使う。
+    /// </summary>
+    public static TimeSpan CallDuration(Action action)
+    {
+        TimeSpan elapsed = TimeSpan.MaxValue;
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                action();
+                elapsed = watch.Elapsed;
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+        })
+        {
+            IsBackground = true,
+        };
+        thread.Start();
+        bool finished = thread.Join(TimeSpan.FromSeconds(30));
+        if (error is not null)
+        {
+            throw new InvalidOperationException("呼び出した処理が例外を出しました。", error);
+        }
+
+        return finished ? elapsed : TimeSpan.MaxValue;
+    }
 }
 
 /// <summary>GM 音色名（GmPresets・GmPreset）のテスト。</summary>
@@ -517,8 +551,9 @@ public sealed class SoundFontSynthesizerTests : IDisposable
             Assert.True(bank.IsLoading);
 
             // 読み込みが終わらないままでも、NoteOn と Read はすぐ戻る（以前はここで読み込みを待っていた）
-            Assert.True(await Completes(Task.Run(() => synth.NoteOn(57, 1f)), 2000));
-            Assert.True(await Completes(Task.Run(() => Peak(synth)), 2000));
+            // 待ってしまうと読み込み処理の待ち（10秒）まで止まるので、5秒未満なら待っていない
+            Assert.True(CallDuration(() => synth.NoteOn(57, 1f)) < TimeSpan.FromSeconds(5));
+            Assert.True(CallDuration(() => Peak(synth)) < TimeSpan.FromSeconds(5));
             Assert.False(synth.IsLoaded);
             Assert.Equal(0f, Peak(synth));
         }

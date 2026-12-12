@@ -150,7 +150,7 @@
             </Border>
 
             <!-- 入力補助パネルを開閉する、右端の縦のつまみ（全画面中はコードで隠す） -->
-            <ToggleButton x:Name="AssistPanelToggle" DockPanel.Dock="Right" Style="{StaticResource ToolToggle}"
+            <ToggleButton x:Name="AssistPanelToggle" DockPanel.Dock="Right" Style="{StaticResource ToolToggle}" sc:CoachMark.Id="sequencer.assist"
                           IsChecked="{Binding IsAssistPanelOpen}" Margin="0,4,2,4" Padding="4,8" VerticalAlignment="Stretch"
                           VerticalContentAlignment="Top"
                           ToolTip="入力補助（コード・キー・番号で入力・コードトラック・自動伴奏）のパネルを開く／閉じる">
@@ -298,7 +298,7 @@
                     </Grid.ColumnDefinitions>
 
                     <!-- トラック一覧 -->
-                    <DockPanel x:Name="TrackPanel" Grid.Column="0">
+                    <DockPanel x:Name="TrackPanel" Grid.Column="0" sc:CoachMark.Id="sequencer.tracks">
                         <WrapPanel DockPanel.Dock="Bottom">
                             <Button Content="＋トラック" Command="{Binding AddTrackCommand}" sc:CoachMark.Id="sequencer.addTrack" />
                             <Button Content="＋音声" Command="{Binding AddAudioTrackCommand}"

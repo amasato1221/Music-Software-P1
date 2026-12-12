@@ -7,18 +7,34 @@ using NAudio.Wave;
 
 namespace MusicSoftware.Platform.Windows.Audio;
 
-/// <summary>WASAPI による IAudioInput の実装。受け取ったサンプルは float に変換して通知する。</summary>
-public sealed class WasapiAudioInput : IAudioInputDevice
+/// <summary>
+/// WASAPI による IAudioInput の実装。受け取ったサンプルは float に変換して通知する。
+/// 出力が ASIO のあいだは、同じ ASIO 装置の入力チャンネルから受け取る（ASIO は入出力を同じ装置で扱うため）。
+/// </summary>
+public sealed class WasapiAudioInput : IAudioInputDevice, IAsioInputSink
 {
     private readonly IAppLogger _logger;
     private readonly object _lock = new();
+    private readonly AsioEngine? _asio;
     private WasapiRecorder? _capture;
+    private bool _asioAttached;
     private float[] _buffer = Array.Empty<float>();
 
     /// <summary>作成する。</summary>
     public WasapiAudioInput(IAppLogger logger)
+        : this(logger, null)
+    {
+    }
+
+    /// <summary>出力と共有する ASIO を指定して作成する。</summary>
+    internal WasapiAudioInput(IAppLogger logger, AsioEngine? asio)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _asio = asio;
+        if (_asio is not null)
+        {
+            _asio.Stopped += OnAsioStopped;
+        }
     }
 
     /// <inheritdoc />
@@ -28,7 +44,7 @@ public sealed class WasapiAudioInput : IAudioInputDevice
     public event EventHandler<Exception?>? Stopped;
 
     /// <inheritdoc />
-    public bool IsRunning => _capture is not null;
+    public bool IsRunning => _capture is not null || _asioAttached;
 
     /// <inheritdoc />
     public WaveFormat? CurrentFormat { get; private set; }
@@ -40,7 +56,7 @@ public sealed class WasapiAudioInput : IAudioInputDevice
         {
             lock (_lock)
             {
-                int ms = _capture?.LatencyMilliseconds ?? 0;
+                double ms = _asioAttached ? _asio!.InputLatencyMs : _capture?.LatencyMilliseconds ?? 0;
                 return TimeSpan.FromMilliseconds(Math.Max(0, ms));
             }
         }
@@ -49,6 +65,11 @@ public sealed class WasapiAudioInput : IAudioInputDevice
     /// <inheritdoc />
     public IReadOnlyList<AudioDeviceInfo> GetDevices()
     {
+        if (_asio is { IsOpen: true })
+        {
+            return AsioRouting.InputChoices(_asio.InputChannelNames);
+        }
+
         using var enumerator = new MMDeviceEnumerator();
         string? defaultId = enumerator.TryGetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications, out MMDevice? d) ? d?.ID : null;
         return enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active)
@@ -63,6 +84,23 @@ public sealed class WasapiAudioInput : IAudioInputDevice
         lock (_lock)
         {
             StopInternal();
+            if (_asio is { IsOpen: true } && _asio.InputChannelNames.Count > 0)
+            {
+                // 出力が ASIO のときは同じ装置の入力（保存していた ID が WASAPI のものなら既定のチャンネル）
+                (int first, int count) = AsioRouting.ParseInput(deviceId, _asio.InputChannelNames.Count);
+                CurrentFormat = WaveFormat.CreateIeeeFloatWaveFormat(AsioEngine.SampleRate, count);
+                _asio.Attach(this, first, count);
+                _asioAttached = true;
+                _logger.Info($"ASIO の入力を開きました: {_asio.DriverName}（入力 {first + 1}{(count == 2 ? $"+{first + 2}" : string.Empty)}）");
+                return;
+            }
+
+            if (deviceId is not null && deviceId.StartsWith(AsioRouting.InputIdPrefix, StringComparison.Ordinal))
+            {
+                // ASIO をやめたあとに ASIO の入力 ID が残っていたら既定のデバイスにする
+                deviceId = null;
+            }
+
             using var enumerator = new MMDeviceEnumerator();
             MMDevice device = deviceId is null
                 ? enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications)
@@ -98,6 +136,13 @@ public sealed class WasapiAudioInput : IAudioInputDevice
 
     private void StopInternal()
     {
+        if (_asioAttached)
+        {
+            _asio!.Detach(this);
+            _asioAttached = false;
+            CurrentFormat = null;
+        }
+
         if (_capture is null)
         {
             return;
@@ -108,6 +153,27 @@ public sealed class WasapiAudioInput : IAudioInputDevice
         _capture.Dispose();
         _capture = null;
         CurrentFormat = null;
+    }
+
+    /// <inheritdoc />
+    void IAsioInputSink.OnInput(float[] samples, int count) =>
+        DataAvailable?.Invoke(this, new AudioInputEventArgs(samples, count));
+
+    /// <summary>出力の ASIO が閉じた・止まったら、ASIO の入力も止める。</summary>
+    private void OnAsioStopped(object? sender, Exception? e)
+    {
+        lock (_lock)
+        {
+            if (!_asioAttached)
+            {
+                return;
+            }
+
+            _asioAttached = false;
+            CurrentFormat = null;
+        }
+
+        Stopped?.Invoke(this, e);
     }
 
     private void OnDataAvailable(ReadOnlySpan<byte> data, AudioClientBufferFlags flags, long devicePosition, long qpcPosition)

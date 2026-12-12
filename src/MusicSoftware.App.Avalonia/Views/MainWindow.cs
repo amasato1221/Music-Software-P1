@@ -1026,7 +1026,7 @@ public sealed class MainWindow : Window
         _shell.ChangeOutputDevice(deviceId);
         try
         {
-            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs, _shell.AppSettings.OutputMode);
+            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs, _shell.AppSettings.OutputMode, _shell.AppSettings.AsioDriverName);
             ReportOutputModeFallback(_shell.AppSettings.OutputMode);
         }
         catch (Exception ex)
@@ -1036,17 +1036,31 @@ public sealed class MainWindow : Window
         }
     }
 
+    /// <summary>ASIO ドライバーの設定画面（メーカーのもの）を開く。</summary>
+    private void ShowAsioControlPanel(string driverName)
+    {
+        try
+        {
+            _services.AudioOutput.ShowAsioControlPanel(driverName);
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("ASIO の設定画面を開けませんでした", ex);
+            _shell.Report("ASIO の設定画面を開けませんでした");
+        }
+    }
+
     /// <summary>今の音の遅れ（設定画面に出す）</summary>
     private string DescribeLatency()
     {
         double? input = _services.AudioInput.IsRunning ? _services.AudioInput.Latency.TotalMilliseconds : null;
-        return AudioLatencyText.Describe(_services.AudioOutput.Latency.TotalMilliseconds, input, _services.AudioOutput.IsExclusive);
+        return AudioLatencyText.Describe(_services.AudioOutput.Latency.TotalMilliseconds, input, _services.AudioOutput.ActiveMode);
     }
 
     /// <summary>排他モードで開けなかったらステータスバーで知らせる。</summary>
     private void ReportOutputModeFallback(AudioOutputMode requested)
     {
-        if (AudioLatencyText.FallbackMessage(requested, _services.AudioOutput.IsExclusive) is string fallback)
+        if (AudioLatencyText.FallbackMessage(requested, _services.AudioOutput.ActiveMode) is string fallback)
         {
             _shell.Report(fallback);
         }
@@ -1082,9 +1096,10 @@ public sealed class MainWindow : Window
             midi = Array.Empty<string>();
         }
 
-        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi)
+        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi, _services.AudioOutput.GetAsioDrivers())
         {
             IsOutputModeSupported = _services.AudioOutput.SupportsExclusiveMode,
+            AsioControlPanel = ShowAsioControlPanel,
             LatencyText = DescribeLatency(),
         };
         if (!await new SettingsWindow(vm).ShowDialog<bool>(this))
@@ -1097,8 +1112,8 @@ public sealed class MainWindow : Window
         {
             try
             {
-                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs, updated.OutputMode);
-                if (AudioLatencyText.FallbackMessage(updated.OutputMode, _services.AudioOutput.IsExclusive) is string fallback)
+                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs, updated.OutputMode, updated.AsioDriverName);
+                if (AudioLatencyText.FallbackMessage(updated.OutputMode, _services.AudioOutput.ActiveMode) is string fallback)
                 {
                     await MessageWindow.ShowAsync(this, "設定", fallback, MessageKind.Warning);
                 }

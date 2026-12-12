@@ -26,6 +26,9 @@ public partial class AudioEditView : UserControl
         : this()
     {
         DataContext = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+
+        // 音声ファイルを落とすと開く（編集中なら確認する）
+        MusicSoftware.Shared.Avalonia.Input.FileDrop.Attach(this, files => _ = viewModel.DropFilesAsync(files));
     }
 
     /// <summary>再生位置の更新が動いているか（画面に置かれている間だけ動かす）。</summary>

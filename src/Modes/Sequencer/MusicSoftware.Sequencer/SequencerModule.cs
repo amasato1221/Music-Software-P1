@@ -2,6 +2,7 @@ using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Editing;
+using MusicSoftware.Core.FileOpen;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Recovery;
 using MusicSoftware.Core.Services;
@@ -11,10 +12,10 @@ namespace MusicSoftware.Sequencer;
 
 /// <summary>
 /// シーケンサーモードの窓口（IModeModule）。ITrackImportSink も実装しているので、シェルがほかのモードからのトラックの追加先につなぐ。
-/// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。IAutoSaveSource は、保存していない曲の自動保存と復元の窓口。IUnsavedChangesMode は終了時のまとめての保存確認に使う。
+/// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。IAutoSaveSource は、保存していない曲の自動保存と復元の窓口。IUnsavedChangesMode は終了時のまとめての保存確認に使う。IFileOpenTarget は、曲ファイル（.msproj）のダブルクリックの受け口。
 /// IAssetLoadTarget・IAudioImportTarget は、ほかのモードの「送る ▾」・ドラッグで音声ファイルを音声トラックとして受け取る口（Issue #114）。
 /// </summary>
-public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode, IAutoSaveSource, IUnsavedChangesMode
+public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode, IAutoSaveSource, IUnsavedChangesMode, IFileOpenTarget
 {
     private readonly ModeContext _context;
     private bool _active;
@@ -137,6 +138,19 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
             .ToArray();
         string source = filePaths.Count == 1 ? Path.GetFileName(filePaths[0]) : $"{filePaths.Count} 個の音声ファイル";
         return Sequencer.ImportTracks(new TrackImportRequest(source, Sequencer.Tempo, tracks)).Succeeded;
+    }
+
+    /// <inheritdoc />
+    string IFileOpenTarget.ModeId => Id;
+
+    /// <inheritdoc />
+    public bool CanOpenFile(string path) => FileKinds.IsProject(path);
+
+    /// <summary>曲ファイルを開く（一度に開ける曲は1つなので、最初の1つだけを開く）。</summary>
+    public bool OpenFiles(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        return paths.Count > 0 && Sequencer.OpenFile(paths[0]);
     }
 
     /// <summary>表示中か</summary>

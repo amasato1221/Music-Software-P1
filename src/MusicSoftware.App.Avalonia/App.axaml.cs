@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using MusicSoftware.App.Avalonia.Views;
 using MusicSoftware.App.Diagnostics;
@@ -34,6 +35,9 @@ public partial class App : Application
     private IReadOnlyList<RunMarker> _previousAbnormalExits = Array.Empty<RunMarker>();
     private DateTime _startedLocal;
 
+    /// <summary>画面の準備ができる前に届いた開くファイル（起動引数・Mac の「ファイルを開く」の知らせ）</summary>
+    private readonly MusicSoftware.Core.FileOpen.FileOpenQueue _fileQueue = new();
+
     /// <summary>アプリのバージョン（"0.1.0" など）</summary>
     public static string AppVersion
     {
@@ -51,8 +55,15 @@ public partial class App : Application
     /// <inheritdoc />
     public override void OnFrameworkInitializationCompleted()
     {
+        // Mac で書類をダブルクリック・アイコンへドロップしたときの知らせ（起動と同時に届くこともあるので先につなぐ）
+        if (this.TryGetFeature<IActivatableLifetime>() is { } activatable)
+        {
+            activatable.Activated += OnActivated;
+        }
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            _fileQueue.Enqueue(MusicSoftware.Core.FileOpen.LaunchArguments.GetFiles(desktop.Args));
             Startup(desktop);
         }
 
@@ -131,6 +142,13 @@ public partial class App : Application
         desktop.Exit += (_, _) => OnExit();
         mainWindow.Opened += async (_, _) =>
         {
+            // 渡されたファイルを開いてから、ようこそ画面などを出す。以後に届いたファイルはすぐ開いて画面を前に出す
+            AppHost host = _host;
+            _fileQueue.Attach(files =>
+            {
+                mainWindow.Activate();
+                host.FileOpener.Open(files);
+            });
             await mainWindow.ShowWhatsNewAsync();
             await mainWindow.AskCrashReportConsentAsync();
             await HandlePreviousAbnormalExitAsync(shell, mainWindow);
@@ -180,6 +198,18 @@ public partial class App : Application
 
                 break;
         }
+    }
+
+    /// <summary>「ファイルを開く」の知らせ（Mac）。画面のスレッドで受け付ける。</summary>
+    private void OnActivated(object? sender, ActivatedEventArgs e)
+    {
+        if (e is not FileActivatedEventArgs { Kind: ActivationKind.File } fileArgs)
+        {
+            return;
+        }
+
+        string[] files = fileArgs.Files.Select(f => f.TryGetLocalPath()).OfType<string>().ToArray();
+        Dispatcher.UIThread.Post(() => _fileQueue.Enqueue(files));
     }
 
     private void OnExit()

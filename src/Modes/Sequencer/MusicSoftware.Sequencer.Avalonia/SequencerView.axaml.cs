@@ -55,6 +55,9 @@ public partial class SequencerView : UserControl
         RollGrid.ColumnDefinitions[0].MinWidth = TrackPanelMinWidth;
         DataContext = viewModel;
         ViewModel = viewModel;
+
+        // 曲ファイル（.msproj）は開き、音声ファイルは音声トラックとして追加する
+        MusicSoftware.Shared.Avalonia.Input.FileDrop.Attach(this, files => viewModel.DropFiles(files));
         ShowTrackSettings = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
         ShowExport = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
 

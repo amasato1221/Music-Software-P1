@@ -8,7 +8,7 @@
     <!-- WPF 版の設定画面と同じ項目 -->
     <StackPanel Margin="16">
         <GroupBox Header="音声出力">
-            <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+            <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
                 <TextBlock Text="出力デバイス" VerticalAlignment="Center" />
                 <ComboBox Grid.Column="1" ItemsSource="{Binding OutputDevices}" SelectedItem="{Binding SelectedOutput}" HorizontalAlignment="Stretch" Margin="0,2" />
                 <TextBlock Grid.Row="1" Text="バッファ（ミリ秒）" VerticalAlignment="Center" />
@@ -19,9 +19,17 @@
                 <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding OutputModes}" SelectedItem="{Binding OutputMode}" HorizontalAlignment="Stretch" Margin="0,6,0,2"
                           IsVisible="{Binding IsOutputModeSupported}" />
                 <TextBlock Grid.Row="4" Grid.Column="1" Classes="dim" TextWrapping="Wrap" Margin="0,4,0,0" IsVisible="{Binding IsOutputModeSupported}"
-                           Text="低遅延（排他モード）にすると、ギターを弾いてから音が出るまでの遅れが小さくなります。使っている間は、ほかのアプリ（ブラウザや動画など）の音が出なくなります。開けないときは標準に戻して鳴らします。" />
-                <TextBlock Grid.Row="5" Text="今の遅れ" VerticalAlignment="Top" Margin="0,6,0,0" IsVisible="{Binding HasLatencyText}" />
-                <TextBlock Grid.Row="5" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding LatencyText}" IsVisible="{Binding HasLatencyText}" />
+                           Text="低遅延（排他モード）や ASIO にすると、ギターを弾いてから音が出るまでの遅れが小さくなります。使っている間は、ほかのアプリ（ブラウザや動画など）の音が出なくなることがあります。開けないときは標準に戻して鳴らします。" />
+                <TextBlock Grid.Row="6" Text="ASIO ドライバー" VerticalAlignment="Center" Margin="0,6,0,0" IsVisible="{Binding IsAsioSelected}" />
+                <DockPanel Grid.Row="6" Grid.Column="1" Margin="0,6,0,2" LastChildFill="True" IsVisible="{Binding IsAsioSelected}">
+                    <Button DockPanel.Dock="Right" Content="ドライバーの設定…" Margin="6,0,0,0" Command="{Binding ShowAsioControlPanelCommand}"
+                            ToolTip.Tip="バッファの大きさなどを、オーディオインターフェースのメーカーの画面で変えます" />
+                    <ComboBox ItemsSource="{Binding AsioDrivers}" SelectedItem="{Binding SelectedAsioDriver}" HorizontalAlignment="Stretch" />
+                </DockPanel>
+                <TextBlock Grid.Row="7" Grid.Column="1" Classes="dim" TextWrapping="Wrap" Margin="0,4,0,0" IsVisible="{Binding IsAsioSelected}"
+                           Text="ASIO では出力デバイスとバッファの欄は使いません。録音の入力も同じ装置の入力（ASIO 入力 1+2 など）から選びます。48kHz で開きます。" />
+                <TextBlock Grid.Row="8" Text="今の遅れ" VerticalAlignment="Top" Margin="0,6,0,0" IsVisible="{Binding HasLatencyText}" />
+                <TextBlock Grid.Row="8" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding LatencyText}" IsVisible="{Binding HasLatencyText}" />
             </Grid>
         </GroupBox>
         <GroupBox Header="表示" Margin="0,8,0,0">

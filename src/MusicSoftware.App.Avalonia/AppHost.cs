@@ -112,8 +112,8 @@ internal sealed class AppHost : IDisposable
         IAudioOutputDevice audioOutput = platform.AudioOutput;
         try
         {
-            audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs, appSettings.OutputMode);
-            if (AudioLatencyText.FallbackMessage(appSettings.OutputMode, audioOutput.IsExclusive) is string fallback)
+            audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs, appSettings.OutputMode, appSettings.AsioDriverName);
+            if (AudioLatencyText.FallbackMessage(appSettings.OutputMode, audioOutput.ActiveMode) is string fallback)
             {
                 bridge.Report(fallback);
             }

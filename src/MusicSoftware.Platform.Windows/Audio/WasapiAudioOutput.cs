@@ -9,8 +9,8 @@ using NAudio.Wave;
 namespace MusicSoftware.Platform.Windows.Audio;
 
 /// <summary>
-/// 共通ミキサーを WASAPI で鳴らす IAudioOutput の実装。標準は共有モード、設定で低遅延（排他モード）も選べる。
-/// 排他モードで開けない場合は共有モードで開く。
+/// 共通ミキサーを鳴らす IAudioOutput の実装。標準は WASAPI の共有モード、設定で低遅延（排他モード）と ASIO も選べる。
+/// 排他モード・ASIO で開けない場合は共有モードで開く。
 /// デバイスが外れて止まった場合は、少し待ってから既定のデバイスで開き直す。
 /// </summary>
 public sealed class WasapiAudioOutput : IAudioOutputDevice
@@ -24,13 +24,23 @@ public sealed class WasapiAudioOutput : IAudioOutputDevice
     private string? _deviceId;
     private int _bufferMs = 50;
     private AudioOutputMode _mode = AudioOutputMode.Shared;
+    private string? _asioDriverName;
     private double _latencyMs = 50;
     private bool _disposed;
+    private readonly AsioEngine _asio;
 
     /// <summary>作成する（デバイスはまだ開かない）。</summary>
     public WasapiAudioOutput(IAppLogger logger)
+        : this(logger, new AsioEngine(logger))
+    {
+    }
+
+    /// <summary>録音の入力と共有する ASIO を指定して作成する。</summary>
+    internal WasapiAudioOutput(IAppLogger logger, AsioEngine asio)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _asio = asio ?? throw new ArgumentNullException(nameof(asio));
+        _asio.Stopped += OnAsioStopped;
     }
 
     /// <inheritdoc />
@@ -50,10 +60,13 @@ public sealed class WasapiAudioOutput : IAudioOutputDevice
     public string DeviceName { get; private set; } = "（未接続）";
 
     /// <inheritdoc />
-    public TimeSpan Latency => TimeSpan.FromMilliseconds(_latencyMs);
+    public TimeSpan Latency => TimeSpan.FromMilliseconds(ActiveMode == AudioOutputMode.Asio ? _asio.OutputLatencyMs : _latencyMs);
 
     /// <inheritdoc />
     public bool IsExclusive { get; private set; }
+
+    /// <inheritdoc />
+    public AudioOutputMode ActiveMode { get; private set; } = AudioOutputMode.Shared;
 
     /// <inheritdoc />
     public bool SupportsExclusiveMode => true;
@@ -65,7 +78,7 @@ public sealed class WasapiAudioOutput : IAudioOutputDevice
         {
             lock (_lock)
             {
-                return _output is not null;
+                return _output is not null || ActiveMode == AudioOutputMode.Asio;
             }
         }
     }
@@ -87,10 +100,23 @@ public sealed class WasapiAudioOutput : IAudioOutputDevice
     public IDisposable AddSource(ISampleProvider source, string name) => _mixer.AddSource(source, name);
 
     /// <inheritdoc />
-    public void Start(string? deviceId, int bufferMs) => Start(deviceId, bufferMs, _mode);
+    public void Start(string? deviceId, int bufferMs) => Start(deviceId, bufferMs, _mode, _asioDriverName);
 
     /// <inheritdoc />
-    public void Start(string? deviceId, int bufferMs, AudioOutputMode mode)
+    public void Start(string? deviceId, int bufferMs, AudioOutputMode mode) => Start(deviceId, bufferMs, mode, _asioDriverName);
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> GetAsioDrivers() => AsioEngine.GetDriverNames();
+
+    /// <inheritdoc />
+    public void ShowAsioControlPanel(string driverName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(driverName);
+        _asio.ShowControlPanel(driverName);
+    }
+
+    /// <inheritdoc />
+    public void Start(string? deviceId, int bufferMs, AudioOutputMode mode, string? asioDriverName)
     {
         lock (_lock)
         {
@@ -102,19 +128,49 @@ public sealed class WasapiAudioOutput : IAudioOutputDevice
             _deviceId = deviceId;
             _bufferMs = bufferMs;
             _mode = mode;
+            _asioDriverName = asioDriverName;
             StopInternal();
-            try
+            if (mode == AudioOutputMode.Asio && TryOpenAsio())
             {
-                OpenWithMode(deviceId);
+                DeviceName = $"ASIO: {_asio.DriverName}";
             }
-            catch (Exception ex) when (deviceId is not null)
+            else
             {
-                _logger.Warn($"出力デバイス（{deviceId}）を開けないため、既定のデバイスを使います", ex);
-                OpenWithMode(null);
+                OpenWasapi(deviceId);
             }
         }
 
         DeviceChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>ASIO で開く。開けなければ false（共有モードで開き直す）。</summary>
+    private bool TryOpenAsio()
+    {
+        try
+        {
+            _asio.Open(_asioDriverName, _mixer);
+            ActiveMode = AudioOutputMode.Asio;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // ドライバーがない、ほかのアプリが使っている、48kHz に対応しない、など
+            _logger.Warn("ASIO で開けないため、共有モードで開きます", ex);
+            return false;
+        }
+    }
+
+    private void OpenWasapi(string? deviceId)
+    {
+        try
+        {
+            OpenWithMode(deviceId);
+        }
+        catch (Exception ex) when (deviceId is not null)
+        {
+            _logger.Warn($"出力デバイス（{deviceId}）を開けないため、既定のデバイスを使います", ex);
+            OpenWithMode(null);
+        }
     }
 
     /// <inheritdoc />
@@ -183,6 +239,7 @@ public sealed class WasapiAudioOutput : IAudioOutputDevice
 
         _output = output;
         IsExclusive = exclusive;
+        ActiveMode = exclusive ? AudioOutputMode.Exclusive : AudioOutputMode.Shared;
 
         // 実際に使っている遅れ（取れなければ指定したバッファ）
         int actual = output.LatencyMilliseconds;
@@ -194,6 +251,12 @@ public sealed class WasapiAudioOutput : IAudioOutputDevice
 
     private void StopInternal()
     {
+        if (ActiveMode == AudioOutputMode.Asio)
+        {
+            ActiveMode = AudioOutputMode.Shared;
+            _asio.Close();
+        }
+
         if (_output is null)
         {
             return;
@@ -204,6 +267,36 @@ public sealed class WasapiAudioOutput : IAudioOutputDevice
         _output.Dispose();
         _output = null;
         IsExclusive = false;
+    }
+
+    /// <summary>ASIO が止まった（装置が外れた等）ときは、共有モードの既定のデバイスで開き直す。</summary>
+    private void OnAsioStopped(object? sender, Exception? e)
+    {
+        if (e is null)
+        {
+            return;
+        }
+
+        lock (_lock)
+        {
+            ActiveMode = AudioOutputMode.Shared;
+        }
+
+        DeviceName = "（再接続中）";
+        DeviceChanged?.Invoke(this, EventArgs.Empty);
+        _ = Task.Delay(RecoveryDelay).ContinueWith(_ =>
+        {
+            try
+            {
+                Start(null, _bufferMs, AudioOutputMode.Shared, _asioDriverName);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("ASIO が止まったあと、出力デバイスを開き直せませんでした", ex);
+                DeviceName = "（出力デバイスなし）";
+                DeviceChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }, TaskScheduler.Default);
     }
 
     /// <summary>デバイスが外れるなどで止まったときに、既定のデバイスで開き直す。</summary>

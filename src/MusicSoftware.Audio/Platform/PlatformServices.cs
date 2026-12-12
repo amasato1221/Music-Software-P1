@@ -29,6 +29,25 @@ public interface IAudioOutputDevice : IAudioOutput, IDisposable
     /// <param name="bufferMs">バッファ（ミリ秒）</param>
     /// <param name="mode">出力の方式</param>
     void Start(string? deviceId, int bufferMs, AudioOutputMode mode) => Start(deviceId, bufferMs);
+
+    /// <summary>
+    /// 方式と ASIO ドライバーを指定してデバイスを開く。ASIO で開けなかった場合は共有モードで開く
+    /// （開けた方式は <see cref="IAudioOutput.ActiveMode"/> で分かる）。ASIO がない実装は 3 引数の Start と同じ動きをする。
+    /// </summary>
+    /// <param name="deviceId">デバイスID（null は既定のデバイス。ASIO のときは使わない）</param>
+    /// <param name="bufferMs">バッファ（ミリ秒。ASIO のときはドライバーの設定に従う）</param>
+    /// <param name="mode">出力の方式</param>
+    /// <param name="asioDriverName">ASIO ドライバーの名前（null は最初のドライバー）</param>
+    void Start(string? deviceId, int bufferMs, AudioOutputMode mode, string? asioDriverName) => Start(deviceId, bufferMs, mode);
+
+    /// <summary>入っている ASIO ドライバーの名前（ASIO がない実装・OS では空）</summary>
+    IReadOnlyList<string> GetAsioDrivers() => Array.Empty<string>();
+
+    /// <summary>ASIO ドライバーの設定画面（メーカーのもの）を開く。ASIO がない実装では何もしない。</summary>
+    /// <param name="driverName">ドライバーの名前</param>
+    void ShowAsioControlPanel(string driverName)
+    {
+    }
 }
 
 /// <summary>録音デバイス。アプリが終了時に Dispose する。</summary>

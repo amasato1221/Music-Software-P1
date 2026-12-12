@@ -96,6 +96,8 @@ public sealed class SamplerModeTests : IDisposable
         Assert.True(m.HandleKey(new KeyInput("D1", true, false, false, false, false)));
         Assert.False(m.HandleKey(new KeyInput("F5", true, false, false, false, false)));
         Assert.True(await m.CanCloseAsync());
+        Assert.Null(((IUnsavedChangesMode)m).UnsavedName);
+        Assert.False(await m.SaveChangesAsync()); // キットの名前がない
         m.SaveState();
         Assert.IsType<SamplerSettings>(_s.Settings.Values["sampler"]);
     }
@@ -117,5 +119,25 @@ public sealed class SamplerModeTests : IDisposable
         Assert.Contains("サンプラー: ドラム (パッド)", synth.PresetNames);
         synth.NoteOn(72, 1f);
         Assert.Equal(1, ((SamplerEngine)synth).ActiveVoiceCount);
+    }
+
+    [Fact]
+    public void すべての音を止める_鳴っている音を止め_サンプルの録音は続ける_再生中には出さない()
+    {
+        using SamplerModeModule m = Create();
+        ISoundSourceMode source = m;
+        source.SoundingChanged += (_, _) => throw new InvalidOperationException("知らせは来ない");
+        source.SoundingChanged -= (_, _) => { };
+        m.OnActivated();
+        _s.MidiInput.Raise(new MidiMessage(MidiMessageType.NoteOn, 0, 80, 100, 0, 0));
+        m.SamplerViewModel.RecordCommand.Execute(null);
+        Assert.Contains(80, m.SamplerViewModel.PressedNotes);
+        Assert.True(m.SamplerViewModel.IsRecording);
+        Assert.False(source.IsSounding);
+
+        source.StopSound();
+
+        Assert.Empty(m.SamplerViewModel.PressedNotes);
+        Assert.True(m.SamplerViewModel.IsRecording);   // 録音のデータを失わないよう止めない
     }
 }

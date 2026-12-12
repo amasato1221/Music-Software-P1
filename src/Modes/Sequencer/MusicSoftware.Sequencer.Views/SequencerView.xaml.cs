@@ -25,7 +25,11 @@ public partial class SequencerView : UserControl
         InitializeComponent();
         DataContext = viewModel;
         ViewModel = viewModel;
+
+        // 曲ファイル（.msproj）は開き、音声ファイルは音声トラックとして追加する
+        MusicSoftware.Shared.Wpf.Controls.FileDrop.Attach(this, files => viewModel.DropFiles(files));
         viewModel.ExportDialogHandler = dialog => new ExportWindow(dialog) { Owner = Window.GetWindow(this) }.ShowDialog() == true;
+        viewModel.RelinkDialogHandler = dialog => new RelinkWindow(dialog) { Owner = Window.GetWindow(this) }.ShowDialog() == true;
 
         // 再生位置の表示を 1秒に30回更新する
         _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };

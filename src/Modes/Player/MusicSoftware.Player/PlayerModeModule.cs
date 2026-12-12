@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.FileOpen;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
 
@@ -6,8 +7,9 @@ namespace MusicSoftware.Player;
 
 /// <summary>
 /// プレイヤーモードの本体。IPlaylistSink も実装しているので、シェルが自動でほかのモードからの曲の追加先につなぐ。
+/// IFileOpenTarget は、音声ファイルを起動引数・「プログラムから開く」で渡されたときの受け口。
 /// </summary>
-public sealed class PlayerModeModule : IModeModule, IPlaylistSink
+public sealed class PlayerModeModule : IModeModule, IPlaylistSink, ISoundSourceMode, IFileOpenTarget, IFileCommandMode
 {
     private readonly PlayerViewModel _viewModel;
 
@@ -15,7 +17,39 @@ public sealed class PlayerModeModule : IModeModule, IPlaylistSink
     public PlayerModeModule(ModeContext context, PlayerDependencies deps)
     {
         _viewModel = new PlayerViewModel(context, deps);
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.FileUsed += (_, path) => FileUsed?.Invoke(this, path);
     }
+
+    /// <inheritdoc />
+    public event EventHandler<string>? FileUsed;
+
+    /// <inheritdoc />
+    public string? FileCommandName(FileCommand command) => command switch
+    {
+        FileCommand.Open => "曲を追加",
+        FileCommand.Save => "プレイリスト",
+        _ => null,   // 新規・名前を付けて保存・書き出しはない（保存はいつも保存先を選ぶ）
+    };
+
+    /// <inheritdoc />
+    public bool CanExecuteFileCommand(FileCommand command) => true;
+
+    /// <inheritdoc />
+    public void ExecuteFileCommand(FileCommand command)
+    {
+        if (command == FileCommand.Open)
+        {
+            _viewModel.AddFilesFromDialog();
+        }
+        else
+        {
+            _viewModel.SavePlaylistFromDialog();
+        }
+    }
+
+    /// <inheritdoc />
+    public bool OpenRecentFile(string path) => _viewModel.OpenRecentFile(path);
 
     /// <inheritdoc />
     public string Id => ModeIds.Player;
@@ -42,7 +76,7 @@ public sealed class PlayerModeModule : IModeModule, IPlaylistSink
     public void OnActivated() => IsActive = true;
 
     /// <inheritdoc />
-    public void OnDeactivated() => IsActive = false;   // 別のタブでも再生は続ける
+    public void OnDeactivated() => IsActive = false;   // 曲を流すモードなので、別のタブでも再生は続ける（詳細設計書 2.21）
 
     /// <inheritdoc />
     public bool HandleKey(KeyInput key) => _viewModel.HandleKey(key);
@@ -57,5 +91,43 @@ public sealed class PlayerModeModule : IModeModule, IPlaylistSink
     public void Enqueue(IEnumerable<string> filePaths, bool playNow) => _viewModel.Enqueue(filePaths, playNow);
 
     /// <inheritdoc />
+    string IFileOpenTarget.ModeId => Id;
+
+    /// <inheritdoc />
+    public bool CanOpenFile(string path) => SupportedFormats.IsAudio(path);
+
+    /// <summary>プレイリストに追加し、最初の曲をすぐ再生する。</summary>
+    public bool OpenFiles(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        _viewModel.Enqueue(paths, playNow: true);
+        return paths.Count > 0;
+    }
+
+    /// <inheritdoc />
     public void Dispose() => _viewModel.Dispose();
+
+    /// <inheritdoc />
+    public bool IsSounding => _viewModel.IsPlaying;
+
+    /// <inheritdoc />
+    public event EventHandler? SoundingChanged;
+
+    /// <inheritdoc />
+    public void StopSound()
+    {
+        // 止めた所から続けて聴けるよう、停止ではなく一時停止にする
+        if (_viewModel.IsPlaying)
+        {
+            _viewModel.PlayPause();
+        }
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(_viewModel.IsPlaying))
+        {
+            SoundingChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
 }

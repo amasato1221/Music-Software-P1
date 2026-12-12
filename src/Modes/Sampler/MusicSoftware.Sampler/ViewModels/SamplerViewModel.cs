@@ -74,7 +74,7 @@ public sealed class SamplerViewModel : ObservableObject
         ClearPadCommand = new RelayCommand(ClearPad, () => SelectedHasSample && !IsRecording);
         SelectPadCommand = new RelayCommand(p => SelectedPadIndex = Convert.ToInt32(p, System.Globalization.CultureInfo.InvariantCulture), _ => true);
         NewKitCommand = new RelayCommand(NewKit, () => !IsRecording);
-        SaveKitCommand = new RelayCommand(SaveKit, () => !IsRecording);
+        SaveKitCommand = new RelayCommand(() => SaveKit(), () => !IsRecording);
         LoadKitCommand = new RelayCommand(LoadSelectedKit, () => SelectedKitName is not null && !IsRecording);
         DeleteKitCommand = new RelayCommand(DeleteSelectedKit, () => SelectedKitName is not null && !IsRecording);
         OctaveUpCommand = new RelayCommand(() => ChangeOctave(1), () => Octave < SamplerKeyMapper.MaxOctave);
@@ -368,9 +368,23 @@ public sealed class SamplerViewModel : ObservableObject
         SetPressed(note, false);
     }
 
-    /// <summary>PC キーボードの入力を処理する。サンプラーで使ったキーなら true。</summary>
+    /// <summary>
+    /// PC キーボードの入力を処理する。サンプラーで使ったキーなら true。
+    /// パッド・鍵盤のほか、PageUp（Prior）／PageDown（Next）で前／次のキットを開く（Issue #122）。
+    /// </summary>
     public bool HandleKey(KeyInput key)
     {
+        ArgumentNullException.ThrowIfNull(key);
+        if (!key.Ctrl && !key.Alt && !key.Shift && key.Key is "Prior" or "Next")
+        {
+            if (key.IsDown && !key.IsRepeat)
+            {
+                StepKit(key.Key == "Next" ? +1 : -1);
+            }
+
+            return true;
+        }
+
         SamplerKeyAction action = _mapper.Handle(key);
         switch (action.Type)
         {
@@ -452,9 +466,45 @@ public sealed class SamplerViewModel : ObservableObject
         Octave = _mapper.Octave,
     };
 
-    /// <summary>終了してよいか。保存していない音があれば確認する。</summary>
-    public bool ConfirmClose() => !IsDirty || !_pads.Any(p => p.Buffer is not null)
-        || _dialogs.Confirm("サンプラー", "保存していないキットの変更があります。保存せずに終了しますか？");
+    /// <summary>
+    /// 保存していないキットの名前（保存するときの名前＝入力中の名前、空なら開いているキットの名前、それもなければ「無題のキット」）。
+    /// 保存していない変更がない・音が1つもないときは null（終了時のまとめての確認に使う）。
+    /// </summary>
+    public string? UnsavedName
+    {
+        get
+        {
+            if (!IsDirty || !_pads.Any(p => p.Buffer is not null))
+            {
+                return null;
+            }
+
+            string typed = KitName.Trim();
+            return typed.Length > 0 ? typed : CurrentKitName ?? "無題のキット";
+        }
+    }
+
+    /// <summary>
+    /// 続けてよいか（終了・新規・開くの前）。保存していない音があれば「保存する／保存しない／キャンセル」を聞く。
+    /// 「保存する」で保存できた、または「保存しない」なら true。キャンセル・保存できなかった（名前がないなど）ら false。
+    /// </summary>
+    public bool ConfirmSaveChanges()
+    {
+        if (UnsavedName is not { } name)
+        {
+            return true;
+        }
+
+        return _dialogs.AskSave("サンプラー", UnsavedChangesPrompt.SingleMessage(name)) switch
+        {
+            SaveChoice.Save => SaveKit(),
+            SaveChoice.DontSave => true,
+            _ => false,
+        };
+    }
+
+    /// <summary>今のキットを、入力中の名前で保存する（終了時のまとめての確認から）。保存できたら true。</summary>
+    public bool SaveCurrentKit() => SaveKit();
 
     /// <summary>録音の入力を受け取る（音声スレッド）。</summary>
     internal void OnInputData(object? sender, AudioInputEventArgs e)
@@ -627,6 +677,25 @@ public sealed class SamplerViewModel : ObservableObject
         LoadFilesIntoPads(_dialogs.OpenFiles("サンプラーに読み込む音声ファイル（複数選ぶと次のパッドへ順に入ります）", _decoder.DialogFilter, true));
 
     /// <summary>
+    /// ドロップされたファイルを受け取る。音声ファイル（フォルダは中の音声ファイル）を選択中のパッドから順に読み込む。
+    /// 音声ファイルがなければステータスバーで知らせる。
+    /// </summary>
+    /// <returns>読み込む音声ファイルがあったら true</returns>
+    public bool DropFiles(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        Core.FileOpen.DroppedFileSet set = Core.FileOpen.DroppedFiles.Split(paths);
+        if (set.Audio.Count == 0)
+        {
+            _status.Report(Core.FileOpen.DroppedFileSet.UnsupportedMessage(set));
+            return false;
+        }
+
+        LoadFilesIntoPads(set.Audio);
+        return true;
+    }
+
+    /// <summary>
     /// 音声ファイルを選択中のパッドから順に読み込む（ファイル選択・スマホからの取り込みで使う）。
     /// 録音中は読み込まない。
     /// </summary>
@@ -758,7 +827,7 @@ public sealed class SamplerViewModel : ObservableObject
 
     private void NewKit()
     {
-        if (!ConfirmDiscard())
+        if (!ConfirmSaveChanges())
         {
             return;
         }
@@ -768,25 +837,25 @@ public sealed class SamplerViewModel : ObservableObject
         _status.Report("新しいキットにしました");
     }
 
-    private void SaveKit()
+    private bool SaveKit()
     {
         string name = KitName.Trim();
         if (!KitRepository.IsValidName(name))
         {
             _dialogs.ShowError("キットの保存", $"キットの名前を入力してください（{KitRepository.MaxNameLength} 文字まで。\\ / : * ? \" < > | は使えません）。");
-            return;
+            return false;
         }
 
         bool overwrite = _kits.Exists(name) && !string.Equals(name, CurrentKitName, StringComparison.OrdinalIgnoreCase);
         if (overwrite && !_dialogs.Confirm("キットの保存", $"「{name}」はすでにあります。上書きしますか？"))
         {
-            return;
+            return false;
         }
 
         if (_kits.Save(name, CurrentKit) != KitSaveResult.Saved)
         {
             _dialogs.ShowError("キットの保存", $"「{name}」を保存できませんでした。ログを確認してください。");
-            return;
+            return false;
         }
 
         CurrentKitName = name;
@@ -794,6 +863,48 @@ public sealed class SamplerViewModel : ObservableObject
         RefreshKitNames();
         SelectedKitName = name;
         _status.Report($"キット「{name}」を保存しました（シーケンサーの音色にも出ます）");
+        return true;
+    }
+
+    /// <summary>
+    /// 保存したキットの一覧の並びで、前（step=-1）・次（step=+1）のキットを開く。端では反対の端へ回る。
+    /// 今開いているキットが一覧にないとき（新しいキットなど）は先頭から数える。
+    /// 保存していない変更があれば、開く前に破棄してよいか確認する（<see cref="OpenKit"/>）。
+    /// </summary>
+    /// <returns>開いた場合 true</returns>
+    public bool StepKit(int step)
+    {
+        int count = KitNames.Count;
+        if (count == 0)
+        {
+            _status.Report("保存したキットがありません");
+            return false;
+        }
+
+        int current = IndexOfKit(CurrentKitName);   // ないとき（新しいキットで null も）は -1
+        int from = current < 0 ? (step > 0 ? -1 : 0) : current;
+        string name = KitNames[(((from + step) % count) + count) % count];
+        if (!OpenKit(name))
+        {
+            return false;
+        }
+
+        SelectedKitName = name;
+        return true;
+    }
+
+    // キット名は大文字小文字を区別しない（ファイル名のため）
+    private int IndexOfKit(string? name)
+    {
+        for (int i = 0; i < KitNames.Count; i++)
+        {
+            if (string.Equals(KitNames[i], name, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     private void LoadSelectedKit()
@@ -814,7 +925,7 @@ public sealed class SamplerViewModel : ObservableObject
             return false;
         }
 
-        if (!ConfirmDiscard())
+        if (!ConfirmSaveChanges())
         {
             return false;
         }
@@ -891,9 +1002,6 @@ public sealed class SamplerViewModel : ObservableObject
         RefreshKitNames();
         _status.Report($"キット「{name}」を削除しました");
     }
-
-    private bool ConfirmDiscard() => !IsDirty || !_pads.Any(p => p.Buffer is not null)
-        || _dialogs.Confirm("サンプラー", "保存していない変更があります。破棄してよいですか？");
 
     private void ApplyKit(string? name, SamplerKit? kit)
     {

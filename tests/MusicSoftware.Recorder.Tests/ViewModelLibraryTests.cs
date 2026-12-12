@@ -569,4 +569,33 @@ public class ViewModelLibraryTests : ViewModelTestBase
         await running;
         Assert.False(vm.IsProcessing);
     }
+
+    [Fact]
+    public void 音を出すモード_録音の再生を知らせ_止めると再生だけ止まる_表示から外れても再生は続ける()
+    {
+        MakeWav("a.wav", 10);
+        using var module = new RecorderModule(Env.Context, Env.Platform);
+        var vm = (RecorderViewModel)module.ViewModel;
+        ISoundSourceMode source = module;
+        int changed = 0;
+        source.SoundingChanged += (_, _) => changed++;
+        module.OnActivated();
+        Select(vm, "a.wav");
+
+        Assert.False(source.IsSounding);
+        source.StopSound();   // 鳴っていなければ何もしない
+        Assert.Equal(0, changed);
+
+        vm.PlayRecordingCommand.Execute(null);
+        Assert.True(source.IsSounding);
+        Assert.Equal(1, changed);
+
+        module.OnDeactivated();   // 今までどおり、録音の再生は表示から外れても続ける（詳細設計書 2.21）
+        Assert.True(source.IsSounding);
+
+        source.StopSound();
+        Assert.False(source.IsSounding);
+        Assert.Empty(Env.Output.Sources);
+        Assert.Equal(2, changed);
+    }
 }

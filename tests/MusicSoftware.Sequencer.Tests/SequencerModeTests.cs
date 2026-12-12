@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Sequencer.Editing;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.Tests.Fakes;
 using MusicSoftware.Sequencer.ViewModels;
@@ -83,9 +84,12 @@ public class SequencerModeTests
         var module = new SequencerModule(env.CreateContext());
         Assert.True(module.HandleKey(new KeyInput("Space", true, false, false, false, false)));
         Assert.True(await module.CanCloseAsync());
+        Assert.Null(((IUnsavedChangesMode)module).UnsavedName);
         module.Sequencer.Document.MarkSettingsChanged();
         env.Dialogs.ConfirmResults.Enqueue(false);
         Assert.False(await module.CanCloseAsync());
+        Assert.Equal("無題", module.UnsavedName);
+        Assert.False(await module.SaveChangesAsync()); // 保存先を選ばなかった
         module.SaveState();
         Assert.IsType<SequencerSettings>(env.Settings.Values[ModeIds.Sequencer]);
         module.OnActivated();
@@ -93,5 +97,34 @@ public class SequencerModeTests
         Assert.Empty(env.Output.Sources);
         Assert.Equal(0, env.Midi.SubscriberCount);
         module.Dispose();
+    }
+
+    [Fact]
+    public void 音を出すモード_再生中を知らせ_止めると停止する_表示から外れても再生は続ける()
+    {
+        var env = new TestEnvironment();
+        using var module = new SequencerModule(env.CreateContext());
+        ISoundSourceMode source = module;
+        int changed = 0;
+        source.SoundingChanged += (_, _) => changed++;
+        module.Sequencer.Document.History.Execute(new AddNotesCommand(
+            module.Sequencer.Document.SelectedTrack!, new[] { new NoteEvent(0, 4800, 60, 100) }));
+
+        Assert.False(source.IsSounding);
+        source.StopSound();   // 鳴っていなければ何もしない
+        Assert.Equal(0, changed);
+
+        module.Sequencer.TogglePlay();
+        Assert.True(source.IsSounding);
+        Assert.Equal(1, changed);
+
+        module.OnActivated();
+        module.OnDeactivated();   // 曲を流すモードなので続ける（詳細設計書 2.21）
+        Assert.True(module.Sequencer.Player.IsPlaying);
+
+        source.StopSound();
+        Assert.False(source.IsSounding);
+        Assert.False(module.Sequencer.Player.IsPlaying);
+        Assert.Equal(2, changed);
     }
 }

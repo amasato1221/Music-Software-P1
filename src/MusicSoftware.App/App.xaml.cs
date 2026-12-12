@@ -11,10 +11,12 @@ using MusicSoftware.Audio.Platform;
 using MusicSoftware.Audio.Synthesis;
 using MusicSoftware.Core.Changelog;
 using MusicSoftware.Core.Diagnostics;
+using MusicSoftware.Core.FileOpen;
 using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Platform;
+using MusicSoftware.Core.Recovery;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.Update;
@@ -45,6 +47,20 @@ public partial class App : Application
     private RunMarkerStore? _runMarker;
     private IReadOnlyList<RunMarker> _previousAbnormalExits = Array.Empty<RunMarker>();
     private DateTime _startedLocal;
+    private bool _previousRunCrashed;
+    private IReadOnlyList<RecoveryItem> _recoveryItems = Array.Empty<RecoveryItem>();
+    private bool _crashGuideInRecovery;
+    private AutoSaveCoordinator? _autoSave;
+    private DispatcherTimer? _autoSaveTimer;
+
+    /// <summary>自動保存の間隔を確かめる周期（実際の間隔は設定の分数。AutoSaveCoordinator.Tick）</summary>
+    private static readonly TimeSpan AutoSaveCheckPeriod = TimeSpan.FromSeconds(15);
+
+    /// <summary>起動時に渡された開くファイル（ダブルクリックした曲など。Program が引数から取り出す）</summary>
+    internal IReadOnlyList<string> StartupFiles { get; init; } = Array.Empty<string>();
+
+    /// <summary>2つ目に起動したアプリからファイルを受け取る待ち受け役（すでに別のアプリが待ち受けていれば null）</summary>
+    internal SingleInstanceChannel? SingleInstance { get; init; }
 
     /// <summary>%APPDATA%\MusicSoftwareP1</summary>
     public static string RoamingDataFolder =>
@@ -82,6 +98,7 @@ public partial class App : Application
         // 実行中の印を書き、前回の起動の印が残っていれば異常終了として覚えておく（Issue #105。知らせるのは同意の確認の後）
         _runMarker = new RunMarkerStore(Path.Combine(LocalDataFolder, "run"), _logger);
         _previousAbnormalExits = _runMarker.Begin(Environment.ProcessId, ProcessLiveness.CurrentStartUtc(), AppVersion);
+        _previousRunCrashed = _previousAbnormalExits.Count > 0; // 復元の確認画面の見出し用（HandlePreviousAbnormalExit が一覧を空にするため先に取る）
         if (VcRuntimeLoader.Describe(vcRuntime) is { } vcRuntimeText)
         {
             _logger.Info(vcRuntimeText);
@@ -114,7 +131,11 @@ public partial class App : Application
         _audioOutput = platform.AudioOutput;
         try
         {
-            _audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs);
+            _audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs, appSettings.OutputMode);
+            if (AudioLatencyText.FallbackMessage(appSettings.OutputMode, _audioOutput.IsExclusive) is string fallback)
+            {
+                bridge.Report(fallback);
+            }
         }
         catch (Exception ex)
         {
@@ -186,6 +207,8 @@ public partial class App : Application
             System.IO.Path.Combine(AppContext.BaseDirectory, "SoundFonts", "GeneralUser-GS.sf2"));
         if (instrumentSources.Count > 0 && soundFontBank.IsAvailable)
         {
+            // 波形は GM の音色を選んだとき・GM を含む曲を開いたときに裏で読む。読み込み中はステータスバーで知らせる
+            soundFontBank.ReportLoadingTo(message => dispatcher.Post(() => bridge.Report(message)));
             instrumentSources.Add(new MusicSoftware.Audio.SoundFonts.SoundFontSynthesizerFactory(soundFontBank));
         }
         else if (soundFontBank.LastError is not null)
@@ -254,16 +277,67 @@ public partial class App : Application
         {
             Feedback = new MusicSoftware.App.Diagnostics.SentryFeedbackSender(_logger),
             ReadLog = ReadTodayLog,
+            Dialogs = context.Dialogs,
         };
         mainWindow = new MainWindow(shell, factories, services);
         MainWindow = mainWindow;
         mainWindow.Show();
+
+        // ダブルクリック・起動引数で渡されたファイルを拡張子に合うモードで開く。2つ目に起動したアプリから届いたファイルも同じ
+        var fileOpener = new FileOpenRouter(factories.Select(f => f.Module).OfType<IFileOpenTarget>(), bridge, bridge);
+        OpenStartupFiles(fileOpener, mainWindow);
+        SingleInstance?.StartListening(files => Dispatcher.BeginInvoke(() =>
+        {
+            BringToFront(mainWindow);
+            fileOpener.Open(files);
+        }));
         ShowWhatsNew(shell, mainWindow);
+
+        // 自動保存（Issue #104）。前回までの作業の残りは、この起動で書き始める前に探しておく
+        var autoSaveStore = new AutoSaveStore(Path.Combine(LocalDataFolder, "autosave"), _logger);
+        _autoSave = new AutoSaveCoordinator(
+            factories.Select(f => f.Module).OfType<IAutoSaveSource>(),
+            autoSaveStore,
+            ProcessIdentity.Current,
+            DateTime.UtcNow,
+            _logger);
+        _recoveryItems = autoSaveStore.FindRecoverable(ProcessIdentity.IsAlive);
+
+        // 送信の同意 → 前回の異常終了の送信・案内 → 前回の作業の復元 の順に出す
         AskCrashReportConsent(shell, mainWindow);
+        StartAutoSave(shell);
         ShowWelcome(shell, mainWindow);
 
         // 起動の邪魔をしないよう、更新の確認は裏で行う
         _ = shell.CheckForUpdateAsync(manual: false);
+    }
+
+    /// <summary>起動時に渡されたファイルを、メイン画面が出たあと（ようこそ画面などより先）に開く。</summary>
+    private void OpenStartupFiles(FileOpenRouter fileOpener, Window owner)
+    {
+        if (StartupFiles.Count == 0)
+        {
+            return;
+        }
+
+        _logger.Info($"起動時に渡されたファイルを開きます（{StartupFiles.Count} 件）");
+        owner.Dispatcher.BeginInvoke(() => fileOpener.Open(StartupFiles), DispatcherPriority.Loaded);
+    }
+
+    /// <summary>メイン画面を前に出す（最小化していれば元に戻す）。</summary>
+    private static void BringToFront(Window window)
+    {
+        if (window.WindowState == WindowState.Minimized)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+
+        window.Activate();
+
+        // ほかのアプリが前にあっても確実に前に出すため、一瞬だけ最前面にする
+        window.Topmost = true;
+        window.Topmost = false;
+        window.Focus();
     }
 
     /// <summary>アプリに埋め込んだ CHANGELOG.md を読む。読めなければ null。</summary>
@@ -307,6 +381,53 @@ public partial class App : Application
             DispatcherPriority.ApplicationIdle);
     }
 
+    /// <summary>
+    /// 前回までの起動で保存していない作業が残っていれば、復元するかを聞く（Issue #104。送信の同意・異常終了の扱いのあとに呼ぶ）。
+    /// 前回が異常終了だったか（Issue #105）は同じ画面の見出しに出し、送信に同意していないときの案内もこの画面にまとめる。
+    /// </summary>
+    private void OfferRecovery(ShellViewModel shell, MainWindow owner)
+    {
+        IReadOnlyList<RecoveryItem> items = _recoveryItems;
+        _recoveryItems = Array.Empty<RecoveryItem>();
+        if (items.Count == 0 || _autoSave is null)
+        {
+            return;
+        }
+
+        var viewModel = new RecoveryViewModel(items, _previousRunCrashed, _crashGuideInRecovery, owner.CanSendFeedback);
+        var window = new RecoveryWindow(viewModel) { Owner = owner };
+        window.ShowDialog();
+        RecoveryOutcome outcome = _autoSave.Resolve(window.Choice, items);
+        _logger.Info($"前回の作業の復元: {window.Choice}（{items.Count} 件、復元 {outcome.RestoredSourceIds.Count} 件）");
+        if (outcome.RestoredSourceIds.Count > 0)
+        {
+            shell.SwitchTo(outcome.RestoredSourceIds[0]);
+        }
+
+        if (outcome.FailedNames.Count > 0)
+        {
+            MessageBox.Show(
+                owner,
+                $"次の作業を復元できませんでした：{string.Join("、", outcome.FailedNames)}\n\nコピーは残してあるので、次の起動でもう一度お聞きします。",
+                "前回の作業の復元",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+
+        if (viewModel.OpenFeedbackAfterClose)
+        {
+            owner.OpenFeedback();
+        }
+    }
+
+    /// <summary>保存していない作業の自動保存を始める。間隔は設定画面で変わるので、確かめるたびに今の設定を読む。</summary>
+    private void StartAutoSave(ShellViewModel shell)
+    {
+        _autoSaveTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = AutoSaveCheckPeriod };
+        _autoSaveTimer.Tick += (_, _) => _autoSave?.Tick(DateTime.UtcNow, shell.AppSettings.AutoSaveMinutes);
+        _autoSaveTimer.Start();
+    }
+
     /// <summary>今日のログを読む（書き込み中でも読めるように共有して開く）。読めなければ null。</summary>
     private string? ReadTodayLog()
     {
@@ -335,9 +456,15 @@ public partial class App : Application
     {
         if (!shell.NeedsCrashReportConsent)
         {
-            if (_previousAbnormalExits.Count > 0)
+            if (_previousAbnormalExits.Count > 0 || _recoveryItems.Count > 0)
             {
-                owner.Dispatcher.BeginInvoke(() => HandlePreviousAbnormalExit(shell, owner), DispatcherPriority.ApplicationIdle);
+                owner.Dispatcher.BeginInvoke(
+                    () =>
+                    {
+                        HandlePreviousAbnormalExit(shell, owner);
+                        OfferRecovery(shell, owner);
+                    },
+                    DispatcherPriority.ApplicationIdle);
             }
 
             return;
@@ -359,6 +486,7 @@ public partial class App : Application
                     MessageBoxResult.No);
                 shell.SetCrashReportConsent(answer == MessageBoxResult.Yes);
                 HandlePreviousAbnormalExit(shell, owner);
+                OfferRecovery(shell, owner);
             },
             DispatcherPriority.ApplicationIdle);
     }
@@ -388,7 +516,12 @@ public partial class App : Application
                 shell.Report(AbnormalExitPolicy.ReportedStatus);
                 break;
             case AbnormalExitAction.Guide:
-                if (owner.CanSendFeedback)
+                if (_recoveryItems.Count > 0)
+                {
+                    // このあと出す「前回の作業の復元」の画面に案内をまとめる（Issue #104）
+                    _crashGuideInRecovery = true;
+                }
+                else if (owner.CanSendFeedback)
                 {
                     MessageBoxResult open = MessageBox.Show(
                         owner,
@@ -433,6 +566,9 @@ public partial class App : Application
     /// <inheritdoc />
     protected override void OnExit(ExitEventArgs e)
     {
+        // 正常に終了したので、この起動で書いた自動保存のコピーは要らない（Issue #104）
+        _autoSaveTimer?.Stop();
+        _autoSave?.CompleteCleanExit();
         _phoneImport?.Dispose();
         _modeMidiInput?.Dispose();
         _midiInput?.Dispose();
@@ -484,6 +620,9 @@ public sealed record AppServices(
 {
     /// <summary>意見の送り先（null なら「意見・要望を送る」を出さない。画面プレビューのテストなど）</summary>
     public MusicSoftware.Core.Feedback.IFeedbackSender? Feedback { get; init; }
+
+    /// <summary>終了時に保存していない変更をまとめて確認するダイアログ（null なら各モードが順に確認する。画面プレビューのテストなど）</summary>
+    public MusicSoftware.Core.Services.IDialogService? Dialogs { get; init; }
 
     /// <summary>今日のログを読む（意見に添える。読めなければ null）</summary>
     public Func<string?> ReadLog { get; init; } = () => null;

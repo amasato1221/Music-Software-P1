@@ -131,6 +131,47 @@ public sealed class AudioClipData
         }
     }
 
+    /// <summary>
+    /// クリップの使う範囲の音を、音量とフェードを掛けて output（ステレオの交互並び）に足す。
+    /// </summary>
+    /// <param name="output">足し込む先</param>
+    /// <param name="startSeconds">output の先頭が、使う範囲の頭から何秒の位置か（負なら途中から始まる）</param>
+    /// <param name="outputRate">output のサンプリング周波数</param>
+    /// <param name="envelope">使う範囲・フェード・音量</param>
+    public void MixRegion(Span<float> output, double startSeconds, int outputRate, ClipEnvelope envelope)
+    {
+        int frames = output.Length / 2;
+        if (frames == 0 || Frames == 0 || outputRate <= 0)
+        {
+            return;
+        }
+
+        double length = Math.Max(0, Math.Min(envelope.LengthSeconds, DurationSeconds - envelope.OffsetSeconds));
+        for (int i = 0; i < frames; i++)
+        {
+            double t = startSeconds + ((double)i / outputRate);
+            if (t < 0)
+            {
+                continue;
+            }
+
+            if (t >= length)
+            {
+                break;
+            }
+
+            float gain = envelope.GainAt(t, length);
+            double p = (envelope.OffsetSeconds + t) * SampleRate;
+            long a = Math.Min((long)Math.Floor(p), Frames - 1);
+            float frac = (float)(p - a);
+            long b = Math.Min(a + 1, Frames - 1);
+            float left = _samples[a * 2] + ((_samples[b * 2] - _samples[a * 2]) * frac);
+            float right = _samples[(a * 2) + 1] + ((_samples[(b * 2) + 1] - _samples[(a * 2) + 1]) * frac);
+            output[i * 2] += left * gain;
+            output[(i * 2) + 1] += right * gain;
+        }
+    }
+
     private static float[] BuildPeaks(float[] stereo)
     {
         int frames = stereo.Length / 2;

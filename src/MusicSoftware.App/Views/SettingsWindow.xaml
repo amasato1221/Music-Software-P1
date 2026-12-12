@@ -15,6 +15,9 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <TextBlock Text="出力デバイス" VerticalAlignment="Center" />
                 <ComboBox Grid.Column="1" ItemsSource="{Binding OutputDevices}" SelectedItem="{Binding SelectedOutput}" Margin="0,2" />
@@ -22,6 +25,17 @@
                 <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding BufferChoices}" SelectedItem="{Binding BufferMs}" Margin="0,2" />
                 <TextBlock Grid.Row="2" Grid.Column="1" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0,4,0,0"
                            Text="小さいほど遅れが少なくなりますが、音が途切れやすくなります。途切れる場合は大きくしてください。" />
+                <TextBlock Grid.Row="3" Text="出力の方式" VerticalAlignment="Center" Margin="0,6,0,0"
+                           Visibility="{Binding IsOutputModeSupported, Converter={StaticResource BoolToVisibility}}" />
+                <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding OutputModes}" SelectedItem="{Binding OutputMode}" Margin="0,6,0,2"
+                          Visibility="{Binding IsOutputModeSupported, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Visibility="{Binding IsOutputModeSupported, Converter={StaticResource BoolToVisibility}}"
+                           Text="低遅延（排他モード）にすると、ギターを弾いてから音が出るまでの遅れが小さくなります。使っている間は、ほかのアプリ（ブラウザや動画など）の音が出なくなります。開けないときは標準に戻して鳴らします。" />
+                <TextBlock Grid.Row="5" Text="今の遅れ" VerticalAlignment="Top" Margin="0,6,0,0"
+                           Visibility="{Binding HasLatencyText, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock Grid.Row="5" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding LatencyText}"
+                           Visibility="{Binding HasLatencyText, Converter={StaticResource BoolToVisibility}}" />
             </Grid>
         </GroupBox>
         <GroupBox Header="表示" Padding="8" Margin="0,8,0,0">
@@ -67,6 +81,22 @@
                           Content="アプリの起動中は、受け取り画面を開いていなくても受け付ける" />
                 <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0,4,0,0"
                            Text="オンにすると、ボイスメモのショートカットからいつでも送れます。同じ Wi-Fi の中で、合言葉を知っている機器からだけ受け付けます。" />
+            </Grid>
+        </GroupBox>
+        <GroupBox Header="自動保存" Padding="8" Margin="0,8,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="保存していない作業" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding AutoSaveIntervals}" SelectedItem="{Binding AutoSaveInterval}" Margin="0,2" />
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="シーケンサーの曲を、アプリのデータフォルダへ復元用にコピーします（開いているファイルは上書きしません）。アプリが途中で終了したときは、次の起動で復元できます。" />
             </Grid>
         </GroupBox>
         <GroupBox Header="自動更新" Padding="8" Margin="0,8,0,0">

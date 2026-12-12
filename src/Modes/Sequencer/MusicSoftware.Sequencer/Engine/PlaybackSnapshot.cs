@@ -32,7 +32,14 @@ public sealed record PlaybackTrack(ISynthesizer Synth, bool Audible, float Volum
 /// <summary>再生用の音声クリップ1つ（作成後は変更しない）。</summary>
 /// <param name="StartTick">置いた位置（ティック）</param>
 /// <param name="Data">音声</param>
-public sealed record PlaybackClip(long StartTick, AudioClipData Data);
+public sealed record PlaybackClip(long StartTick, AudioClipData Data)
+{
+    /// <summary>使う範囲・フェード・音量（既定はファイル全体をそのまま）</summary>
+    public ClipEnvelope Envelope { get; init; } = ClipEnvelope.Whole;
+
+    /// <summary>鳴る長さ（秒）。使う長さとファイルの残りの短いほう</summary>
+    public double LengthSeconds => Math.Max(0, Math.Min(Envelope.LengthSeconds, Data.DurationSeconds - Envelope.OffsetSeconds));
+}
 
 /// <summary>再生用のオートメーション1本（作成後は変更しない）。</summary>
 /// <param name="ParameterId">パラメーターの ID</param>
@@ -159,7 +166,7 @@ public sealed class PlaybackSnapshot
         {
             if (clipData(clip.FilePath) is { } data)
             {
-                clips.Add(new PlaybackClip(clip.StartTick, data));
+                clips.Add(new PlaybackClip(clip.StartTick, data) { Envelope = ClipEnvelope.From(clip) });
             }
         }
 

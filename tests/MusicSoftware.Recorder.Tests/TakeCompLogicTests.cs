@@ -31,6 +31,38 @@ public class TakeCompLogicTests
     }
 
     [Fact]
+    public void ループ設定_自動補正は既定でオン_写しにも引き継ぐ()
+    {
+        Assert.True(new LoopSettings().AutoLatency);
+        Assert.True(new LoopSettings().Normalized().AutoLatency);
+        Assert.False(new LoopSettings { AutoLatency = false }.Normalized().AutoLatency);
+    }
+
+    /// <summary>
+    /// 判定「自動補正がオン && 自動の値が正」の複数条件網羅（4通り）。手動の 10ms は常に足す。
+    /// </summary>
+    [Theory]
+    [InlineData(true, 30.0, 40.0)]     // 真・真 → 自動の分を足す
+    [InlineData(true, 0.0, 10.0)]      // 真・偽（0 ちょうど）→ 足さない
+    [InlineData(true, -5.0, 10.0)]     // 真・偽（負）→ 足さない
+    [InlineData(false, 30.0, 10.0)]    // 偽・真 → 足さない
+    [InlineData(false, 0.0, 10.0)]     // 偽・偽 → 足さない
+    public void ループ設定_遅れ補正の合計(bool auto, double autoMs, double expected)
+    {
+        var s = new LoopSettings { AutoLatency = auto, LatencyMs = 10 };
+        Assert.Equal(expected, s.TotalLatencyMs(autoMs), 6);
+    }
+
+    [Fact]
+    public void ループ設定_遅れ補正のフレーム数_自動の分を含める()
+    {
+        var s = new LoopSettings { LatencyMs = 10 };
+        Assert.Equal(480, s.LatencyFrames(48000));           // 手動の分だけ
+        Assert.Equal(480 + 1200, s.LatencyFrames(48000, 25)); // 自動 25ms を足す
+        Assert.Equal(463, s.LatencyFrames(44100, 0.5));       // 10.5ms × 44.1 = 463.05 → 四捨五入で 463
+    }
+
+    [Fact]
     public void ループ設定_範囲外は範囲内に収める_下限()
     {
         var s = new LoopSettings { Bpm = 1, BeatsPerBar = 0, Bars = 0, CountInBars = -1, LatencyMs = -5, BackingFile = "  ", ClickEnabled = false, SnapToBeat = false }.Normalized();

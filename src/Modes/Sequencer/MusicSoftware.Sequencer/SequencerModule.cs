@@ -2,7 +2,9 @@ using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Editing;
+using MusicSoftware.Core.FileOpen;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Recovery;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Sequencer.ViewModels;
 
@@ -10,21 +12,66 @@ namespace MusicSoftware.Sequencer;
 
 /// <summary>
 /// シーケンサーモードの窓口（IModeModule）。ITrackImportSink も実装しているので、シェルがほかのモードからのトラックの追加先につなぐ。
-/// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。
+/// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。IAutoSaveSource は、保存していない曲の自動保存と復元の窓口。IUnsavedChangesMode は終了時のまとめての保存確認に使う。IFileOpenTarget は、曲ファイル（.msproj）のダブルクリックの受け口。
 /// IAssetLoadTarget・IAudioImportTarget は、ほかのモードの「送る ▾」・ドラッグで音声ファイルを音声トラックとして受け取る口（Issue #114）。
 /// </summary>
-public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IAssetLoadTarget, IAudioImportTarget
+public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode, IAutoSaveSource, IUnsavedChangesMode, IFileOpenTarget, IFileCommandMode
 {
     private readonly ModeContext _context;
     private bool _active;
     private bool _synthsRefreshed;
+    private bool _inputDevicesRefreshed;
 
     /// <summary>作成する。</summary>
     public SequencerModule(ModeContext context)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         Sequencer = new SequencerViewModel(context);
+        Sequencer.PropertyChanged += OnViewModelPropertyChanged;
+        Sequencer.FileUsed += (_, path) => FileUsed?.Invoke(this, path);
     }
+
+    /// <inheritdoc />
+    public event EventHandler<string>? FileUsed;
+
+    /// <inheritdoc />
+    public string? FileCommandName(FileCommand command) => command switch
+    {
+        FileCommand.New => "プロジェクト",
+        FileCommand.Open => "プロジェクト",
+        FileCommand.Save => "プロジェクト",
+        FileCommand.SaveAs => "プロジェクト",
+        _ => "音声ファイル",
+    };
+
+    /// <inheritdoc />
+    public bool CanExecuteFileCommand(FileCommand command) => command != FileCommand.Export || !Sequencer.IsExporting;
+
+    /// <inheritdoc />
+    public void ExecuteFileCommand(FileCommand command)
+    {
+        switch (command)
+        {
+            case FileCommand.New:
+                Sequencer.New();
+                break;
+            case FileCommand.Open:
+                Sequencer.Open();
+                break;
+            case FileCommand.Save:
+                Sequencer.Save();
+                break;
+            case FileCommand.SaveAs:
+                Sequencer.SaveAs();
+                break;
+            default:
+                _ = Sequencer.ExportAudioAsync();
+                break;
+        }
+    }
+
+    /// <inheritdoc />
+    public bool OpenRecentFile(string path) => Sequencer.OpenFile(path);
 
     /// <inheritdoc />
     public string Id => ModeIds.Sequencer;
@@ -72,6 +119,24 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
     /// <inheritdoc />
     public bool OpenSampleSong() => Sequencer.OpenSampleSong();
 
+    /// <inheritdoc />
+    public string AutoSaveId => Id;
+
+    /// <inheritdoc />
+    public string AutoSaveName => DisplayName;
+
+    /// <inheritdoc />
+    public bool HasUnsavedChanges => Sequencer.Document.IsDirty;
+
+    /// <inheritdoc />
+    public bool IsAutoSaveBusy => Sequencer.IsRecording;
+
+    /// <inheritdoc />
+    public AutoSaveSnapshot CaptureAutoSave() => Sequencer.CaptureAutoSave();
+
+    /// <inheritdoc />
+    public bool RestoreAutoSave(string content, string? originalPath) => Sequencer.RestoreAutoSave(content, originalPath);
+
     /// <summary>音声を受け取るときの送り先の名前</summary>
     public const string AudioLoadLabel = "シーケンサーの音声トラックへ";
 
@@ -118,6 +183,19 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
         return Sequencer.ImportTracks(new TrackImportRequest(source, Sequencer.Tempo, tracks)).Succeeded;
     }
 
+    /// <inheritdoc />
+    string IFileOpenTarget.ModeId => Id;
+
+    /// <inheritdoc />
+    public bool CanOpenFile(string path) => FileKinds.IsProject(path);
+
+    /// <summary>曲ファイルを開く（一度に開ける曲は1つなので、最初の1つだけを開く）。</summary>
+    public bool OpenFiles(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        return paths.Count > 0 && Sequencer.OpenFile(paths[0]);
+    }
+
     /// <summary>表示中か</summary>
     public bool IsActive => _active;
 
@@ -136,6 +214,13 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
         {
             Sequencer.RecreateSynths();
             _synthsRefreshed = true;
+        }
+
+        // 音声トラックへの録音に使う入力デバイスの一覧（最初に表示したときに取る）
+        if (!_inputDevicesRefreshed)
+        {
+            Sequencer.AudioRecording.RefreshDevices();
+            _inputDevicesRefreshed = true;
         }
 
         _context.MidiInput.MessageReceived += OnMidiMessage;
@@ -157,7 +242,13 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
     public bool HandleKey(KeyInput key) => Sequencer.HandleKey(key);
 
     /// <inheritdoc />
-    public Task<bool> CanCloseAsync() => Task.FromResult(Sequencer.ConfirmDiscard());
+    public Task<bool> CanCloseAsync() => Task.FromResult(Sequencer.ConfirmSaveChanges());
+
+    /// <inheritdoc />
+    public string? UnsavedName => Sequencer.UnsavedName;
+
+    /// <inheritdoc />
+    public Task<bool> SaveChangesAsync() => Task.FromResult(Sequencer.Save());
 
     /// <inheritdoc />
     public void SaveState() => Sequencer.SaveSettings();
@@ -167,6 +258,30 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
     {
         OnDeactivated();
         Sequencer.Dispose();
+    }
+
+    /// <inheritdoc />
+    public bool IsSounding => Sequencer.IsPlaying;
+
+    /// <inheritdoc />
+    public event EventHandler? SoundingChanged;
+
+    /// <inheritdoc />
+    public void StopSound()
+    {
+        // 停止ボタンと同じ。MIDI 録音中なら録音したノートはトラックに加える（録音したものは失わない）
+        if (Sequencer.IsPlaying)
+        {
+            Sequencer.StopTransport();
+        }
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(Sequencer.IsPlaying))
+        {
+            SoundingChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private void OnMidiMessage(object? sender, MidiMessage message) => Sequencer.OnMidiMessage(message);

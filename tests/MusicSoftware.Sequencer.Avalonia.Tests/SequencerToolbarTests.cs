@@ -37,7 +37,7 @@ public sealed class SequencerToolbarTests
 
         Button file = view.FindControl<Button>("FileMenuButton")!;
         Assert.Equal(
-            new object?[] { vm.NewCommand, vm.OpenCommand, vm.SaveCommand, vm.SaveAsCommand, vm.ImportMidiCommand, vm.ExportMidiCommand, vm.ExportAudioCommand },
+            new object?[] { vm.NewCommand, vm.OpenCommand, vm.SaveCommand, vm.SaveAsCommand, vm.CollectAndSaveCommand, vm.RelinkFilesCommand, vm.ImportMidiCommand, vm.ExportMidiCommand, vm.ExportAudioCommand },
             OpenCommands(file, w));
         Assert.Equal("sequencer.export", MusicSoftware.Shared.Avalonia.Controls.CoachMark.GetId(file));
     });

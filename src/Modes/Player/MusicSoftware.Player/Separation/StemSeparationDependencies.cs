@@ -17,8 +17,8 @@ public sealed class StemSeparationDependencies
     /// <summary>保存先の既定（ミュージック\MusicSoftwareP1\パート分離）</summary>
     public required string DefaultSaveFolder { get; init; }
 
-    /// <summary>モデルを開く（パスと期待するパート数。壊れている・形が違うときは InvalidDataException）</summary>
-    public Func<string, int, IStemModel> OpenModel { get; init; } = OnnxStemModel.Open;
+    /// <summary>モデルを開く（パス・期待するパート数・計算のしかた。壊れている・形が違うときは InvalidDataException）</summary>
+    public Func<string, int, OnnxComputeOptions, IStemModel> OpenModel { get; init; } = OnnxStemModel.Open;
 
     /// <summary>モデルの取得に使う HttpClient を作る（使い終わったら Dispose する）</summary>
     public Func<HttpClient> CreateHttpClient { get; init; } = () => new HttpClient { Timeout = TimeSpan.FromMinutes(30) };

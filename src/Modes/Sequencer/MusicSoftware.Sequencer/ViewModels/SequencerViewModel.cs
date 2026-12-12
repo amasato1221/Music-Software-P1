@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Text.Json;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Effects;
@@ -7,6 +8,8 @@ using MusicSoftware.Audio.Music;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Recovery;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.AudioTracks;
 using MusicSoftware.Sequencer.Automation;
@@ -71,6 +74,8 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     private volatile ISynthesizer? _inputSynth;
     private string _chordText = "C";
     private string _progressionText = "C | Am | F | G7";
+    private ProgressionPreset? _selectedProgressionPreset;
+    private bool _fillingPreset;
     private string? _progressionError;
     private string _noteNumberText = "60 62 64 65 67";
     private string? _noteNumberError;
@@ -117,6 +122,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         PianoRoll.IsNoteAllowed = IsNoteAllowed;
         PianoRoll.Chord = ChordSymbol.Parse(_chordText);
         AudioClipEditor = new AudioClipEditor(Document, PianoRoll);
+        AudioClipEditor.SourceSeconds = clip => AudioClips.Get(clip.FilePath)?.DurationSeconds;
         Automation = new AutomationViewModel(Document, () => PianoRoll.GridTicks, () => Player.IsPlaying, () => Player.PositionTick)
         {
             ExtraParameters = MixerAutomationParameters,
@@ -136,6 +142,8 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         OpenCommand = new RelayCommand(() => Open());
         SaveCommand = new RelayCommand(() => Save());
         SaveAsCommand = new RelayCommand(() => SaveAs());
+        CollectAndSaveCommand = new RelayCommand(() => CollectAndSave());
+        RelinkFilesCommand = new RelayCommand(() => RelinkFiles());
         ImportMidiCommand = new RelayCommand(() => ImportMidi());
         ExportMidiCommand = new RelayCommand(() => ExportMidi());
         ExportAudioCommand = new RelayCommand(() => _ = ExportAudioAsync(), () => !IsExporting);
@@ -159,6 +167,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         RemoveTrackCommand = new RelayCommand(() => RemoveTrack(), () => Document.Project.Tracks.Count > 1);
         AddAudioTrackCommand = new RelayCommand(() => AddAudioTrackFromFiles(), () => Document.Project.Tracks.Count < SequencerProject.MaxTracks);
         InputProgressionCommand = new RelayCommand(() => InputProgression());
+        PropertyChanged += OnOwnPropertyChanged;
         // 一覧の行のボタンから引数付きで呼ぶ。引数が届く前に実行可否を聞かれても無効にならないよう、可否は判定しない
         OpenInstrumentEditorCommand = new RelayCommand(p => OpenInstrumentEditor(p as TrackViewModel), null);
         InputNoteNumbersCommand = new RelayCommand(() => InputNoteNumbers());
@@ -169,6 +178,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         ApplyLengthCommand = new RelayCommand(() => Score.ApplyInputDurationToSelection());
         AddSoundFileRowsCommand = new RelayCommand(() => AddSoundFileRows());
         Accompaniment = new AccompanimentViewModel(Document, m => _context.Status.Report(m), () => PositionTick, () => ProgressionText);
+        AudioRecording = new AudioRecordingViewModel(context, _settings, Document, Clock, () => Player.PositionTick, () => AudioClips, StopTransport);
 
         _sourceHandle = context.AudioOutput.AddSource(Player, "シーケンサー");
         OnProjectReplaced();
@@ -180,6 +190,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>音声トラックの打ち込み欄（クリップの選択・移動・削除）</summary>
     public AudioClipEditor AudioClipEditor { get; }
+
+    /// <summary>音声トラックへの直接録音（録音待ち・入力デバイス・遅れの補正。Issue #115）</summary>
+    public AudioRecordingViewModel AudioRecording { get; }
 
     /// <summary>
     /// 音声クリップのファイルを読む部品。画面側が MP3 なども読めるものに差し替える（差し替えると再生データを作り直す）。
@@ -394,6 +407,11 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// </summary>
     public Func<ExportDialogViewModel, bool>? ExportDialogHandler { get; set; }
 
+    /// <summary>
+    /// 「ファイルの探し直し」画面（D-12）を開く処理（画面側が入れる）。反映なら true。null なら画面を出さない。
+    /// </summary>
+    public Func<ClipRelinkViewModel, bool>? RelinkDialogHandler { get; set; }
+
     /// <summary>ディザの乱数の種（テスト用。null なら毎回変わる）</summary>
     internal int? DitherSeed { get; set; }
 
@@ -550,8 +568,35 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         get => _progressionText;
         set
         {
-            _progressionText = value ?? string.Empty;
+            string text = value ?? string.Empty;
+            if (!_fillingPreset && _selectedProgressionPreset is not null && text != _progressionText)
+            {
+                // 手で書き換えたら定番の進行の選択を外す（キーを変えても入れ直さない。同じ進行を選び直せるようにする）
+                _selectedProgressionPreset = null;
+                OnPropertyChanged(nameof(SelectedProgressionPreset));
+            }
+
+            _progressionText = text;
             OnPropertyChanged();
+        }
+    }
+
+    /// <summary>選べる定番のコード進行</summary>
+    public IReadOnlyList<ProgressionPreset> ProgressionPresets => MusicSoftware.Sequencer.Harmony.ProgressionPresets.All;
+
+    /// <summary>
+    /// 選んだ定番のコード進行。選ぶと今のキーに移調して <see cref="ProgressionText"/> に入れる。
+    /// 選んだまま（文字を書き換えずに）キーやスケールを変えると、新しいキーで入れ直す。
+    /// </summary>
+    public ProgressionPreset? SelectedProgressionPreset
+    {
+        get => _selectedProgressionPreset;
+        set
+        {
+            if (SetProperty(ref _selectedProgressionPreset, value))
+            {
+                FillProgressionPreset();
+            }
         }
     }
 
@@ -839,7 +884,10 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>画面の題名（ファイル名、変更があれば *）</summary>
-    public string Title => (Document.FilePath is null ? "無題" : Path.GetFileNameWithoutExtension(Document.FilePath)) + (Document.IsDirty ? " *" : string.Empty);
+    public string Title => DocumentName + (Document.IsDirty ? " *" : string.Empty);
+
+    // 曲の名前（保存していなければ「無題」）
+    private string DocumentName => Document.FilePath is null ? "無題" : Path.GetFileNameWithoutExtension(Document.FilePath);
 
     /// <summary>元に戻す操作の説明</summary>
     public string UndoText => Document.History.UndoName is { } n ? $"元に戻す：{n}" : "元に戻す";
@@ -858,6 +906,12 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>名前を付けて保存</summary>
     public RelayCommand SaveAsCommand { get; }
+
+    /// <summary>素材をまとめて保存（Issue #109）</summary>
+    public RelayCommand CollectAndSaveCommand { get; }
+
+    /// <summary>ファイルの探し直し（Issue #109）</summary>
+    public RelayCommand RelinkFilesCommand { get; }
 
     /// <summary>MIDI 読み込み</summary>
     public RelayCommand ImportMidiCommand { get; }
@@ -992,7 +1046,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>新しいプロジェクトにする。</summary>
     public bool New()
     {
-        if (!ConfirmDiscard())
+        if (!ConfirmSaveChanges())
         {
             return false;
         }
@@ -1004,22 +1058,155 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>プロジェクトを開く。</summary>
     public bool Open()
     {
-        if (!ConfirmDiscard())
+        if (!ConfirmSaveChanges())
         {
             return false;
         }
 
         string? path = _context.Dialogs.OpenFiles("プロジェクトを開く", ProjectFilter, false).FirstOrDefault();
+        return path is not null && LoadProjectFile(path);
+    }
+
+    /// <summary>
+    /// 指定した曲ファイルを開く（ダブルクリック・起動引数・ドラッグ＆ドロップ・「最近使ったファイル」）。
+    /// 保存していない変更があれば確認し、取り消したら false。
+    /// </summary>
+    public bool OpenFile(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        return ConfirmSaveChanges() && LoadProjectFile(path);
+    }
+
+    /// <summary>
+    /// ドロップされたファイルを受け取る。曲ファイル（.msproj）があれば最初の1つを開き、
+    /// なければ音声ファイル（フォルダは中の音声ファイル）を音声トラックとして追加する。どちらもなければステータスバーで知らせる。
+    /// </summary>
+    /// <returns>開いた・追加したら true</returns>
+    public bool DropFiles(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        Core.FileOpen.DroppedFileSet set = Core.FileOpen.DroppedFiles.Split(paths);
+        if (set.Projects.Count > 0)
+        {
+            return OpenFile(set.Projects[0]);
+        }
+
+        if (set.Audio.Count > 0)
+        {
+            return AddAudioTrackFiles(set.Audio) > 0;
+        }
+
+        _context.Status.Report(Core.FileOpen.DroppedFileSet.UnsupportedMessage(set));
+        return false;
+    }
+
+    /// <summary>開いたり保存したりしたプロジェクトファイル（「最近使ったファイル」に記録する）</summary>
+    public event EventHandler<string>? FileUsed;
+
+    private bool LoadProjectFile(string path)
+    {
+        ClipLocateResult? located = null;
+        bool opened = TryFile("プロジェクトを開けませんでした。", path, () =>
+        {
+            // 別の PC・Mac から持ってきた曲でも音声ファイルを見つけられるよう、読み込んだ直後に探す（Issue #109）
+            SequencerProject project = ProjectSerializer.Load(path);
+            located = ClipFileLocator.LocateAll(project, path);
+            Document.Load(project, path);
+            _context.Status.Report($"開きました：{Path.GetFileName(path)}");
+        });
+        if (opened)
+        {
+            FileUsed?.Invoke(this, path);
+            if (located!.Missing.Count > 0)
+            {
+                ShowRelinkDialog(located.Missing);
+            }
+        }
+
+        return opened;
+    }
+
+    /// <summary>
+    /// 素材をまとめて保存する（Issue #109）。音声クリップのファイルを曲ファイルの隣の「曲名_素材」フォルダへコピーしてから保存する。
+    /// 未保存なら先に保存先を選ばせる。コピーできなかったファイルは知らせ、そのクリップは元の場所のまま保存する。
+    /// </summary>
+    /// <returns>保存できたら true</returns>
+    public bool CollectAndSave()
+    {
+        string? path = Document.FilePath ?? _context.Dialogs.SaveFile("素材をまとめて保存", ProjectFilter, DefaultFileName(ProjectSerializer.Extension));
         if (path is null)
         {
             return false;
         }
 
-        return TryFile("プロジェクトを開けませんでした。", path, () =>
+        ClipCollectResult result = ClipAssetCollector.Collect(Document.Project, path);
+        if (result.Copied > 0)
         {
-            Document.Load(ProjectSerializer.Load(path), path);
-            _context.Status.Report($"開きました：{Path.GetFileName(path)}");
-        });
+            Document.MarkSettingsChanged();
+        }
+
+        if (!SaveTo(path))
+        {
+            return false;
+        }
+
+        _context.Status.Report($"素材をまとめて保存しました：{result.Copied} 個のファイルを「{Path.GetFileName(result.Folder)}」へコピー");
+        if (result.Failed.Count > 0)
+        {
+            _context.Dialogs.ShowError(DialogTitle, "次のファイルはコピーできませんでした（見つからない・読めない）。曲ファイルには元の場所のまま保存しました。\n" + string.Join("\n", result.Failed));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// ファイルの探し直し（Issue #109）。見つからない音声ファイルを探し直し、それでもないものは「ファイルの探し直し」画面を出す。
+    /// </summary>
+    /// <returns>場所を直したクリップがあれば true</returns>
+    public bool RelinkFiles()
+    {
+        ClipLocateResult located = ClipFileLocator.LocateAll(Document.Project, Document.FilePath);
+        if (located.Relocated > 0)
+        {
+            RefreshClipDurations();
+            Document.MarkSettingsChanged();
+        }
+
+        if (located.Missing.Count == 0)
+        {
+            _context.Status.Report(located.Relocated > 0 ? $"{located.Relocated} 個の音声クリップの場所を直しました。" : "見つからない音声ファイルはありません。");
+            return located.Relocated > 0;
+        }
+
+        return ShowRelinkDialog(located.Missing) || located.Relocated > 0;
+    }
+
+    private bool ShowRelinkDialog(IReadOnlyList<string> missing)
+    {
+        if (RelinkDialogHandler is null)
+        {
+            return false;
+        }
+
+        var dialog = new ClipRelinkViewModel(
+            Document.Project,
+            missing,
+            item => _context.Dialogs.OpenFiles($"「{item.FileName}」の場所を指定", AudioClips.Decoder.DialogFilter, false).FirstOrDefault());
+        if (!RelinkDialogHandler(dialog))
+        {
+            return false;
+        }
+
+        int changed = dialog.Apply();
+        if (changed == 0)
+        {
+            return false;
+        }
+
+        RefreshClipDurations();
+        Document.MarkSettingsChanged();
+        _context.Status.Report($"{changed} 個の音声クリップの場所を直しました。");
+        return true;
     }
 
     /// <summary>
@@ -1028,13 +1215,43 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// </summary>
     public bool OpenSampleSong()
     {
-        if (!ConfirmDiscard())
+        if (!ConfirmSaveChanges())
         {
             return false;
         }
 
         Document.Load(SampleSong.Create(), null);
         _context.Status.Report($"開きました：{SampleSong.Name}");
+        return true;
+    }
+
+    /// <summary>
+    /// 自動保存用に今の曲を書き出す（本来のファイルは上書きしない）。止まっている間はプラグインの状態も写してから書き出す
+    /// （再生中にプラグインへ触らないため。再生中は前に写した状態のまま）。
+    /// </summary>
+    public AutoSaveSnapshot CaptureAutoSave()
+    {
+        if (!Player.IsPlaying)
+        {
+            CapturePluginStates();
+        }
+
+        return new AutoSaveSnapshot(ProjectSerializer.Serialize(Document.Project), ProjectSerializer.Extension, Document.FilePath);
+    }
+
+    /// <summary>
+    /// 自動保存のコピーから曲を開く（起動時の復元）。元のファイル名のまま、保存していない状態にする。
+    /// 中身が壊れていれば例外を投げる（呼び出し側がコピーを残す）。
+    /// </summary>
+    /// <param name="content">自動保存した曲（.msproj と同じ形式）</param>
+    /// <param name="originalPath">元のファイルの場所（無題なら null）</param>
+    /// <returns>開けたら true</returns>
+    public bool RestoreAutoSave(string content, string? originalPath)
+    {
+        SequencerProject project = ProjectSerializer.Deserialize(content);
+        Document.Load(project, originalPath);
+        Document.MarkSettingsChanged();
+        _context.Status.Report($"前回の作業を復元しました：{(originalPath is null ? "無題" : Path.GetFileName(originalPath))}（まだ保存していません）");
         return true;
     }
 
@@ -1051,7 +1268,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>MIDI ファイルを読み込む（今のプロジェクトと入れ替える）。</summary>
     public bool ImportMidi()
     {
-        if (!ConfirmDiscard())
+        if (!ConfirmSaveChanges())
         {
             return false;
         }
@@ -1206,8 +1423,27 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>書き出しを中止する。</summary>
     public void CancelExport() => _exportCancel?.Cancel();
 
-    /// <summary>終了してよいか（未保存の変更があれば確認）。</summary>
-    public bool ConfirmDiscard() => !Document.IsDirty || _context.Dialogs.Confirm(DialogTitle, "保存していない変更を破棄しますか？");
+    /// <summary>保存していない変更の名前（「無題」かファイル名）。変更がなければ null（終了時のまとめての確認に使う）。</summary>
+    public string? UnsavedName => Document.IsDirty ? DocumentName : null;
+
+    /// <summary>
+    /// 続けてよいか（終了・新規・開くの前）。保存していない変更があれば「保存する／保存しない／キャンセル」を聞く。
+    /// 「保存する」で保存できた、または「保存しない」なら true。キャンセル・保存を取りやめた・失敗したら false。
+    /// </summary>
+    public bool ConfirmSaveChanges()
+    {
+        if (!Document.IsDirty)
+        {
+            return true;
+        }
+
+        return _context.Dialogs.AskSave(DialogTitle, UnsavedChangesPrompt.SingleMessage(DocumentName)) switch
+        {
+            SaveChoice.Save => Save(),
+            SaveChoice.DontSave => true,
+            _ => false,
+        };
+    }
 
     // ───── 編集 ─────
 
@@ -1241,6 +1477,17 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     public int AddAudioTrackFromFiles()
     {
         IReadOnlyList<string> files = _context.Dialogs.OpenFiles("音声トラックにする音声ファイルを選ぶ", AudioClips.Decoder.DialogFilter, multiselect: true);
+        return AddAudioTrackFiles(files);
+    }
+
+    /// <summary>
+    /// 音声ファイルを1ファイル1トラックの音声トラックとして追加する（ファイルの選択・ドロップ）。
+    /// クリップは再生位置のある小節の頭に置く。
+    /// </summary>
+    /// <returns>追加したトラックの数</returns>
+    public int AddAudioTrackFiles(IReadOnlyList<string> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
         if (files.Count == 0)
         {
             return 0;
@@ -1321,6 +1568,21 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>選択中のものを削除する（音声トラックならクリップ、それ以外はノート）。</summary>
     public bool DeleteSelection() => IsAudioTrackSelected ? AudioClipEditor.DeleteSelected() : PianoRoll.DeleteSelection();
+
+    /// <summary>
+    /// 音声トラックのクリップを再生位置で2つに分ける（元に戻せる）。再生位置にクリップがなければステータスバーで知らせる。
+    /// </summary>
+    /// <returns>分けたら true</returns>
+    public bool SplitClipAtPosition()
+    {
+        if (AudioClipEditor.SplitAt(PositionTick))
+        {
+            return true;
+        }
+
+        _context.Status.Report("再生位置にかかっている音声クリップがありません（クリップの端ちょうどでは分けられません）。");
+        return false;
+    }
 
     /// <summary>
     /// 受け取れるトラックの種類か（MIDI ノートのトラックと音声トラック）。
@@ -1724,7 +1986,15 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     public void StopTransport()
     {
         FinishAutomationRecording();
-        if (IsRecording)
+        if (AudioRecording.IsRecording)
+        {
+            // 音声の録音：再生を止めてから閉じ、録った音を録り始めた位置に置く
+            Player.Stop();
+            IsRecording = false;
+            Player.StopAtEnd = true;
+            AudioRecording.Finish();
+        }
+        else if (IsRecording)
         {
             IReadOnlyList<NoteEvent> notes = Recorder.Stop(Player.PositionTick);
             IsRecording = false;
@@ -1759,6 +2029,12 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (AudioRecording.ArmedTrack is not null)
+        {
+            StartAudioRecording();
+            return;
+        }
+
         if (NoteTrackOrReport() is null)
         {
             return;
@@ -1777,11 +2053,39 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         RefreshPosition();
     }
 
+    /// <summary>
+    /// 録音待ちの音声トラックへ、曲を再生しながら入力の音を録る（Issue #115）。
+    /// ループがオンならループ範囲の始めから終わりまでを1回録って自動で止まる。オフなら再生位置から、止めるまで録る。
+    /// カウントインがオンなら1小節前からメトロノームを鳴らす。
+    /// </summary>
+    private void StartAudioRecording()
+    {
+        if (IsPlaying)
+        {
+            Player.Stop();
+        }
+
+        LoopRange loop = Document.Project.Loop;
+        long start = loop.IsActive ? loop.StartTick : Math.Max(0, PositionTick);
+        if (!AudioRecording.Start(start, loop.IsActive ? loop.EndTick : null))
+        {
+            RefreshPosition();
+            return;
+        }
+
+        MasteringPreview.OnPlaybackStarting();
+        Player.StopAtEnd = false;
+        Player.Start(start, CountInEnabled ? Clock.TicksPerBar : 0);
+        IsRecording = true;
+        RefreshPosition();
+    }
+
     /// <summary>再生位置などを画面へ反映する（画面のタイマーから定期的に呼ぶ）。</summary>
     public void RefreshPosition()
     {
         PositionTick = Player.PositionTick;
         IsPlaying = Player.IsPlaying;
+        AudioRecording.RefreshLevel();
 
         // 最後まで再生して自動で止まったときも、記録した動きを書き込む
         if (!Player.IsPlaying)
@@ -1893,6 +2197,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         _exportCancel?.Cancel();
+        AudioRecording.Dispose();
         MasteringPreview.Dispose();
         Player.Stop();
         _sourceHandle.Dispose();
@@ -2012,8 +2317,8 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             case "A":
                 PianoRoll.SelectAll();
                 return true;
-            case "S":
-                Save();
+            case "T" when IsAudioTrackSelected:
+                SplitClipAtPosition();
                 return true;
             default:
                 return false;
@@ -2142,6 +2447,35 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>選んでいる定番の進行を、今のキーとスケールで <see cref="ProgressionText"/> に入れる。</summary>
+    private void FillProgressionPreset()
+    {
+        if (_selectedProgressionPreset is not { } preset)
+        {
+            return;
+        }
+
+        _fillingPreset = true;
+        try
+        {
+            ProgressionText = preset.ToText(Document.Project.KeyRoot, SelectedScale);
+        }
+        finally
+        {
+            _fillingPreset = false;
+        }
+
+        ProgressionError = null;
+    }
+
+    private void OnOwnPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(KeyRoot) or nameof(SelectedScale))
+        {
+            FillProgressionPreset();
+        }
+    }
+
     /// <summary>元に戻す・やり直しで変わった設定を画面へ反映する。</summary>
     private void RefreshSettingProperties()
     {
@@ -2225,13 +2559,20 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     private bool SaveTo(string path)
     {
-        return TryFile("保存できませんでした。", path, () =>
+        bool saved = TryFile("保存できませんでした。", path, () =>
         {
             CapturePluginStates();
+            ClipFileLocator.UpdateRelativePaths(Document.Project, path);
             ProjectSerializer.Save(Document.Project, path);
             Document.MarkSaved(path);
             _context.Status.Report($"保存しました：{Path.GetFileName(path)}");
         });
+        if (saved)
+        {
+            FileUsed?.Invoke(this, path);
+        }
+
+        return saved;
     }
 
     private bool TryFile(string message, string path, Action action)
@@ -2254,6 +2595,8 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     private void OnProjectReplaced()
     {
+        // 曲を開き直したときは、録った音は保存だけしてトラックには置かない
+        AudioRecording.Finish(keep: false);
         if (IsRecording)
         {
             Recorder.Stop(0);
@@ -2299,7 +2642,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// 音声クリップの長さをファイルの実際の長さに合わせる（ファイルが差し替えられた場合のため。履歴には残さない）。
+    /// 音声クリップの使う範囲をファイルの実際の長さに収める（ファイルが差し替えられた場合のため。長さが分からないクリップはファイルの残り全部にする。履歴には残さない）。
     /// 読めないファイルがあれば数をステータスバーに出す（そのクリップは無音で、保存した長さのまま表示する）。
     /// </summary>
     /// <returns>読めなかったクリップの数</returns>
@@ -2311,7 +2654,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         {
             if (AudioClips.Get(clip.FilePath) is { } data)
             {
-                clip.DurationSeconds = data.DurationSeconds;
+                clip.FitToSource(data.DurationSeconds);
             }
             else
             {
@@ -2415,6 +2758,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             }
         }
 
+        AudioRecording.AttachRows(Tracks);
         SyncSelectedTrack();
     }
 

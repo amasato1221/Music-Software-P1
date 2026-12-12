@@ -256,7 +256,7 @@ public class ShortcutBindingTests
         Assert.Equal(new[] { "Player.PlayPause" }, ShortcutConflicts.FindKeyConflicts(b, "Player.Mute", new KeyChord("Space")).Select(c => c.Id));
         Assert.Empty(ShortcutConflicts.FindKeyConflicts(b, "Player.PlayPause", new KeyChord("Space")));    // 自分
         Assert.Equal(
-            new[] { "Player.PlayPause", "Sequencer.PlayStop", "AudioEdit.PlayStop" },
+            new[] { "Player.PlayPause", "Sequencer.PlayStop", "AudioEdit.PlayStop", "Recorder.PauseResume" },
             ShortcutConflicts.FindKeyConflicts(b, "App.KeyAssign", new KeyChord("Space")).Select(c => c.Id));   // アプリ全体は全モードと
         Assert.Equal(
             new[] { "App.Settings" },

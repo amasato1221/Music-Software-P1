@@ -106,6 +106,51 @@ public class MacMenuBarTests
         Assert.Throws<ArgumentNullException>(() => MacMenuBar.BuildFileMenu(null!));
     });
 
+    [Fact]
+    public void ファイルメニューは元の項目を写し_区切りの後にウィンドウを閉じる() => Ui.Run(() =>
+    {
+        // 終了（外す）の前が区切り：区切りは重ねない。外す項目は写さない
+        var exit = new MenuItem { Header = "終了(_X)" };
+        var source = new MenuItem { Header = "ファイル(_F)" };
+        source.Items.Add(new MenuItem { Header = "新規(_N)" });
+        source.Items.Add(new Separator());
+        source.Items.Add(exit);
+        int closed = 0;
+        NativeMenuItem file = MacMenuBar.BuildFileMenu(() => closed++, source, new HashSet<MenuItem> { exit });
+        Assert.Equal(new[] { "新規", "-", "ウィンドウを閉じる" }, Headers(file.Menu!));
+        Click(file.Menu!.Items.OfType<NativeMenuItem>().Last());
+        Assert.Equal(1, closed);
+
+        // 最後が区切りでない：区切りを足す。外す指定なし（null）は全部写す
+        var plain = new MenuItem { Header = "ファイル(_F)" };
+        plain.Items.Add(new MenuItem { Header = "開く(_O)…" });
+        Assert.Equal(new[] { "開く…", "-", "ウィンドウを閉じる" }, Headers(MacMenuBar.BuildFileMenu(() => { }, plain).Menu!));
+
+        // 写す項目がない（全部外す）：区切りは出さない
+        var onlyExit = new MenuItem { Header = "ファイル(_F)" };
+        var exit2 = new MenuItem { Header = "終了(_X)" };
+        onlyExit.Items.Add(exit2);
+        Assert.Equal(new[] { "ウィンドウを閉じる" }, Headers(MacMenuBar.BuildFileMenu(() => { }, onlyExit, new HashSet<MenuItem> { exit2 }).Menu!));
+    });
+
+    [Fact]
+    public void ファイルメニューを開くと元のメニューに知らせて作り直す() => Ui.Run(() =>
+    {
+        var source = new MenuItem { Header = "ファイル(_F)" };
+        source.Items.Add(new MenuItem { Header = "新規(_N)" });
+        int opened = 0;
+        source.SubmenuOpened += (_, e) =>
+        {
+            opened++;
+            Assert.Same(source, e.Source);
+            source.Items.Add(new MenuItem { Header = "最近使ったファイル(_R)" });   // 開いたときに中身を作り直すメニューのまね
+        };
+        NativeMenuItem file = MacMenuBar.BuildFileMenu(() => { }, source);
+        NeedsUpdate(file.Menu!);
+        Assert.Equal(1, opened);
+        Assert.Equal(new[] { "新規", "最近使ったファイル", "-", "ウィンドウを閉じる" }, Headers(file.Menu!));
+    });
+
     // ───────────── ウィンドウ内のメニューを写す ─────────────
 
     [Fact]
@@ -230,6 +275,13 @@ public class MacMenuBarTests
         Assert.Same(w.MacAppMenu, NativeMenu.GetMenu(Application.Current!));
         Assert.Equal(new[] { "ファイル", "編集", "表示", "ツール", "ヘルプ" }, Headers(w.MacWindowMenu!));
 
+        // ファイルは新規・開く・保存などを写し、終了（アプリ名のメニューにある）の代わりにウィンドウを閉じる
+        string[] file = Headers(Sub(w.MacWindowMenu!, "ファイル"));
+        Assert.Contains(file, h => h.StartsWith("開く", StringComparison.Ordinal));   // 見出しはモードごと（例「開く：曲を追加…」）
+        Assert.Contains("最近使ったファイル", file);
+        Assert.DoesNotContain("終了", file);
+        Assert.Equal("ウィンドウを閉じる", file[^1]);
+
         // アプリ名のメニューへ移した項目（設定・キー割り当て・バージョン情報・終了）は写さない
         NativeMenu tools = Sub(w.MacWindowMenu!, "ツール");
         Assert.Equal(new[] { "スマホから取り込み…" }, Headers(tools));
@@ -275,7 +327,7 @@ public class MacMenuBarTests
     public void Macのファイルメニューで閉じるとウィンドウを閉じる() => Ui.Run(() =>
     {
         using var f = new ShellFixture(os: OsKind.MacOS);
-        Click(Sub(f.Window.MacWindowMenu!, "ファイル").Items.OfType<NativeMenuItem>().Single());
+        Click(Sub(f.Window.MacWindowMenu!, "ファイル").Items.OfType<NativeMenuItem>().Single(i => i.Header == "ウィンドウを閉じる"));
         Ui.Flush();
         Assert.False(f.Window.IsVisible);
     });

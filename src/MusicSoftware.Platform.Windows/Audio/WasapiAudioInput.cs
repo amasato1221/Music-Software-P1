@@ -34,6 +34,19 @@ public sealed class WasapiAudioInput : IAudioInputDevice
     public WaveFormat? CurrentFormat { get; private set; }
 
     /// <inheritdoc />
+    public TimeSpan Latency
+    {
+        get
+        {
+            lock (_lock)
+            {
+                int ms = _capture?.LatencyMilliseconds ?? 0;
+                return TimeSpan.FromMilliseconds(Math.Max(0, ms));
+            }
+        }
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<AudioDeviceInfo> GetDevices()
     {
         using var enumerator = new MMDeviceEnumerator();
@@ -67,7 +80,7 @@ public sealed class WasapiAudioInput : IAudioInputDevice
             capture.StartRecording();
             CurrentFormat = capture.WaveFormat;
             _capture = capture;
-            _logger.Info($"録音デバイスを開きました: {device.FriendlyName}（{CurrentFormat}）");
+            _logger.Info($"録音デバイスを開きました: {device.FriendlyName}（{CurrentFormat}、遅れ {capture.LatencyMilliseconds}ms）");
         }
     }
 

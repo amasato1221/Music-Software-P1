@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -18,6 +19,7 @@ using Dock.Model.Core.Events;
 using MusicSoftware.App.Avalonia.Docking;
 using MusicSoftware.Core.Changelog;
 using MusicSoftware.Core.Diagnostics;
+using MusicSoftware.Core.Files;
 using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
@@ -162,6 +164,7 @@ public sealed class MainWindow : Window
         shell.ReleaseNotesRequested += (_, _) => _ = new ReleaseNotesWindow(shell).ShowDialog<bool>(this);
         shell.ChangelogRequested += (_, _) => _ = new ChangelogWindow("更新履歴", shell.Changelog).ShowDialog<bool>(this);
         shell.UserGuideRequested += (_, _) => _ = new UserGuideWindow(shell.UserGuide, shell.UserGuideStartIndex).ShowDialog<bool>(this);
+        shell.ManualRequested += (_, _) => OpenManual();
         shell.WelcomeRequested += (_, _) => _ = new WelcomeWindow(shell).ShowDialog<bool>(this);
         shell.TourRequested += (_, _) => _ = RunTourAsync();
         shell.ExitRequested += (_, _) => Close();
@@ -228,6 +231,15 @@ public sealed class MainWindow : Window
 
     /// <summary>出力デバイスのボタン（押すと一覧を出す）</summary>
     internal Button OutputDeviceButton { get; private set; } = null!;
+
+    /// <summary>ステータスバーの「再生中: ○○」（押すとそのモードへ移る。詳細設計書 2.21）</summary>
+    internal Button SoundingModeButton { get; private set; } = null!;
+
+    /// <summary>ステータスバーの「すべての音を止める」（■）</summary>
+    internal Button StopAllSoundButton { get; private set; } = null!;
+
+    /// <summary>「再生中」と ■ をまとめた部分（鳴っているモードがあるときだけ出す）</summary>
+    internal StackPanel SoundingPanel { get; private set; } = null!;
 
     /// <summary>出力デバイスの一覧（開いている間）</summary>
     internal ContextMenu? OutputDeviceMenu { get; private set; }
@@ -436,7 +448,7 @@ public sealed class MainWindow : Window
         bool canClose;
         try
         {
-            canClose = await _shell.CanCloseAsync();
+            canClose = await _shell.CanCloseAsync(_services.Dialogs);
         }
         catch (Exception ex)
         {
@@ -639,8 +651,36 @@ public sealed class MainWindow : Window
     {
         var menu = new Menu();
 
+        // 新規・開く・保存・名前を付けて保存・書き出しは表示中のモードへ渡す（対応していないモードでは押せない）。
+        // 見出し（モードごとの名前）と最近使ったファイルは、開いたときに作り直す
         var file = new MenuItem { Header = "ファイル(_F)" };
         FileMenu = file;
+        FileMenuItems = new Dictionary<FileCommand, MenuItem>
+        {
+            [FileCommand.New] = new MenuItem { Command = _shell.FileNewCommand },
+            [FileCommand.Open] = new MenuItem { Command = _shell.FileOpenCommand },
+            [FileCommand.Save] = new MenuItem { Command = _shell.FileSaveCommand },
+            [FileCommand.SaveAs] = new MenuItem { Command = _shell.FileSaveAsCommand },
+            [FileCommand.Export] = new MenuItem { Command = _shell.FileExportCommand },
+        };
+        RecentFilesMenu = new MenuItem { Header = "最近使ったファイル(_R)" };
+        file.Items.Add(FileMenuItems[FileCommand.New]);
+        file.Items.Add(FileMenuItems[FileCommand.Open]);
+        file.Items.Add(RecentFilesMenu);
+        file.Items.Add(new Separator());
+        file.Items.Add(FileMenuItems[FileCommand.Save]);
+        file.Items.Add(FileMenuItems[FileCommand.SaveAs]);
+        file.Items.Add(FileMenuItems[FileCommand.Export]);
+        file.Items.Add(new Separator());
+        file.SubmenuOpened += (_, e) =>
+        {
+            // 「最近使ったファイル」を開いたときもここへ届く（イベントが親へ伝わる）ので、ファイルメニュー自身のときだけ作り直す
+            if (ReferenceEquals(e.Source, file))
+            {
+                RefreshFileMenu();
+            }
+        };
+        RefreshFileMenu();
         file.Items.Add(new MenuItem
         {
             Header = "終了(_X)",
@@ -691,6 +731,9 @@ public sealed class MainWindow : Window
         var guide = new MenuItem { Header = "使い方(_G)…", Command = _shell.ShowUserGuideCommand };
         ToolTip.SetTip(guide, "モードごとの操作の説明を読みます（今のモードのページから開きます）");
         help.Items.Add(guide);
+        ManualMenuItem = new MenuItem { Header = "説明書（PDF）(_M)…", Command = _shell.OpenManualCommand };
+        ToolTip.SetTip(ManualMenuItem, "画面の写真付きの説明書（PDF）を開きます（インストール・各モードの使い方・困ったとき）");
+        help.Items.Add(ManualMenuItem);
         var welcome = new MenuItem { Header = "ようこそ画面(_W)…", Command = _shell.ShowWelcomeCommand };
         ToolTip.SetTip(welcome, "初回起動のときの案内を開きます（やりたいことからモードを開く・サンプル曲を開く）");
         help.Items.Add(welcome);
@@ -715,6 +758,42 @@ public sealed class MainWindow : Window
         help.Items.Add(AboutMenuItem);
         menu.Items.Add(help);
         return menu;
+    }
+
+    /// <summary>ファイルメニューの新規・開く・保存・名前を付けて保存・書き出し</summary>
+    internal IReadOnlyDictionary<FileCommand, MenuItem> FileMenuItems { get; private set; } = null!;
+
+    /// <summary>ファイルメニューの「最近使ったファイル」</summary>
+    internal MenuItem RecentFilesMenu { get; private set; } = null!;
+
+    /// <summary>ファイルメニューの見出しと押せるかを表示中のモードに合わせ、最近使ったファイルを作り直す。</summary>
+    internal void RefreshFileMenu()
+    {
+        foreach ((FileCommand command, MenuItem item) in FileMenuItems)
+        {
+            item.Header = _shell.FileCommandText(command);
+        }
+
+        _shell.RefreshFileCommands();
+
+        RecentFilesMenu.Items.Clear();
+        IReadOnlyList<RecentFile> files = _shell.RecentFiles;
+        for (int i = 0; i < files.Count; i++)
+        {
+            RecentFile recent = files[i];
+            var item = new MenuItem { Header = _shell.RecentFileHeader(i) };
+            ToolTip.SetTip(item, recent.Path);
+            item.Click += (_, _) => _shell.OpenRecentFile(recent);
+            RecentFilesMenu.Items.Add(item);
+        }
+
+        if (files.Count > 0)
+        {
+            RecentFilesMenu.Items.Add(new Separator());
+        }
+
+        RecentFilesMenu.Items.Add(new MenuItem { Header = "一覧を消去(_C)", Command = _shell.ClearRecentFilesCommand });
+        RecentFilesMenu.IsEnabled = files.Count > 0;
     }
 
     private void BuildViewMenu()
@@ -766,6 +845,10 @@ public sealed class MainWindow : Window
         KeyAssignMenuItem.InputGesture = GestureOf("App.KeyAssign");
         UndoMenuItem.InputGesture = GestureOf("Edit.Undo");
         RedoMenuItem.InputGesture = GestureOf("Edit.Redo");
+        foreach ((FileCommand command, MenuItem item) in FileMenuItems)
+        {
+            item.InputGesture = GestureOf($"File.{command}");
+        }
         if (_os == OsKind.MacOS)
         {
             BuildMacMenus();
@@ -781,7 +864,9 @@ public sealed class MainWindow : Window
     {
         var moved = new HashSet<MenuItem> { FileMenu, SettingsMenuItem, KeyAssignMenuItem, AboutMenuItem };
         NativeMenu window = MacMenuBar.Mirror(MainMenu.Items, moved);
-        window.Items.Insert(0, MacMenuBar.BuildFileMenu(Close));
+        // ファイルメニューは新規・開く・保存などを写し、ウィンドウを閉じるを足す（終了はアプリ名のメニューにある）
+        var exit = FileMenu.Items.OfType<MenuItem>().Where(m => ReferenceEquals(m.Command, _shell.ExitCommand)).ToHashSet();
+        window.Items.Insert(0, MacMenuBar.BuildFileMenu(Close, FileMenu, exit));
         MacWindowMenu = window;
         NativeMenu.SetMenu(this, window);
 
@@ -841,12 +926,38 @@ public sealed class MainWindow : Window
         ToolTip.SetTip(OutputDeviceButton, "クリックして出力デバイス（スピーカー）を選ぶ");
         OutputDeviceButton.Click += (_, _) => OpenOutputDeviceMenu();
 
+        // 音を出しているモード（詳細設計書 2.21）。名前を押すとそのモードへ移り、■ ですべての音を止める
+        SoundingModeButton = new Button
+        {
+            Command = _shell.ShowSoundingModeCommand,
+            Margin = new Thickness(8, 0, 2, 0),
+            Padding = new Thickness(6, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        ToolTip.SetTip(SoundingModeButton, "クリックして音を出しているモードへ移る");
+        StopAllSoundButton = new Button
+        {
+            Content = "■",
+            Command = _shell.StopAllSoundCommand,
+            Padding = new Thickness(6, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        SoundingPanel = new StackPanel { Orientation = global::Avalonia.Layout.Orientation.Horizontal };
+        SoundingPanel.Children.Add(SoundingModeButton);
+        SoundingPanel.Children.Add(StopAllSoundButton);
+
         StatusText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         var panel = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(update, global::Avalonia.Controls.Dock.Right);
         DockPanel.SetDock(OutputDeviceButton, global::Avalonia.Controls.Dock.Right);
+        DockPanel.SetDock(SoundingPanel, global::Avalonia.Controls.Dock.Right);
         panel.Children.Add(update);
         panel.Children.Add(OutputDeviceButton);
+        panel.Children.Add(SoundingPanel);
         panel.Children.Add(StatusText);
         return new Border
         {
@@ -867,6 +978,9 @@ public sealed class MainWindow : Window
         ReleaseNotesButton.IsVisible = _shell.HasReleaseNotes;
         ApplyUpdateButton.IsVisible = _shell.CanApplyUpdate;
         OutputDeviceButton.Content = $"出力: {_shell.OutputDeviceName} ▾";
+        SoundingModeButton.Content = _shell.SoundingText;
+        SoundingPanel.IsVisible = _shell.HasSoundingMode;
+        ToolTip.SetTip(StopAllSoundButton, KeyMapping.GestureText(_shell.StopAllSoundToolTip, _os));
         UndoMenuItem.Header = _shell.UndoText;
         RedoMenuItem.Header = _shell.RedoText;
     }
@@ -895,12 +1009,29 @@ public sealed class MainWindow : Window
         _shell.ChangeOutputDevice(deviceId);
         try
         {
-            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs);
+            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs, _shell.AppSettings.OutputMode);
+            ReportOutputModeFallback(_shell.AppSettings.OutputMode);
         }
         catch (Exception ex)
         {
             _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
             await MessageWindow.ShowAsync(this, "出力デバイス", $"出力デバイスを開けませんでした。\n{ex.Message}", MessageKind.Warning);
+        }
+    }
+
+    /// <summary>今の音の遅れ（設定画面に出す）</summary>
+    private string DescribeLatency()
+    {
+        double? input = _services.AudioInput.IsRunning ? _services.AudioInput.Latency.TotalMilliseconds : null;
+        return AudioLatencyText.Describe(_services.AudioOutput.Latency.TotalMilliseconds, input, _services.AudioOutput.IsExclusive);
+    }
+
+    /// <summary>排他モードで開けなかったらステータスバーで知らせる。</summary>
+    private void ReportOutputModeFallback(AudioOutputMode requested)
+    {
+        if (AudioLatencyText.FallbackMessage(requested, _services.AudioOutput.IsExclusive) is string fallback)
+        {
+            _shell.Report(fallback);
         }
     }
 
@@ -934,7 +1065,11 @@ public sealed class MainWindow : Window
             midi = Array.Empty<string>();
         }
 
-        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi);
+        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi)
+        {
+            IsOutputModeSupported = _services.AudioOutput.SupportsExclusiveMode,
+            LatencyText = DescribeLatency(),
+        };
         if (!await new SettingsWindow(vm).ShowDialog<bool>(this))
         {
             return;
@@ -945,7 +1080,11 @@ public sealed class MainWindow : Window
         {
             try
             {
-                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs);
+                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs, updated.OutputMode);
+                if (AudioLatencyText.FallbackMessage(updated.OutputMode, _services.AudioOutput.IsExclusive) is string fallback)
+                {
+                    await MessageWindow.ShowAsync(this, "設定", fallback, MessageKind.Warning);
+                }
             }
             catch (Exception ex)
             {
@@ -1020,6 +1159,21 @@ public sealed class MainWindow : Window
             CaptureScreenshot());
         await new FeedbackWindow(vm).ShowDialog<bool>(this);
     }
+
+    /// <summary>「ヘルプ → 説明書（PDF）」の項目</summary>
+    internal MenuItem ManualMenuItem { get; private set; } = null!;
+
+    /// <summary>
+    /// アプリに同梱した説明書（PDF）を OS の既定のアプリ（Mac はプレビュー）で開く。なければリリースのページを案内する（UserManual）。
+    /// </summary>
+    internal UserManualOpenResult OpenManual() => UserManual.Open(
+        AppContext.BaseDirectory,
+        File.Exists,
+        path =>
+        {
+            using Process? _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        },
+        (title, message) => _ = MessageWindow.ShowAsync(this, title, message, MessageKind.Information));
 
     /// <summary>このウィンドウの中身を PNG にする（大きさがない・撮れなければ null）。ほかのアプリやデスクトップは写らない。</summary>
     internal byte[]? CaptureScreenshot() => Capture(this, Bounds.Size, RenderScaling, _services.Logger);

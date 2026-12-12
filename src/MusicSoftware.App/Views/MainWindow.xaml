@@ -17,7 +17,17 @@
             <!-- メニュー -->
             <!-- メニュー・ステータスバー・配置した画面は、モードが全画面表示を求めている間は隠す（MainWindow.ApplyFullScreen） -->
             <Menu x:Name="MainMenu" DockPanel.Dock="Top" sc:CoachMark.Id="app.menu">
-                <MenuItem Header="ファイル(_F)">
+                <!-- 新規・開く・保存・名前を付けて保存・書き出しは表示中のモードへ渡す（対応していないモードでは押せない）。
+                     見出し（モードごとの名前）と最近使ったファイルは、開いたときにコードで作る -->
+                <MenuItem x:Name="FileMenu" Header="ファイル(_F)" SubmenuOpened="OnFileMenuOpened">
+                    <MenuItem x:Name="FileNewMenuItem" Header="新規(_N)" Command="{Binding FileNewCommand}" />
+                    <MenuItem x:Name="FileOpenMenuItem" Header="開く(_O)…" Command="{Binding FileOpenCommand}" />
+                    <MenuItem x:Name="RecentFilesMenu" Header="最近使ったファイル(_R)" />
+                    <Separator />
+                    <MenuItem x:Name="FileSaveMenuItem" Header="保存(_S)" Command="{Binding FileSaveCommand}" />
+                    <MenuItem x:Name="FileSaveAsMenuItem" Header="名前を付けて保存(_A)…" Command="{Binding FileSaveAsCommand}" />
+                    <MenuItem x:Name="FileExportMenuItem" Header="書き出し(_E)…" Command="{Binding FileExportCommand}" />
+                    <Separator />
                     <MenuItem Header="終了(_X)" Command="{Binding ExitCommand}" InputGestureText="Alt+F4" />
                 </MenuItem>
                 <MenuItem Header="編集(_E)" SubmenuOpened="OnEditMenuOpened">
@@ -49,6 +59,8 @@
                               ToolTip="画面の主な場所を順に囲んで、どんな機能があるかを案内します" />
                     <MenuItem Header="使い方(_G)…" Command="{Binding ShowUserGuideCommand}"
                               ToolTip="モードごとの操作の説明を読みます（今のモードのページから開きます）" />
+                    <MenuItem x:Name="ManualMenuItem" Header="説明書（PDF）(_M)…" Command="{Binding OpenManualCommand}"
+                              ToolTip="画面の写真付きの説明書（PDF）を開きます（インストール・各モードの使い方・困ったとき）" />
                     <MenuItem Header="ようこそ画面(_W)…" Command="{Binding ShowWelcomeCommand}"
                               ToolTip="初回起動のときの案内を開きます（やりたいことからモードを開く・サンプル曲を開く）" />
                     <Separator />
@@ -78,6 +90,18 @@
                                 Visibility="{Binding HasReleaseNotes, Converter={StaticResource BoolToVisibility}}" />
                         <Button Content="再起動して更新" Command="{Binding ApplyUpdateCommand}" FontWeight="Bold"
                                 Visibility="{Binding CanApplyUpdate, Converter={StaticResource BoolToVisibility}}" />
+                    </StackPanel>
+                </StatusBarItem>
+                <!-- 音を出しているモード（詳細設計書 2.21）。名前を押すとそのモードへ移り、■ ですべての音を止める -->
+                <StatusBarItem DockPanel.Dock="Right"
+                               Visibility="{Binding HasSoundingMode, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="SoundingModeButton" Content="{Binding SoundingText}" Command="{Binding ShowSoundingModeCommand}"
+                                Margin="8,0,2,0" Padding="6,0" Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                ToolTip="クリックして音を出しているモードへ移る" />
+                        <Button x:Name="StopAllSoundButton" Content="■" AutomationProperties.Name="すべての音を止める" Command="{Binding StopAllSoundCommand}"
+                                Padding="6,0" Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                ToolTip="{Binding StopAllSoundToolTip}" />
                     </StackPanel>
                 </StatusBarItem>
                 <StatusBarItem DockPanel.Dock="Right">

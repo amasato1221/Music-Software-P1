@@ -113,7 +113,9 @@ public class StemSeparationViewModelTests
 
         Assert.Equal(new[] { true, false }, busy);
         Assert.StartsWith("分離しました", vm.StatusText);
-        Assert.Contains("パート分離が終わりました", f.Status.Messages);
+        Assert.Contains(f.Status.Messages, m => m.StartsWith("パート分離が終わりました（", StringComparison.Ordinal));
+        Assert.Contains("計算：CPU", vm.StatusText);
+        Assert.Equal(0, f.Dialogs.ConfirmCount);   // 窓が開いていれば完了の確認は出さない
         Assert.Equal(Out, vm.ResultFolder);
         Assert.True(vm.HasStems);
         Assert.Equal(new[] { "ドラム", "ベース", "その他", "ボーカル" }, vm.Stems.Select(s => s.Name));
@@ -834,7 +836,7 @@ public class StemSeparationViewModelTests
         await vm.SeparateAsync();
 
         Assert.Equal(4, vm.Stems.Count);
-        Assert.EndsWith("かかりました）。", vm.StatusText);
+        Assert.EndsWith("かかりました、計算：CPU）。", vm.StatusText);
     }
 
     /// <summary>判定条件網羅：まとめたか × ボーカルの扱い（switch の3つの分かれ道）。</summary>

@@ -9,6 +9,7 @@ using MusicSoftware.Audio.SoundFonts;
 using MusicSoftware.Audio.Synthesis;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Feedback;
+using MusicSoftware.Core.FileOpen;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
@@ -76,12 +77,13 @@ internal sealed class AppHost : IDisposable
     private readonly FilteringMidiInput _modeMidiInput;
     private bool _disposed;
 
-    private AppHost(ShellViewModel shell, IReadOnlyList<IModeViewFactory> factories, AppServices services, FilteringMidiInput modeMidiInput)
+    private AppHost(ShellViewModel shell, IReadOnlyList<IModeViewFactory> factories, AppServices services, FilteringMidiInput modeMidiInput, FileOpenRouter fileOpener)
     {
         Shell = shell;
         Factories = factories;
         Services = services;
         _modeMidiInput = modeMidiInput;
+        FileOpener = fileOpener;
     }
 
     /// <summary>シェル</summary>
@@ -92,6 +94,9 @@ internal sealed class AppHost : IDisposable
 
     /// <summary>メイン画面が使うデバイス類</summary>
     public AppServices Services { get; }
+
+    /// <summary>ダブルクリック・起動引数・「ファイルを開く」の知らせで渡されたファイルを、拡張子に合うモードで開く</summary>
+    public FileOpenRouter FileOpener { get; }
 
     /// <summary>組み立てる。デバイスを開けなくても起動は続ける（ステータスバーで知らせる）。</summary>
     public static AppHost Start(AppHostOptions options)
@@ -107,7 +112,11 @@ internal sealed class AppHost : IDisposable
         IAudioOutputDevice audioOutput = platform.AudioOutput;
         try
         {
-            audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs);
+            audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs, appSettings.OutputMode);
+            if (AudioLatencyText.FallbackMessage(appSettings.OutputMode, audioOutput.IsExclusive) is string fallback)
+            {
+                bridge.Report(fallback);
+            }
         }
         catch (Exception ex)
         {
@@ -145,7 +154,9 @@ internal sealed class AppHost : IDisposable
         };
 
         IReadOnlyList<IModeViewFactory> factories = options.CreateModes(context, logger);
-        ConnectModes(factories, playlistSink, trackImportSink, synthFactory, options.SoundFontPath, logger);
+        ConnectModes(
+            factories, playlistSink, trackImportSink, synthFactory, options.SoundFontPath, logger,
+            message => options.Dispatcher.Post(() => bridge.Report(message)));
         context.SamplerImport.Connect(factories.Select(f => f.Module));
 
         // 更新の系統は設定画面で変えられるので、確認のたびに今の設定を読む（シェルを作る前は安定版）
@@ -184,8 +195,10 @@ internal sealed class AppHost : IDisposable
         {
             Feedback = options.Feedback,
             ReadLog = options.ReadLog,
+            Dialogs = options.Dialogs,
         };
-        return new AppHost(shell, factories, services, modeMidiInput);
+        var fileOpener = new FileOpenRouter(factories.Select(f => f.Module).OfType<IFileOpenTarget>(), bridge, bridge);
+        return new AppHost(shell, factories, services, modeMidiInput, fileOpener);
 
         // 出力デバイスが変わったら、ステータスバーの名前を画面のスレッドで変える
         void OnDeviceChanged(object? sender, EventArgs e) => options.Dispatcher.Post(() => shell.OutputDeviceName = audioOutput.DeviceName);
@@ -201,7 +214,8 @@ internal sealed class AppHost : IDisposable
         TrackImportSinkProxy trackImportSink,
         SynthesizerFactoryProxy synthFactory,
         string soundFontPath,
-        IAppLogger logger)
+        IAppLogger logger,
+        Action<string>? reportStatus = null)
     {
         var instrumentSources = new List<ISynthesizerFactory>();
         foreach (IModeModule module in factories.Select(f => f.Module))
@@ -225,6 +239,12 @@ internal sealed class AppHost : IDisposable
         var soundFontBank = new SoundFontBank(soundFontPath);
         if (instrumentSources.Count > 0 && soundFontBank.IsAvailable)
         {
+            // 波形は GM の音色を選んだとき・GM を含む曲を開いたときに裏で読む。読み込み中はステータスバーで知らせる
+            if (reportStatus is not null)
+            {
+                soundFontBank.ReportLoadingTo(reportStatus);
+            }
+
             instrumentSources.Add(new SoundFontSynthesizerFactory(soundFontBank));
         }
         else if (soundFontBank.LastError is not null)

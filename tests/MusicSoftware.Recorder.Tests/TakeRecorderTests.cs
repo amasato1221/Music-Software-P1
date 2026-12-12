@@ -80,6 +80,18 @@ public sealed class TakeRecorderTests : IDisposable
     }
 
     [Fact]
+    public async Task 録音_自動の遅れ補正の分も頭から捨てる()
+    {
+        using var r = new TakeRecorder(_files);
+        string folder = NewFolder();
+        // 手動 10ms（480）＋自動 15ms（720）＝ 1200 フレームを捨てる
+        r.Start(folder, FastLoop(latencyMs: 10), new RecordingFormat(48000, 16, 1), 1, autoLatencyMs: 15);
+        r.Write(new float[1200 + 24000]);
+        TakeRecordingResult? result = await r.StopAsync();
+        Assert.Equal(new long[] { 24000 }, result!.Takes.Select(t => t.Frames));
+    }
+
+    [Fact]
     public async Task 録音_1拍に満たない最後のテイクは消す()
     {
         using var r = new TakeRecorder(_files);

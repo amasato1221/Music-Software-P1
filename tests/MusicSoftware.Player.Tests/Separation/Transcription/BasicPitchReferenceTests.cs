@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MusicSoftware.Player.Separation;
 using MusicSoftware.Player.Separation.Transcription;
 
 namespace MusicSoftware.Player.Tests.Separation.Transcription;
@@ -26,7 +27,7 @@ public sealed class BasicPitchReferenceTests
     public void モデルの出力が_Python版と同じになる()
     {
         float[] audio = ReadFloats("input_22050.f32");
-        using OnnxBasicPitchModel model = OnnxBasicPitchModel.Open(ModelPath);
+        using OnnxBasicPitchModel model = OnnxBasicPitchModel.Open(ModelPath, OnnxComputeOptions.CpuOnly);
         var reports = new List<double>();
         NotePosteriors result = NotePosteriorRunner.Run(model, audio, new SyncProgress(reports.Add), CancellationToken.None);
 

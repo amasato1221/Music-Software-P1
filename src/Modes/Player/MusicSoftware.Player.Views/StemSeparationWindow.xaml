@@ -49,6 +49,18 @@
                       IsEnabled="{Binding CanChangeVocalMode}"
                       ToolTip="自動判定：分離したあとボーカルがとても小さければ、その他にまとめて保存します。なし：ボーカルのない曲として、ギターソロなどの主旋律もその他に入れて保存します" />
         </WrapPanel>
+
+        <!-- 計算のしかた（分離と、トラックへの変換の採譜に使う。音の精度は落とさない） -->
+        <WrapPanel Margin="0,4,0,0">
+            <TextBlock Text="計算" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <ComboBox x:Name="DeviceBox" ItemsSource="{Binding DeviceOptions}" SelectedItem="{Binding SelectedDevice}" MinWidth="160"
+                      IsEnabled="{Binding CanChangeCompute}"
+                      ToolTip="自動：Windows は DirectML、Apple シリコンの Mac は CoreML で GPU を使い、使えないときは CPU で計算します。音の精度は CPU と同じです（16bit に落とす計算はしません）。うまく動かないときは「CPU だけ」を選んでください" />
+            <TextBlock Text="CPU" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <ComboBox x:Name="ThreadModeBox" ItemsSource="{Binding ThreadModeOptions}" SelectedItem="{Binding SelectedThreadMode}" MinWidth="120"
+                      IsEnabled="{Binding CanChangeCompute}"
+                      ToolTip="速さ優先：CPU のコアをすべて使います。ほかの作業優先：使うコアを半分ほどに抑え、分離中も再生やほかの操作が重くなりにくくします（時間は長くなります）。次の分離から変わります" />
+        </WrapPanel>
         <WrapPanel Margin="0,10,0,0">
             <Button Content="分離する" Command="{Binding SeparateCommand}" IsDefault="True" FontWeight="Bold" ToolTip="ボーカル・ドラム・ベース・その他の4つ（6パートならギター・ピアノも。ボーカルなしならボーカルを除く）に分けて WAV で保存します" />
             <Button Content="中止" Command="{Binding CancelCommand}" />

@@ -61,4 +61,33 @@ public class PlayerModeTests
         module.Dispose();
         Assert.True(_f.Engine.Disposed);
     }
+
+    [Fact]
+    public void 音を出すモード_再生中を知らせ_止めると一時停止になり位置を残す()
+    {
+        using var module = (PlayerModeModule)PlayerMode.Create(_f.Context, _f.Deps);
+        var vm = (PlayerViewModel)module.ViewModel;
+        ISoundSourceMode source = module;
+        int changed = 0;
+        source.SoundingChanged += (_, _) => changed++;
+
+        Assert.False(source.IsSounding);
+        source.StopSound();   // 鳴っていなければ何もしない
+        Assert.Equal(PlaybackState.Stopped, vm.State);
+
+        module.Enqueue([TestPaths.Song(0)], playNow: true);
+        Assert.True(source.IsSounding);
+        Assert.Equal(1, changed);
+
+        module.OnDeactivated();   // 曲を流すモードなので、表示から外れても続ける（詳細設計書 2.21）
+        Assert.True(source.IsSounding);
+
+        source.StopSound();
+        Assert.Equal(PlaybackState.Paused, vm.State);
+        Assert.False(source.IsSounding);
+        Assert.Equal(2, changed);
+
+        vm.Volume = 0.5;   // 再生中か以外の変化では知らせない
+        Assert.Equal(2, changed);
+    }
 }

@@ -3,6 +3,7 @@ namespace MusicSoftware.Core.Layout;
 /// <summary>
 /// 一覧（表）の列幅を、横幅に収まるように決める。
 /// 重みが 0 以下の列は幅を変えず、重みが正の列で残りの幅を重みの比で分け合う。
+/// 比で分けると最小幅に届かない列は最小幅にし、その分をほかの重みつきの列から引く（全体が横幅を超えないようにする）。
 /// </summary>
 public static class ColumnWidthFitter
 {
@@ -52,12 +53,30 @@ public static class ColumnWidthFitter
         }
 
         double remaining = Math.Max(0, availableWidth - fixedSum);
-        for (int i = 0; i < weights.Count; i++)
+        var active = Enumerable.Range(0, weights.Count).Where(i => weights[i] > 0).ToList();
+
+        // 最小幅に届かない列を最小幅に決め、残りの列で分け直す。決まる列がなくなるまでくり返す
+        bool clamped = true;
+        while (clamped && active.Count > 0)
         {
-            if (weights[i] > 0)
+            clamped = false;
+            double activeWeight = active.Sum(i => weights[i]);
+            foreach (int i in active.ToList())
             {
-                result[i] = Math.Max(minWidth, Math.Floor(remaining * weights[i] / weightSum));
+                if (remaining * weights[i] / activeWeight < minWidth)
+                {
+                    result[i] = minWidth;
+                    remaining -= minWidth;
+                    active.Remove(i);
+                    clamped = true;
+                }
             }
+        }
+
+        double restWeight = active.Sum(i => weights[i]);
+        foreach (int i in active)
+        {
+            result[i] = Math.Floor(remaining * weights[i] / restWeight);
         }
 
         return result;

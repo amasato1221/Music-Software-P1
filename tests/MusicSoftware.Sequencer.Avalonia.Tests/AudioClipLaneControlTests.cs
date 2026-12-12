@@ -220,6 +220,66 @@ public class AudioClipLaneControlTests
     });
 
     [Fact]
+    public void 押した場所のカーソル()
+    {
+        Assert.Null(AudioClipLaneControl.CursorFor(ClipPart.None));
+        Assert.Same(AudioClipLaneControl.CursorFor(ClipPart.Move), AudioClipLaneControl.CursorFor(ClipPart.TrimStart));
+        Assert.Same(AudioClipLaneControl.CursorFor(ClipPart.Move), AudioClipLaneControl.CursorFor(ClipPart.TrimEnd));
+        Assert.Same(AudioClipLaneControl.CursorFor(ClipPart.FadeIn), AudioClipLaneControl.CursorFor(ClipPart.FadeOut));
+        Assert.NotSame(AudioClipLaneControl.CursorFor(ClipPart.Gain), AudioClipLaneControl.CursorFor(ClipPart.Move));
+        Assert.NotNull(AudioClipLaneControl.CursorFor(ClipPart.Gain));
+    }
+
+    [Fact]
+    public void 端で縮め_上端で音量とフェード_ダブルクリックで音量を戻し_フェード付きで描ける() => Ui.Run(() =>
+    {
+        using var files = new TestAudioFiles();
+        SequencerViewModel vm = CreateVm(files);
+        AudioClipRegion clip = vm.Document.SelectedTrack!.Clips[0];
+        var (lane, w) = Show(vm);
+        using (w)
+        {
+            // 上端の帯（ルーラー 24＋余白 6＋帯 12 より上）：真ん中は音量、頭はフェードイン
+            const double band = 34;
+            w.Move(150, band);
+            Assert.Equal(ClipPart.Gain, lane.CursorPart);
+            w.Move(KeyWidth + 2, band);
+            Assert.Equal(ClipPart.FadeIn, lane.CursorPart);
+            w.Move(KeyWidth + 2, ClipY);
+            Assert.Equal(ClipPart.Move, lane.CursorPart);
+
+            // 右端（x=248）を 1 拍（48px）左へ → 1.5 秒
+            w.Down(245, ClipY);
+            w.Move(197, ClipY);
+            w.Up(197, ClipY);
+            Assert.Equal(1.5, clip.DurationSeconds, 3);
+
+            // 音量の帯を 8 ピクセル上へ → +2 dB
+            w.Down(150, band);
+            w.Move(150, band - 8);
+            w.Up(150, band - 8);
+            Assert.Equal(2, clip.GainDb);
+
+            // フェードインのつまみを右へ
+            w.Down(KeyWidth + 1, band);
+            w.Move(KeyWidth + 48, band);
+            w.Up(KeyWidth + 48, band);
+            Assert.Equal(0.5, clip.FadeInSeconds, 3);
+
+            // フェード・音量付き、選択中（つまみの四角）で描く
+            clip.FadeOutSeconds = 0.25;
+            w.Render();
+
+            // ダブルクリックで音量を 0 dB に戻す
+            w.Down(150, band);
+            w.Up(150, band);
+            w.Down(150, band);
+            w.Up(150, band);
+            Assert.Equal(0, clip.GainDb);
+        }
+    });
+
+    [Fact]
     public void つかみが外れたらドラッグを取り消し_ViewModelが外れていればドラッグだけ終える() => Ui.Run(() =>
     {
         using var files = new TestAudioFiles();

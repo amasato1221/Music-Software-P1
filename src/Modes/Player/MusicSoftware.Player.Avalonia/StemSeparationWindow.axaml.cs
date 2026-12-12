@@ -8,7 +8,7 @@ using MusicSoftware.Player.Separation.Transcription;
 namespace MusicSoftware.Player.Avalonia;
 
 /// <summary>
-/// 「パート分離」の窓（Avalonia 版）。閉じても分離は続く（ViewModel はプレイヤーが持っている）。
+/// 「パート分離」の窓（Avalonia 版）。閉じても分離は続く（ViewModel はプレイヤーが持っている。進み具合はステータスバーに出し、終わったら知らせる）。
 /// </summary>
 public partial class StemSeparationWindow : Window
 {
@@ -32,7 +32,12 @@ public partial class StemSeparationWindow : Window
         DataContext = viewModel;
         UpdateIdle();
         viewModel.PropertyChanged += OnViewModelChanged;
-        Closed += (_, _) => viewModel.PropertyChanged -= OnViewModelChanged;
+        viewModel.IsWindowOpen = true;
+        Closed += (_, _) =>
+        {
+            viewModel.PropertyChanged -= OnViewModelChanged;
+            viewModel.IsWindowOpen = false;
+        };
     }
 
     /// <summary>入力できる状態か（処理中は曲の切り替えを止める）</summary>

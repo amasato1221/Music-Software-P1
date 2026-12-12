@@ -2,6 +2,7 @@ using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Core.PhoneImport;
 using MusicSoftware.Core.Platform;
+using MusicSoftware.Core.Settings;
 
 namespace MusicSoftware.Audio.Platform;
 
@@ -15,6 +16,19 @@ public interface IAudioOutputDevice : IAudioOutput, IDisposable
     /// <param name="deviceId">デバイスID（null は既定のデバイス）</param>
     /// <param name="bufferMs">バッファ（ミリ秒）</param>
     void Start(string? deviceId, int bufferMs);
+
+    /// <summary>この実装で低遅延（排他モード）を選べるか</summary>
+    bool SupportsExclusiveMode => false;
+
+    /// <summary>
+    /// 方式を指定してデバイスを開く。排他モードで開けなかった場合は共有モードで開く
+    /// （開けたかどうかは <see cref="IAudioOutput.IsExclusive"/> で分かる）。
+    /// 排他モードがない実装は方式を無視して <see cref="Start(string?, int)"/> と同じ動きをする。
+    /// </summary>
+    /// <param name="deviceId">デバイスID（null は既定のデバイス）</param>
+    /// <param name="bufferMs">バッファ（ミリ秒）</param>
+    /// <param name="mode">出力の方式</param>
+    void Start(string? deviceId, int bufferMs, AudioOutputMode mode) => Start(deviceId, bufferMs);
 }
 
 /// <summary>録音デバイス。アプリが終了時に Dispose する。</summary>

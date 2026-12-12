@@ -40,6 +40,16 @@ jobs:
           name: test-results
           path: TestResults
 
+      # 説明書（PDF、docs/説明書/README.md）。画面写真は上のテスト（画面プレビュー）が撮ったもの。リリースと同じ作り方で、PR でも作れるか確かめる
+      - name: 説明書（PDF、Windows 版）を作る
+        run: dotnet run --project tools/ManualBuilder -c Release --no-build -- --platform windows --source docs/説明書 --images TestResults/theme-previews --icon src/MusicSoftware.App/Assets/app-icon.svg --pdf manual/UserManual-Windows.pdf
+
+      - name: 説明書を保存（CI の成果物から読める）
+        uses: actions/upload-artifact@v4
+        with:
+          name: manual-windows
+          path: manual
+
   # Mac 版の準備（Mac対応設計書 DOC-07）。Mac 用の部品（PortAudio・CoreMIDI・afconvert など）を実際に動かして確かめる。
   # 利用者の Mac が Intel のため、Intel（macos-15-intel）と Apple シリコン（macos-latest）の両方で行う。
   mac-build-and-test:
@@ -71,3 +81,15 @@ jobs:
         with:
           name: test-results-${{ matrix.os }}
           path: TestResults
+
+      # 説明書（PDF、Mac 版）。画面写真は上のテスト（ManualScreenshotTests）が撮ったもの。2 台で同じものができるので片方だけで作る
+      - name: 説明書（PDF、Mac 版）を作る
+        if: matrix.os == 'macos-latest'
+        run: dotnet run --project tools/ManualBuilder -c Release --no-build -- --platform mac --source docs/説明書 --images TestResults/manual-shots/mac --icon src/MusicSoftware.App/Assets/app-icon.svg --pdf manual/UserManual-Mac.pdf
+
+      - name: 説明書を保存（CI の成果物から読める）
+        if: matrix.os == 'macos-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: manual-mac
+          path: manual

@@ -1,4 +1,5 @@
 using MusicSoftware.Core.PhoneImport;
+using MusicSoftware.Core.Recovery;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.Update;
 
@@ -20,11 +21,13 @@ public sealed class SettingsViewModel : ObservableObject
     private DeviceChoice _selectedOutput;
     private DeviceChoice _selectedMidi;
     private int _bufferMs;
+    private AudioOutputModeChoice _outputMode;
     private bool _autoUpdate;
     private UpdateChannelChoice _updateChannel;
     private bool _sendCrashReports;
     private PhoneImportDestinationChoice _phoneImportDestination;
     private bool _phoneImportAlwaysOn;
+    private AutoSaveIntervalChoice _autoSaveInterval;
     private UiScaleChoice _uiScale;
 
     /// <summary>作成する。</summary>
@@ -45,11 +48,13 @@ public sealed class SettingsViewModel : ObservableObject
         _selectedOutput = OutputDevices.FirstOrDefault(d => d.Id == current.OutputDeviceId) ?? OutputDevices[0];
         _selectedMidi = MidiDevices.FirstOrDefault(d => d.Id == current.MidiInputDevice) ?? MidiDevices[0];
         _bufferMs = AppSettings.BufferChoices.Contains(current.BufferMs) ? current.BufferMs : 50;
+        _outputMode = AudioOutputModeChoice.Find(current.OutputMode);
         _autoUpdate = current.AutoUpdate;
         _updateChannel = UpdateChannelChoice.Find(current.UpdateChannel);
         _sendCrashReports = current.SendCrashReports == true;
         _phoneImportDestination = PhoneImportDestinationChoice.Find(current.PhoneImportDestination);
         _phoneImportAlwaysOn = current.PhoneImportAlwaysOn;
+        _autoSaveInterval = AutoSaveIntervalChoice.Find(current.AutoSaveMinutes);
         _uiScale = UiScaleChoice.Find(current.UiScalePercent);
     }
 
@@ -82,6 +87,25 @@ public sealed class SettingsViewModel : ObservableObject
         get => _bufferMs;
         set => SetProperty(ref _bufferMs, value);
     }
+
+    /// <summary>出力の方式の選択肢</summary>
+    public IReadOnlyList<AudioOutputModeChoice> OutputModes => AudioOutputModeChoice.All;
+
+    /// <summary>出力の方式</summary>
+    public AudioOutputModeChoice OutputMode
+    {
+        get => _outputMode;
+        set => SetProperty(ref _outputMode, value ?? AudioOutputModeChoice.All[0]);
+    }
+
+    /// <summary>この OS で低遅延（排他モード）を選べるか（false なら方式の欄を出さない）</summary>
+    public bool IsOutputModeSupported { get; init; }
+
+    /// <summary>今の音の遅れ（設定画面を開いた時点の値。分からなければ null）</summary>
+    public string? LatencyText { get; init; }
+
+    /// <summary>今の遅れを表示するか</summary>
+    public bool HasLatencyText => !string.IsNullOrEmpty(LatencyText);
 
     /// <summary>起動時に自動で更新を確認するか</summary>
     public bool AutoUpdate
@@ -127,6 +151,16 @@ public sealed class SettingsViewModel : ObservableObject
         set => SetProperty(ref _phoneImportAlwaysOn, value);
     }
 
+    /// <summary>自動保存の間隔の選択肢</summary>
+    public IReadOnlyList<AutoSaveIntervalChoice> AutoSaveIntervals => AutoSaveIntervalChoice.All;
+
+    /// <summary>保存していない作業を自動保存する間隔</summary>
+    public AutoSaveIntervalChoice AutoSaveInterval
+    {
+        get => _autoSaveInterval;
+        set => SetProperty(ref _autoSaveInterval, value ?? AutoSaveIntervalChoice.Find(AutoSaveIntervalChoice.DefaultMinutes));
+    }
+
     /// <summary>表示の大きさの選択肢</summary>
     public IReadOnlyList<UiScaleChoice> UiScales => UiScaleChoice.All;
 
@@ -141,7 +175,8 @@ public sealed class SettingsViewModel : ObservableObject
     public bool UiScaleChanged => UiScale.Percent != Settings.UiScale.Normalize(_original.UiScalePercent);
 
     /// <summary>音声出力の設定が変わったか（変わった場合は出力デバイスを開き直す）</summary>
-    public bool AudioChanged => SelectedOutput.Id != _original.OutputDeviceId || BufferMs != _original.BufferMs;
+    public bool AudioChanged =>
+        SelectedOutput.Id != _original.OutputDeviceId || BufferMs != _original.BufferMs || OutputMode.Value != _original.OutputMode;
 
     /// <summary>MIDI 入力の設定が変わったか</summary>
     public bool MidiChanged => SelectedMidi.Id != _original.MidiInputDevice;
@@ -155,6 +190,7 @@ public sealed class SettingsViewModel : ObservableObject
         DockLayoutVersion = _original.DockLayoutVersion,
         OutputDeviceId = SelectedOutput.Id,
         BufferMs = BufferMs,
+        OutputMode = OutputMode.Value,
         MidiInputDevice = SelectedMidi.Id,
         AutoUpdate = AutoUpdate,
         UpdateChannel = UpdateChannel.Value,
@@ -166,6 +202,7 @@ public sealed class SettingsViewModel : ObservableObject
         PhoneImportDestination = PhoneImportDestination.Value,
         PhoneImportAlwaysOn = PhoneImportAlwaysOn,
         PhoneImportKey = _original.PhoneImportKey,
+        AutoSaveMinutes = AutoSaveInterval.Minutes,
         UiScalePercent = UiScale.Percent,
     };
 }

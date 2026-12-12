@@ -8,13 +8,20 @@
     <!-- WPF 版の設定画面と同じ項目 -->
     <StackPanel Margin="16">
         <GroupBox Header="音声出力">
-            <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto">
+            <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
                 <TextBlock Text="出力デバイス" VerticalAlignment="Center" />
                 <ComboBox Grid.Column="1" ItemsSource="{Binding OutputDevices}" SelectedItem="{Binding SelectedOutput}" HorizontalAlignment="Stretch" Margin="0,2" />
                 <TextBlock Grid.Row="1" Text="バッファ（ミリ秒）" VerticalAlignment="Center" />
                 <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding BufferChoices}" SelectedItem="{Binding BufferMs}" HorizontalAlignment="Stretch" Margin="0,2" />
                 <TextBlock Grid.Row="2" Grid.Column="1" Classes="dim" TextWrapping="Wrap" Margin="0,4,0,0"
                            Text="小さいほど遅れが少なくなりますが、音が途切れやすくなります。途切れる場合は大きくしてください。" />
+                <TextBlock Grid.Row="3" Text="出力の方式" VerticalAlignment="Center" Margin="0,6,0,0" IsVisible="{Binding IsOutputModeSupported}" />
+                <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding OutputModes}" SelectedItem="{Binding OutputMode}" HorizontalAlignment="Stretch" Margin="0,6,0,2"
+                          IsVisible="{Binding IsOutputModeSupported}" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Classes="dim" TextWrapping="Wrap" Margin="0,4,0,0" IsVisible="{Binding IsOutputModeSupported}"
+                           Text="低遅延（排他モード）にすると、ギターを弾いてから音が出るまでの遅れが小さくなります。使っている間は、ほかのアプリ（ブラウザや動画など）の音が出なくなります。開けないときは標準に戻して鳴らします。" />
+                <TextBlock Grid.Row="5" Text="今の遅れ" VerticalAlignment="Top" Margin="0,6,0,0" IsVisible="{Binding HasLatencyText}" />
+                <TextBlock Grid.Row="5" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding LatencyText}" IsVisible="{Binding HasLatencyText}" />
             </Grid>
         </GroupBox>
         <GroupBox Header="表示" Margin="0,8,0,0">

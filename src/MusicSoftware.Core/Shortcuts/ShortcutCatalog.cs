@@ -77,9 +77,15 @@ public sealed class ShortcutCatalog
         list.Add(App("App.NextMode", "次のモードへ", new KeyChord("Tab", Ctrl: true)));
         list.Add(App("App.PreviousMode", "前のモードへ", new KeyChord("Tab", Ctrl: true, Shift: true)));
         list.Add(App("App.Settings", "設定を開く", new KeyChord("OemComma", Ctrl: true)));
+        list.Add(App("File.New", "新規", C("N")));
+        list.Add(App("File.Open", "開く", C("O")));
+        list.Add(App("File.Save", "保存", C("S")));
+        list.Add(App("File.SaveAs", "名前を付けて保存", new KeyChord("S", Ctrl: true, Shift: true)));
+        list.Add(new ShortcutCommand("File.Export", ModeIds.App, "書き出し", Array.Empty<KeyChord>()));
         list.Add(App("Edit.Undo", "元に戻す", new KeyChord("Z", Ctrl: true)));
         list.Add(new ShortcutCommand("Edit.Redo", ModeIds.App, "やり直し", new[] { new KeyChord("Y", Ctrl: true), new KeyChord("Z", Ctrl: true, Shift: true) }));
         list.Add(new ShortcutCommand("App.KeyAssign", ModeIds.App, "キー割り当てを開く", Array.Empty<KeyChord>()));
+        list.Add(App("App.StopAllSound", "すべての音を止める", new KeyChord("OemPeriod", Ctrl: true)));
 
         string p = ModeIds.Player;
         list.Add(Cmd(p, "Player.PlayPause", "再生／一時停止", K("Space")));
@@ -91,8 +97,6 @@ public sealed class ShortcutCatalog
         list.Add(Cmd(p, "Player.VolumeDown", "音量を下げる", K("Down")));
         list.Add(Cmd(p, "Player.Mute", "ミュート", K("M")));
         list.Add(Cmd(p, "Player.Remove", "選んだ曲を一覧から外す", K("Delete")));
-        list.Add(Cmd(p, "Player.AddFiles", "曲を追加", C("O")));
-        list.Add(Cmd(p, "Player.SavePlaylist", "プレイリストを保存", C("S")));
 
         string s = ModeIds.Sequencer;
         list.Add(Cmd(s, "Sequencer.PlayStop", "再生／停止", K("Space")));
@@ -101,9 +105,9 @@ public sealed class ShortcutCatalog
         list.Add(Cmd(s, "Sequencer.Cut", "切り取り", C("X")));
         list.Add(Cmd(s, "Sequencer.Paste", "貼り付け", C("V")));
         list.Add(Cmd(s, "Sequencer.SelectAll", "すべて選択", C("A")));
-        list.Add(Cmd(s, "Sequencer.Save", "保存", C("S")));
         list.Add(Cmd(s, "Sequencer.Delete", "選んだ音を消す", K("Delete"), K("Back")));
         list.Add(Cmd(s, "Sequencer.Quantize", "クオンタイズ", K("Q")));
+        list.Add(Cmd(s, "Sequencer.SplitClip", "音声クリップを再生位置で分割", C("T")));
         list.Add(Cmd(s, "Sequencer.TransposeUp", "半音上げる", K("Up")));
         list.Add(Cmd(s, "Sequencer.TransposeDown", "半音下げる", K("Down")));
         list.Add(Cmd(s, "Sequencer.OctaveUp", "1オクターブ上げる", new KeyChord("Up", Shift: true)));
@@ -114,6 +118,18 @@ public sealed class ShortcutCatalog
         list.Add(Cmd(s, "Sequencer.FullScreen", "打ち込み欄の全画面表示の切り替え", K("F11")));
 
         list.Add(Cmd(AudioEditScope, "AudioEdit.PlayStop", "試聴／停止", K("Space")));
+
+        // 楽器を構えたまま操作できるように（Issue #122）。MIDI のフットスイッチ（CC64 など）にも割り当てられる
+        string r = ModeIds.Recorder;
+        list.Add(Cmd(r, "Recorder.RecordStop", "録音開始／停止（テイク録音の画面ではループ録音）", K("R")));
+        list.Add(Cmd(r, "Recorder.PauseResume", "録音の一時停止／再開", K("Space")));
+        list.Add(Cmd(r, "Recorder.Tuner", "チューナーのオン／オフ", K("T")));
+
+        // 鍵盤（A～P、Z/X、パッド）と重ならないキーにする。キー名 Prior/Next は PageUp/PageDown
+        list.Add(Cmd(ModeIds.Synth, "Synth.PreviousPreset", "前のプリセット", K("Prior")));
+        list.Add(Cmd(ModeIds.Synth, "Synth.NextPreset", "次のプリセット", K("Next")));
+        list.Add(Cmd(SamplerScope, "Sampler.PreviousKit", "前のキットを開く", K("Prior")));
+        list.Add(Cmd(SamplerScope, "Sampler.NextKit", "次のキットを開く", K("Next")));
 
         List<ReservedKeys> reserved = os == OsKind.MacOS ? MacAppReserved() : WindowsAppReserved();
 

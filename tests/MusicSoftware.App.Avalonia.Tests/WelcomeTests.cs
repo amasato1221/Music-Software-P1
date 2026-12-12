@@ -12,6 +12,23 @@ namespace MusicSoftware.App.Avalonia.Tests;
 /// <summary>ようこそ画面・使い方の手引き（Mac 版の画面）のテスト。</summary>
 public class WelcomeTests
 {
+    /// <summary>
+    /// ステータスバーに最後に出した（空でない）メッセージを記録する。
+    /// 表示は 5 秒で消えるため、遅い CI ではアサート前に画面のタイマーで消えることがある（今の表示ではなく出した内容を確かめる）。
+    /// </summary>
+    private static Func<string?> RecordLastStatus(MusicSoftware.Core.ViewModels.ShellViewModel shell)
+    {
+        string? last = null;
+        shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(shell.StatusMessage) && shell.StatusMessage.Length > 0)
+            {
+                last = shell.StatusMessage;
+            }
+        };
+        return () => last;
+    }
+
     /// <summary>ようこそ画面の選択肢のボタンを押す。</summary>
     private static void Choose(Window window, WelcomeChoice choice)
     {
@@ -57,22 +74,24 @@ public class WelcomeTests
     {
         using var f = new ShellFixture();
         f.Shell.SwitchTo(modeId == ModeIds.Recorder ? ModeIds.Player : ModeIds.Recorder);
+        Func<string?> lastStatus = RecordLastStatus(f.Shell);
         MenuItem help = f.Window.MainMenu.Items.OfType<MenuItem>().Last();
         ShellFixture.Item(help, "ようこそ画面(_W)…").Command!.Execute(null);   // メニューの項目はコマンドで開く
         Choose(f.Dialog<WelcomeWindow>(), choice);
         Assert.Empty(f.Window.OwnedWindows);                           // 選ぶと閉じる
         Assert.Equal(modeId, f.Shell.CurrentModeId);
-        Assert.Equal(WelcomeGuide.Find(choice)!.Hint, f.Shell.StatusMessage);
+        Assert.Equal(WelcomeGuide.Find(choice)!.Hint, lastStatus());
     });
 
     [Fact]
     public void サンプル曲を開くとシーケンサーで開く() => Ui.Run(() =>
     {
         using var f = new ShellFixture();
+        Func<string?> lastStatus = RecordLastStatus(f.Shell);
         f.Shell.ShowWelcomeCommand.Execute(null);
         Choose(f.Dialog<WelcomeWindow>(), WelcomeChoice.OpenSample);
         Assert.Equal(ModeIds.Sequencer, f.Shell.CurrentModeId);
-        Assert.Equal(WelcomeGuide.Find(WelcomeChoice.OpenSample)!.Hint, f.Shell.StatusMessage);
+        Assert.Equal(WelcomeGuide.Find(WelcomeChoice.OpenSample)!.Hint, lastStatus());
         var sequencer = (MusicSoftware.Sequencer.SequencerModule)f.Shell.Modes.First(m => m.Id == ModeIds.Sequencer);
         Assert.Equal(6, sequencer.Sequencer.Tracks.Count);
     });

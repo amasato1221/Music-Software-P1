@@ -226,6 +226,49 @@ public class StemSeparationComputeTests
     }
 
     [Fact]
+    public async Task GPU_で失敗したら理由を出し次からは_CPU_だけにする()
+    {
+        var f = Ready();
+        var models = new Queue<FakeStemModel>([
+            new FakeStemModel { FallbackReason = new InvalidOperationException("Non-zero status code ... DmlFusedNode_0_0 ... 8007000e") },
+            new FakeStemModel(),
+        ]);
+        f.ModelFactory = _ => models.Dequeue();
+        using var vm = f.CreateViewModel();
+        vm.SetSource(SeparationFixture.Song);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        await vm.SeparateAsync();
+
+        Assert.Contains("計算：CPU）。GPU のメモリが足りない、または一度に扱える大きさを超えたため、CPU で計算しました。次からは「CPU だけ」で計算します（「計算」で自動に戻せます）。", vm.StatusText);
+        Assert.Equal(AiDevice.CpuOnly, vm.SelectedDevice.Device);
+        Assert.Equal(AiDevice.CpuOnly, SavedSettings(f).Device);
+        Assert.Contains(nameof(vm.SelectedDevice), changed);
+
+        // 次の分離は CPU だけで開き、説明は付かない
+        await vm.SeparateAsync();
+        Assert.Equal(new[] { OnnxComputeOptions.Default, OnnxComputeOptions.CpuOnly }, f.OpenedModelCompute);
+        Assert.DoesNotContain("次からは", vm.StatusText);
+
+        // 「計算」で自動に戻せる
+        vm.SelectedDevice = vm.DeviceOptions[0];
+        Assert.Equal(AiDevice.Auto, SavedSettings(f).Device);
+    }
+
+    /// <summary>判定条件網羅：エラー番号 8007000E を含むか（大文字・小文字は区別しない）。</summary>
+    [Theory]
+    [InlineData("... Exception(2) 8007000E ...", "GPU のメモリが足りない、または一度に扱える大きさを超えたため")]
+    [InlineData("... 8007000e ...", "GPU のメモリが足りない、または一度に扱える大きさを超えたため")]
+    [InlineData("DirectML の登録に失敗", "GPU の準備や計算に失敗したため")]
+    public void 戻した理由の説明(string message, string expected) =>
+        Assert.Equal(expected, OnnxCompute.DescribeFallback(new InvalidOperationException(message)));
+
+    [Fact]
+    public void 戻した理由が_null_なら例外() =>
+        Assert.Throws<ArgumentNullException>(() => OnnxCompute.DescribeFallback(null!));
+
+    [Fact]
     public async Task モデルの取得後の確認は_CPU_で開く()
     {
         var f = new SeparationFixture { Http = new FakeHttpHandler((_, _) => FakeHttpHandler.Ok(new byte[StemModelInfo.MinBytes])) };

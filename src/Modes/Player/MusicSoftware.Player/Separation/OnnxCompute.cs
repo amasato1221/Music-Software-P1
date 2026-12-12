@@ -108,6 +108,20 @@ public static class OnnxCompute
     };
 
     /// <summary>
+    /// GPU から CPU に戻した理由を、画面に出す短い文にする。
+    /// Windows のエラー番号 8007000E（E_OUTOFMEMORY）はメモリ不足。DirectML は、モデルの中の1つの計算が一度に扱える大きさを超えたときもこの番号になる
+    /// （HTDemucs の音を組み立て直す処理 ISTFT で起きる。2026-12-12 RTX 4070 SUPER で確認）。
+    /// </summary>
+    /// <param name="reason">戻した理由の例外</param>
+    public static string DescribeFallback(Exception reason)
+    {
+        ArgumentNullException.ThrowIfNull(reason);
+        return reason.Message.Contains("8007000E", StringComparison.OrdinalIgnoreCase)
+            ? "GPU のメモリが足りない、または一度に扱える大きさを超えたため"
+            : "GPU の準備や計算に失敗したため";
+    }
+
+    /// <summary>
     /// 試す装置の順。最後は必ず CPU（GPU が使えなかったときに戻る先）。
     /// </summary>
     /// <param name="device">装置の選び方</param>

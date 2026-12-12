@@ -224,6 +224,22 @@ public sealed class AudioEditViewModel : ObservableObject
         await OpenFileAsync(files[0]).ConfigureAwait(true);
     }
 
+    /// <summary>
+    /// ほかのモードから送られたファイルを開き始める（保存していない編集があれば確認する）。
+    /// 処理中・確認で取りやめたときは開かずに false。読み込みは後ろで続き、失敗はメッセージで知らせる。
+    /// </summary>
+    public bool BeginOpenFile(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (IsBusy || !ConfirmDiscard())
+        {
+            return false;
+        }
+
+        _ = OpenFileAsync(path);
+        return true;
+    }
+
     /// <summary>指定したファイルを開く（確認なし）。</summary>
     public async Task OpenFileAsync(string path)
     {

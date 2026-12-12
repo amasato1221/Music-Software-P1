@@ -1,4 +1,5 @@
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
 
 namespace MusicSoftware.Core.Shortcuts;
 
@@ -45,7 +46,17 @@ public sealed class ShortcutCatalog
     /// 一覧を作る。モード切替のコマンドは渡したモードの数だけ作る（初期値のキーは 9 番目まで Ctrl+数字とテンキーの数字）。
     /// </summary>
     /// <param name="modes">モードの ID と表示名（タブの並び順）</param>
-    public static ShortcutCatalog Create(IReadOnlyList<(string Id, string Name)> modes)
+    /// <remarks>使えないキーは Windows のもの（Alt+F4・メニューの Alt+文字）にする。OS に合わせるときは OS を渡す方を使う。</remarks>
+    public static ShortcutCatalog Create(IReadOnlyList<(string Id, string Name)> modes) => Create(modes, OsKind.Windows);
+
+    /// <summary>
+    /// 一覧を作る（使えないキーを OS に合わせる）。Mac では ⌘Q（終了）・⌘W（ウィンドウを閉じる）・⌘H（隠す）を使えないキーにし、
+    /// Mac にないメニューの Alt+文字は使えるようにする。Windows とその他（Linux）は Alt+F4 とメニューの Alt+文字（Issue #123）。
+    /// ⌘ はキー割り当てでは Ctrl として保存するので、⌘Q は Ctrl+Q の組み合わせで表す。
+    /// </summary>
+    /// <param name="modes">モードの ID と表示名（タブの並び順）</param>
+    /// <param name="os">動いている OS</param>
+    public static ShortcutCatalog Create(IReadOnlyList<(string Id, string Name)> modes, OsKind os)
     {
         ArgumentNullException.ThrowIfNull(modes);
         var names = new Dictionary<string, string>(StringComparer.Ordinal) { [ModeIds.App] = "アプリ全体" };
@@ -104,6 +115,18 @@ public sealed class ShortcutCatalog
 
         list.Add(Cmd(AudioEditScope, "AudioEdit.PlayStop", "試聴／停止", K("Space")));
 
+        List<ReservedKeys> reserved = os == OsKind.MacOS ? MacAppReserved() : WindowsAppReserved();
+
+        reserved.Add(new ReservedKeys(ModeIds.Synth, PianoKeys, true, null, "シンセの鍵盤に使います"));
+        reserved.Add(new ReservedKeys(ModeIds.Sequencer, PianoKeys, true, null, "シーケンサーの鍵盤に使います"));
+        reserved.Add(new ReservedKeys(SamplerScope, PianoKeys.Concat(PadKeys).Distinct().ToArray(), true, null, "サンプラーのパッド・鍵盤に使います"));
+
+        return new ShortcutCatalog(list, reserved, names);
+    }
+
+    // Windows（とその他）のアプリ全体の使えないキー：閉じる（Alt+F4）とメニューを開く Alt+文字
+    private static List<ReservedKeys> WindowsAppReserved()
+    {
         var reserved = new List<ReservedKeys>
         {
             new(ModeIds.App, Array.Empty<string>(), false, new KeyChord("F4", Alt: true), "Windows の「閉じる」に使います"),
@@ -113,12 +136,16 @@ public sealed class ShortcutCatalog
             reserved.Add(new ReservedKeys(ModeIds.App, Array.Empty<string>(), false, new KeyChord(menuKey, Alt: true), "メニューを開くのに使います"));
         }
 
-        reserved.Add(new ReservedKeys(ModeIds.Synth, PianoKeys, true, null, "シンセの鍵盤に使います"));
-        reserved.Add(new ReservedKeys(ModeIds.Sequencer, PianoKeys, true, null, "シーケンサーの鍵盤に使います"));
-        reserved.Add(new ReservedKeys(SamplerScope, PianoKeys.Concat(PadKeys).Distinct().ToArray(), true, null, "サンプラーのパッド・鍵盤に使います"));
-
-        return new ShortcutCatalog(list, reserved, names);
+        return reserved;
     }
+
+    // Mac のアプリ全体の使えないキー：画面上部のメニューバーの終了・ウィンドウを閉じる・隠す（⌘ は Ctrl として表す）
+    private static List<ReservedKeys> MacAppReserved() => new()
+    {
+        new(ModeIds.App, Array.Empty<string>(), false, new KeyChord("Q", Ctrl: true), "Mac の「終了」（⌘Q）に使います"),
+        new(ModeIds.App, Array.Empty<string>(), false, new KeyChord("W", Ctrl: true), "Mac の「ウィンドウを閉じる」（⌘W）に使います"),
+        new(ModeIds.App, Array.Empty<string>(), false, new KeyChord("H", Ctrl: true), "Mac の「隠す」（⌘H）に使います"),
+    };
 
     /// <summary>ID からコマンドを探す。</summary>
     public ShortcutCommand? Find(string id) => _byId.GetValueOrDefault(id);

@@ -18,6 +18,9 @@ public partial class BrowserView : UserControl
     {
         InitializeComponent();
         _allColumns = ItemColumns.Columns.ToList();
+
+        // 音声の項目は、ほかのモードの画面（シーケンサー・サンプラー・オーディオ編集）へドラッグで渡せる
+        AudioSendUi.AttachDragSource(ItemList, item => (item as AssetItemViewModel)?.DragFilePath);
     }
 
     /// <summary>細い表示か（パネルの幅で変わる）</summary>

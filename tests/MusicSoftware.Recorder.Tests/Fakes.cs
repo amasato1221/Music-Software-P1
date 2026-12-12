@@ -2,7 +2,9 @@ using System.Text.Json;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Logging;
+using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Audio.Plugins;
@@ -339,6 +341,34 @@ public sealed class FakeSink : IPlaylistSink
     public void Enqueue(IEnumerable<string> filePaths, bool playNow) => Calls.Add((filePaths.ToArray(), playNow));
 }
 
+/// <summary>「送る ▾」の送り先（音声を受け取ったら記録する。プレイヤーの送り先はプレイリストへ渡す）。</summary>
+public sealed class FakeSendTarget : IAssetLoadTarget
+{
+    private readonly FakeSink? _sink;
+
+    public FakeSendTarget(string modeId, string label, FakeSink? sink = null)
+    {
+        ModeId = modeId;
+        Label = label;
+        _sink = sink;
+    }
+
+    public string ModeId { get; }
+
+    public string Label { get; }
+
+    public List<AssetReference> Loaded { get; } = new();
+
+    public string? GetLoadLabel(AssetKind kind) => AssetKinds.IsAudio(kind) ? Label : null;
+
+    public bool LoadAsset(AssetReference asset)
+    {
+        Loaded.Add(asset);
+        _sink?.Enqueue(new[] { asset.FilePath! }, playNow: true);
+        return true;
+    }
+}
+
 public sealed class FakeAudioOutput : IAudioOutput
 {
     /// <summary>出力先を開いているか（false で「スピーカー未選択」を再現する）</summary>
@@ -450,7 +480,16 @@ public sealed class TestEnvironment : IDisposable
             SynthesizerFactory = null!,
             PlaylistSink = Sink,
         };
+
+        // 「送る ▾」の送り先：プレイヤー・サンプラーと、自分（録音・エフェクト。メニューから除かれる）
+        var router = new AssetLoadRouter(Navigator);
+        router.Register(new FakeSendTarget(ModeIds.Player, "プレイヤーで再生", Sink));
+        router.Register(SamplerTarget);
+        router.Register(new FakeSendTarget(ModeIds.Recorder, "録音・エフェクトへ"));
+        Context.AudioSend.Router = router;
     }
+
+    public FakeSendTarget SamplerTarget { get; } = new("sampler", "サンプラーのパッドへ");
 
     public TempDir Temp { get; } = new();
     public ImmediateDispatcher Dispatcher { get; } = new();

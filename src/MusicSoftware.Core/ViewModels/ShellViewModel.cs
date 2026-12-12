@@ -99,6 +99,7 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
         OpenAboutCommand = new RelayCommand(() => AboutRequested?.Invoke(this, EventArgs.Empty));
         ShowChangelogCommand = new RelayCommand(() => ChangelogRequested?.Invoke(this, EventArgs.Empty));
         ShowUserGuideCommand = new RelayCommand(() => UserGuideRequested?.Invoke(this, EventArgs.Empty));
+        OpenManualCommand = new RelayCommand(() => ManualRequested?.Invoke(this, EventArgs.Empty));
         ShowWelcomeCommand = new RelayCommand(() => WelcomeRequested?.Invoke(this, EventArgs.Empty));
         ShowTourCommand = new RelayCommand(() => TourRequested?.Invoke(this, EventArgs.Empty));
         ExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty));
@@ -192,6 +193,9 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
     /// <summary>使い方の手引きを開く要求</summary>
     public event EventHandler? UserGuideRequested;
 
+    /// <summary>説明書（PDF）を開く要求（開き方は画面側。Core の UserManual.Open を使う）</summary>
+    public event EventHandler? ManualRequested;
+
     /// <summary>ようこそ画面を開く要求</summary>
     public event EventHandler? WelcomeRequested;
 
@@ -238,6 +242,9 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
 
     /// <summary>使い方の手引きを表示（「ヘルプ → 使い方」）</summary>
     public RelayCommand ShowUserGuideCommand { get; }
+
+    /// <summary>説明書（PDF）を開く（「ヘルプ → 説明書（PDF）」）</summary>
+    public RelayCommand OpenManualCommand { get; }
 
     /// <summary>ようこそ画面を表示（「ヘルプ → ようこそ画面」）</summary>
     public RelayCommand ShowWelcomeCommand { get; }

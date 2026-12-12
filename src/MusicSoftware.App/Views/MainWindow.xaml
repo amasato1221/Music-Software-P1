@@ -59,6 +59,8 @@
                               ToolTip="画面の主な場所を順に囲んで、どんな機能があるかを案内します" />
                     <MenuItem Header="使い方(_G)…" Command="{Binding ShowUserGuideCommand}"
                               ToolTip="モードごとの操作の説明を読みます（今のモードのページから開きます）" />
+                    <MenuItem x:Name="ManualMenuItem" Header="説明書（PDF）(_M)…" Command="{Binding OpenManualCommand}"
+                              ToolTip="画面の写真付きの説明書（PDF）を開きます（インストール・各モードの使い方・困ったとき）" />
                     <MenuItem Header="ようこそ画面(_W)…" Command="{Binding ShowWelcomeCommand}"
                               ToolTip="初回起動のときの案内を開きます（やりたいことからモードを開く・サンプル曲を開く）" />
                     <Separator />

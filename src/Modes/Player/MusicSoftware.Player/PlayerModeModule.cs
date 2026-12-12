@@ -7,7 +7,7 @@ namespace MusicSoftware.Player;
 /// <summary>
 /// プレイヤーモードの本体。IPlaylistSink も実装しているので、シェルが自動でほかのモードからの曲の追加先につなぐ。
 /// </summary>
-public sealed class PlayerModeModule : IModeModule, IPlaylistSink
+public sealed class PlayerModeModule : IModeModule, IPlaylistSink, ISoundSourceMode
 {
     private readonly PlayerViewModel _viewModel;
 
@@ -15,6 +15,7 @@ public sealed class PlayerModeModule : IModeModule, IPlaylistSink
     public PlayerModeModule(ModeContext context, PlayerDependencies deps)
     {
         _viewModel = new PlayerViewModel(context, deps);
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
     }
 
     /// <inheritdoc />
@@ -42,7 +43,7 @@ public sealed class PlayerModeModule : IModeModule, IPlaylistSink
     public void OnActivated() => IsActive = true;
 
     /// <inheritdoc />
-    public void OnDeactivated() => IsActive = false;   // 別のタブでも再生は続ける
+    public void OnDeactivated() => IsActive = false;   // 曲を流すモードなので、別のタブでも再生は続ける（詳細設計書 2.21）
 
     /// <inheritdoc />
     public bool HandleKey(KeyInput key) => _viewModel.HandleKey(key);
@@ -58,4 +59,28 @@ public sealed class PlayerModeModule : IModeModule, IPlaylistSink
 
     /// <inheritdoc />
     public void Dispose() => _viewModel.Dispose();
+
+    /// <inheritdoc />
+    public bool IsSounding => _viewModel.IsPlaying;
+
+    /// <inheritdoc />
+    public event EventHandler? SoundingChanged;
+
+    /// <inheritdoc />
+    public void StopSound()
+    {
+        // 止めた所から続けて聴けるよう、停止ではなく一時停止にする
+        if (_viewModel.IsPlaying)
+        {
+            _viewModel.PlayPause();
+        }
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(_viewModel.IsPlaying))
+        {
+            SoundingChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
 }

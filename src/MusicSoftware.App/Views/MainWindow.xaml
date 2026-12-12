@@ -80,6 +80,18 @@
                                 Visibility="{Binding CanApplyUpdate, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
                 </StatusBarItem>
+                <!-- 音を出しているモード（詳細設計書 2.21）。名前を押すとそのモードへ移り、■ ですべての音を止める -->
+                <StatusBarItem DockPanel.Dock="Right"
+                               Visibility="{Binding HasSoundingMode, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="SoundingModeButton" Content="{Binding SoundingText}" Command="{Binding ShowSoundingModeCommand}"
+                                Margin="8,0,2,0" Padding="6,0" Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                ToolTip="クリックして音を出しているモードへ移る" />
+                        <Button x:Name="StopAllSoundButton" Content="■" Command="{Binding StopAllSoundCommand}"
+                                Padding="6,0" Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                ToolTip="{Binding StopAllSoundToolTip}" />
+                    </StackPanel>
+                </StatusBarItem>
                 <StatusBarItem DockPanel.Dock="Right">
                     <!-- 押すと出力デバイスの一覧を出し、その場で切り替える -->
                     <Button x:Name="OutputDeviceButton" Margin="8,0" Padding="6,0" Click="OnOutputDeviceClick"

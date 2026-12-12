@@ -415,6 +415,69 @@ public class MainWindowTests
         using var f = new ShellFixture(show: false);
         Assert.Null(f.Window.CaptureScreenshot());
     });
+    [Fact]
+    public void 再生中のモードをステータスバーに出し_押すと移り_Ctrlピリオドで止める() => Ui.Run(() =>
+    {
+        var other = new TestModule("other", 1);
+        var sound = new SoundTestModule("sound", 2);
+        using var f = new ShellFixture(ShellFixture.With(other, sound));
+        f.Shell.SwitchTo("other");
+        Ui.Flush();
+        Assert.False(f.Window.SoundingPanel.IsVisible);
+        Assert.Equal("すべての音を止める（Ctrl+.）", ToolTip.GetTip(f.Window.StopAllSoundButton));
+
+        sound.SetSounding(true);
+        Ui.Flush();
+        Assert.True(f.Window.SoundingPanel.IsVisible);
+        Assert.Equal("再生中: sound", f.Window.SoundingModeButton.Content);
+
+        f.Window.SoundingModeButton.Command!.Execute(null);
+        Ui.Flush();
+        Assert.Equal("sound", f.Shell.CurrentModeId);
+
+        Key(f.Window, global::Avalonia.Input.Key.OemPeriod, RawInputModifiers.Control);
+        Assert.Equal(1, sound.StopCount);
+        Assert.False(f.Window.SoundingPanel.IsVisible);
+        Assert.Equal("すべての音を止めました", f.Window.StatusText.Text);
+
+        sound.SetSounding(true);
+        f.Window.StopAllSoundButton.Command!.Execute(null);
+        Ui.Flush();
+        Assert.Equal(2, sound.StopCount);
+    });
+
+    [Fact]
+    public void Macではすべての音を止めるのキーをコマンド記号で出す() => Ui.Run(() =>
+    {
+        using var f = new ShellFixture(os: OsKind.MacOS);
+        Assert.Equal("すべての音を止める（⌘.）", ToolTip.GetTip(f.Window.StopAllSoundButton));
+    });
+
+    private sealed class SoundTestModule : PlainModule, ISoundSourceMode
+    {
+        public SoundTestModule(string id, int order)
+            : base(id, order)
+        {
+        }
+
+        public event EventHandler? SoundingChanged;
+
+        public bool IsSounding { get; private set; }
+
+        public int StopCount { get; private set; }
+
+        public void SetSounding(bool value)
+        {
+            IsSounding = value;
+            SoundingChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        public void StopSound()
+        {
+            StopCount++;
+            SetSounding(false);
+        }
+    }
 }
 
 /// <summary>見た目の木から探す。</summary>
@@ -422,4 +485,5 @@ internal static class VisualFind
 {
     public static IEnumerable<T> GetVisualDescendantsOf<T>(this Visual root) =>
         global::Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(root).OfType<T>();
+
 }

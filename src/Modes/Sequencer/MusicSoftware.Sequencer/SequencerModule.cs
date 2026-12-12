@@ -13,7 +13,7 @@ namespace MusicSoftware.Sequencer;
 /// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。
 /// IAssetLoadTarget・IAudioImportTarget は、ほかのモードの「送る ▾」・ドラッグで音声ファイルを音声トラックとして受け取る口（Issue #114）。
 /// </summary>
-public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IAssetLoadTarget, IAudioImportTarget
+public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode
 {
     private readonly ModeContext _context;
     private bool _active;
@@ -24,6 +24,7 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         Sequencer = new SequencerViewModel(context);
+        Sequencer.PropertyChanged += OnViewModelPropertyChanged;
     }
 
     /// <inheritdoc />
@@ -167,6 +168,30 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
     {
         OnDeactivated();
         Sequencer.Dispose();
+    }
+
+    /// <inheritdoc />
+    public bool IsSounding => Sequencer.IsPlaying;
+
+    /// <inheritdoc />
+    public event EventHandler? SoundingChanged;
+
+    /// <inheritdoc />
+    public void StopSound()
+    {
+        // 停止ボタンと同じ。MIDI 録音中なら録音したノートはトラックに加える（録音したものは失わない）
+        if (Sequencer.IsPlaying)
+        {
+            Sequencer.StopTransport();
+        }
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(Sequencer.IsPlaying))
+        {
+            SoundingChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private void OnMidiMessage(object? sender, MidiMessage message) => Sequencer.OnMidiMessage(message);

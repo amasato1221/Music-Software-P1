@@ -16,7 +16,7 @@ namespace MusicSoftware.Synth;
 /// <see cref="IAssetProvider"/> と <see cref="IAssetLoadTarget"/> も実装しているため、
 /// 素材ブラウザにプリセットの一覧を知らせ、素材ブラウザからプリセットを読み込める。
 /// </summary>
-public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFactory, IAssetProvider, IAssetLoadTarget
+public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFactory, IAssetProvider, IAssetLoadTarget, ISoundSourceMode
 {
     private readonly ModeContext _context;
     private readonly PresetRepository _presets;
@@ -151,6 +151,24 @@ public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFa
     {
         ArgumentNullException.ThrowIfNull(asset);
         return asset.Kind == AssetKind.SynthPreset && SynthViewModel.LoadPreset(asset.Name);
+    }
+
+    /// <summary>鍵盤・パッドを押している間だけ鳴る音なので、ステータスバーの「再生中」には出さない（詳細設計書 2.21）。</summary>
+    public bool IsSounding => false;
+
+    /// <inheritdoc />
+    public event EventHandler? SoundingChanged
+    {
+        add { }
+        remove { }
+    }
+
+    /// <inheritdoc />
+    public void StopSound()
+    {
+        // 押したままの PC キーを離し、MIDI キーボードやサステインで残っている音も止める
+        SynthViewModel.ReleasePcKeys();
+        _engine.AllNotesOff();
     }
 
     /// <inheritdoc />

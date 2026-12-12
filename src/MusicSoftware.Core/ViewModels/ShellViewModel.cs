@@ -39,6 +39,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     private volatile ShortcutRouter _router;
     private UndoHistory? _observedHistory;
     private readonly HashSet<string> _visiblePanels = new(StringComparer.Ordinal);
+    private string _soundingText = string.Empty;
 
     /// <summary>作成する。</summary>
     public ShellViewModel(
@@ -85,6 +86,12 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
             fullScreen.FullScreenChanged += OnModeFullScreenChanged;
         }
 
+        // 音を出すモードの再生状態の変化を受け取り、ステータスバーの「再生中: ○○」を作り直す（音声のスレッドから来てもよいよう画面スレッドへ回す）
+        foreach (ISoundSourceMode source in Modes.OfType<ISoundSourceMode>())
+        {
+            source.SoundingChanged += (_, _) => _dispatcher.Post(RefreshSounding);
+        }
+
         ApplyUpdateCommand = new RelayCommand(() => _updater.ApplyNow(), () => CanApplyUpdate);
         CheckUpdateCommand = new RelayCommand(() => _ = CheckForUpdateAsync(manual: true));
         ShowReleaseNotesCommand = new RelayCommand(() => ReleaseNotesRequested?.Invoke(this, EventArgs.Empty), () => HasReleaseNotes);
@@ -100,6 +107,9 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         UndoCommand = new RelayCommand(() => Undo(), () => CurrentHistory?.CanUndo == true);
         RedoCommand = new RelayCommand(() => Redo(), () => CurrentHistory?.CanRedo == true);
         ResetLayoutCommand = new RelayCommand(() => ResetLayoutRequested?.Invoke(this, EventArgs.Empty));
+        StopAllSoundCommand = new RelayCommand(() => StopAllSound());
+        ShowSoundingModeCommand = new RelayCommand(() => ShowSoundingMode(), () => HasSoundingMode);
+        RefreshSounding();
     }
 
     /// <summary>パネル（素材ブラウザなど）を表示して前に出す要求。引数はモードID。</summary>
@@ -351,6 +361,43 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         set => SetProperty(ref _outputDeviceName, value);
     }
 
+    /// <summary>すべての音を止める（Ctrl+.、ステータスバー・メニュー用）</summary>
+    public RelayCommand StopAllSoundCommand { get; }
+
+    /// <summary>音を出しているモードへ移る（ステータスバーの「再生中: ○○」を押したとき）</summary>
+    public RelayCommand ShowSoundingModeCommand { get; }
+
+    /// <summary>音を出しているモード（タブの並び順）。<see cref="ISoundSourceMode.IsSounding"/> が true のもの。</summary>
+    public IReadOnlyList<IModeModule> SoundingModes =>
+        Modes.Where(m => m is ISoundSourceMode { IsSounding: true }).ToList();
+
+    /// <summary>ステータスバーに出す「再生中: プレイヤー、シーケンサー」。鳴っていなければ空文字。</summary>
+    public string SoundingText
+    {
+        get => _soundingText;
+        private set
+        {
+            if (SetProperty(ref _soundingText, value))
+            {
+                OnPropertyChanged(nameof(HasSoundingMode));
+                ShowSoundingModeCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>ステータスバーの ■ のツールチップ（今のキー割り当てを添える。キーがなければ名前だけ）</summary>
+    public string StopAllSoundToolTip
+    {
+        get
+        {
+            string key = KeyTextOf(StopAllSoundId);
+            return key.Length == 0 ? "すべての音を止める" : $"すべての音を止める（{key}）";
+        }
+    }
+
+    /// <summary>音を出しているモードがあるか（ステータスバーの表示切り替え用）</summary>
+    public bool HasSoundingMode => _soundingText.Length > 0;
+
     /// <summary>自動更新の状態表示</summary>
     public string UpdateStatus
     {
@@ -479,6 +526,16 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
                 }
 
                 return target.HandleKey(key);
+            case KeyRouteKind.AppCommand when route.CommandId == StopAllSoundId:
+                // すべての音を止めるは、鍵盤に使うモードでも必ず効くよう、モードより先に処理する（詳細設計書 2.21）。
+                // 離したときはモードへそのまま渡す
+                if (key.IsDown)
+                {
+                    StopAllSound();
+                    return true;
+                }
+
+                return target.HandleKey(key);
             case KeyRouteKind.AppCommand:
                 // これまでどおり先にモードへ渡し、処理されなければ押したときだけ動かす（押しっぱなしの繰り返しでも動く）
                 return target.HandleKey(key) || (key.IsDown && ExecuteAppCommand(route.CommandId!));
@@ -542,6 +599,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     {
         _shortcuts = bindings;
         _router = new ShortcutRouter(bindings);
+        OnPropertyChanged(nameof(StopAllSoundToolTip));
         ShortcutsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -561,6 +619,61 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         while (DockPlan.IsPanel(Modes[index].Id));
 
         return index;
+    }
+
+    /// <summary>「すべての音を止める」のコマンドID</summary>
+    internal const string StopAllSoundId = "App.StopAllSound";
+
+    /// <summary>
+    /// すべてのモードの音を止める（<see cref="ISoundSourceMode.StopSound"/>）。録音は止めない。
+    /// 1つのモードで失敗しても、ほかのモードは止める。
+    /// </summary>
+    /// <returns>常に true（キーを処理したことを表す）</returns>
+    public bool StopAllSound()
+    {
+        foreach (ISoundSourceMode source in Modes.OfType<ISoundSourceMode>())
+        {
+            try
+            {
+                source.StopSound();
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"モード「{((IModeModule)source).DisplayName}」の音を止められませんでした", ex);
+            }
+        }
+
+        RefreshSounding();
+        Report("すべての音を止めました");
+        return true;
+    }
+
+    /// <summary>
+    /// 音を出しているモードへ移る。今のモードより後ろ（端では先頭へ回る）で最初に鳴っているモードを選ぶので、
+    /// 押すたびに鳴っているモードを順に回れる。今のモードしか鳴っていない・どれも鳴っていなければ何もしない。
+    /// </summary>
+    /// <returns>移ったなら true</returns>
+    public bool ShowSoundingMode()
+    {
+        // タブを選ぶ前（-1）は先頭から探す。今のモードは最後に回ってくるので飛ばす
+        for (int step = 1; step <= Modes.Count; step++)
+        {
+            int index = (_selectedIndex + step) % Modes.Count;
+            if (index != _selectedIndex && Modes[index] is ISoundSourceMode { IsSounding: true })
+            {
+                SwitchTo(Modes[index].Id);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>ステータスバーの「再生中: ○○」を作り直す（画面スレッドで呼ぶ）。</summary>
+    internal void RefreshSounding()
+    {
+        IReadOnlyList<IModeModule> sounding = SoundingModes;
+        SoundingText = sounding.Count == 0 ? string.Empty : "再生中: " + string.Join("、", sounding.Select(m => m.DisplayName));
     }
 
     private static bool IsEditCommand(string commandId) => commandId is "Edit.Undo" or "Edit.Redo";
@@ -587,6 +700,8 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
             case "App.KeyAssign":
                 KeyAssignRequested?.Invoke(this, EventArgs.Empty);
                 return true;
+            case StopAllSoundId:
+                return StopAllSound();
             default:
                 if (commandId.StartsWith(modePrefix, StringComparison.Ordinal))
                 {

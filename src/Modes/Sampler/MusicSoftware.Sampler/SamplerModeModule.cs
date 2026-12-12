@@ -18,7 +18,7 @@ namespace MusicSoftware.Sampler;
 /// <see cref="IAssetProvider"/> と <see cref="IAssetLoadTarget"/> も実装しているため、
 /// 素材ブラウザにキットの一覧を知らせ、素材ブラウザからキット・音声ファイルを読み込める。
 /// </summary>
-public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizerFactory, IAssetProvider, IAssetLoadTarget, IAudioImportTarget
+public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizerFactory, IAssetProvider, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode
 {
     private readonly ModeContext _context;
     private readonly KitRepository _kits;
@@ -158,6 +158,23 @@ public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizer
         }
 
         return AssetKinds.IsAudio(asset.Kind) && asset.FilePath is not null && SamplerViewModel.LoadFileToSelectedPad(asset.FilePath);
+    }
+
+    /// <summary>鍵盤・パッドを押している間だけ鳴る音なので、ステータスバーの「再生中」には出さない（詳細設計書 2.21）。</summary>
+    public bool IsSounding => false;
+
+    /// <inheritdoc />
+    public event EventHandler? SoundingChanged
+    {
+        add { }
+        remove { }
+    }
+
+    /// <inheritdoc />
+    public void StopSound()
+    {
+        // 押しているキー・パッドと鳴っている音をすべて止める。サンプルの録音は止めない
+        SamplerViewModel.ReleaseAll();
     }
 
     /// <inheritdoc />

@@ -115,4 +115,29 @@ public sealed class AudioEditModeTests
         Assert.Throws<ArgumentNullException>(() => new PlaceholderEditPage(null!, "x"));
         Assert.Throws<ArgumentNullException>(() => new PlaceholderEditPage("x", null!));
     }
+
+    [Fact]
+    public async Task 音を出すモード_試聴中を知らせ_止めると止まる()
+    {
+        var decoder = new FakeDecoder();
+        decoder.Clips["a.wav"] = TestClips.Constant(1000, 0.5f);
+        using var m = (AudioEditModeModule)AudioEditMode.Create(_s.CreateContext(), decoder, new IAudioEditPage[] { new FakePage() });
+        ISoundSourceMode source = m;
+        int changed = 0;
+        source.SoundingChanged += (_, _) => changed++;
+        await m.AudioEditViewModel.OpenFileAsync("a.wav");
+        int afterOpen = changed;   // 開いただけでは鳴らない
+
+        Assert.False(source.IsSounding);
+        m.AudioEditViewModel.PlayOriginal();
+        Assert.True(source.IsSounding);
+        Assert.Equal(afterOpen + 1, changed);
+
+        source.StopSound();
+        Assert.False(source.IsSounding);
+        Assert.Equal(afterOpen + 2, changed);
+
+        source.StopSound();   // 鳴っていなくても失敗しない
+        Assert.Equal(afterOpen + 2, changed);
+    }
 }

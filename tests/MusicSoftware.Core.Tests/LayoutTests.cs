@@ -175,4 +175,23 @@ public class ColumnWidthFitterTests
         var r = ColumnWidthFitter.Fit(new double[] { 100, 10 }, new double[] { 0, 1 }, 50, 40);
         Assert.Equal(new double[] { 100, 40 }, r);
     }
+
+    [Fact]
+    public void Fit_最小幅にした列の分をほかの列から引く()
+    {
+        // 160 を 4:1:1:2 で分けると 80,20,20,40 → 20 の2列を 40 にし、残り 80 を 4:2 で分ける → 53,40,40,26 ではなく、
+        // 26 も最小幅未満なので 40 にして、残り 40 を最初の列に → 40,40,40,40（合計が横幅を超えない）
+        var r = ColumnWidthFitter.Fit(new double[] { 220, 60, 70, 120 }, new double[] { 4, 1, 1, 2 }, 160, 40);
+        Assert.Equal(new double[] { 40, 40, 40, 40 }, r);
+        Assert.True(r.Sum() <= 160);
+    }
+
+    [Fact]
+    public void Fit_一部だけ最小幅にして残りを比で分ける()
+    {
+        // 300 を 4:1:1:2 で分けると 150,37.5,37.5,75 → 2列を 40 にし、残り 220 を 4:2 で分ける → 146,40,40,73
+        var r = ColumnWidthFitter.Fit(new double[] { 220, 60, 70, 120 }, new double[] { 4, 1, 1, 2 }, 300, 40);
+        Assert.Equal(new double[] { 146, 40, 40, 73 }, r);
+        Assert.True(r.Sum() <= 300);
+    }
 }

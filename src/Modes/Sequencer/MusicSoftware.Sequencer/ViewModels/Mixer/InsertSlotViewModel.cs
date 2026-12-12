@@ -191,6 +191,9 @@ public sealed class InsertParameterViewModel : ObservableObject
     /// <summary>選択肢の名前（null なら連続値。選択肢があるときの値は添字）</summary>
     public IReadOnlyList<string>? Labels { get; }
 
+    /// <summary>つまみで数値を入力できるか（選択肢のパラメーターは名前で表示するため入力しない）</summary>
+    public bool AcceptsNumberInput => Labels is not { Count: > 0 };
+
     /// <summary>値（保存されていなければ初期値）</summary>
     public double Value
     {

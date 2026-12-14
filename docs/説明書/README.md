@@ -15,9 +15,19 @@
 | `::: screen 01_プレイヤー 見出し` ～ `:::` | 画面写真を入れる。中の行は `番号 目印 説明`（目印の部品を番号付きの枠で囲む） |
 | `{{Ctrl}}` `{{Alt}}` | Windows は Ctrl・Alt、Mac は ⌘・option |
 | `{{OS}}` `{{版}}` | Windows／Mac、表紙と同じ版（例 0.14.0） |
+| `::: versions 版ごとの機能.txt` | 版ごとの機能の一覧表（縦＝版、横＝機能、◯△✕）を入れる。1 行で書き、閉じの `:::` は要らない |
 
 - 目印は機能ツアーの目印（`src/MusicSoftware.Core/Help/FeatureTour.cs` の `TourTargets`）と同じ文字列です。写真に写っていない目印は枠を描かず、警告を出します
 - 画面写真は自動のテストが撮ります。Windows 版は `tests/MusicSoftware.App.PreviewTests`（`TestResults/theme-previews/`）、Mac 版は `tests/MusicSoftware.App.Avalonia.Tests` の `ManualScreenshotTests`（`TestResults/manual-shots/mac/`）。名前は両方で同じです
+
+## 版ごとの機能の一覧（版ごとの機能.txt）
+
+「版ごとの機能の一覧」の章の表の元です。CHANGELOG からは自動で作れないので手で直します。
+
+- 機能を足す・変える・なくす PR では、`版ごとの機能.txt` に 1 行足すか直してください（書き方はファイルの先頭にあります）
+- 新しい安定版を出すときは、`版:` の行の最後にその版を足してください（開発者版の間は、次の安定版の番号を先に足しておいてかまいません。説明書の版より新しい版の行は表に出ません）
+- 1 つの表は 15 機能くらいまでにします（横向きの 1 ページに収めるため。超えたら表を分けます）
+- Mac 版だけ違うとき（使えない・一部だけ）は Mac の欄を `-` や `版△` にして、Mac の補足に理由を書きます
 
 ## 手元で作るとき
 

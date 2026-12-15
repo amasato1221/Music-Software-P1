@@ -278,4 +278,59 @@ public class KitRepositoryTests
         Assert.Equal(0, sound.RootNote);
         Assert.Equal(SamplerEngine.PadCount, SamplerKit.Empty.ToSounds().Pads.Count);
     }
+
+    // ===== Issue #188：パン・音程・微調整・同時に鳴らさない組・逆再生（仕様書 3.8） =====
+
+    [Fact]
+    public void 追加した設定も保存して読み込むと戻る_音源へ渡す()
+    {
+        using var dir = new TempDirectory();
+        var repo = new KitRepository(dir.Path, new FakeLogger());
+        PadSettings settings = PadSettings.Default with { Name = "ハット", Pan = -0.3f, Tune = -5, FineTune = 25, ChokeGroup = 2, Reverse = true };
+        Assert.Equal(KitSaveResult.Saved, repo.Save("ハット", KitWith(1, TestSamples.Constant(10, 0.5f), settings)));
+
+        SamplerKit kit = new KitRepository(dir.Path, new FakeLogger()).Load("ハット")!;
+        Assert.Equal(settings, kit.Pads[1].Settings);
+
+        PadSound sound = kit.Pads[1].ToSound()!;
+        Assert.Equal(-0.3f, sound.Pan, 4);
+        Assert.Equal(-4.75, sound.Detune, 6);
+        Assert.Equal(2, sound.ChokeGroup);
+        Assert.True(sound.Reverse);
+    }
+
+    [Fact]
+    public void 追加した設定がない古いキットは_中央_ずれなし_組なし_順再生で開く()
+    {
+        using var dir = new TempDirectory();
+        var repo = new KitRepository(dir.Path, new FakeLogger());
+        repo.Save("古い", KitWith(0, TestSamples.Constant(10, 0.5f)));
+
+        // 追加前の版の kit.json（新しい項目がない）に書き換える
+        string json = Path.Combine(dir.Path, "古い", KitRepository.KitFileName);
+        string text = System.Text.RegularExpressions.Regex.Replace(
+            File.ReadAllText(json), ",\\s*\"(Pan|Tune|FineTune|ChokeGroup|Reverse)\":\\s*[^,}\\]]+", string.Empty);
+        Assert.DoesNotContain("ChokeGroup", text, StringComparison.Ordinal);
+        File.WriteAllText(json, text);
+
+        PadSettings s = new KitRepository(dir.Path, new FakeLogger()).Load("古い")!.Pads[0].Settings;
+        Assert.Equal(0f, s.Pan);
+        Assert.Equal(0, s.Tune);
+        Assert.Equal(0, s.FineTune);
+        Assert.Equal(0, s.ChokeGroup);
+        Assert.False(s.Reverse);
+    }
+
+    [Theory]
+    [InlineData(float.NaN, 0f, 99, 24, 500, 100, 20, 8)]
+    [InlineData(-3f, -1f, -99, -24, -500, -100, -1, 0)]
+    [InlineData(0.5f, 0.5f, 3, 3, -7, -7, 4, 4)]
+    public void 追加した設定の範囲外と数値でない値を直す(float pan, float panExpected, int tune, int tuneExpected, int fine, int fineExpected, int choke, int chokeExpected)
+    {
+        PadSettings s = (PadSettings.Default with { Pan = pan, Tune = tune, FineTune = fine, ChokeGroup = choke }).Normalize();
+        Assert.Equal(panExpected, s.Pan);
+        Assert.Equal(tuneExpected, s.Tune);
+        Assert.Equal(fineExpected, s.FineTune);
+        Assert.Equal(chokeExpected, s.ChokeGroup);
+    }
 }

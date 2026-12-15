@@ -254,4 +254,102 @@ public class SamplerEngineTests
         var buffer = new float[5];
         Assert.Equal(5, engine.Read(buffer));
     }
+
+    // ===== Issue #188：パッドごとのパン・音程・同時に鳴らさない組・逆再生（仕様書 3.8） =====
+
+    [Theory]
+    [InlineData(0f, 1f, 1f)]
+    [InlineData(-1f, 1f, 0f)]
+    [InlineData(1f, 0f, 1f)]
+    [InlineData(-0.5f, 1f, 0.5f)]
+    [InlineData(float.NaN, 1f, 1f)]     // 数でない値は中央
+    [InlineData(5f, 0f, 1f)]            // 範囲外は丸める
+    public void パッドのパンで左右の大きさが変わる(float pan, float left, float right)
+    {
+        using var engine = new SamplerEngine();
+        engine.SetPad(0, Sound() with { Pan = pan });
+        engine.NoteOn(36, 1f);
+        float[] output = TestSamples.Render(engine, 1);
+        Assert.Equal(left, output[0], 4);
+        Assert.Equal(right, output[1], 4);
+    }
+
+    [Fact]
+    public void パッドの音程は_パッドでも鍵盤でも元の高さにずれを足す()
+    {
+        using var engine = new SamplerEngine();
+        var ramp = new PadSound(TestSamples.Ramp(100, 0.01f), SampleRegion.Full, 60, 1f, true, 0, 0) { Detune = 12 };
+        engine.SetPad(0, ramp);
+        engine.NoteOn(36, 1f);
+        Assert.Equal(0.02f, TestSamples.Render(engine, 2)[2], 4);    // 1オクターブ上＝2倍の速さ
+
+        using var keys = new SamplerEngine { Style = SamplerPlayStyle.Keyboard, KeyboardPad = 0 };
+        keys.SetPad(0, ramp with { Detune = -12 });
+        keys.NoteOn(72, 1f);                                         // +12 と -12 で元の速さ
+        Assert.Equal(0.01f, TestSamples.Render(keys, 2)[2], 4);
+    }
+
+    [Fact]
+    public void 逆再生は範囲の後ろから鳴らす()
+    {
+        using var engine = new SamplerEngine();
+        engine.SetPad(0, new PadSound(TestSamples.Ramp(100, 0.01f), SampleRegion.Full, 60, 1f, false, 0, 0) { Reverse = true });
+        engine.SetPad(1, new PadSound(TestSamples.Ramp(100, 0.01f), new SampleRegion(0.1, 0.5, 0.1, 0.5, false), 60, 1f, false, 0, 0) { Reverse = true });
+        engine.NoteOn(36, 1f);
+        float[] full = TestSamples.Render(engine, 3);
+        Assert.Equal(0.99f, full[0], 4);
+        Assert.Equal(0.98f, full[2], 4);
+        Assert.Equal(0.97f, full[4], 4);
+
+        engine.AllNotesOff();
+        TestSamples.Render(engine, 1000);
+        engine.NoteOn(37, 1f);
+        float[] part = TestSamples.Render(engine, 41);
+        Assert.Equal(0.49f, part[0], 4);       // 終わりの位置（フレーム 50）の手前から
+        Assert.Equal(0.10f, part[78], 4);      // 始まりの位置（フレーム 10）まで鳴らす
+        Assert.Equal(0f, part[80], 4);         // そこで終わる
+    }
+
+    [Fact]
+    public void 逆再生のループは範囲の中を後ろ向きにくり返す()
+    {
+        using var engine = new SamplerEngine();
+        engine.SetPad(0, new PadSound(TestSamples.Ramp(100, 0.01f), new SampleRegion(0, 1, 0.2, 0.4, true), 60, 1f, false, 0, 0) { Reverse = true });
+        engine.NoteOn(36, 1f);
+        float[] output = TestSamples.Render(engine, 400);
+        Assert.Equal(0.99f, output[0], 4);
+        Assert.Equal(1, engine.ActiveVoiceCount);   // ループなので鳴り続ける
+        for (int f = 200; f < 400; f++)
+        {
+            // ループの間（元の位置 20～40 の前後）だけをくり返す
+            Assert.InRange(output[f * 2], 0.19f, 0.40f);
+        }
+    }
+
+    // 判定 パッドの鳴らし方 && 組あり && 同じ組（同じノートは先に止める）。MCC は仕様書 3.8
+    [Theory]
+    [InlineData(SamplerPlayStyle.Pads, 1, 1, 1)]       // (真,真,真) 前の音を止める
+    [InlineData(SamplerPlayStyle.Pads, 1, 2, 2)]       // (真,真,偽) 別の組は止めない
+    [InlineData(SamplerPlayStyle.Pads, 0, 0, 2)]       // (真,偽,－) 組なしは止めない
+    [InlineData(SamplerPlayStyle.Keyboard, 1, 1, 2)]   // (偽,－,－) 鍵盤は和音で弾くので止めない
+    public void 同時に鳴らさない組は同じ組の別のパッドの音を止める(SamplerPlayStyle style, int firstGroup, int secondGroup, int voices)
+    {
+        using var engine = new SamplerEngine { Style = style, KeyboardPad = 0 };
+        engine.SetPad(0, Sound() with { ChokeGroup = firstGroup });
+        engine.SetPad(1, Sound() with { ChokeGroup = secondGroup });
+        if (style == SamplerPlayStyle.Pads)
+        {
+            engine.NoteOn(36, 1f);
+            engine.NoteOn(37, 1f);
+        }
+        else
+        {
+            // 鍵盤ではパッド 1 の音を2つの高さで鳴らす（どちらも同じ組）
+            engine.NoteOn(60, 1f);
+            engine.NoteOn(64, 1f);
+        }
+
+        TestSamples.Render(engine, 1000);
+        Assert.Equal(voices, engine.ActiveVoiceCount);
+    }
 }

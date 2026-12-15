@@ -193,6 +193,16 @@ public partial class PlayerView : UserControl
         DragDrop.DoDragDrop(TrackList, data, DragDropEffects.Move | DragDropEffects.Copy);
     }
 
+    /// <summary>一覧で Enter を押したら、選んでいる曲を再生する（Tab で一覧を選んだときのキー操作、Issue #185）。</summary>
+    private void OnTrackListKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None && _viewModel.SelectedTrack is { } track)
+        {
+            _viewModel.PlayTrack(track);
+            e.Handled = true;
+        }
+    }
+
     /// <summary>何曲も選べる一覧の選択を ViewModel へ渡す。</summary>
     private void OnTrackSelectionChanged(object sender, SelectionChangedEventArgs e) =>
         _viewModel.SetSelectedTracks(TrackList.SelectedItems.OfType<Track>());

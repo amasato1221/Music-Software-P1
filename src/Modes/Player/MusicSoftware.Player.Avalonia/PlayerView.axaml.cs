@@ -58,6 +58,7 @@ public partial class PlayerView : UserControl
         TrackList.AddHandler(PointerMovedEvent, OnListPointerMoved, RoutingStrategies.Tunnel);
         TrackList.AddHandler(PointerReleasedEvent, (_, _) => ClearDrag(), RoutingStrategies.Tunnel);
         TrackList.DoubleTapped += OnListDoubleTapped;
+        TrackList.KeyDown += (_, e) => e.Handled |= PlaySelectedOnEnter(e.Key, e.KeyModifiers);
 
         // 右クリック：「送る」（開くたびにその時点の送り先で作り直す、Issue #114）・見つからない曲の「場所を探す…」・一覧から外す（Issue #180）
         SendMenu = new MenuItem { Header = "送る" };
@@ -178,6 +179,19 @@ public partial class PlayerView : UserControl
         {
             _viewModel.PlayTrack(track);
         }
+    }
+
+    /// <summary>一覧で Enter を押したら、選んでいる曲を再生する（Tab で一覧を選んだときのキー操作、Issue #185）。</summary>
+    /// <returns>再生したら true</returns>
+    internal bool PlaySelectedOnEnter(Key key, KeyModifiers modifiers)
+    {
+        if (key != Key.Enter || modifiers != KeyModifiers.None || _viewModel.SelectedTrack is not { } track)
+        {
+            return false;
+        }
+
+        _viewModel.PlayTrack(track);
+        return true;
     }
 
     /// <summary>画面の部品から、その行の曲を探す（行の外なら null）。</summary>

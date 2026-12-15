@@ -72,7 +72,7 @@
                         <TextBlock DockPanel.Dock="Right" Text="{Binding DurationText}" Width="56" TextAlignment="Right" VerticalAlignment="Center"
                                    Classes="dim" />
                         <Slider x:Name="SeekSlider" Minimum="0" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds, Mode=TwoWay}"
-                                VerticalAlignment="Center" Focusable="False" ToolTip.Tip="シーク" />
+                                VerticalAlignment="Center" SmallChange="5" LargeChange="30" AutomationProperties.Name="再生位置" ToolTip.Tip="シーク（Tab で選ぶと ←→ で 5 秒ずつ）" />
                     </DockPanel>
 
                     <!-- 操作ボタン -->
@@ -83,13 +83,13 @@
                                 AutomationProperties.Name="{Binding IsPlaying, Converter={x:Static conv:PlayerConverters.PlayPauseName}}" />
                         <Button Classes="transport" Content="⏹" AutomationProperties.Name="停止" Command="{Binding StopCommand}" ToolTip.Tip="停止" />
                         <Button Classes="transport" Content="⏭" AutomationProperties.Name="次の曲" Command="{Binding NextCommand}" ToolTip.Tip="次の曲（Ctrl+→）" />
-                        <ToggleButton Margin="12,2,2,2" Padding="8,3" IsChecked="{Binding Shuffle}" Content="🔀 シャッフル" Focusable="False" />
+                        <ToggleButton Margin="12,2,2,2" Padding="8,3" IsChecked="{Binding Shuffle}" Content="🔀 シャッフル" />
                         <Button Content="🔁 リピート" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="なし → 全曲 → 1曲" />
                         <Button Content="A-B" Command="{Binding ABRepeatCommand}" ToolTip.Tip="1回目：A 地点、2回目：B 地点、3回目：解除（波形の上をドラッグしても決められます）" />
                         <TextBlock Text="音量" Margin="12,0,4,0" Classes="label" />
-                        <Slider Width="120" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" Focusable="False" ToolTip.Tip="音量（↑↓）" />
+                        <Slider Width="120" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" SmallChange="0.05" LargeChange="0.2" AutomationProperties.Name="音量" ToolTip.Tip="音量（↑↓）" />
                         <TextBlock Text="{Binding VolumePercent, StringFormat={}{0}%}" Width="40" Margin="4,0" Classes="label" />
-                        <ToggleButton Padding="6,3" Margin="2" IsChecked="{Binding IsMuted}" Content="🔇" AutomationProperties.Name="ミュート" ToolTip.Tip="ミュート（M）" Focusable="False" />
+                        <ToggleButton Padding="6,3" Margin="2" IsChecked="{Binding IsMuted}" Content="🔇" AutomationProperties.Name="ミュート" ToolTip.Tip="ミュート（M）" />
                     </WrapPanel>
                 </StackPanel>
             </Border>
@@ -115,7 +115,7 @@
 
             <!-- コード -->
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <CheckBox Content="コード表示" IsChecked="{Binding ShowChords}" VerticalAlignment="Center" Focusable="False"
+                <CheckBox Content="コード表示" IsChecked="{Binding ShowChords}" VerticalAlignment="Center"
                           ToolTip.Tip="曲のコードを自動で判定して表示します（目安です。外れることがあります）" />
                 <TextBlock Text="{Binding CurrentChordText}" FontSize="26" FontWeight="Bold" MinWidth="90" Margin="12,0,0,0" Classes="label" />
                 <TextBlock Text="{Binding NextChordText, StringFormat=次：{0}}" Classes="dim label" Margin="8,0" />
@@ -127,15 +127,15 @@
                 <TextBlock Text="キー：" Classes="label" />
                 <Slider Width="140" Minimum="-12" Maximum="12" Value="{Binding PitchSemitones}"
                         TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
-                        VerticalAlignment="Center" Focusable="False" ToolTip.Tip="半音単位（テンポは変わりません）" />
+                        VerticalAlignment="Center" SmallChange="1" LargeChange="3" AutomationProperties.Name="キー" ToolTip.Tip="半音単位（テンポは変わりません）。Shift+↑↓ でも変えられます" />
                 <TextBlock Text="{Binding PitchText}" Width="32" Margin="4,0" Classes="label" />
-                <Button Content="元に戻す" Command="{Binding ResetPitchCommand}" />
+                <Button Content="元に戻す" Command="{Binding ResetPitchCommand}" AutomationProperties.Name="キーを元に戻す" ToolTip.Tip="キーを元に戻す（Shift+Home）" />
                 <TextBlock Text="速度：" Margin="16,0,0,0" Classes="label" />
                 <Slider Width="140" Minimum="0.5" Maximum="2" Value="{Binding Speed}"
                         TickFrequency="0.05" IsSnapToTickEnabled="True"
-                        VerticalAlignment="Center" Focusable="False" ToolTip.Tip="0.5～2.0倍（キーは変わりません）" />
+                        VerticalAlignment="Center" SmallChange="0.05" LargeChange="0.25" AutomationProperties.Name="速度" ToolTip.Tip="0.5～2.0倍（キーは変わりません）。Shift+←→ でも変えられます" />
                 <TextBlock Text="{Binding SpeedText}" Width="52" Margin="4,0" Classes="label" />
-                <Button Content="元に戻す" Command="{Binding ResetSpeedCommand}" />
+                <Button Content="元に戻す" Command="{Binding ResetSpeedCommand}" AutomationProperties.Name="速度を元に戻す" ToolTip.Tip="速度を元に戻す（Shift+End）" />
             </WrapPanel>
 
             <!-- 練習（区間の保存・くり返すたびに速く・曲ごとの記憶）。ふだんは閉じておく -->
@@ -192,9 +192,9 @@
             <GroupBox DockPanel.Dock="Bottom" Header="イコライザー" Padding="6" Margin="0,6,0,0" sc:CoachMark.Id="player.equalizer">
                 <DockPanel>
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <CheckBox Content="使う" IsChecked="{Binding EqualizerEnabled}" VerticalAlignment="Center" Margin="0,0,12,0" Focusable="False" />
+                        <CheckBox Content="使う" IsChecked="{Binding EqualizerEnabled}" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.Name="イコライザーを使う" />
                         <TextBlock Text="プリセット：" Classes="label" />
-                        <ComboBox Width="140" ItemsSource="{Binding EqualizerPresetNames}" SelectedItem="{Binding EqualizerPreset}" Focusable="False" />
+                        <ComboBox Width="140" ItemsSource="{Binding EqualizerPresetNames}" SelectedItem="{Binding EqualizerPreset}" AutomationProperties.Name="イコライザーのプリセット" />
                         <TextBlock Text="{Binding EqualizerPreset}" Classes="dim label" Margin="8,0" />
                     </WrapPanel>
                     <ItemsControl x:Name="EqualizerBands" ItemsSource="{Binding EqualizerBands}">
@@ -209,7 +209,7 @@
                                     <TextBlock Text="{Binding Gain, Converter={x:Static conv:PlayerConverters.GainText}}" HorizontalAlignment="Center" FontSize="11" />
                                     <Slider Orientation="Vertical" Height="110" Minimum="-12" Maximum="12" Value="{Binding Gain}"
                                             TickFrequency="3" TickPlacement="BottomRight" IsSnapToTickEnabled="False"
-                                            HorizontalAlignment="Center" Focusable="False" />
+                                            HorizontalAlignment="Center" SmallChange="1" LargeChange="3" AutomationProperties.Name="{Binding Label}" />
                                     <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" FontSize="11" />
                                 </StackPanel>
                             </DataTemplate>

@@ -24,7 +24,7 @@
         <TextBlock Text="分離する曲" FontWeight="Bold" />
         <TextBlock Text="{Binding SourceName}" TextWrapping="Wrap" Margin="0,2,0,0" ToolTip.Tip="{Binding SourcePath}" />
         <WrapPanel>
-            <Button Content="曲を選ぶ…" Command="{Binding ChooseFileCommand}" />
+            <Button Content="曲を選ぶ…" Command="{Binding ChooseFileCommand}" ToolTip.Tip="複数の曲を選ぶと、選んだ順に1曲ずつ分離します（分離済みの曲は飛ばします）" />
             <Button x:Name="UseSelectedButton" Content="プレイヤーで選んだ曲にする" Click="OnUseSelectedTrack" />
         </WrapPanel>
 

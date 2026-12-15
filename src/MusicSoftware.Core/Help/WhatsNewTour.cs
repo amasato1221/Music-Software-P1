@@ -48,6 +48,8 @@ public static class WhatsNewTour
             "音の上で右クリックすると、コピー・複製・クオンタイズ・強さ・長さ・1オクターブ上下のメニューが出ます（右ドラッグは今までどおり消しゴム）。Ctrl+D（Mac は ⌘D）で選んだ音をすぐ後ろへ複製、数字キー 1〜4 で選択・鉛筆・消しゴム・コードを切り替えられます。Alt（Mac は Option）＋ホイールで縦、下の「−／＋／全体」で横の拡大と全体の表示ができます。")),
         new WhatsNewTourItem("0.15.0.recorderMeter", "0.15.0", new TourStep(ModeIds.Recorder, TourTargets.RecorderMeter, "録音：メーターのピークと音割れの印",
             "細い線がいちばん大きかった位置を 2 秒残します。右端が赤く点いたら音が割れています（押すと消えます）。録音中に割れた録音は一覧に「割れあり」と出ます。録音前は入力の大きさが「小さすぎ・ちょうどよい・大きすぎ」で分かります。")),
+        new WhatsNewTourItem("0.15.0.sequencerArrange", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerArrange, "シーケンサー：アレンジ画面",
+            "「アレンジ」で全トラックを 1 行ずつ時間軸に並べ、どのトラックが何小節目から鳴るかを一目で確かめられます。帯をダブルクリックするとそのトラックのピアノロールが開きます。Ctrl+ホイール（Mac は ⌘+ホイール）で拡大、「全体を表示」で曲全体に戻ります。")),
     };
 
     /// <summary>

@@ -1,0 +1,40 @@
+<v:DialogWindow xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:v="using:MusicSoftware.App.Avalonia.Views"
+                xmlns:cs="using:MusicSoftware.Core.Services"
+                xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
+                x:Class="MusicSoftware.App.Avalonia.Views.StatusHistoryWindow"
+                Title="お知らせの履歴" Width="620" Height="460" MinWidth="380" MinHeight="260">
+    <!-- W-16 お知らせの履歴（詳細設計書 2.26）。ステータスバーに出たお知らせを新しい順に直近50件。横スクロールは使わない -->
+    <DockPanel Margin="16">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
+            <Button x:Name="ClearButton" DockPanel.Dock="Left" Content="履歴を消す" MinWidth="80" Click="OnClear" />
+            <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="閉じる" IsDefault="True" IsCancel="True" MinWidth="80" Click="OnCancel" />
+        </DockPanel>
+        <TextBlock x:Name="EmptyText" DockPanel.Dock="Top" Text="お知らせはまだありません。" Foreground="{x:Static t:ThemeBrushes.TextDim}"
+                   IsVisible="False" />
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="EntryList">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="cs:StatusHistoryEntry">
+                        <Border BorderBrush="{x:Static t:ThemeBrushes.Border}" BorderThickness="0,0,0,1" Padding="0,6">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="{Binding ActionLabel}" Click="OnAction" Margin="8,0,0,0"
+                                        VerticalAlignment="Top" Classes="small" IsVisible="{Binding HasAction}" />
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding TimeText}" Foreground="{x:Static t:ThemeBrushes.TextDim}"
+                                           Margin="0,0,8,0" VerticalAlignment="Top" />
+                                <StackPanel>
+                                    <TextBlock TextWrapping="Wrap" Foreground="{Binding Kind, Converter={x:Static v:StatusKindBrushConverter.Instance}}">
+                                        <Run Text="{Binding KindIcon, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding KindText, Mode=OneWay}" /><Run Text="：" /><Run Text="{Binding Message, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Margin="12,4,0,0" Foreground="{x:Static t:ThemeBrushes.TextDim}"
+                                               IsVisible="{Binding HasDetail}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</v:DialogWindow>

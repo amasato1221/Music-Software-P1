@@ -33,6 +33,9 @@ public sealed class RecorderSettings
     /// <summary>エフェクトチェーン（null は既定の並び）</summary>
     public List<EffectState>? Effects { get; set; }
 
+    /// <summary>録音中に音が割れた録音のパス（録音一覧の「割れ」の印。古い順、null は記録なし）</summary>
+    public List<string>? ClippedRecordings { get; set; }
+
     /// <summary>録音の形式。選べない値が入っていたら既定値。</summary>
     public RecordingFormat GetFormat()
     {

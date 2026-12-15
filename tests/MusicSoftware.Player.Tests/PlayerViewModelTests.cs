@@ -1,4 +1,5 @@
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Player.Features;
 using MusicSoftware.Player.Models;
 using MusicSoftware.Player.Tests.Fakes;
@@ -147,6 +148,13 @@ public class PlayerViewModelTests
         Assert.Equal("題名X", vm.Tracks[1].Title);
         Assert.Contains("対応していない形式のファイルを 2 件読み飛ばしました", _f.Status.Messages);
         Assert.Contains("見つからない曲を 1 件読み飛ばしました", _f.Status.Messages);
+        // 読み飛ばしは「注意」で、どのファイルかを履歴の詳しい内容で読める
+        StatusNotice unsupported = _f.Status.Notice("対応していない形式のファイルを 2 件読み飛ばしました");
+        Assert.Equal(StatusKind.Warning, unsupported.Kind);
+        Assert.Equal("・memo.txt\n・b.doc", unsupported.Detail);
+        StatusNotice missing = _f.Status.Notice("見つからない曲を 1 件読み飛ばしました");
+        Assert.Equal(StatusKind.Warning, missing.Kind);
+        Assert.Equal("・" + Path.Combine(TestPaths.Root, "missing.mp3"), missing.Detail);
         Assert.Contains(_f.Logger.Messages, m => m.StartsWith("WARN タグを読めませんでした", StringComparison.Ordinal));
         Assert.Equal(PlaybackState.Stopped, vm.State);
     }
@@ -158,6 +166,7 @@ public class PlayerViewModelTests
         _f.Files.Throw = new IOException("読めない");
         Assert.Equal(1, vm.AddFiles([Path.Combine(TestPaths.Root, "bad.m3u"), Song(0)], playNow: false));
         Assert.Contains("プレイリストを読み込めませんでした：bad.m3u", _f.Status.Messages);
+        Assert.Equal(StatusKind.Error, _f.Status.Notice("プレイリストを読み込めませんでした：bad.m3u").Kind);
     }
 
     [Fact]
@@ -360,6 +369,7 @@ public class PlayerViewModelTests
         PlayerViewModel vm = _f.CreateWithTracks(2);
         vm.PlayPause();
         Assert.Contains("再生できませんでした（a）：壊れたファイル", _f.Status.Messages);
+        Assert.Equal(StatusKind.Error, _f.Status.Notice("再生できませんでした（a）：壊れたファイル").Kind);
         Assert.Contains(_f.Logger.Messages, m => m.StartsWith("WARN 再生できませんでした", StringComparison.Ordinal));
         Assert.Equal(PlaybackState.Stopped, vm.State);
         Assert.Same(vm.Tracks[0], vm.CurrentTrack);

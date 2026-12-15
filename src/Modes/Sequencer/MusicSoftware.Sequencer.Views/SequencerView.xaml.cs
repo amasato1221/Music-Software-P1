@@ -196,6 +196,12 @@ public partial class SequencerView : UserControl
 
     private void OnHorizontalScroll(object sender, ScrollEventArgs e) => ViewModel.PianoRoll.ScrollTick = e.NewValue;
 
+    private void OnZoomOutClick(object sender, RoutedEventArgs e) => Roll.ZoomOut();
+
+    private void OnZoomInClick(object sender, RoutedEventArgs e) => Roll.ZoomIn();
+
+    private void OnShowAllClick(object sender, RoutedEventArgs e) => Roll.ShowAll();
+
     private void OnVerticalScroll(object sender, ScrollEventArgs e) => ViewModel.PianoRoll.TopNote = 127 - (int)Math.Round(e.NewValue);
 
     private void OnTrackDoubleClick(object sender, MouseButtonEventArgs e)

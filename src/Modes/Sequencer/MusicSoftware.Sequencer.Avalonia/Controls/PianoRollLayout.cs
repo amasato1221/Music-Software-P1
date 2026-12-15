@@ -38,6 +38,9 @@ public enum WheelAction
 
     /// <summary>音の高さの方向（縦）にスクロール</summary>
     ScrollNotes,
+
+    /// <summary>縦（ノート1段の高さ）に拡大・縮小（Alt／Option＋ホイール、Issue #167）</summary>
+    ZoomNotes,
 }
 
 /// <summary>ピアノロールのマウスカーソルの形。</summary>
@@ -117,11 +120,22 @@ public static class PianoRollLayout
     /// ホイールの操作を決める。Ctrl（Mac は ⌘）＋縦＝拡大縮小、Shift＋縦＝横スクロール、
     /// 横の動き（Mac のトラックパッドの横スワイプ）が縦より大きいとき＝横スクロール、それ以外の縦＝音の高さのスクロール。
     /// </summary>
-    public static WheelAction ClassifyWheel(bool ctrl, bool shift, double deltaX, double deltaY)
+    public static WheelAction ClassifyWheel(bool ctrl, bool shift, double deltaX, double deltaY) =>
+        ClassifyWheel(ctrl, false, shift, deltaX, deltaY);
+
+    /// <summary>
+    /// ホイールの操作を決める（Alt つき）。Ctrl が優先、次に Alt（Mac は Option）＋縦＝縦の拡大縮小、その後は Alt なしと同じ。
+    /// </summary>
+    public static WheelAction ClassifyWheel(bool ctrl, bool alt, bool shift, double deltaX, double deltaY)
     {
         if (ctrl && deltaY != 0)
         {
             return WheelAction.Zoom;
+        }
+
+        if (!ctrl && alt && deltaY != 0)
+        {
+            return WheelAction.ZoomNotes;
         }
 
         if (!ctrl && shift && deltaY != 0)

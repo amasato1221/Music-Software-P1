@@ -75,6 +75,9 @@ public partial class SequencerView : UserControl
         DetachedFromVisualTree += (_, _) => _timer.Stop();
         Roll.ViewChanged += (_, _) => UpdateScrollBars();
         HorizontalBar.ValueChanged += (_, e) => OnHorizontalScroll(e.NewValue);
+        ZoomOutButton.Click += (_, _) => Roll.ZoomOut();
+        ZoomInButton.Click += (_, _) => Roll.ZoomIn();
+        ShowAllButton.Click += (_, _) => Roll.ShowAll();
         VerticalBar.ValueChanged += (_, e) => OnVerticalScroll(e.NewValue);
         ArrangeView.ViewChanged += (_, _) => UpdateArrangeScrollBars();
         ArrangeHorizontalBar.ValueChanged += (_, e) => OnArrangeScroll(e.NewValue, horizontal: true);

@@ -76,11 +76,12 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <Button x:Name="EditMenuButton" Content="編集 ▾" Click="OnDropDownClick" ToolTip="切り取り・コピー・貼り付け・すべて選択・削除・クオンタイズ">
+                <Button x:Name="EditMenuButton" Content="編集 ▾" Click="OnDropDownClick" ToolTip="切り取り・コピー・複製・貼り付け・すべて選択・削除・クオンタイズ">
                     <Button.ContextMenu>
                         <ContextMenu>
                             <MenuItem Header="切り取り(_T)" Command="{Binding CutCommand}" InputGestureText="Ctrl+X" />
                             <MenuItem Header="コピー(_C)" Command="{Binding CopyCommand}" InputGestureText="Ctrl+C" />
+                            <MenuItem Header="複製(_U)" Command="{Binding DuplicateCommand}" InputGestureText="Ctrl+D" ToolTip="選んだ音をすぐ後ろへ複製" />
                             <MenuItem Header="貼り付け(_P)" Command="{Binding PasteCommand}" InputGestureText="Ctrl+V" ToolTip="再生位置へ貼り付け" />
                             <Separator />
                             <MenuItem Header="すべて選択(_A)" Command="{Binding SelectAllCommand}" InputGestureText="Ctrl+A" />
@@ -399,7 +400,18 @@
                         <!-- 音声トラックを選んでいるときは、ピアノロールの代わりに波形を出す（ピアノロールは大きさを保つため隠すだけ） -->
                         <c:AudioClipLaneControl x:Name="AudioLane" Grid.Row="1" Visibility="Collapsed" />
                         <ScrollBar x:Name="VerticalBar" Grid.Row="1" Grid.Column="1" Orientation="Vertical" Scroll="OnVerticalScroll" />
-                        <ScrollBar x:Name="HorizontalBar" Grid.Row="2" Orientation="Horizontal" Scroll="OnHorizontalScroll" />
+                        <!-- 横のスクロールバーと、横の拡大・縮小・全体を表示のボタン（Issue #167） -->
+                        <DockPanel Grid.Row="2">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="−" Click="OnZoomOutClick" Padding="6,0" Margin="2,0,0,0" FontSize="11"
+                                        AutomationProperties.Name="横に縮小" ToolTip="横に縮小（Ctrl＋ホイール。縦は Alt＋ホイール）" />
+                                <Button Content="＋" Click="OnZoomInClick" Padding="6,0" Margin="2,0,0,0" FontSize="11"
+                                        AutomationProperties.Name="横に拡大" ToolTip="横に拡大（Ctrl＋ホイール。縦は Alt＋ホイール）" />
+                                <Button Content="全体" Click="OnShowAllClick" Padding="6,0" Margin="2,0,0,0" FontSize="11"
+                                        ToolTip="選んだトラックの音が全部見えるように拡大・縮小する" />
+                            </StackPanel>
+                            <ScrollBar x:Name="HorizontalBar" Orientation="Horizontal" Scroll="OnHorizontalScroll" />
+                        </DockPanel>
 
                         <!-- オートメーション（ピアノロールと同じ時間軸で、表示するレーンを縦に並べる） -->
                         <WrapPanel Grid.Row="3" Grid.ColumnSpan="2" DataContext="{Binding Automation}" Margin="0,2">

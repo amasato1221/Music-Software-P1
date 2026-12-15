@@ -4,7 +4,10 @@
         xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
         Title="書き出し" SizeToContent="Height" Width="420" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-    <!-- D-08 書き出し：形式、範囲（ミックス／ステム）、ディザ、マスタリング補助。横スクロールなし（行は WrapPanel で折り返す） -->
+    <!--
+      D-08 書き出し：形式・周波数・余韻、範囲（ミックス／ステム）、時間の範囲、ディザ、マスタリング補助、曲の情報（Issue #179）。
+      横スクロールなし（行は WrapPanel で折り返す）
+    -->
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <Style TargetType="TextBlock">
@@ -28,8 +31,34 @@
                     <ComboBox ItemsSource="{Binding Mp3Bitrates}" SelectedItem="{Binding Mp3Bitrate}" Width="80" />
                     <TextBlock Text="kbps" Margin="6,0,0,0" />
                 </WrapPanel>
+                <WrapPanel Margin="0,0,0,6">
+                    <TextBlock Text="周波数" />
+                    <ComboBox ItemsSource="{Binding SampleRates}" SelectedItem="{Binding SampleRate}" Width="170" Margin="0,0,12,0"
+                              AutomationProperties.Name="サンプリング周波数" />
+                    <TextBlock Text="余韻" />
+                    <ComboBox ItemsSource="{Binding Tails}" SelectedItem="{Binding Tail}" Width="70"
+                              AutomationProperties.Name="最後に残す余韻" />
+                </WrapPanel>
                 <CheckBox Content="ディザをかける（16bit に落とすときの細かなノイズ感を抑える）" IsChecked="{Binding Dither}"
                           IsEnabled="{Binding IsDitherApplicable}" />
+            </StackPanel>
+        </GroupBox>
+
+        <GroupBox Header="時間の範囲">
+            <StackPanel>
+                <WrapPanel Margin="0,0,0,4">
+                    <ComboBox ItemsSource="{Binding Ranges}" SelectedItem="{Binding Range}" Width="120" Margin="0,0,12,0"
+                              AutomationProperties.Name="書き出す時間の範囲" />
+                    <WrapPanel IsEnabled="{Binding IsBarsRange}">
+                        <TextBox Text="{Binding StartBar, UpdateSourceTrigger=PropertyChanged}" Width="48" VerticalContentAlignment="Center"
+                                 AutomationProperties.Name="始まりの小節" />
+                        <TextBlock Text="小節目から" Margin="4,0,8,0" />
+                        <TextBox Text="{Binding EndBar, UpdateSourceTrigger=PropertyChanged}" Width="48" VerticalContentAlignment="Center"
+                                 AutomationProperties.Name="終わりの小節" />
+                        <TextBlock Text="小節目まで" Margin="4,0,0,0" />
+                    </WrapPanel>
+                </WrapPanel>
+                <TextBlock Text="{Binding RangeDescription}" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0" />
             </StackPanel>
         </GroupBox>
 
@@ -65,6 +94,19 @@
                     <TextBlock TextWrapping="Wrap" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="0"
                                Text="バランス：くせの少ない仕上がり／クリア：明るくすっきり／ウォーム：低域が厚く柔らかい／パンチ：低域が厚く粒がそろう。結果は書き出し後に表示します。" />
                 </StackPanel>
+            </StackPanel>
+        </GroupBox>
+
+        <GroupBox Header="曲の情報（空欄なら書き込みません）">
+            <StackPanel>
+                <WrapPanel Margin="0,0,0,6">
+                    <TextBlock Text="曲名" Width="50" />
+                    <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" Width="300" AutomationProperties.Name="曲名" />
+                </WrapPanel>
+                <WrapPanel>
+                    <TextBlock Text="作者名" Width="50" />
+                    <TextBox Text="{Binding Artist, UpdateSourceTrigger=PropertyChanged}" Width="300" AutomationProperties.Name="作者名" />
+                </WrapPanel>
             </StackPanel>
         </GroupBox>
 

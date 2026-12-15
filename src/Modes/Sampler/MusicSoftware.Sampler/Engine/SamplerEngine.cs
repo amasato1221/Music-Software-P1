@@ -210,6 +210,11 @@ public sealed class SamplerEngine : ISynthesizer
                 {
                     voice.Release(quick: true);
                 }
+                else if (_style == SamplerPlayStyle.Pads && sound.ChokeGroup > 0 && voice.ChokeGroup == sound.ChokeGroup)
+                {
+                    // 同時に鳴らさない組：同じ組の別のパッドの音を止める（開いたハイハットを閉じた音で止めるなど）
+                    voice.Release(quick: true);
+                }
             }
 
             if (_voices.Count >= MaxVoices)
@@ -219,7 +224,7 @@ public sealed class SamplerEngine : ISynthesizer
                 _voices.Remove(oldest);
             }
 
-            double semitones = _style == SamplerPlayStyle.Keyboard ? note - sound.RootNote : 0;
+            double semitones = (_style == SamplerPlayStyle.Keyboard ? note - sound.RootNote : 0) + sound.Detune;
             _voices.Add(new SamplerVoice(sound, note, semitones, velocity, _age++));
             triggered = pad;
         }

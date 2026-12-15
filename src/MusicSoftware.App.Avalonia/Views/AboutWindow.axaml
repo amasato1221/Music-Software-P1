@@ -16,8 +16,12 @@
         </StackPanel>
         <Button x:Name="LinkButton" Classes="link" Margin="0,16,0,0" Padding="0" Background="Transparent" BorderThickness="0"
                 Foreground="{DynamicResource SystemAccentColor}" Cursor="Hand" Click="OnLinkClick" />
-        <GroupBox Header="使用しているライブラリ" Margin="0,12,0,0">
-            <TextBlock x:Name="LibrariesText" TextWrapping="Wrap" Classes="dim" />
+        <!-- 同梱しているもののライセンスは THIRD-PARTY-NOTICES.md の一覧で見せる（Issue #177。固定の文字では書き漏れるため） -->
+        <GroupBox Header="ライセンス" Margin="0,12,0,0">
+            <StackPanel>
+                <TextBlock Text="同梱しているライブラリ・音源・フォント・AI モデル・外部ツールの名前とライセンスを確認できます。" TextWrapping="Wrap" Classes="dim" />
+                <Button x:Name="LicenseButton" Content="ライセンス一覧…" HorizontalAlignment="Left" Margin="0,8,0,0" Click="OnOpenLicenses" />
+            </StackPanel>
         </GroupBox>
         <Button x:Name="CloseButton" Content="閉じる" IsCancel="True" IsDefault="True" HorizontalAlignment="Right" Margin="0,16,0,0" Click="OnCancel" />
     </StackPanel>

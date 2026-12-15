@@ -187,6 +187,17 @@ public class WhatsNewTourTests
     }
 
     [Fact]
+    public void 定義_0_15_0にライセンス一覧をヘルプで案内する()
+    {
+        // ほかの Issue の PR も 0.15.0 に項目を足すので、ライセンス一覧（Issue #177）の分だけを確かめる
+        WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.licenses");
+        Assert.Equal("0.15.0", item.Version);
+        Assert.Equal(TourTargets.Help, item.Step.TargetId);
+        Assert.Null(item.Step.ModeId);
+        Assert.Contains("ライセンス一覧", item.Step.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void 定義_0_15_0に録音のメーターがある()
     {
         WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.recorderMeter");

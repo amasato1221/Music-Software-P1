@@ -1,7 +1,9 @@
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using MusicSoftware.Sampler.ViewModels;
 
 namespace MusicSoftware.Sampler.Avalonia.Views;
@@ -12,6 +14,10 @@ public partial class SamplerView : UserControl
     private readonly SamplerViewModel _viewModel;
     private int _mousePad = -1;
     private bool _updatingStyle;
+
+    // ドラッグで入れ替え・コピーするときの、押し始めたパッド（押していなければ -1）。
+    // 別のパッドの上で離したことが、動かした印になる
+    private int _dragFrom = -1;
 
     /// <summary>画面の設計（プレビュー）用。実際には使わない。</summary>
     public SamplerView()
@@ -98,12 +104,74 @@ public partial class SamplerView : UserControl
         {
             ReleaseMousePad();
             _mousePad = pad.Index;
+            _dragFrom = pad.Index;
             _viewModel.PressPad(pad.Index);
             e.Handled = true;
         }
     }
 
-    private void OnPadReleased(object? sender, PointerReleasedEventArgs e) => ReleaseMousePad();
+    private void OnPadReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        ReleaseMousePad();
+        int from = _dragFrom;
+        _dragFrom = -1;
+        int target = PadAt(e.GetPosition(this));
+        if (from >= 0 && target >= 0 && target != from)
+        {
+            // 別のパッドの上で離したら入れ替え、Ctrl（Mac は command も）を押していたらコピー
+            bool copy = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+            DropPad(from, target, copy);
+        }
+    }
+
+    /// <summary>ドラッグで落とした（テスト用に分けている）。</summary>
+    internal bool DropPad(int from, int to, bool copy) => _viewModel.DropPad(from, to, copy);
+
+    /// <summary>画面上の位置にあるパッドの番号（なければ -1）。押したパッドが捕まえているため、離した位置から探し直す。</summary>
+    internal int PadAt(Point position)
+    {
+        Visual? hit = this.GetVisualAt(position);
+        for (Visual? v = hit; v is not null; v = v.GetVisualParent())
+        {
+            if (v is Border border && border.Classes.Contains("pad") && border.DataContext is PadViewModel pad)
+            {
+                return pad.Index;
+            }
+        }
+
+        return -1;
+    }
+
+    private void OnPadContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        // 購読しているのはパッドの枠だけ
+        var control = (Control)sender!;
+        if (control.DataContext is not PadViewModel pad)
+        {
+            return;
+        }
+
+        var menu = new ContextMenu { ItemsSource = BuildMenuItems(pad.Index) };
+        control.ContextMenu = menu;
+        menu.Open(control);
+        e.Handled = true;
+    }
+
+    /// <summary>右クリックメニューの項目を作る（テスト用に分けている）。</summary>
+    internal IReadOnlyList<MenuItem> BuildMenuItems(int pad) =>
+        _viewModel.BuildPadMenu(pad).Select(item =>
+        {
+            var menuItem = new MenuItem { Header = item.Header, IsEnabled = item.IsEnabled };
+            Action run = item.Run;
+            menuItem.Click += (_, _) => run();
+            return menuItem;
+        }).ToArray();
+
+    private void OnPanReset(object? sender, TappedEventArgs e)
+    {
+        _viewModel.Pan = 0;
+        e.Handled = true;
+    }
 
     private void OnPadExited(object? sender, PointerEventArgs e) => ReleaseMousePad();
 

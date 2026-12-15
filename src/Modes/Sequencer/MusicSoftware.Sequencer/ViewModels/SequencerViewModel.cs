@@ -1333,7 +1333,12 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        var dialog = new ExportDialogViewModel(_settings, Mp3Encoder.IsAvailable, AudioExporter.StemTracks(Document.Project).Count);
+        var dialog = new ExportDialogViewModel(
+            _settings,
+            Mp3Encoder.IsAvailable,
+            AudioExporter.StemTracks(Document.Project).Count,
+            // 曲名の初期値は曲のファイル名（まだ保存していない曲は空にして「無題」を書き込まない）
+            ExportSongInfo.From(Document.Project, Document.FilePath is null ? string.Empty : Path.GetFileNameWithoutExtension(Document.FilePath)));
         if (!ExportDialogHandler(dialog) || !dialog.CanExport)
         {
             return false;
@@ -1372,7 +1377,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
             MixExportResult result = await Task.Run(() => exporter.ExportMix(copy, target, options, progress, cts.Token)).ConfigureAwait(true);
             ExportProgress = 1;
-            LastExportReport = BuildReport(result);
+            LastExportReport = BuildReport(result, options.Tags is not null);
             _context.Status.Report($"書き出しました：{Path.GetFileName(target)}");
             if (_context.Dialogs.Confirm(DialogTitle, $"書き出しが終わりました。\n\n{LastExportReport}\n\nプレイヤーで開きますか？"))
             {
@@ -1404,19 +1409,22 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     public string LastExportReport { get; private set; } = string.Empty;
 
     /// <summary>書き出しの結果を文にする。</summary>
-    internal static string BuildReport(MixExportResult result)
+    /// <param name="result">書き出しの結果</param>
+    /// <param name="tagsRequested">曲の情報を書き込むよう頼んだか（書き込めなかったときに知らせる）</param>
+    internal static string BuildReport(MixExportResult result, bool tagsRequested = false)
     {
         string before = Describe(result.Before);
+        string tagNote = tagsRequested && !result.TagsWritten ? "\n曲名・作者名は書き込めませんでした（音は書き出せています）。" : string.Empty;
         if (result.Plan is null || result.After is null)
         {
-            return $"音量：{before}";
+            return $"音量：{before}{tagNote}";
         }
 
         MasteringPlan plan = result.Plan;
         return $"マスタリング補助：{before} → {Describe(result.After)}\n"
             + $"低域 {Signed(plan.LowShelfDb)}dB、高域 {Signed(plan.HighShelfDb)}dB、"
             + $"コンプ 最大 {result.CompReductionDb:0.0}dB、音量 {Signed(result.MakeupGainDb)}dB、"
-            + $"リミッター 最大 {result.LimiterReductionDb:0.0}dB";
+            + $"リミッター 最大 {result.LimiterReductionDb:0.0}dB{tagNote}";
     }
 
     private static string Describe(AudioAnalysis analysis) =>

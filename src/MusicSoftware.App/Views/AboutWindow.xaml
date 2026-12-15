@@ -18,9 +18,13 @@
                 https://github.com/amasato1221/Music-Software-P1
             </Hyperlink>
         </TextBlock>
-        <GroupBox Header="使用しているライブラリ" Margin="0,12,0,0" Padding="6">
-            <TextBlock TextWrapping="Wrap" Foreground="{x:Static t:ThemeBrushes.TextDim}"
-                       Text="NAudio（MIT License）／ Velopack（MIT License）／ Sentry（MIT License）／ .NET（MIT License）" />
+        <!-- 同梱しているもののライセンスは THIRD-PARTY-NOTICES.md の一覧で見せる（Issue #177。固定の文字では書き漏れるため） -->
+        <GroupBox Header="ライセンス" Margin="0,12,0,0" Padding="6">
+            <StackPanel>
+                <TextBlock TextWrapping="Wrap" Foreground="{x:Static t:ThemeBrushes.TextDim}"
+                           Text="同梱しているライブラリ・音源・フォント・AI モデル・外部ツールの名前とライセンスを確認できます。" />
+                <Button x:Name="LicenseButton" Content="ライセンス一覧…" HorizontalAlignment="Left" Margin="0,8,0,0" Click="OnOpenLicenses" />
+            </StackPanel>
         </GroupBox>
         <Button Content="閉じる" IsCancel="True" IsDefault="True" HorizontalAlignment="Right" Margin="0,16,0,0" />
     </StackPanel>

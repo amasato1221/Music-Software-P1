@@ -129,6 +129,16 @@ public class DialogTests
         AboutWindow about = f.Dialog<AboutWindow>();
         Assert.Equal(AboutWindow.RepositoryUrl, about.FindControl<Button>("LinkButton")!.Content);
         ShellFixture.Click(about, "LinkButton");
+
+        // ライセンス一覧（埋め込んだ THIRD-PARTY-NOTICES.md、Issue #177）
+        ShellFixture.Click(about, "LicenseButton");
+        Ui.Flush();
+        LicenseWindow licenses = about.OwnedWindows.OfType<LicenseWindow>().Single();
+        Assert.Equal(ThirdPartyNotices.Title, licenses.FindControl<TextBlock>("PageTitle")!.Text);
+        Assert.Contains("GeneralUser GS", licenses.FindControl<TextBlock>("PageBody")!.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("<!--", licenses.FindControl<TextBlock>("PageBody")!.Text, StringComparison.Ordinal);
+        ShellFixture.Click(licenses, "CloseButton");
+        Assert.Empty(about.OwnedWindows);
         ShellFixture.Click(about, "CloseButton");
 
         f.Shell.ShowChangelogCommand.Execute(null);
@@ -175,7 +185,9 @@ public class DialogTests
     {
         Assert.Equal("設定", new SettingsWindow().Title);
         Assert.Equal(KeyAssignWindow.Note.Length > 0, new KeyAssignWindow().FindControl<TextBlock>("NoteText")!.Text!.StartsWith(KeyAssignWindow.Note, StringComparison.Ordinal));
-        Assert.Equal(AboutWindow.Libraries, new AboutWindow().FindControl<TextBlock>("LibrariesText")!.Text);
+        Assert.Equal(AboutWindow.RepositoryUrl, new AboutWindow().FindControl<Button>("LinkButton")!.Content);
+        Assert.Equal(ThirdPartyNotices.MissingBody, new LicenseWindow().FindControl<TextBlock>("PageBody")!.Text);
+        Assert.Throws<ArgumentNullException>(() => new LicenseWindow(null!));
         Assert.True(new ChangelogWindow().FindControl<TextBlock>("EmptyText")!.IsVisible);
         Assert.Equal("更新内容", new ReleaseNotesWindow().Title);
         Assert.Empty(new UsageNoticesWindow().FindControl<ItemsControl>("NoticeList")!.Items);

@@ -53,6 +53,8 @@ Music Software P1（Windows 版・Mac 版）に同梱している、ほかの人
 - 内蔵ドラムの音「スタンダード」：Karoryfer Samples「Big Rusty Drums」「Swirly Drums」から切り出し。CC0 1.0（パブリックドメイン）。
   「エレクトロ」とクラップ：このアプリの作者が tools/drums/make_drums.py で合成した音（CC0 1.0 として扱います）。
   置き場所 `src/Modes/Sequencer/MusicSoftware.Sequencer/Assets/Drums/`（出どころ CREDITS.md）。入手元 https://github.com/sfzinstruments/karoryfer.big-rusty-drums 、https://github.com/sfzinstruments/karoryfer.swirly-drums
+- 素材ブラウザの内蔵ループ（48個）：このアプリの作者が tools/loops/make_loops.py で作った音（ドラムは上の内蔵ドラムの音を並べたもの、ほかは合成）。CC0 1.0 として扱います。
+  置き場所 `src/MusicSoftware.App/Assets/Loops/`（出どころ CREDITS.md）
 
 ## フォント
 

@@ -17,6 +17,9 @@ public sealed record WhatsNewTourItem(string Id, string Version, TourStep Step);
 /// </summary>
 public static class WhatsNewTour
 {
+    /// <summary>素材ブラウザのモードID（FeatureTour と同じ。素材ブラウザは Core の ModeIds に定数がない）</summary>
+    private const string BrowserModeId = "browser";
+
     /// <summary>最初の案内（吹き出しを中央に出す）の見出し</summary>
     public const string IntroTitle = "新しい機能・変更点";
 
@@ -39,6 +42,10 @@ public static class WhatsNewTour
             "「ヘルプ → 説明書（PDF）」で画面の写真付きの説明書を開けます。この案内は「ヘルプ → この版の新機能ツアー」でいつでも見直せます。")),
         new WhatsNewTourItem("0.15.0.licenses", "0.15.0", new TourStep(null, TourTargets.Help, "ヘルプ：ライセンス一覧",
             "「ヘルプ → バージョン情報」の「ライセンス一覧…」で、同梱しているライブラリ・音源・フォント・AI モデル・外部ツールの名前とライセンスをすべて確認できます。")),
+        new WhatsNewTourItem("0.15.0.builtInLoops", "0.15.0", new TourStep(BrowserModeId, TourTargets.BrowserSearch, "素材ブラウザ：内蔵ループ",
+            "ドラム・ベース・コード・メロディ・効果音のループを 48 個入れました。場所「内蔵ループ（…）」やタグで絞り込み、試聴してシーケンサーなどへ読み込めます。ファイル名にテンポ（例 120bpm）とキーが入っています。")),
+        new WhatsNewTourItem("0.15.0.synthPresets", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthPreset, "シンセサイザー：内蔵の音色が 25 種類に",
+            "ベース・リード・パッド・鍵盤・効果音の音色を 3 つずつ足しました（サブベース・エレピ・風の音など）。プリセットの一覧から選べます。")),
     };
 
     /// <summary>

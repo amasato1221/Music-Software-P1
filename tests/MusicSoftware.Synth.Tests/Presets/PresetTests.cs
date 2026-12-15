@@ -91,6 +91,47 @@ public class PresetTests
     }
 
     [Fact]
+    public void 初期プリセット_Issue176で足した15個がある()
+    {
+        // 初期設定＋もとの10個＋追加の15個（ベース・リード・パッド・鍵盤・効果音を3個ずつ）
+        Assert.Equal(26, BuiltInPresets.Names.Count);
+        string[] added =
+        {
+            "サブベース", "アシッドベース", "ワブルベース", "スクエアリード", "ソフトリード", "厚いリード",
+            "暖かいパッド", "暗いパッド", "きらめくパッド", "エレピ", "クラビ", "ピコピコ鍵盤", "サイレン", "レーザー", "風の音",
+        };
+        Assert.Equal(added, BuiltInPresets.Names.Skip(11));
+
+        // 中身（音の設定）がほかの初期プリセットと重ならない
+        string[] json = BuiltInPresets.Names.Select(n => PatchSerializer.ToJson(BuiltInPresets.Create(n)!)).ToArray();
+        Assert.Equal(json.Length, json.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
+    public void 初期プリセット_どれも音が出て数でない値やひどい音割れにならない()
+    {
+        foreach (string name in BuiltInPresets.Names)
+        {
+            using var engine = new SynthEngine();
+            engine.SetPatch(BuiltInPresets.Create(name)!, name);
+            engine.NoteOn(48, 1f);
+            engine.NoteOn(60, 1f);
+            engine.NoteOn(64, 1f);
+            var buffer = new float[SynthEngine.SampleRate * 2]; // 1秒（ステレオ）
+            float peak = 0;
+            for (int i = 0; i < 2; i++)
+            {
+                engine.Read(buffer);
+                Assert.All(buffer, v => Assert.True(float.IsFinite(v), name));
+                peak = Math.Max(peak, buffer.Max(Math.Abs));
+            }
+
+            Assert.True(peak > 0.01f, $"{name}: 音が出ません（最大 {peak}）");
+            Assert.True(peak < 4f, $"{name}: 大きすぎます（最大 {peak}）");
+        }
+    }
+
+    [Fact]
     public void 初期プリセット_毎回新しいインスタンス()
     {
         SynthPatch a = BuiltInPresets.Create(BuiltInPresets.DefaultName)!;

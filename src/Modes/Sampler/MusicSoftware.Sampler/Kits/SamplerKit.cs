@@ -15,9 +15,34 @@ public sealed record PadSettings(string Name, SampleRegion Region, int RootNote,
     /// <summary>初期値</summary>
     public static PadSettings Default { get; } = new(string.Empty, SampleRegion.Full, PadSound.DefaultRootNote, 0.8f, false, 0, 50);
 
+    /// <summary>音の高さのずれの上限（半音）</summary>
+    public const int MaxTune = 24;
+
+    /// <summary>微調整の上限（セント）</summary>
+    public const int MaxFineTune = 100;
+
+    /// <summary>左右の位置（-1＝左 ～ 0＝中央 ～ 1＝右）</summary>
+    public float Pan { get; init; }
+
+    /// <summary>音の高さのずれ（半音、-24～24）</summary>
+    public int Tune { get; init; }
+
+    /// <summary>音の高さの微調整（セント、-100～100）</summary>
+    public int FineTune { get; init; }
+
+    /// <summary>同時に鳴らさない組（0＝組なし、1～8）</summary>
+    public int ChokeGroup { get; init; }
+
+    /// <summary>逆再生するか</summary>
+    public bool Reverse { get; init; }
+
     /// <summary>値を正しい範囲に直す。</summary>
     public PadSettings Normalize() => this with
     {
+        Pan = float.IsFinite(Pan) ? Math.Clamp(Pan, -1f, 1f) : 0f,
+        Tune = Math.Clamp(Tune, -MaxTune, MaxTune),
+        FineTune = Math.Clamp(FineTune, -MaxFineTune, MaxFineTune),
+        ChokeGroup = Math.Clamp(ChokeGroup, 0, PadSound.MaxChokeGroup),
         Name = Name ?? string.Empty,
         Region = (Region ?? SampleRegion.Full).Normalize(),
         RootNote = Math.Clamp(RootNote, 0, 127),
@@ -46,7 +71,13 @@ public sealed record KitPad(SampleBuffer? Buffer, PadSettings Settings)
         }
 
         PadSettings s = Settings.Normalize();
-        return new PadSound(Buffer, s.Region, s.RootNote, s.Volume, s.Gate, s.AttackMs, s.ReleaseMs);
+        return new PadSound(Buffer, s.Region, s.RootNote, s.Volume, s.Gate, s.AttackMs, s.ReleaseMs)
+        {
+            Pan = s.Pan,
+            Detune = s.Tune + s.FineTune / 100.0,
+            ChokeGroup = s.ChokeGroup,
+            Reverse = s.Reverse,
+        };
     }
 }
 

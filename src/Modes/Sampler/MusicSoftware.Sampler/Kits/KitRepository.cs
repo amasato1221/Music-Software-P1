@@ -335,6 +335,17 @@ public sealed class KitRepository : IKitSource
 
         public double ReleaseMs { get; set; } = PadSettings.Default.ReleaseMs;
 
+        // 以下は Issue #188 で追加。無い（古い）キットは既定値（中央・ずれなし・組なし・順再生）になる
+        public float Pan { get; set; }
+
+        public int Tune { get; set; }
+
+        public int FineTune { get; set; }
+
+        public int ChokeGroup { get; set; }
+
+        public bool Reverse { get; set; }
+
         public static PadFile From(int index, string sampleFile, PadSettings s) => new()
         {
             Index = index,
@@ -350,6 +361,11 @@ public sealed class KitRepository : IKitSource
             Gate = s.Gate,
             AttackMs = s.AttackMs,
             ReleaseMs = s.ReleaseMs,
+            Pan = s.Pan,
+            Tune = s.Tune,
+            FineTune = s.FineTune,
+            ChokeGroup = s.ChokeGroup,
+            Reverse = s.Reverse,
         };
 
         public PadSettings ToSettings() => new PadSettings(
@@ -359,6 +375,13 @@ public sealed class KitRepository : IKitSource
             Volume,
             Gate,
             AttackMs,
-            ReleaseMs).Normalize();
+            ReleaseMs)
+        {
+            Pan = Pan,
+            Tune = Tune,
+            FineTune = FineTune,
+            ChokeGroup = ChokeGroup,
+            Reverse = Reverse,
+        }.Normalize();
     }
 }

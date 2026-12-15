@@ -5,7 +5,7 @@ using MusicSoftware.Core.Services;
 namespace MusicSoftware.Core.Tests
 {
     /// <summary>
-    /// 失敗の説明（FailureExplainer）のテスト（Issue #162、詳細設計書 2.27）。
+    /// 失敗の説明（FailureExplainer）のテスト（Issue #162、詳細設計書 2.28）。
     /// 例外の型ごとの分岐、HResult の範囲の境界（内側・外側）、包んだ例外をたどる繰り返し、
     /// 「このアプリの例外か」の複数条件（名前空間・文が空でない）の真偽の組み合わせを確かめる。
     /// </summary>

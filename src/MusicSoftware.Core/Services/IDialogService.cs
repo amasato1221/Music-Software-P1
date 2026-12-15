@@ -22,7 +22,7 @@ public interface IDialogService
     void ShowError(string title, string message);
 
     /// <summary>
-    /// 失敗（例外）のエラーを表示する（Issue #162、詳細設計書 2.27）。何ができなかったかのあとに、日本語の「原因」と「対処」を出す
+    /// 失敗（例外）のエラーを表示する（Issue #162、詳細設計書 2.28）。何ができなかったかのあとに、日本語の「原因」と「対処」を出す
     /// （<see cref="FailureExplainer.Compose"/>）。英語の元の文（<see cref="FailureExplainer.TechnicalDetail"/>）は、
     /// 画面の実装では「詳しい内容」を開いたときだけ見せる。既定の実装は原因と対処の文だけを <see cref="ShowError(string, string)"/> へ渡す。
     /// 画面の実装（WPF・Mac 版）は元の失敗をログにも残す（呼ぶ側が残していなくても調べられるように）。

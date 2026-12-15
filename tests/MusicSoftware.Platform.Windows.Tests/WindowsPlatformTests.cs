@@ -2,7 +2,6 @@ using MusicSoftware.Audio.Platform;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Platform.Windows.Audio;
 using MusicSoftware.Platform.Windows.Files;
-using MusicSoftware.Platform.Windows.Midi;
 using MusicSoftware.Platform.Windows.Shell;
 using NAudio.Wave;
 
@@ -18,7 +17,7 @@ public class WindowsPlatformTests
 
         Assert.IsType<WasapiAudioOutput>(platform.AudioOutput);
         Assert.IsType<WasapiAudioInput>(platform.AudioInput);
-        Assert.IsType<NAudioMidiInput>(platform.MidiInput);
+        Assert.IsType<MusicSoftware.Audio.Midi.MidiInputHub>(platform.MidiInput);   // 1台用の NAudioMidiInput を機器ごとに束ねる（Issue #175）
         Assert.IsType<WindowsAudioFileReaders>(platform.AudioFiles);
         Assert.IsType<MediaFoundationMp3FileEncoder>(platform.Mp3Encoder);
         Assert.IsType<WindowsDesktopShell>(platform.DesktopShell);

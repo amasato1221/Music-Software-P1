@@ -3,7 +3,7 @@ using System.Net.Sockets;
 
 namespace MusicSoftware.Core.Services;
 
-/// <summary>失敗の原因の分類（詳細設計書 2.27）。</summary>
+/// <summary>失敗の原因の分類（詳細設計書 2.28）。</summary>
 public enum FailureCause
 {
     /// <summary>見分けられない</summary>
@@ -48,7 +48,7 @@ public sealed record FailureExplanation(FailureCause Cause, string CauseText, st
 }
 
 /// <summary>
-/// 失敗（例外）を、日本語の「原因」と「対処」に置き換える（Issue #162、詳細設計書 2.27）。
+/// 失敗（例外）を、日本語の「原因」と「対処」に置き換える（Issue #162、詳細設計書 2.28）。
 /// .NET の例外の文は英語でプログラム内部の用語を含むため、画面にはここで作った文を出し、元の文は「詳しい内容」とログにだけ残す。
 /// </summary>
 public static class FailureExplainer

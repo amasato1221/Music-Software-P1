@@ -111,6 +111,21 @@
                     </StackPanel>
                 </StatusBarItem>
                 <StatusBarItem DockPanel.Dock="Right">
+                    <!-- MIDI 機器（詳細設計書 2.27）。信号が来ると丸が光る。押すと機器の一覧を出し、その場で切り替える -->
+                    <Button x:Name="MidiDeviceButton" Margin="8,0,0,0" Padding="6,0" Click="OnMidiDeviceClick"
+                            Background="Transparent" BorderThickness="0" Cursor="Hand"
+                            AutomationProperties.Name="{Binding MidiStatusText}"
+                            ToolTip="{Binding MidiToolTip}">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="MidiLamp" Width="8" Height="8" Margin="0,0,5,0" VerticalAlignment="Center"
+                                     Fill="#4A4E56" AutomationProperties.Name="MIDI の信号" />
+                            <TextBlock>
+                                <Run Text="{Binding MidiStatusText, Mode=OneWay}" /><Run Text=" ▾" />
+                            </TextBlock>
+                        </StackPanel>
+                    </Button>
+                </StatusBarItem>
+                <StatusBarItem DockPanel.Dock="Right">
                     <!-- 押すと出力デバイスの一覧を出し、その場で切り替える -->
                     <Button x:Name="OutputDeviceButton" Margin="8,0" Padding="6,0" Click="OnOutputDeviceClick"
                             Background="Transparent" BorderThickness="0" Cursor="Hand"

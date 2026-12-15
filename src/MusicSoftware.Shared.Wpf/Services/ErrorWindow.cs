@@ -7,7 +7,7 @@ using MusicSoftware.Shared.Wpf.Theme;
 namespace MusicSoftware.Shared.Wpf.Services;
 
 /// <summary>
-/// 失敗のエラー表示（Issue #162、詳細設計書 2.27）。何ができなかったか・原因・対処を出し、
+/// 失敗のエラー表示（Issue #162、詳細設計書 2.28）。何ができなかったか・原因・対処を出し、
 /// 英語の元の文は「詳しい内容」を開いたときだけ見せる（コピーして意見・要望に貼れる）。
 /// 標準の MessageBox は開け閉めできる欄を持てないため自前で持つ。
 /// </summary>

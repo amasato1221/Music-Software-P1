@@ -73,7 +73,7 @@
         </Border>
 
         <!-- 中段：音作りのパラメーター（横幅に収まらないときは切替ボタンでページを切り替える。横スクロールはしない） -->
-        <c:SectionPager x:Name="Pager" Grid.Row="1">
+        <c:SectionPager x:Name="Pager" c:CoachMark.Id="synth.sections" Grid.Row="1">
         <GroupBox Header="オシレーター" Margin="4">
             <StackPanel>
                 <TextBlock Text="OSC1 波形" Classes="comboLabel" />
@@ -95,6 +95,27 @@
                         <TextBlock Text="ミックス" Classes="knobLabel" />
                         <c:KnobControl AutomationProperties.Name="ミックス" Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding OscMix, Mode=TwoWay}" />
                         <TextBlock Text="{Binding OscMix, StringFormat='{}{0:P0}'}" Classes="knobValue" />
+                    </StackPanel>
+                </WrapPanel>
+            </StackPanel>
+        </GroupBox>
+        <GroupBox Header="ユニゾン" Margin="4">
+            <StackPanel>
+                <WrapPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="重ねる数" Classes="knobLabel" />
+                        <c:KnobControl AutomationProperties.Name="ユニゾンの重ねる数" Minimum="1" Maximum="8" DefaultValue="1" SmallChange="1" Value="{Binding UnisonVoices, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding UnisonVoices, StringFormat='{}{0} 音'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="デチューン" Classes="knobLabel" />
+                        <c:KnobControl AutomationProperties.Name="ユニゾンのデチューン" Minimum="0" Maximum="100" DefaultValue="20" Value="{Binding UnisonDetune, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding UnisonDetune, StringFormat='{}{0:0} セント'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="広がり" Classes="knobLabel" />
+                        <c:KnobControl AutomationProperties.Name="ユニゾンの広がり" Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding UnisonSpread, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding UnisonSpread, StringFormat='{}{0:P0}'}" Classes="knobValue" />
                     </StackPanel>
                 </WrapPanel>
             </StackPanel>
@@ -227,6 +248,64 @@
                         <TextBlock Text="ゲート" Classes="knobLabel" />
                         <c:KnobControl AutomationProperties.Name="ゲート" Minimum="0.1" Maximum="1" DefaultValue="0.5" Value="{Binding ArpGate, Mode=TwoWay}" />
                         <TextBlock Text="{Binding ArpGate, StringFormat='{}{0:P0}'}" Classes="knobValue" />
+                    </StackPanel>
+                </WrapPanel>
+            </StackPanel>
+        </GroupBox>
+        <GroupBox Header="エフェクト" Margin="4">
+            <StackPanel>
+                <CheckBox Content="コーラス" IsChecked="{Binding ChorusEnabled}" Margin="0,4,0,0" />
+                <WrapPanel IsEnabled="{Binding ChorusEnabled}">
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="速さ" Classes="knobLabel" />
+                        <c:KnobControl AutomationProperties.Name="コーラスの速さ" Minimum="0.1" Maximum="5" DefaultValue="1" Value="{Binding ChorusRate, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding ChorusRate, StringFormat='{}{0:0.0} Hz'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="深さ" Classes="knobLabel" />
+                        <c:KnobControl AutomationProperties.Name="コーラスの深さ" Minimum="0" Maximum="10" DefaultValue="3" Value="{Binding ChorusDepth, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding ChorusDepth, StringFormat='{}{0:0.0} ms'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="ミックス" Classes="knobLabel" />
+                        <c:KnobControl AutomationProperties.Name="コーラスのミックス" Minimum="0" Maximum="100" DefaultValue="50" Value="{Binding ChorusMix, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding ChorusMix, StringFormat='{}{0:0} %'}" Classes="knobValue" />
+                    </StackPanel>
+                </WrapPanel>
+                <CheckBox Content="ディレイ" IsChecked="{Binding DelayEnabled}" Margin="0,4,0,0" />
+                <WrapPanel IsEnabled="{Binding DelayEnabled}">
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="時間" Classes="knobLabel" />
+                        <c:KnobControl AutomationProperties.Name="ディレイの時間" Minimum="1" Maximum="2000" DefaultValue="350" Value="{Binding DelayTime, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding DelayTime, StringFormat='{}{0:0} ms'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="フィードバック" Classes="knobLabel" />
+                        <c:KnobControl AutomationProperties.Name="ディレイのフィードバック" Minimum="0" Maximum="95" DefaultValue="35" Value="{Binding DelayFeedback, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding DelayFeedback, StringFormat='{}{0:0} %'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="ミックス" Classes="knobLabel" />
+                        <c:KnobControl AutomationProperties.Name="ディレイのミックス" Minimum="0" Maximum="100" DefaultValue="30" Value="{Binding DelayMix, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding DelayMix, StringFormat='{}{0:0} %'}" Classes="knobValue" />
+                    </StackPanel>
+                </WrapPanel>
+                <CheckBox Content="リバーブ" IsChecked="{Binding ReverbEnabled}" Margin="0,4,0,0" />
+                <WrapPanel IsEnabled="{Binding ReverbEnabled}">
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="大きさ" Classes="knobLabel" />
+                        <c:KnobControl AutomationProperties.Name="リバーブの部屋の大きさ" Minimum="0" Maximum="100" DefaultValue="50" Value="{Binding ReverbSize, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding ReverbSize, StringFormat='{}{0:0} %'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="残響時間" Classes="knobLabel" />
+                        <c:KnobControl AutomationProperties.Name="リバーブの残響時間" Minimum="0.1" Maximum="10" DefaultValue="1.5" Value="{Binding ReverbDecay, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding ReverbDecay, StringFormat='{}{0:0.0} 秒'}" Classes="knobValue" />
+                    </StackPanel>
+                    <StackPanel Classes="knobBox">
+                        <TextBlock Text="ミックス" Classes="knobLabel" />
+                        <c:KnobControl AutomationProperties.Name="リバーブのミックス" Minimum="0" Maximum="100" DefaultValue="25" Value="{Binding ReverbMix, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding ReverbMix, StringFormat='{}{0:0} %'}" Classes="knobValue" />
                     </StackPanel>
                 </WrapPanel>
             </StackPanel>

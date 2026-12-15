@@ -62,6 +62,46 @@ public sealed record MasteringOptions(MasteringCharacter Character, double Amoun
 /// <param name="Mastering">マスタリング補助（null ならかけない。ステムにはかけない）</param>
 public sealed record ExportOptions(AudioFormat Format, int Mp3BitrateKbps, bool Dither, ExportScope Scope, MasteringOptions? Mastering)
 {
+    /// <summary>中で音を作る周波数（音源・エフェクト・マスタリングはこの周波数で動く）</summary>
+    public const int InternalSampleRate = 48000;
+
+    /// <summary>選べる書き出しの周波数</summary>
+    public static IReadOnlyList<int> SampleRates { get; } = new[] { 44100, 48000 };
+
+    /// <summary>選べる余韻の長さ（秒）</summary>
+    public static IReadOnlyList<double> TailChoices { get; } = new[] { 0d, 1d, 2d, 4d, 8d };
+
+    /// <summary>時間の範囲（初期値は曲全体）</summary>
+    public ExportRange Range { get; init; } = ExportRange.Whole;
+
+    /// <summary>書き出すファイルの周波数（48000 以外は最後に変換する）</summary>
+    public int SampleRate { get; init; } = InternalSampleRate;
+
+    /// <summary>範囲の終わりの後に残す余韻（秒）</summary>
+    public double TailSeconds { get; init; } = IO.WavExporter.TailSeconds;
+
+    /// <summary>曲の情報（null なら書かない）</summary>
+    public AudioTags? Tags { get; init; }
+
+    /// <summary>画面に出す周波数の名前</summary>
+    public static string SampleRateLabel(int rate) => rate switch
+    {
+        44100 => "44.1kHz（CD・配信向け）",
+        48000 => "48kHz（動画向け）",
+        _ => $"{rate / 1000.0:0.#}kHz",
+    };
+
+    /// <summary>画面に出す余韻の名前</summary>
+    public static string TailLabel(double seconds) => seconds <= 0 ? "なし" : $"{seconds:0.#} 秒";
+
+    /// <summary>画面に出す範囲の種類の名前</summary>
+    public static string LabelOf(ExportRangeKind kind) => kind switch
+    {
+        ExportRangeKind.Loop => "ループ範囲",
+        ExportRangeKind.Bars => "小節で指定",
+        _ => "曲全体",
+    };
+
     /// <summary>形式に合う拡張子（. 付き）</summary>
     public static string ExtensionOf(AudioFormat format) => format switch
     {

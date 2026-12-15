@@ -23,6 +23,8 @@
     <Resource Include="Assets\app.ico" />
     <!-- 更新履歴（リポジトリ直下の CHANGELOG.md をそのまま埋め込む） -->
     <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CHANGELOG.md" Link="CHANGELOG.md" />
+    <!-- ライセンス一覧（リポジトリ直下の THIRD-PARTY-NOTICES.md をそのまま埋め込み、「バージョン情報 → ライセンス一覧…」で表示する。Issue #177） -->
+    <EmbeddedResource Include="..\..\THIRD-PARTY-NOTICES.md" LogicalName="THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" />
     <!-- 使い方の手引き（docs/使い方/*.md をそのまま埋め込み、「ヘルプ → 使い方」で表示する。名前の順に並べる） -->
     <EmbeddedResource Include="..\..\docs\使い方\*.md" LogicalName="UserGuide/%(Filename)%(Extension)" Link="UserGuide\%(Filename)%(Extension)" />
   </ItemGroup>

@@ -59,6 +59,8 @@ public static class WhatsNewTour
             "アプリを起動したあとに MIDI キーボードをつないでも、自動で使えるようになりました。右下の「MIDI: 機器名」は弾くと丸が光り、押すと使う機器を選べます。鍵盤とパッドなど、つないだ機器を同時に使えます。")),
         new WhatsNewTourItem("0.15.0.audioEditUndo", "0.15.0", new TourStep(AudioEditId, TourTargets.AudioEditOpen, "オーディオ編集・プレイリスト：1手ずつ元に戻す",
             "打点の印や音程の帯を動かしたあと、Ctrl+Z（Mac は ⌘Z）で1手ずつ戻せます（やり直しは Ctrl+Y）。「編集を確定」「最初に戻す」も直前の1回分は戻せます。プレイヤーのプレイリストの追加・削除・並べ替えも同じキーで戻せます。")),
+        new WhatsNewTourItem("0.15.0.synthUnisonEffects", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthSections, "シンセサイザー：ユニゾンとエフェクト",
+            "音作りの欄に「ユニゾン」（同じ音を重ねて厚くする・左右に広げる）と「エフェクト」（コーラス・ディレイ・リバーブ）が加わりました。欄が入りきらないときは ◀ ▶ で切り替えます。設定はプリセットに保存され、シーケンサーで同じ音色を使ったときも同じように鳴ります。")),
     };
 
     /// <summary>

@@ -52,6 +52,7 @@ public sealed class PianoRollControl : Control
     private int _keyNote = -1;
     private EditTool? _toolBeforeRightDrag;
     private bool _shift;
+    private readonly RightClickGesture _rightClick = new();
 
     /// <summary>作成する。</summary>
     public PianoRollControl()
@@ -221,12 +222,14 @@ public sealed class PianoRollControl : Control
                 _dragArea = RollArea.Notes;
                 if (props.IsRightButtonPressed)
                 {
-                    // 右ドラッグは消しゴムとして使う
-                    _toolBeforeRightDrag = roll.Tool;
-                    roll.Tool = EditTool.Eraser;
+                    // 右ボタンは、動かさずに離せばメニュー、ドラッグすれば消しゴム（動いてから消し始める。Issue #167）
+                    _rightClick.Press(p.X - KeyWidth, p.Y - RulerHeight);
+                }
+                else
+                {
+                    roll.MouseDown(p.X - KeyWidth, p.Y - RulerHeight, ctrl);
                 }
 
-                roll.MouseDown(p.X - KeyWidth, p.Y - RulerHeight, ctrl);
                 break;
         }
 
@@ -270,7 +273,19 @@ public sealed class PianoRollControl : Control
 
                 break;
             case RollArea.Notes:
-                roll.MouseMove(p.X - KeyWidth, p.Y - RulerHeight);
+                if (_rightClick.IsPressed && _rightClick.Move(p.X - KeyWidth, p.Y - RulerHeight))
+                {
+                    // 右ドラッグになった：押した位置から消しゴムを始める
+                    _toolBeforeRightDrag = roll.Tool;
+                    roll.Tool = EditTool.Eraser;
+                    roll.MouseDown(_rightClick.DownX, _rightClick.DownY, false);
+                }
+
+                if (!_rightClick.IsPressed || _rightClick.IsDragging)
+                {
+                    roll.MouseMove(p.X - KeyWidth, p.Y - RulerHeight);
+                }
+
                 break;
             case RollArea.Velocity:
                 roll.VelocityMouseMove(p.X - KeyWidth, p.Y - RulerHeight - NotesHeight, VelocityHeight);
@@ -286,8 +301,91 @@ public sealed class PianoRollControl : Control
     {
         base.OnPointerReleased(e);
         _shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-        EndDrag(e.GetPosition(this));
+        Point p = e.GetPosition(this);
+        bool showMenu = EndDrag(p);
         e.Pointer.Capture(null);
+        if (showMenu)
+        {
+            OpenContextMenu(p);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>最後に開いた右クリックのメニュー（テスト用）</summary>
+    internal ContextMenu? LastContextMenu { get; private set; }
+
+    /// <summary>横に拡大する（「＋」ボタン。表示の真ん中を中心に）。</summary>
+    public void ZoomIn() => _vm?.PianoRoll.ZoomAt(1.25, NotesWidth / 2);
+
+    /// <summary>横に縮小する（「−」ボタン）。</summary>
+    public void ZoomOut() => _vm?.PianoRoll.ZoomAt(0.8, NotesWidth / 2);
+
+    /// <summary>選択中のトラックの音が全部見えるようにする（「全体」ボタン）。</summary>
+    public void ShowAll() => _vm?.PianoRoll.ShowAll(NotesWidth, NotesHeight);
+
+    /// <summary>右クリックのメニューを開く（音の上なら、その音を選んでから）。</summary>
+    internal void OpenContextMenu(Point p)
+    {
+        if (_vm is not { } vm)
+        {
+            return;
+        }
+
+        long tick = vm.PianoRoll.PrepareContextMenu(p.X - KeyWidth, p.Y - RulerHeight);
+        var menu = new ContextMenu
+        {
+            ItemsSource = ToMenuItems(PianoRollMenu.Build(vm, tick)),
+            Placement = PlacementMode.Pointer,
+        };
+        LastContextMenu = menu;
+        menu.Open(this);
+    }
+
+    /// <summary>メニューの形から画面のメニュー項目を作る。</summary>
+    internal static IReadOnlyList<Control> ToMenuItems(IEnumerable<PianoRollMenuItem> entries)
+    {
+        var items = new List<Control>();
+        foreach (PianoRollMenuItem entry in entries)
+        {
+            if (entry.IsSeparator)
+            {
+                items.Add(new Separator());
+                continue;
+            }
+
+            var item = new MenuItem { Header = entry.Header, IsEnabled = entry.IsEnabled, InputGesture = ToGesture(entry.Gesture) };
+            if (entry.Click is { } click)
+            {
+                item.Click += (_, _) => click();
+            }
+
+            if (entry.Children.Count > 0)
+            {
+                item.ItemsSource = ToMenuItems(entry.Children);
+            }
+
+            items.Add(item);
+        }
+
+        return items;
+    }
+
+    /// <summary>キーの表示（"Ctrl+D"、"Shift+↑" など）を Avalonia のキーの形にする。読めなければ null。</summary>
+    internal static KeyGesture? ToGesture(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        try
+        {
+            return KeyGesture.Parse(text.Replace("↑", "Up", StringComparison.Ordinal).Replace("↓", "Down", StringComparison.Ordinal));
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 
     /// <inheritdoc />
@@ -295,7 +393,7 @@ public sealed class PianoRollControl : Control
     {
         base.OnPointerCaptureLost(e);
 
-        // 位置が分からないので、最後に動かした位置のまま終える（ルーラーの Shift はループ範囲を決めない）
+        // 位置が分からないので、最後に動かした位置のまま終える（ルーラーの Shift はループ範囲を決めない）。メニューは開かない
         _shift = false;
         EndDrag(default);
     }
@@ -312,7 +410,8 @@ public sealed class PianoRollControl : Control
         PianoRollViewModel roll = vm.PianoRoll;
         Point p = e.GetPosition(this);
         bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-        WheelAction action = ClassifyWheel(KeyMapping.IsCtrl(e.KeyModifiers, Os), shift, e.Delta.X, e.Delta.Y);
+        bool alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+        WheelAction action = ClassifyWheel(KeyMapping.IsCtrl(e.KeyModifiers, Os), alt, shift, e.Delta.X, e.Delta.Y);
         double amount = WheelAmount(action, shift, e.Delta.X, e.Delta.Y);
         switch (action)
         {
@@ -324,6 +423,9 @@ public sealed class PianoRollControl : Control
                 break;
             case WheelAction.ScrollNotes:
                 roll.TopNote += amount > 0 ? 3 : -3;
+                break;
+            case WheelAction.ZoomNotes:
+                roll.ZoomNotesAt(amount > 0 ? 1.2 : 1 / 1.2, Math.Max(0, p.Y - RulerHeight));
                 break;
             default:
                 return;
@@ -562,13 +664,17 @@ public sealed class PianoRollControl : Control
         ViewChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private void EndDrag(Point p)
+    /// <summary>ドラッグを終える。右ボタンを動かさずに離したときは true（メニューを開く）。</summary>
+    private bool EndDrag(Point p)
     {
         if (_vm is not { } vm || _dragArea == RollArea.None)
         {
             _dragArea = RollArea.None;
-            return;
+            _rightClick.Cancel();
+            return false;
         }
+
+        bool showMenu = false;
 
         PianoRollViewModel roll = vm.PianoRoll;
         switch (_dragArea)
@@ -582,6 +688,7 @@ public sealed class PianoRollControl : Control
                 _keyNote = -1;
                 break;
             case RollArea.Notes:
+                showMenu = _rightClick.Release() == RightClickResult.ShowMenu;
                 roll.MouseUp();
                 if (_toolBeforeRightDrag is { } tool)
                 {
@@ -597,6 +704,7 @@ public sealed class PianoRollControl : Control
 
         _dragArea = RollArea.None;
         InvalidateVisual();
+        return showMenu;
     }
 
     private void UpdateCursor(PianoRollViewModel roll, Point p)

@@ -53,7 +53,7 @@ public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizer
         {
             // 出力デバイスがなくても画面は使えるようにする
             context.Logger.Error("サンプラーの音を出力へつなげませんでした", ex);
-            context.Status.Report("サンプラーの音を出力へつなげませんでした");
+            context.Status.ReportError("サンプラーの音を出力へつなげませんでした");
         }
     }
 

@@ -5,8 +5,8 @@ using MusicSoftware.Core.Logging;
 namespace MusicSoftware.Audio.Tests;
 
 /// <summary>
-/// 複数の MIDI 機器を束ね、抜き差しを見張る <see cref="MidiInputHub"/> の試験（詳細設計書 2.25、Issue #175）。
-/// 複合条件の MCC 表は docs/tests/共通基盤_テスト仕様書.md 3.30。
+/// 複数の MIDI 機器を束ね、抜き差しを見張る <see cref="MidiInputHub"/> の試験（詳細設計書 2.27、Issue #175）。
+/// 複合条件の MCC 表は docs/tests/共通基盤_テスト仕様書.md 3.33。
 /// </summary>
 public class MidiInputHubTests
 {

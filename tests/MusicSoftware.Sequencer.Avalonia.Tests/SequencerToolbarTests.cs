@@ -51,7 +51,7 @@ public sealed class SequencerToolbarTests
         w.Render();
 
         Assert.Equal(
-            new object?[] { vm.CutCommand, vm.CopyCommand, vm.PasteCommand, vm.SelectAllCommand, vm.DeleteCommand, vm.QuantizeCommand },
+            new object?[] { vm.CutCommand, vm.CopyCommand, vm.DuplicateCommand, vm.PasteCommand, vm.SelectAllCommand, vm.DeleteCommand, vm.QuantizeCommand },
             OpenCommands(view.FindControl<Button>("EditMenuButton")!, w));
     });
 

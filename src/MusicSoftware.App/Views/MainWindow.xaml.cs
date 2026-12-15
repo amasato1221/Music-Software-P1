@@ -90,6 +90,7 @@ public partial class MainWindow : Window
         shell.WelcomeRequested += (_, _) => new WelcomeWindow(shell) { Owner = this }.ShowDialog();
         shell.TourRequested += (_, _) => _ = RunTourAsync();
         shell.WhatsNewTourRequested += (_, _) => _ = RunTourAsync(shell.LatestWhatsNewTourSteps);
+        shell.StatusHistoryRequested += (_, _) => new StatusHistoryWindow(shell.StatusHistory) { Owner = this }.ShowDialog();
         shell.ExitRequested += (_, _) => Close();
         shell.PropertyChanged += (_, e) =>
         {
@@ -108,7 +109,7 @@ public partial class MainWindow : Window
         _statusTimer.Tick += (_, _) => _shell.ClearExpiredStatus();
         _statusTimer.Start();
 
-        // MIDI の信号が来たら丸を光らせ、しばらく来なければ消す（詳細設計書 2.25）
+        // MIDI の信号が来たら丸を光らせ、しばらく来なければ消す（詳細設計書 2.27）
         _midiLampTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(MidiActivityLamp.LitMilliseconds) };
         _midiLampTimer.Tick += (_, _) =>
         {

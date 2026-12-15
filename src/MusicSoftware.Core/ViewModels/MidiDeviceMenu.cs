@@ -8,7 +8,7 @@ namespace MusicSoftware.Core.ViewModels;
 public sealed record MidiDeviceMenuItem(string? Name, string Text, bool IsSelected, bool IsEnabled);
 
 /// <summary>
-/// ステータスバー・設定画面で MIDI 入力の機器を選ぶための一覧を作り、状態の表示文を決める（詳細設計書 2.25、Issue #175）。
+/// ステータスバー・設定画面で MIDI 入力の機器を選ぶための一覧を作り、状態の表示文を決める（詳細設計書 2.27、Issue #175）。
 /// 設定の MidiInputDevice が null なら「すべての機器」を、名前ならその機器だけを使う。
 /// </summary>
 public static class MidiDeviceMenu

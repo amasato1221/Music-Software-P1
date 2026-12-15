@@ -141,7 +141,9 @@ public partial class App : Application
         catch (Exception ex)
         {
             _logger.Error("出力デバイスを開けませんでした", ex);
-            bridge.Report("出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください");
+            bridge.ReportError(
+                "出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください",
+                action: new StatusAction("設定を開く", () => bridge.Shell?.OpenSettingsCommand.Execute(null)));
         }
 
         _audioInput = platform.AudioInput;

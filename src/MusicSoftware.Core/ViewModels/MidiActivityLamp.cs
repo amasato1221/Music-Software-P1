@@ -1,7 +1,7 @@
 namespace MusicSoftware.Core.ViewModels;
 
 /// <summary>
-/// ステータスバーの「MIDI の信号が来たら光る印」へ知らせる回数を間引く（詳細設計書 2.25）。
+/// ステータスバーの「MIDI の信号が来たら光る印」へ知らせる回数を間引く（詳細設計書 2.27）。
 /// MIDI のスレッドから <see cref="Pulse"/> を何回呼んでも、UI へ知らせるのは <see cref="NotifyIntervalMs"/> に1回だけにする。
 /// 画面は知らせを受けたら印を光らせ、<see cref="LitMilliseconds"/> の間知らせがなければ消す。
 /// </summary>

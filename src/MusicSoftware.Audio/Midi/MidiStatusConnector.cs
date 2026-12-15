@@ -4,7 +4,7 @@ using MusicSoftware.Core.ViewModels;
 namespace MusicSoftware.Audio.Midi;
 
 /// <summary>
-/// MIDI 入力とステータスバー（<see cref="ShellViewModel"/>）をつなぐ（詳細設計書 2.25、Issue #175）。
+/// MIDI 入力とステータスバー（<see cref="ShellViewModel"/>）をつなぐ（詳細設計書 2.27、Issue #175）。
 /// つないだ・外れたの表示、信号が来たときの印、抜き差しの見張りの開始をまとめる。WPF 版・Mac 版で共通に使う。
 /// </summary>
 public static class MidiStatusConnector

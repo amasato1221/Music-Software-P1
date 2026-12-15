@@ -7,8 +7,8 @@ using MusicSoftware.Core.ViewModels;
 namespace MusicSoftware.Core.Tests;
 
 /// <summary>
-/// ステータスバーの MIDI 表示・機器の一覧・信号の印（詳細設計書 2.25、Issue #175）の試験。
-/// 複合条件の MCC 表は docs/tests/共通基盤_テスト仕様書.md 3.30。
+/// ステータスバーの MIDI 表示・機器の一覧・信号の印（詳細設計書 2.27、Issue #175）の試験。
+/// 複合条件の MCC 表は docs/tests/共通基盤_テスト仕様書.md 3.33。
 /// </summary>
 public class MidiDeviceMenuTests
 {

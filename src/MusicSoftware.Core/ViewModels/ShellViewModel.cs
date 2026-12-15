@@ -19,9 +19,6 @@ namespace MusicSoftware.Core.ViewModels;
 /// </summary>
 public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, IModeNavigator
 {
-    /// <summary>ステータスメッセージを表示しておく時間</summary>
-    public static readonly TimeSpan StatusDuration = TimeSpan.FromSeconds(5);
-
     private readonly ISettingsStore _settings;
     private readonly UpdateCoordinator _updater;
     private readonly IUiDispatcher _dispatcher;
@@ -30,8 +27,6 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
     private AppSettings _appSettings = new();
     private IReadOnlyList<WhatsNewTourItem> _pendingWhatsNewTour = Array.Empty<WhatsNewTourItem>();
     private int _selectedIndex = -1;
-    private string _statusMessage = string.Empty;
-    private DateTimeOffset _statusExpiry;
     private string _outputDeviceName = string.Empty;
     private readonly MidiActivityLamp _midiLamp = new();
     private IReadOnlyList<string> _midiDevices = Array.Empty<string>();
@@ -118,6 +113,7 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
         ShowSoundingModeCommand = new RelayCommand(() => ShowSoundingMode(), () => HasSoundingMode);
         RefreshSounding();
         InitializeFileCommands();
+        InitializeStatusCommands();
     }
 
     /// <summary>パネル（素材ブラウザなど）を表示して前に出す要求。引数はモードID。</summary>
@@ -377,13 +373,6 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
     /// <inheritdoc />
     public string CurrentModeId => SelectedMode.Id;
 
-    /// <summary>ステータスバーのメッセージ</summary>
-    public string StatusMessage
-    {
-        get => _statusMessage;
-        private set => SetProperty(ref _statusMessage, value);
-    }
-
     /// <summary>出力デバイス名（ステータスバー表示用）</summary>
     public string OutputDeviceName
     {
@@ -519,22 +508,6 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
                 SelectedIndex = i;
                 return;
             }
-        }
-    }
-
-    /// <inheritdoc />
-    public void Report(string message)
-    {
-        StatusMessage = message ?? string.Empty;
-        _statusExpiry = _time.GetUtcNow() + StatusDuration;
-    }
-
-    /// <summary>一定間隔（画面のタイマー）で呼び、表示時間を過ぎたメッセージを消す。</summary>
-    public void ClearExpiredStatus()
-    {
-        if (StatusMessage.Length > 0 && _time.GetUtcNow() >= _statusExpiry)
-        {
-            StatusMessage = string.Empty;
         }
     }
 

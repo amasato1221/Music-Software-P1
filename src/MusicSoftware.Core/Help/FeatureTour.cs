@@ -111,6 +111,9 @@ public static class TourTargets
     /// <summary>シーケンサーの「チャンネルラック」</summary>
     public const string SequencerChannelRack = "sequencer.channelRack";
 
+    /// <summary>シーケンサー：アレンジ画面への切り替え（Issue #160）</summary>
+    public const string SequencerArrange = "sequencer.arrange";
+
     /// <summary>シーケンサーの「ファイル ▾」（音声に書き出し…を含むまとめボタン）</summary>
     public const string SequencerExport = "sequencer.export";
 
@@ -119,6 +122,9 @@ public static class TourTargets
 
     /// <summary>録音のエフェクトチェーン</summary>
     public const string RecorderEffects = "recorder.effects";
+
+    /// <summary>録音のレベルメーター（L・R の帯と数字、入力の判定）</summary>
+    public const string RecorderMeter = "recorder.meter";
 
     /// <summary>サンプラーのパッド</summary>
     public const string SamplerPads = "sampler.pads";

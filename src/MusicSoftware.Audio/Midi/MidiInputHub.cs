@@ -4,7 +4,7 @@ using MusicSoftware.Core.Logging;
 namespace MusicSoftware.Audio.Midi;
 
 /// <summary>
-/// 複数の MIDI 入力デバイスを束ねる受け口（詳細設計書 2.25、Issue #175）。
+/// 複数の MIDI 入力デバイスを束ねる受け口（詳細設計書 2.27、Issue #175）。
 /// OS ごとの「1台だけ開ける」部品をデバイスごとに作り、届いたメッセージを1つにまとめて渡す。
 /// <see cref="StartWatching"/> で一定間隔ごとにデバイスの一覧を確かめ、つないだデバイスを開き、外れたデバイスを閉じる。
 /// </summary>

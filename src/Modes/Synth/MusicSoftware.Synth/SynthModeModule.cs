@@ -7,6 +7,7 @@ using MusicSoftware.Core.Modes;
 using MusicSoftware.Synth.Engine;
 using MusicSoftware.Synth.Presets;
 using MusicSoftware.Synth.ViewModels;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Synth;
 
@@ -58,7 +59,7 @@ public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFa
         {
             // 出力デバイスがなくても画面は使えるようにする
             context.Logger.Error("シンセの音を出力へつなげませんでした", ex);
-            context.Status.Report("シンセの音を出力へつなげませんでした");
+            context.Status.ReportError("シンセの音を出力へつなげませんでした");
         }
     }
 

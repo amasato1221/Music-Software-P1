@@ -64,6 +64,18 @@ public class PianoRollLayoutTests
     public void ホイールの操作を決める(bool ctrl, bool shift, double dx, double dy, WheelAction expected) =>
         Assert.Equal(expected, PianoRollLayout.ClassifyWheel(ctrl, shift, dx, dy));
 
+    // Alt（Mac は Option）つき（Issue #167）。判定 !ctrl ∧ alt ∧ 縦≠0 の複数条件網羅と、Ctrl が先に効くこと
+    [Theory]
+    [InlineData(false, true, false, 0, 1, WheelAction.ZoomNotes)]    // T T T → 縦の拡大
+    [InlineData(false, true, true, 0, -1, WheelAction.ZoomNotes)]    // Shift より Alt が先
+    [InlineData(true, true, false, 0, 1, WheelAction.Zoom)]          // Ctrl が先（!ctrl が F）
+    [InlineData(false, true, false, 2, 0, WheelAction.ScrollTime)]   // 縦が 0 → Alt なしと同じ（横スワイプ）
+    [InlineData(false, true, false, 0, 0, WheelAction.None)]         // 縦が 0・横も 0
+    [InlineData(false, false, false, 0, 1, WheelAction.ScrollNotes)] // Alt なし
+    [InlineData(true, false, false, 0, 1, WheelAction.Zoom)]
+    public void ホイールの操作を決める_Altつき(bool ctrl, bool alt, bool shift, double dx, double dy, WheelAction expected) =>
+        Assert.Equal(expected, PianoRollLayout.ClassifyWheel(ctrl, alt, shift, dx, dy));
+
     [Theory]
     [InlineData(WheelAction.ScrollTime, true, 0.5, 1, 120)] // Shift ∧ 縦≠0 → 縦
     [InlineData(WheelAction.ScrollTime, true, 0.5, 0, 60)] // Shift ∧ 縦＝0 → 横

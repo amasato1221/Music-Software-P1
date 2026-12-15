@@ -159,7 +159,7 @@ public partial class App : Application
         var context = new ModeContext
         {
             Dispatcher = dispatcher,
-            Dialogs = new WpfDialogService(() => mainWindow),
+            Dialogs = new WpfDialogService(() => mainWindow, _logger),
             Settings = settings,
             Logger = _logger,
             Status = bridge,

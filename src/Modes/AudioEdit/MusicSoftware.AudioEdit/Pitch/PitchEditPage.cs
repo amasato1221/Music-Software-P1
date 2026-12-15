@@ -4,6 +4,7 @@ using MusicSoftware.Audio.Music;
 using MusicSoftware.AudioEdit.Audio;
 using MusicSoftware.AudioEdit.Pages;
 using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.AudioEdit.Pitch;
 
@@ -269,7 +270,7 @@ public sealed class PitchEditPage : ObservableObject, IAudioEditPage
             if (version == _version)
             {
                 IsAnalyzing = false;
-                StatusText = $"音程を調べられませんでした：{ex.Message}";
+                StatusText = FailureExplainer.Short("音程を調べられませんでした", ex);
             }
 
             return;

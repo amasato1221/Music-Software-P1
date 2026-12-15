@@ -950,7 +950,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _context.Logger.Warn($"再生できませんでした: {track.Path}", ex);
-            _context.Status.ReportError($"再生できませんでした（{track.Title}）：{ex.Message}");
+            _context.Status.ReportError(FailureExplainer.Short($"再生できませんでした（{track.Title}）", ex), FailureExplainer.TechnicalDetail(ex));
             CloseCurrent();
             return;
         }
@@ -1110,7 +1110,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _context.Dialogs.ShowError("フォルダの曲を追加", $"フォルダを読み込めませんでした。\n{ex.Message}");
+            _context.Logger.Warn("フォルダを読み込めませんでした", ex);
+            _context.Dialogs.ShowError("フォルダの曲を追加", "フォルダを読み込めませんでした。", ex);
         }
     }
 
@@ -1133,7 +1134,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _context.Dialogs.ShowError("プレイリストを開く", $"プレイリストを読み込めませんでした。\n{ex.Message}");
+            _context.Logger.Warn("プレイリストを読み込めませんでした", ex);
+            _context.Dialogs.ShowError("プレイリストを開く", "プレイリストを読み込めませんでした。", ex);
             return false;
         }
 
@@ -1170,7 +1172,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _context.Dialogs.ShowError("プレイリストを保存", $"保存できませんでした。\n{ex.Message}");
+            _context.Logger.Warn("プレイリストを保存できませんでした", ex);
+            _context.Dialogs.ShowError("プレイリストを保存", "保存できませんでした。", ex);
         }
     }
 

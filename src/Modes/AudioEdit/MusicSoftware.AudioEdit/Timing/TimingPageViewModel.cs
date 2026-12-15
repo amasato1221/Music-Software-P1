@@ -449,7 +449,7 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
         }
         catch (Exception ex)
         {
-            _status.Report($"タイミングの解析に失敗しました：{ex.Message}");
+            _status.ReportError(FailureExplainer.Short("タイミングを解析できませんでした", ex), FailureExplainer.TechnicalDetail(ex));
         }
         finally
         {

@@ -244,7 +244,7 @@ public sealed class FakeEngine : IPlaybackEngine
         if (FailingPaths.Contains(path))
         {
             LoadedPath = null;
-            throw new InvalidOperationException("壊れたファイル");
+            throw new InvalidOperationException("broken file");
         }
 
         LoadedPath = path;

@@ -114,7 +114,7 @@ public partial class App : Application
             Settings = settings,
             Platform = PlatformFactory.Create(_logger),
             Dispatcher = AvaloniaUiDispatcher.UIThread,
-            Dialogs = new AvaloniaDialogService(() => mainWindow),
+            Dialogs = new AvaloniaDialogService(() => mainWindow, _logger),
             Problems = _crashReporter,
             // 更新して再起動するときは終了処理を通らないので、先に実行中の印を消す（失敗したら書き直す）
             CreateUpdateClient = channel => new CleanExitUpdateClient(new VelopackUpdateClient(_logger, channel), runMarker.EndCleanly, runMarker.Resume),

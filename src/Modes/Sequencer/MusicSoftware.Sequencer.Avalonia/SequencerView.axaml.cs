@@ -256,7 +256,7 @@ public partial class SequencerView : UserControl
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            dialogs.ShowError(Title, $"PDF に書き出せませんでした。\n\n{ex.Message}");
+            dialogs.ShowError(Title, "PDF に書き出せませんでした。", ex);
             return false;
         }
 

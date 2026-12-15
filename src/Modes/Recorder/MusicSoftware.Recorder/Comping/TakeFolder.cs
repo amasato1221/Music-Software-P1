@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using MusicSoftware.Recorder.Platform;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Recorder.Comping;
 
@@ -124,7 +125,7 @@ public sealed class TakeFolderStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            throw new TakeFolderException($"テイクフォルダを読み込めませんでした。\n{ex.Message}");
+            throw new TakeFolderException(FailureExplainer.Compose("テイクフォルダを読み込めませんでした。", ex));
         }
 
         if (info is null || info.SampleRate <= 0 || info.Channels is < 1 or > 2 || info.LoopFrames <= 0 || info.Takes.Count == 0)

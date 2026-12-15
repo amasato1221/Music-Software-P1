@@ -603,7 +603,7 @@ public sealed class AudioEditViewModel : ObservableObject
         catch (Exception ex)
         {
             _logger.Error(errorMessage, ex);
-            _dialogs.ShowError("オーディオ編集", $"{errorMessage}。\n{ex.Message}");
+            _dialogs.ShowError("オーディオ編集", $"{errorMessage}。", ex);
             return null;
         }
         finally

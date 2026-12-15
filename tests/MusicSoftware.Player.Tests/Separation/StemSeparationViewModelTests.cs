@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Separation;
 using MusicSoftware.Player.Separation;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Player.Tests.Separation;
 
@@ -241,14 +242,15 @@ public class StemSeparationViewModelTests
     public async Task 分離に失敗したら知らせる()
     {
         var f = Ready();
-        f.OpenDecoderThrows = new FileNotFoundException("曲がありません");
+        f.OpenDecoderThrows = new FileNotFoundException("Could not find the song");
         using var vm = f.CreateViewModel();
         vm.SetSource(SeparationFixture.Song);
 
         await vm.SeparateAsync();
 
         Assert.Equal("分離できませんでした。", vm.StatusText);
-        Assert.Contains("曲がありません", f.Dialogs.Errors.Single());
+        Assert.Contains("原因：ファイルまたはフォルダが見つかりません。", f.Dialogs.Errors.Single());
+        Assert.DoesNotContain("Could not find the song", f.Dialogs.Errors.Single());   // 元の文はログと詳しい内容だけ
         Assert.False(vm.IsBusy);
     }
 
@@ -591,7 +593,7 @@ public class StemSeparationViewModelTests
         await vm.ExportMixAsync();
 
         Assert.Equal("書き出せませんでした。", vm.StatusText);
-        Assert.Contains("書けません", f.Dialogs.Errors.Single());
+        Assert.StartsWith("書き出せませんでした。\n\n原因：", f.Dialogs.Errors.Single());
     }
 
     [Fact]

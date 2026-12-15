@@ -37,6 +37,8 @@ public static class WhatsNewTour
             "トラックを 32 本まで使えます（「縮小」で 1 行表示）。音声トラックは行の ⏺ で録音待ちにして伴奏を聴きながら録れ、クリップは端のドラッグで縮める・Ctrl+T で分割・フェード・音量の変更ができます。")),
         new WhatsNewTourItem("0.14.0.manual", "0.14.0", new TourStep(null, TourTargets.Help, "ヘルプ：説明書（PDF）",
             "「ヘルプ → 説明書（PDF）」で画面の写真付きの説明書を開けます。この案内は「ヘルプ → この版の新機能ツアー」でいつでも見直せます。")),
+        new WhatsNewTourItem("0.15.0.licenses", "0.15.0", new TourStep(null, TourTargets.Help, "ヘルプ：ライセンス一覧",
+            "「ヘルプ → バージョン情報」の「ライセンス一覧…」で、同梱しているライブラリ・音源・フォント・AI モデル・外部ツールの名前とライセンスをすべて確認できます。")),
         new WhatsNewTourItem("0.15.0.synthUnisonEffects", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthSections, "シンセサイザー：ユニゾンとエフェクト",
             "音作りの欄に「ユニゾン」（同じ音を重ねて厚くする・左右に広げる）と「エフェクト」（コーラス・ディレイ・リバーブ）が加わりました。欄が入りきらないときは ◀ ▶ で切り替えます。設定はプリセットに保存され、シーケンサーで同じ音色を使ったときも同じように鳴ります。")),
     };

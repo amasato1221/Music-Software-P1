@@ -78,3 +78,46 @@ public class MixerMathTests
     [InlineData(5.0, "R100")]
     public void FormatPan(double pan, string text) => Assert.Equal(text, MixerMath.FormatPan(pan));
 }
+
+/// <summary>MixerMath.TryParseDb（音量の数値入力、Issue #189）のテスト。docs/tests/シーケンサー_テスト仕様書.md 3.24。</summary>
+public class MixerMathParseDbTests
+{
+    [Theory]
+    [InlineData("-6", -6.0)]
+    [InlineData(" -6.5 dB ", -6.5)]
+    [InlineData("－６．５ｄＢ", -6.5)]     // 全角
+    [InlineData("−12", -12.0)]             // 記号のマイナス（U+2212）
+    [InlineData("0", 0.0)]
+    [InlineData("3", 0.0)]                 // 0 dB より上は 0
+    [InlineData("-59.9", -59.9)]
+    public void 読める(string text, double expected)
+    {
+        Assert.True(MixerMath.TryParseDb(text, out double db));
+        Assert.Equal(expected, db, 6);
+    }
+
+    [Theory]
+    [InlineData("-60")]                    // 下限ちょうどは無音（境界）
+    [InlineData("-100")]
+    [InlineData("-∞")]
+    [InlineData("∞")]
+    [InlineData("-INF")]
+    public void 無音は負の無限大(string text)
+    {
+        Assert.True(MixerMath.TryParseDb(text, out double db));
+        Assert.Equal(double.NegativeInfinity, db);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("abc")]
+    [InlineData("1e999")]                  // 無限大になる数は読まない
+    [InlineData("NaN")]
+    public void 読めない(string? text)
+    {
+        Assert.False(MixerMath.TryParseDb(text, out double db));
+        Assert.Equal(0, db);
+    }
+}

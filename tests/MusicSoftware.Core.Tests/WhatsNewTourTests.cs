@@ -205,6 +205,15 @@ public class WhatsNewTourTests
         Assert.Equal(ModeIds.Recorder, item.Step.ModeId);
         Assert.Equal(TourTargets.RecorderMeter, item.Step.TargetId);
     }
+
+    [Fact]
+    public void 定義_0_15_0にミキサーと負荷がある()
+    {
+        WhatsNewTourItem mixer = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.mixerMeters");
+        Assert.Equal((ModeIds.Sequencer, TourTargets.SequencerMixer), (mixer.Step.ModeId, mixer.Step.TargetId));
+        WhatsNewTourItem load = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.audioLoad");
+        Assert.Equal(((string?)null, TourTargets.StatusBar), (load.Step.ModeId, load.Step.TargetId));
+    }
 }
 
 /// <summary>シェルでの新機能ツアー（見た記録・ヘルプのメニュー）のテスト。</summary>

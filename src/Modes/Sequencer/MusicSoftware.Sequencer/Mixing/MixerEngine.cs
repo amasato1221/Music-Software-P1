@@ -7,7 +7,9 @@ namespace MusicSoftware.Sequencer.Mixing;
 /// <param name="Channels">トラックと同じ順</param>
 /// <param name="Buses">バスと同じ順</param>
 /// <param name="Master">マスター</param>
-public sealed record MixerMeters(float[] Channels, float[] Buses, float Master);
+/// <param name="Seconds">前回読んでから処理した音の長さ（秒。ピーク保持の時間に使う）</param>
+/// <param name="MasterLufs">マスターの直近 3 秒のラウドネス（LUFS。まだ測れていなければ -∞）</param>
+public sealed record MixerMeters(float[] Channels, float[] Buses, float Master, double Seconds = 0, double MasterLufs = double.NegativeInfinity);
 
 /// <summary>
 /// ミキサーの音の処理（ステレオ・インターリーブ）。トラックごとに
@@ -27,6 +29,8 @@ public sealed class MixerEngine
     private float[] _channelPeaks = Array.Empty<float>();
     private float[] _busPeaks = Array.Empty<float>();
     private float _masterPeak;
+    private long _framesSinceTake;
+    private readonly ShortTermLoudness _loudness;
 
     /// <summary>作成する。</summary>
     /// <param name="sampleRate">サンプリング周波数</param>
@@ -38,6 +42,7 @@ public sealed class MixerEngine
         _sampleRate = sampleRate;
         _createEffect = createEffect ?? (id => EffectFactory.TryCreate(id));
         _vst3Host = vst3Host ?? UnsupportedVst3Host.Instance;
+        _loudness = new ShortTermLoudness(Math.Max(8000, sampleRate));
     }
 
     /// <summary>現在の設定</summary>
@@ -159,6 +164,8 @@ public sealed class MixerEngine
         }
 
         _masterPeak = Math.Max(_masterPeak, peak);
+        _framesSinceTake += length / 2;
+        _loudness.Add(output[..length]);
     }
 
     /// <summary>
@@ -186,10 +193,11 @@ public sealed class MixerEngine
     /// <summary>前回読んでからのピークを返し、0 に戻す。</summary>
     public MixerMeters TakeMeters()
     {
-        var meters = new MixerMeters((float[])_channelPeaks.Clone(), (float[])_busPeaks.Clone(), _masterPeak);
+        var meters = new MixerMeters((float[])_channelPeaks.Clone(), (float[])_busPeaks.Clone(), _masterPeak, (double)_framesSinceTake / _sampleRate, _loudness.Lufs);
         Array.Clear(_channelPeaks);
         Array.Clear(_busPeaks);
         _masterPeak = 0;
+        _framesSinceTake = 0;
         return meters;
     }
 

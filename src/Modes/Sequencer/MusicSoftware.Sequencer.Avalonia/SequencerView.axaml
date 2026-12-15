@@ -141,7 +141,7 @@
                       ToolTip.Tip="ピアノロールの欄を、楽譜（五線譜）・TAB譜で表示する" />
             <RadioButton Content="チャンネルラック" sc:CoachMark.Id="sequencer.channelRack" IsChecked="{Binding IsStepView}" GroupName="View" Classes="segment"
                          ToolTip.Tip="チャンネルラックを大きく表示する。ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
-            <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" Classes="segment" Margin="0,2,6,2"
+            <RadioButton Content="ミキサー" sc:CoachMark.Id="sequencer.mixer" IsChecked="{Binding IsMixerView}" GroupName="View" Classes="segment" Margin="0,2,6,2"
                          ToolTip.Tip="全トラックの音量・パン・エフェクト・送り・グループをまとめて調整する" />
             <CheckBox Content="下にラック" IsChecked="{Binding ShowRackBelowRoll}" VerticalAlignment="Center" Margin="0,0,6,0"
                       ToolTip.Tip="ピアノロールの下にチャンネルラック（ドラムなどの行）を並べて表示する" />

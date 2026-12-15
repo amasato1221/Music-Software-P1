@@ -102,7 +102,15 @@ public partial class MainWindow : Window
 
         // ステータスメッセージを一定時間で消すためのタイマー
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _statusTimer.Tick += (_, _) => _shell.ClearExpiredStatus();
+        _statusTimer.Tick += (_, _) =>
+        {
+            _shell.ClearExpiredStatus();
+            if (_services.AudioOutput.Load is { } meter)
+            {
+                MusicSoftware.Audio.Mixing.AudioLoadReading reading = meter.Take();
+                _shell.UpdateAudioLoad(reading.Load, reading.Dropouts);
+            }
+        };
         _statusTimer.Start();
 
         FeedbackMenuItem.Visibility = services.Feedback is null ? Visibility.Collapsed : Visibility.Visible;
@@ -785,6 +793,9 @@ public partial class MainWindow : Window
             _ = _shell.CheckForUpdateAsync(manual: false);
         }
     }
+
+    /// <summary>「バッファを大きく…」：案内を消して設定を開く（Issue #189）。</summary>
+    private void OnBufferAdviceClick(object sender, RoutedEventArgs e) => _shell.OpenBufferSettings();
 
     private void OnOutputDeviceClick(object sender, RoutedEventArgs e)
     {

@@ -111,6 +111,9 @@ public static class TourTargets
     /// <summary>シーケンサーの「チャンネルラック」</summary>
     public const string SequencerChannelRack = "sequencer.channelRack";
 
+    /// <summary>シーケンサーの「ミキサー」の切り替え</summary>
+    public const string SequencerMixer = "sequencer.mixer";
+
     /// <summary>シーケンサーの「ファイル ▾」（音声に書き出し…を含むまとめボタン）</summary>
     public const string SequencerExport = "sequencer.export";
 

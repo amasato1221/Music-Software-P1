@@ -26,6 +26,58 @@ public partial class MixerView : UserControl
 
     private MixerViewModel? ViewModel => DataContext as MixerViewModel;
 
+    /// <summary>音量の数値をダブルクリック：数値の入力を始める。</summary>
+    private void OnVolumeDoubleTapped(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: MixerStripViewModel strip })
+        {
+            strip.BeginEditVolumeCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>入力欄が出たら、文字を全部選んでキーを受けられるようにする。</summary>
+    private void OnVolumeInputPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == IsVisibleProperty && sender is TextBox { IsVisible: true } box)
+        {
+            global::Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                box.Focus();
+                box.SelectAll();
+            });
+        }
+    }
+
+    /// <summary>Enter で決める、Esc で取り消す。</summary>
+    private void OnVolumeInputKeyDown(object? sender, global::Avalonia.Input.KeyEventArgs e)
+    {
+        if (sender is not TextBox { DataContext: MixerStripViewModel strip })
+        {
+            return;
+        }
+
+        if (e.Key == global::Avalonia.Input.Key.Enter)
+        {
+            strip.CommitVolumeCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (e.Key == global::Avalonia.Input.Key.Escape)
+        {
+            strip.CancelEditVolumeCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>入力欄から出たら、入力した数値で決める（読めない数値なら取り消す）。</summary>
+    private void OnVolumeInputLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox { DataContext: MixerStripViewModel strip } && !strip.CommitVolumeInput())
+        {
+            strip.IsEditingVolume = false;
+        }
+    }
+
     /// <summary>幅に入る帯の数（1以上）。横スクロールの代わりにページで切り替える。</summary>
     public static int StripsPerPage(double width) => Math.Max(1, (int)(width / StripOuterWidth));
 

@@ -120,7 +120,7 @@
                         </TextBlock>
                     </Button>
                 </StatusBarItem>
-                <!-- お知らせ（詳細設計書 2.25）。情報は5秒で消え、注意・失敗は色と記号を変えて × で閉じるまで残す。
+                <!-- お知らせ（詳細設計書 2.26）。情報は5秒で消え、注意・失敗は色と記号を変えて × で閉じるまで残す。
                      文を押すとお知らせの履歴を開く。履歴をまだ開いていない注意・失敗の件数を「⚠ 2」で出す -->
                 <StatusBarItem x:Name="StatusNoticeItem">
                     <DockPanel LastChildFill="True">

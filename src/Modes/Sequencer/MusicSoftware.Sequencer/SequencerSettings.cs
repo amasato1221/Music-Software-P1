@@ -45,6 +45,15 @@ public sealed class SequencerSettings
     /// <summary>トラックごと（ステム）に書き出すか</summary>
     public bool ExportStems { get; set; }
 
+    /// <summary>書き出すファイルの周波数（44100 / 48000。Issue #179）</summary>
+    public int ExportSampleRate { get; set; } = 48000;
+
+    /// <summary>書き出しの最後に残す余韻（秒。Issue #179）</summary>
+    public double ExportTailSeconds { get; set; } = 2;
+
+    /// <summary>書き出すファイルに書き込む作者名（Issue #179。曲名は毎回ファイル名から）</summary>
+    public string ExportArtist { get; set; } = string.Empty;
+
     /// <summary>マスタリング補助をかけるか</summary>
     public bool MasteringEnabled { get; set; }
 

@@ -3,7 +3,7 @@ using MusicSoftware.Core.Services;
 namespace MusicSoftware.Core.Tests;
 
 /// <summary>
-/// お知らせ（StatusNotice・StatusHistory・IStatusReporter の既定の実装と書き方の補助）のテスト（詳細設計書 2.25）。
+/// お知らせ（StatusNotice・StatusHistory・IStatusReporter の既定の実装と書き方の補助）のテスト（詳細設計書 2.26）。
 /// 判定「残すか（種類が情報でない）」「詳しい内容が空か」「件数が上限を超えるか」の真・偽をそれぞれ確かめる。
 /// </summary>
 public class StatusNoticeTests

@@ -7,7 +7,7 @@ using MusicSoftware.Shared.Avalonia.Theme;
 
 namespace MusicSoftware.App.Avalonia.Tests;
 
-/// <summary>ステータスバーのお知らせ（種類の色・×・ボタン・見ていない件数）とお知らせの履歴の窓（Mac 版、詳細設計書 2.25）。</summary>
+/// <summary>ステータスバーのお知らせ（種類の色・×・ボタン・見ていない件数）とお知らせの履歴の窓（Mac 版、詳細設計書 2.26）。</summary>
 public class StatusNoticeUiTests
 {
     [Fact]

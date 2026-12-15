@@ -131,6 +131,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         _selectedGrid = Quantizer.Grids[Math.Clamp(_settings.GridIndex, 0, Quantizer.Grids.Count - 1)];
         PianoRoll.GridTicks = _selectedGrid.Ticks;
         Score = new ScoreViewModel(Document, PianoRoll) { IsNoteAllowed = IsNoteAllowed };
+        Arrange = new ArrangeViewModel(Document);
         Score.PreviewRequested += (_, e) => PreviewNote(e);
         Score.StatusMessage += (_, message) => _context.Status.Report(message);
         Document.Changed += (_, _) => OnDocumentChanged();
@@ -151,12 +152,14 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         UndoCommand = new RelayCommand(() => Undo(), () => Document.History.CanUndo);
         RedoCommand = new RelayCommand(() => Redo(), () => Document.History.CanRedo);
         CutCommand = new RelayCommand(() => PianoRoll.Cut());
+        DuplicateCommand = new RelayCommand(() => PianoRoll.Duplicate());
         CopyCommand = new RelayCommand(() => PianoRoll.Copy());
         PasteCommand = new RelayCommand(() => PianoRoll.Paste(PositionTick));
         DeleteCommand = new RelayCommand(() => DeleteSelection());
         SelectAllCommand = new RelayCommand(PianoRoll.SelectAll);
         QuantizeCommand = new RelayCommand(() => PianoRoll.Quantize());
-        ToggleFullScreenCommand = new RelayCommand(() => ToggleFullScreen(), () => IsFullScreen || !IsMixerView);
+        ToggleFullScreenCommand = new RelayCommand(() => ToggleFullScreen(), () => IsFullScreen || CanUseFullScreen);
+        FitArrangeCommand = new RelayCommand(Arrange.FitToWidth);
         ExitFullScreenCommand = new RelayCommand(ExitFullScreen);
         ToggleAssistPanelCommand = new RelayCommand(() => IsAssistPanelOpen = !IsAssistPanelOpen);
         PlayCommand = new RelayCommand(TogglePlay);
@@ -270,6 +273,12 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>ピアノロール</summary>
     public PianoRollViewModel PianoRoll { get; }
 
+    /// <summary>アレンジ画面（全トラックを時間軸に並べた表示。Issue #160）</summary>
+    public ArrangeViewModel Arrange { get; }
+
+    /// <summary>アレンジ画面で、曲全体が幅に収まるように表示する</summary>
+    public RelayCommand FitArrangeCommand { get; }
+
     /// <summary>オートメーション（選択中のトラックのレーン）</summary>
     public AutomationViewModel Automation { get; }
 
@@ -285,7 +294,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>マスタリングの試聴（ミキサー画面の上の行に出す）</summary>
     public MasteringPreviewViewModel MasteringPreview { get; }
 
-    /// <summary>表示中の画面（ピアノロール・ステップ入力・ミキサー）</summary>
+    /// <summary>表示中の画面（ピアノロール・ステップ入力・ミキサー・アレンジ）</summary>
     public SequencerViewKind View
     {
         get => _view;
@@ -296,9 +305,10 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsPianoRollView));
                 OnPropertyChanged(nameof(IsStepView));
                 OnPropertyChanged(nameof(IsMixerView));
+                OnPropertyChanged(nameof(IsArrangeView));
 
-                // ミキサーは全画面の対象外のため、ミキサーへ切り替えたら全画面を終える
-                if (value == SequencerViewKind.Mixer)
+                // ミキサーとアレンジは全画面の対象外のため、切り替えたら全画面を終える
+                if (!CanUseFullScreen)
                 {
                     ExitFullScreen();
                 }
@@ -337,6 +347,35 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     {
         get => _view == SequencerViewKind.Mixer;
         set => SetView(SequencerViewKind.Mixer, value);
+    }
+
+    /// <summary>アレンジ画面を表示しているか。false を入れるとアレンジのときだけピアノロールに戻す</summary>
+    public bool IsArrangeView
+    {
+        get => _view == SequencerViewKind.Arrange;
+        set => SetView(SequencerViewKind.Arrange, value);
+    }
+
+    /// <summary>今の表示で全画面にできるか（ピアノロールとチャンネルラックだけ。ミキサーとアレンジは対象外）</summary>
+    public bool CanUseFullScreen => _view is SequencerViewKind.PianoRoll or SequencerViewKind.Steps;
+
+    /// <summary>
+    /// アレンジ画面の帯をダブルクリックした：そのトラックを選んでピアノロールを開き、帯の始まりが左端に来るようにする。
+    /// トラックの番号が範囲外なら何もせず false。
+    /// </summary>
+    /// <param name="trackIndex">トラックの番号（0 始まり）</param>
+    /// <param name="tick">左端に出す位置（帯の始まり）</param>
+    public bool OpenInPianoRoll(int trackIndex, long tick)
+    {
+        if (trackIndex < 0 || trackIndex >= Document.Project.Tracks.Count)
+        {
+            return false;
+        }
+
+        Document.SelectedTrackIndex = trackIndex;
+        View = SequencerViewKind.PianoRoll;
+        PianoRoll.ScrollTick = Math.Max(0, tick);
+        return true;
     }
 
     /// <summary>ミキサーのメーターを更新する（画面のタイマーから呼ぶ。ミキサー表示中でなければ何もしない）。</summary>
@@ -934,6 +973,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>切り取り</summary>
     public RelayCommand CutCommand { get; }
 
+    /// <summary>選んだ音をすぐ後ろへ複製（Ctrl+D、Issue #167）</summary>
+    public RelayCommand DuplicateCommand { get; }
+
     /// <summary>コピー</summary>
     public RelayCommand CopyCommand { get; }
 
@@ -1011,7 +1053,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             return true;
         }
 
-        if (IsMixerView)
+        if (!CanUseFullScreen)
         {
             return false;
         }
@@ -1329,7 +1371,12 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        var dialog = new ExportDialogViewModel(_settings, Mp3Encoder.IsAvailable, AudioExporter.StemTracks(Document.Project).Count);
+        var dialog = new ExportDialogViewModel(
+            _settings,
+            Mp3Encoder.IsAvailable,
+            AudioExporter.StemTracks(Document.Project).Count,
+            // 曲名の初期値は曲のファイル名（まだ保存していない曲は空にして「無題」を書き込まない）
+            ExportSongInfo.From(Document.Project, Document.FilePath is null ? string.Empty : Path.GetFileNameWithoutExtension(Document.FilePath)));
         if (!ExportDialogHandler(dialog) || !dialog.CanExport)
         {
             return false;
@@ -1368,7 +1415,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
             MixExportResult result = await Task.Run(() => exporter.ExportMix(copy, target, options, progress, cts.Token)).ConfigureAwait(true);
             ExportProgress = 1;
-            LastExportReport = BuildReport(result);
+            LastExportReport = BuildReport(result, options.Tags is not null);
             _context.Status.Report($"書き出しました：{Path.GetFileName(target)}");
             if (_context.Dialogs.Confirm(DialogTitle, $"書き出しが終わりました。\n\n{LastExportReport}\n\nプレイヤーで開きますか？"))
             {
@@ -1400,19 +1447,22 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     public string LastExportReport { get; private set; } = string.Empty;
 
     /// <summary>書き出しの結果を文にする。</summary>
-    internal static string BuildReport(MixExportResult result)
+    /// <param name="result">書き出しの結果</param>
+    /// <param name="tagsRequested">曲の情報を書き込むよう頼んだか（書き込めなかったときに知らせる）</param>
+    internal static string BuildReport(MixExportResult result, bool tagsRequested = false)
     {
         string before = Describe(result.Before);
+        string tagNote = tagsRequested && !result.TagsWritten ? "\n曲名・作者名は書き込めませんでした（音は書き出せています）。" : string.Empty;
         if (result.Plan is null || result.After is null)
         {
-            return $"音量：{before}";
+            return $"音量：{before}{tagNote}";
         }
 
         MasteringPlan plan = result.Plan;
         return $"マスタリング補助：{before} → {Describe(result.After)}\n"
             + $"低域 {Signed(plan.LowShelfDb)}dB、高域 {Signed(plan.HighShelfDb)}dB、"
             + $"コンプ 最大 {result.CompReductionDb:0.0}dB、音量 {Signed(result.MakeupGainDb)}dB、"
-            + $"リミッター 最大 {result.LimiterReductionDb:0.0}dB";
+            + $"リミッター 最大 {result.LimiterReductionDb:0.0}dB{tagNote}";
     }
 
     private static string Describe(AudioAnalysis analysis) =>
@@ -2319,6 +2369,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             case "A":
                 PianoRoll.SelectAll();
                 return true;
+            case "D":
+                PianoRoll.Duplicate();
+                return true;
             case "T" when IsAudioTrackSelected:
                 SplitClipAtPosition();
                 return true;
@@ -2349,6 +2402,20 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 return true;
             case "Q":
                 PianoRoll.Quantize();
+                return true;
+
+            // ツールの切り替え（鍵盤に使う文字キーと重ならない数字キー、Issue #167）
+            case "D1":
+                Tool = EditTool.Select;
+                return true;
+            case "D2":
+                Tool = EditTool.Pencil;
+                return true;
+            case "D3":
+                Tool = EditTool.Eraser;
+                return true;
+            case "D4":
+                Tool = EditTool.Chord;
                 return true;
             case "Up":
                 PianoRoll.Transpose(key.Shift ? 12 : 1);
@@ -2859,4 +2926,7 @@ public enum SequencerViewKind
 
     /// <summary>ミキサー</summary>
     Mixer,
+
+    /// <summary>アレンジ（全トラックを時間軸に並べる。Issue #160）</summary>
+    Arrange,
 }

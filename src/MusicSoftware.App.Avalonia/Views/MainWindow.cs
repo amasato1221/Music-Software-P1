@@ -987,7 +987,7 @@ public sealed class MainWindow : Window
         SoundingPanel.Children.Add(SoundingModeButton);
         SoundingPanel.Children.Add(StopAllSoundButton);
 
-        // お知らせ（詳細設計書 2.25）。情報は5秒で消え、注意・失敗は色と記号を変えて × で閉じるまで残す。
+        // お知らせ（詳細設計書 2.26）。情報は5秒で消え、注意・失敗は色と記号を変えて × で閉じるまで残す。
         // 文を押すとお知らせの履歴を開く。履歴をまだ開いていない注意・失敗の件数を「⚠ 2」で出す
         StatusIconText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
         StatusText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };

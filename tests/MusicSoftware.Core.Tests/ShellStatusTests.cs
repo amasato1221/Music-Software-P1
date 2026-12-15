@@ -6,7 +6,7 @@ using MusicSoftware.Core.ViewModels;
 namespace MusicSoftware.Core.Tests;
 
 /// <summary>
-/// シェルのお知らせ（種類・残し方・見ていない件数・履歴・ボタン、詳細設計書 2.25）のテスト。
+/// シェルのお知らせ（種類・残し方・見ていない件数・履歴・ボタン、詳細設計書 2.26）のテスト。
 /// 判定「空の文か」「残す種類か」「見ていない件数に数えたものを閉じるか」「失敗か注意か」「詳しい内容があるか」の真・偽を確かめる。
 /// </summary>
 public class ShellStatusTests

@@ -5,7 +5,7 @@
         xmlns:cs="clr-namespace:MusicSoftware.Core.Services;assembly=MusicSoftware.Core"
         Title="お知らせの履歴" Width="620" Height="460" MinWidth="380" MinHeight="260"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-    <!-- W-16 お知らせの履歴（詳細設計書 2.25）。ステータスバーに出たお知らせを新しい順に直近50件。横スクロールは使わない（文は折り返す） -->
+    <!-- W-16 お知らせの履歴（詳細設計書 2.26）。ステータスバーに出たお知らせを新しい順に直近50件。横スクロールは使わない（文は折り返す） -->
     <DockPanel Margin="16">
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
             <Button x:Name="ClearButton" DockPanel.Dock="Left" Content="履歴を消す" MinWidth="80" Click="OnClear" />

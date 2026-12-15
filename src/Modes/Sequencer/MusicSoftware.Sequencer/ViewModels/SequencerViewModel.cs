@@ -1138,7 +1138,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             return AddAudioTrackFiles(set.Audio) > 0;
         }
 
-        _context.Status.Report(Core.FileOpen.DroppedFileSet.UnsupportedMessage(set));
+        _context.Status.ReportWarning(Core.FileOpen.DroppedFileSet.UnsupportedMessage(set));
         return false;
     }
 
@@ -1589,7 +1589,8 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
 
         string message = DescribeAudioTrackAdd(added, skipped, problems);
-        _context.Status.Report(message);
+        _context.Status.Report(new StatusNotice(
+            message, skipped > 0 || problems.Count > 0 ? StatusKind.Warning : StatusKind.Info, StatusNotice.ListDetail(problems)));
         return new AudioTrackAddResult(added, skipped, message);
     }
 
@@ -1674,7 +1675,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 : problems.Count > 0
                     ? problems[0]
                     : "シーケンサーが受け取れる種類のトラックがありません。";
-            _context.Status.Report(reason);
+            _context.Status.ReportWarning(reason, StatusNotice.ListDetail(problems));
             return new Core.Services.TrackImportResult(0, request.Tracks.Count, reason);
         }
 
@@ -1716,7 +1717,8 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
 
         string text = message.ToString();
-        _context.Status.Report(text);
+        bool partly = overLimit + unsupported + problems.Count > 0;
+        _context.Status.Report(new StatusNotice(text, partly ? StatusKind.Warning : StatusKind.Info, StatusNotice.ListDetail(problems)));
         return new Core.Services.TrackImportResult(tracks.Count, overLimit + unsupported + problems.Count, text);
     }
 
@@ -1812,7 +1814,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         Vst3PluginReference? plugin = ResolveInstrumentPlugin(model, preset);
         if (plugin is null && IsVst3Label(preset))
         {
-            _context.Status.Report($"「{preset}」が見つからないため、既定の音色にしました。");
+            _context.Status.ReportWarning($"「{preset}」が見つからないため、既定の音色にしました。");
             preset = null;
         }
 
@@ -1903,7 +1905,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
         if (failed.Count > 0)
         {
-            _context.Status.Report("WAV ファイルとして読めませんでした：" + string.Join("、", failed));
+            _context.Status.ReportError("WAV ファイルとして読めませんでした：" + string.Join("、", failed), StatusNotice.ListDetail(failed));
         }
 
         return added;
@@ -2308,7 +2310,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             // 探せなくても内蔵の音色は選べるようにする
-            _context.Status.Report($"VST3 プラグインを探せませんでした：{ex.Message}");
+            _context.Status.ReportError($"VST3 プラグインを探せませんでした：{ex.Message}");
         }
 
         return _vst3Instruments.Keys.ToArray();
@@ -2324,7 +2326,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
         if (!instrument.EnsureLoaded())
         {
-            _context.Status.Report($"{track.Name}：{instrument.LastError}");
+            _context.Status.ReportError($"{track.Name}：{instrument.LastError}");
             return;
         }
 
@@ -2337,7 +2339,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            _context.Status.Report($"画面を開けませんでした：{ex.Message}");
+            _context.Status.ReportError($"画面を開けませんでした：{ex.Message}");
         }
     }
 
@@ -2732,7 +2734,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
         if (missing > 0)
         {
-            _context.Status.Report($"{missing} 個の音声クリップを読めません（{first}）。そのクリップは鳴りません。");
+            _context.Status.ReportWarning($"{missing} 個の音声クリップを読めません（{first}）。そのクリップは鳴りません。");
         }
 
         return missing;
@@ -2752,7 +2754,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 _synths[track] = created;
                 if (created is Vst3Instrument { LastError: { } error })
                 {
-                    _context.Status.Report($"{track.Name}：{error}");
+                    _context.Status.ReportWarning($"{track.Name}：{error}");
                 }
             }
         }

@@ -3,6 +3,7 @@ using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Player.Chords;
 using MusicSoftware.Player.Download;
@@ -573,7 +574,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     {
         ArgumentNullException.ThrowIfNull(paths);
         var tracks = new List<Track>();
-        int skipped = 0;
+        var skipped = new List<string>();
         foreach (string path in paths)
         {
             if (SupportedFormats.IsPlaylist(path))
@@ -586,13 +587,16 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             }
             else
             {
-                skipped++;
+                skipped.Add(path);
             }
         }
 
-        if (skipped > 0)
+        if (skipped.Count > 0)
         {
-            _context.Status.Report($"対応していない形式のファイルを {skipped} 件読み飛ばしました");
+            // 件数だけでなく、どのファイルかを履歴の詳しい内容で読めるようにする
+            _context.Status.ReportWarning(
+                $"対応していない形式のファイルを {skipped.Count} 件読み飛ばしました",
+                StatusNotice.ListDetail(skipped.Select(Path.GetFileName).OfType<string>()));
         }
 
         int first = Playlist.Add(tracks);
@@ -974,7 +978,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _context.Logger.Warn($"再生できませんでした: {track.Path}", ex);
-            _context.Status.Report($"再生できませんでした（{track.Title}）：{ex.Message}");
+            _context.Status.ReportError($"再生できませんでした（{track.Title}）：{ex.Message}");
             CloseCurrent();
             return;
         }
@@ -1207,7 +1211,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _context.Status.Report($"プレイリストを読み込めませんでした：{Path.GetFileName(path)}");
+            _context.Status.ReportError($"プレイリストを読み込めませんでした：{Path.GetFileName(path)}");
             return new List<Track>();
         }
     }
@@ -1218,12 +1222,12 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         string text = _deps.FileStore.ReadAllText(path);
         string directory = Path.GetDirectoryName(Path.GetFullPath(path))!;   // ファイルの絶対パスなので必ずフォルダがある
         var tracks = new List<Track>();
-        int missing = 0;
+        var missing = new List<string>();
         foreach (M3uEntry entry in M3uPlaylist.Parse(text, directory))
         {
             if (!_deps.FileExists(entry.Path))
             {
-                missing++;
+                missing.Add(entry.Path);
                 continue;
             }
 
@@ -1236,9 +1240,10 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             tracks.Add(track);
         }
 
-        if (missing > 0)
+        if (missing.Count > 0)
         {
-            _context.Status.Report($"見つからない曲を {missing} 件読み飛ばしました");
+            // 見つからなかった曲の場所（フルパス）を履歴の詳しい内容で読めるようにする
+            _context.Status.ReportWarning($"見つからない曲を {missing.Count} 件読み飛ばしました", StatusNotice.ListDetail(missing));
         }
 
         return tracks;

@@ -50,6 +50,8 @@ public static class WhatsNewTour
             "細い線がいちばん大きかった位置を 2 秒残します。右端が赤く点いたら音が割れています（押すと消えます）。録音中に割れた録音は一覧に「割れあり」と出ます。録音前は入力の大きさが「小さすぎ・ちょうどよい・大きすぎ」で分かります。")),
         new WhatsNewTourItem("0.15.0.sequencerArrange", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerArrange, "シーケンサー：アレンジ画面",
             "「アレンジ」で全トラックを 1 行ずつ時間軸に並べ、どのトラックが何小節目から鳴るかを一目で確かめられます。帯をダブルクリックするとそのトラックのピアノロールが開きます。Ctrl+ホイール（Mac は ⌘+ホイール）で拡大、「全体を表示」で曲全体に戻ります。")),
+        new WhatsNewTourItem("0.15.0.statusNotices", "0.15.0", new TourStep(null, TourTargets.StatusBar, "ステータスバー：お知らせの履歴",
+            "失敗は赤、注意は橙で出し、× で閉じるまで消えません。左の「⚠ 数字」はまだ見ていない注意・失敗の数です。お知らせを押すと、直近 50 件を時刻つきで読み返せます（「ヘルプ → お知らせの履歴」でも開けます）。")),
         new WhatsNewTourItem("0.15.0.stemsResults", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerStems, "パート分離：分離済みの曲から開き直す",
             "分離の窓に「分離済みの曲」の一覧が出て、選ぶだけで前に分けた曲を開けます。プレイリストでは分離済みの曲に「済」の印が付き、同じ曲をもう一度分離しようとすると、開くか分離し直すかを尋ねます。")),
     };

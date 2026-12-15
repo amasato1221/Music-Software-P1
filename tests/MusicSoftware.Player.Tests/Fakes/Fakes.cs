@@ -66,7 +66,20 @@ public sealed class RecordingLogger : IAppLogger
 public sealed class RecordingStatus : IStatusReporter
 {
     public List<string> Messages { get; } = new();
+
+    /// <summary>種類つきで届いたお知らせ（文は <see cref="Messages"/> にも入る）</summary>
+    public List<StatusNotice> Notices { get; } = new();
+
     public void Report(string message) => Messages.Add(message);
+
+    public void Report(StatusNotice notice)
+    {
+        Notices.Add(notice);
+        Messages.Add(notice.Message);
+    }
+
+    /// <summary>文が一致するお知らせ</summary>
+    public StatusNotice Notice(string message) => Notices.Single(n => n.Message == message);
 }
 
 public sealed class MemorySettingsStore : ISettingsStore

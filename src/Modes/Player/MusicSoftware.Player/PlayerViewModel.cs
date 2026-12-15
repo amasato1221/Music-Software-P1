@@ -136,7 +136,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
                 context,
                 deps.StemSeparation,
                 paths => AddFiles(paths, playNow: false),
-                PauseIfPlaying);
+                PauseIfPlaying,
+                deps.StemTrackConversion);
         }
 
         RestoreSettings();

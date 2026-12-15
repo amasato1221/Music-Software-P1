@@ -21,6 +21,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/MusicSoftware.Audio/MusicSoftware.Audio.csproj" />
+    <!-- 共有部品（パート分離）の依存の検査に使う（SharedComponentBoundaryTests） -->
+    <ProjectReference Include="../../src/MusicSoftware.Audio.Separation/MusicSoftware.Audio.Separation.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- テスト用の音声ファイル（複数のテストで共用） -->

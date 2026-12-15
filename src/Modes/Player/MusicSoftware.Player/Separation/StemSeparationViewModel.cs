@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Player.Models;
 
@@ -25,6 +26,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
 
     private readonly ModeContext _context;
     private readonly StemSeparationDependencies _deps;
+    private readonly (Transcription.StemTrackConverterRegistry Registry, Transcription.TranscriptionServices Services)? _trackConversion;
     private readonly Action<IReadOnlyList<string>> _addToPlaylist;
     private readonly Action _pauseMainPlayer;
     private readonly StemSeparationSettings _settings;
@@ -51,12 +53,19 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     /// <param name="deps">部品</param>
     /// <param name="addToPlaylist">書き出したファイルをプレイリストへ追加する処理</param>
     /// <param name="pauseMainPlayer">パートの再生を始めるときにプレイヤーの再生を止める処理</param>
-    public StemSeparationViewModel(ModeContext context, StemSeparationDependencies deps, Action<IReadOnlyList<string>> addToPlaylist, Action pauseMainPlayer)
+    /// <param name="trackConversion">分離したパートをトラックに変える部品（null ならトラックへの変換は使えない）</param>
+    public StemSeparationViewModel(
+        ModeContext context,
+        StemSeparationDependencies deps,
+        Action<IReadOnlyList<string>> addToPlaylist,
+        Action pauseMainPlayer,
+        (Transcription.StemTrackConverterRegistry Registry, Transcription.TranscriptionServices Services)? trackConversion = null)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _deps = deps ?? throw new ArgumentNullException(nameof(deps));
         _addToPlaylist = addToPlaylist ?? throw new ArgumentNullException(nameof(addToPlaylist));
         _pauseMainPlayer = pauseMainPlayer ?? throw new ArgumentNullException(nameof(pauseMainPlayer));
+        _trackConversion = trackConversion;
         _service = new StemSeparationService(deps);
         _downloaders = StemLayouts.All.ToDictionary(l => l, l => new StemModelDownloader(deps, StemLayouts.Spec(l)));
         _player = new StemMixPlayer(context.AudioOutput, deps.OpenDecoder);
@@ -481,7 +490,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>分離したパートをトラックに変換できるか（部品があり、パートを読み込んでいて、処理中でない）</summary>
-    public bool CanConvertToTracks => _deps.TrackConversion is not null && HasStems && !_isBusy;
+    public bool CanConvertToTracks => _trackConversion is not null && HasStems && !_isBusy;
 
     /// <summary>
     /// 分離したパートをトラックに変える画面の状態を作る。変換できないときは null。
@@ -493,7 +502,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        (Transcription.StemTrackConverterRegistry registry, Transcription.TranscriptionServices services) = _deps.TrackConversion!.Value;
+        (Transcription.StemTrackConverterRegistry registry, Transcription.TranscriptionServices services) = _trackConversion!.Value;
         return new Transcription.StemToTracksViewModel(_context, new Transcription.StemTrackConversionOptions
         {
             Stems = Stems.Select(s => (s.Kind, s.Path)).ToList(),

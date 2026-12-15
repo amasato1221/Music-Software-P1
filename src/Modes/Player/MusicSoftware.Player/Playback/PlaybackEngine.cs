@@ -142,7 +142,7 @@ public sealed class PlaybackEngine : IPlaybackEngine
         IAudioDecoder decoder = _openDecoder(path);
         try
         {
-            ISampleProvider source = decoder.WaveFormat.Channels > 2 ? new FirstTwoChannels(decoder) : decoder;
+            ISampleProvider source = decoder.WaveFormat.Channels > 2 ? new FirstTwoChannelsSampleProvider(decoder) : decoder;
             var speedPitch = new SpeedPitchSampleProvider(source) { Semitones = _semitones, Speed = _speed };
             var equalizer = new EqualizerSampleProvider(speedPitch) { Enabled = _equalizerEnabled };
             for (int band = 0; band < _gains.Length; band++)
@@ -282,42 +282,5 @@ public sealed class PlaybackEngine : IPlaybackEngine
         public WaveFormat WaveFormat => chain.WaveFormat;
 
         public int Read(Span<float> buffer) => owner.ReadFromChain(chain, decoder, buffer);
-    }
-
-    /// <summary>3チャンネル以上の音から最初の2チャンネル（左・右）だけを取り出す。</summary>
-    internal sealed class FirstTwoChannels : ISampleProvider
-    {
-        private readonly ISampleProvider _source;
-        private readonly int _channels;
-        private float[] _buffer = Array.Empty<float>();
-
-        public FirstTwoChannels(ISampleProvider source)
-        {
-            _source = source;
-            _channels = source.WaveFormat.Channels;
-            WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(source.WaveFormat.SampleRate, 2);
-        }
-
-        public WaveFormat WaveFormat { get; }
-
-        public int Read(Span<float> buffer)
-        {
-            int frames = buffer.Length / 2;
-            int needed = frames * _channels;
-            if (_buffer.Length < needed)
-            {
-                _buffer = new float[needed];
-            }
-
-            int read = _source.Read(_buffer.AsSpan(0, needed));
-            int readFrames = read / _channels;
-            for (int f = 0; f < readFrames; f++)
-            {
-                buffer[f * 2] = _buffer[f * _channels];
-                buffer[f * 2 + 1] = _buffer[f * _channels + 1];
-            }
-
-            return readFrames * 2;
-        }
     }
 }

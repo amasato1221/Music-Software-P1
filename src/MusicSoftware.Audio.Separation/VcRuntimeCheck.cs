@@ -1,4 +1,4 @@
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>
 /// AI の実行部品（ONNX Runtime）が使う Microsoft Visual C++ ランタイム（msvcp140.dll）の版を確かめる。

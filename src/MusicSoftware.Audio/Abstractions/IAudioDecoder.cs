@@ -1,9 +1,9 @@
 using NAudio.Wave;
 
-namespace MusicSoftware.Player.Playback;
+namespace MusicSoftware.Audio.Abstractions;
 
 /// <summary>
-/// 音楽ファイルを読み込んで float のサンプルにする部品（MediaFoundation などの実装は画面側のプロジェクトにある）。
+/// 音楽ファイルを読み込んで float のサンプルにする部品（MediaFoundation などの実装は画面側のプロジェクトにある。プレイヤーとパート分離で共用）。
 /// </summary>
 public interface IAudioDecoder : ISampleProvider, IDisposable
 {

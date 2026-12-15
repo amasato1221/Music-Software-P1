@@ -1,6 +1,6 @@
 using Microsoft.ML.OnnxRuntime;
 
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>
 /// ONNX Runtime のセッションを、試す装置の順に開いて持つ。GPU で開けない・計算に失敗したときは CPU に戻す

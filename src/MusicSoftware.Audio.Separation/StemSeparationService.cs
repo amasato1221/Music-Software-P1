@@ -1,8 +1,8 @@
 using System.Text;
-using MusicSoftware.Player.Playback;
+using MusicSoftware.Audio.Abstractions;
 using NAudio.Wave;
 
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>分離の結果（パートとファイルの組）。</summary>
 /// <param name="Folder">保存したフォルダ</param>

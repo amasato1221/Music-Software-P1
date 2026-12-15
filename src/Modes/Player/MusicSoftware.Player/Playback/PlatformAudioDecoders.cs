@@ -1,3 +1,4 @@
+using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Platform;
 using NAudio.Wave;
 

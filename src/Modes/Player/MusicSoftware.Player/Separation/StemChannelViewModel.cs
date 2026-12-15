@@ -1,3 +1,4 @@
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Core.ViewModels;
 
 namespace MusicSoftware.Player.Separation;

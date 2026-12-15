@@ -1,4 +1,4 @@
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>
 /// 使う AI モデル（HTDemucs を ONNX にしたもの）の情報。定数は 4パート版。6パート版は <see cref="Six"/>。

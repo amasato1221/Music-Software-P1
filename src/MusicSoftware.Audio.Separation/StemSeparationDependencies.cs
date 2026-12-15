@@ -1,10 +1,10 @@
-using MusicSoftware.Player.Playback;
-using MusicSoftware.Player.Separation.Transcription;
+using MusicSoftware.Audio.Abstractions;
 
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>
 /// パート分離が使う部品。画面側（Views）が本物を、テストが偽物を渡す。
+/// 分離したパートをトラックに変える部品は、P1 のプレイヤーだけが使うため StemSeparationViewModel の引数で渡す。
 /// </summary>
 public sealed class StemSeparationDependencies
 {
@@ -54,11 +54,6 @@ public sealed class StemSeparationDependencies
     /// AI を動かす前の確認。問題があればその説明を、なければ null を返す（Windows では Visual C++ ランタイムの版を確かめる。VcRuntimeCheck）。
     /// </summary>
     public Func<string?> CheckRuntime { get; init; } = () => null;
-
-    /// <summary>
-    /// 分離したパートをトラックに変える部品（変える方法の一覧と採譜の部品）。null ならトラックへの変換は使えない。
-    /// </summary>
-    public (StemTrackConverterRegistry Registry, TranscriptionServices Services)? TrackConversion { get; init; }
 
     /// <summary>時刻（経過時間・残り時間の表示用）</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;

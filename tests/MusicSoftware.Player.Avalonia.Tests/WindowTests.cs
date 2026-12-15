@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Player.Avalonia;
 using MusicSoftware.Player.Download;
 using MusicSoftware.Player.Separation;

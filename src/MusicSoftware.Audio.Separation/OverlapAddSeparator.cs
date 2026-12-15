@@ -1,4 +1,4 @@
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>ステレオの音の読み出し口（左右を別々の配列で受け取る）。</summary>
 public interface IStereoSource

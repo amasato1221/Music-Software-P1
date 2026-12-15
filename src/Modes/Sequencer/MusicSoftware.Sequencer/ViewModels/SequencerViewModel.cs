@@ -151,6 +151,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         UndoCommand = new RelayCommand(() => Undo(), () => Document.History.CanUndo);
         RedoCommand = new RelayCommand(() => Redo(), () => Document.History.CanRedo);
         CutCommand = new RelayCommand(() => PianoRoll.Cut());
+        DuplicateCommand = new RelayCommand(() => PianoRoll.Duplicate());
         CopyCommand = new RelayCommand(() => PianoRoll.Copy());
         PasteCommand = new RelayCommand(() => PianoRoll.Paste(PositionTick));
         DeleteCommand = new RelayCommand(() => DeleteSelection());
@@ -933,6 +934,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>切り取り</summary>
     public RelayCommand CutCommand { get; }
+
+    /// <summary>選んだ音をすぐ後ろへ複製（Ctrl+D、Issue #167）</summary>
+    public RelayCommand DuplicateCommand { get; }
 
     /// <summary>コピー</summary>
     public RelayCommand CopyCommand { get; }
@@ -2317,6 +2321,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             case "A":
                 PianoRoll.SelectAll();
                 return true;
+            case "D":
+                PianoRoll.Duplicate();
+                return true;
             case "T" when IsAudioTrackSelected:
                 SplitClipAtPosition();
                 return true;
@@ -2347,6 +2354,20 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 return true;
             case "Q":
                 PianoRoll.Quantize();
+                return true;
+
+            // ツールの切り替え（鍵盤に使う文字キーと重ならない数字キー、Issue #167）
+            case "D1":
+                Tool = EditTool.Select;
+                return true;
+            case "D2":
+                Tool = EditTool.Pencil;
+                return true;
+            case "D3":
+                Tool = EditTool.Eraser;
+                return true;
+            case "D4":
+                Tool = EditTool.Chord;
                 return true;
             case "Up":
                 PianoRoll.Transpose(key.Shift ? 12 : 1);

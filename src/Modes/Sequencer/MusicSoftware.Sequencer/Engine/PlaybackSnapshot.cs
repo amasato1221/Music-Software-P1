@@ -41,10 +41,17 @@ public sealed record PlaybackClip(long StartTick, AudioClipData Data)
     public double LengthSeconds => Math.Max(0, Math.Min(Envelope.LengthSeconds, Data.DurationSeconds - Envelope.OffsetSeconds));
 }
 
-/// <summary>再生用のオートメーション1本（作成後は変更しない）。</summary>
+/// <summary>再生用のオートメーション1本（作成後は点を変更しない）。</summary>
 /// <param name="ParameterId">パラメーターの ID</param>
 /// <param name="Points">位置の順に並んだ点（1つ以上）</param>
-public sealed record PlaybackLane(string ParameterId, AutomationPoint[] Points);
+public sealed record PlaybackLane(string ParameterId, AutomationPoint[] Points)
+{
+    /// <summary>楽器へ直接送るレーン（ペダル・ピッチベンド・モジュレーション、Issue #165）か</summary>
+    public bool IsMidi { get; } = MidiControllerLanes.IsMidiLane(ParameterId);
+
+    /// <summary>最後に楽器へ送った値（同じ値を何度も送らないため。まだ送っていなければ NaN。再生のスレッドだけが使う）</summary>
+    internal double LastSent { get; set; } = double.NaN;
+}
 
 /// <summary>再生で送るイベント（ノートオン／オフ）。</summary>
 /// <param name="Tick">位置</param>

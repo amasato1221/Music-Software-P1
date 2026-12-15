@@ -1293,7 +1293,14 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
             Document.Load(result.Project, null);
             string skipped = result.SkippedTracks > 0 ? $"（上限{SequencerProject.MaxTracks}を超えた {result.SkippedTracks} トラックは読み込んでいません）" : string.Empty;
-            _context.Status.Report($"MIDI を読み込みました：{Path.GetFileName(path)}{skipped}");
+            string dropped = result.DroppedKinds.Count > 0 ? $"（読み込まなかった情報：{string.Join("、", result.DroppedKinds)}）" : string.Empty;
+            _context.Status.Report($"MIDI を読み込みました：{Path.GetFileName(path)}{skipped}{dropped}");
+
+            // ペダル・ピッチベンドなどを読み込んだら、オートメーションの欄を開いて見えるようにする（Issue #165）
+            if (result.Project.Tracks.Any(t => t.Automation.Count > 0))
+            {
+                Automation.IsPanelVisible = true;
+            }
         });
     }
 
@@ -2008,18 +2015,58 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
         else if (IsRecording)
         {
-            IReadOnlyList<NoteEvent> notes = Recorder.Stop(Player.PositionTick);
+            MidiRecording recording = Recorder.Finish(Player.PositionTick);
             IsRecording = false;
             Player.StopAtEnd = true;
-            if (notes.Count > 0 && Document.SelectedNoteTrack is { } track)
+            if (Document.SelectedNoteTrack is { } track)
             {
-                Document.History.Execute(new AddNotesCommand(track, notes, "録音"));
-                _context.Status.Report($"{notes.Count} 個のノートを録音しました。");
+                AddRecording(track, recording);
             }
         }
 
         Player.Stop();
         RefreshPosition();
+    }
+
+    /// <summary>
+    /// 録音したノートと、ペダル・ピッチベンド・モジュレーションの動きをトラックに加える（1 つの操作「録音」として履歴に積む）。
+    /// 動きはオートメーションのレーンに、録り始めから止めた位置までの点を置き換えて書く。レーンがなければ作り、オートメーションの欄を開く。
+    /// </summary>
+    private void AddRecording(SequencerTrack track, MidiRecording recording)
+    {
+        if (recording.Notes.Count == 0 && recording.Controllers.Count == 0)
+        {
+            return;
+        }
+
+        using (Document.History.BeginGroup("録音"))
+        {
+            if (recording.Notes.Count > 0)
+            {
+                Document.History.Execute(new AddNotesCommand(track, recording.Notes, "録音"));
+            }
+
+            foreach ((string id, IReadOnlyList<AutomationPoint> points) in recording.Controllers)
+            {
+                if (track.Automation.FirstOrDefault(l => l.ParameterId == id) is { } lane)
+                {
+                    List<AutomationPoint> after = AutomationCurve.ReplaceRange(lane.Points, recording.StartTick, recording.EndTick, points);
+                    Document.History.Execute(new SetAutomationPointsCommand(lane, lane.Points, after, "録音"));
+                }
+                else
+                {
+                    Document.History.Execute(new AddAutomationLaneCommand(track, new AutomationLane(id) { Points = points.ToList() }));
+                }
+            }
+        }
+
+        if (recording.Controllers.Count > 0)
+        {
+            Automation.IsPanelVisible = true;
+        }
+
+        string pedal = recording.Controllers.Count > 0 ? "（ペダル・ピッチベンドなどの動きも記録）" : string.Empty;
+        _context.Status.Report($"{recording.Notes.Count} 個のノートを録音しました{pedal}。");
     }
 
     /// <summary>先頭（ループ中はループの始め）へ戻る。</summary>
@@ -2058,7 +2105,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
 
         MasteringPreview.OnPlaybackStarting();
-        Recorder.Start();
+        Recorder.Start(PositionTick);
         Player.StopAtEnd = false;
         Player.Start(PositionTick, CountInEnabled ? Clock.TicksPerBar : 0);
         IsRecording = true;
@@ -2142,9 +2189,13 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 break;
             case MidiMessageType.ControlChange:
                 SelectedSynth()?.SetControl(message.Data1, message.Data2 / 127f);
+
+                // 録音中ならペダル（CC64）・モジュレーション（CC1）も記録する（Issue #165）
+                Recorder.Control(message.Data1, message.Data2, Player.PositionTick);
                 break;
             case MidiMessageType.PitchBend:
-                SelectedSynth()?.SetPitchBend(message.Value14 / 8192f * 2f);
+                SelectedSynth()?.SetPitchBend(message.Value14 / 8192f * MidiControllerLanes.PitchBendRange);
+                Recorder.PitchBend(message.Value14, Player.PositionTick);
                 break;
         }
     }

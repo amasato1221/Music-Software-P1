@@ -1,5 +1,6 @@
 using System.Text;
 using MusicSoftware.Audio.SoundFonts;
+using MusicSoftware.Sequencer.Automation;
 using MusicSoftware.Sequencer.Drums;
 using MusicSoftware.Sequencer.Model;
 using NAudio.Midi;
@@ -10,7 +11,11 @@ namespace MusicSoftware.Sequencer.IO;
 /// <summary>MIDI ファイル読み込みの結果。</summary>
 /// <param name="Project">読み込んだプロジェクト</param>
 /// <param name="SkippedTracks">トラック数の上限（<see cref="SequencerProject.MaxTracks"/>）を超えたため読み込まなかったトラックの数</param>
-public sealed record MidiImportResult(SequencerProject Project, int SkippedTracks);
+public sealed record MidiImportResult(SequencerProject Project, int SkippedTracks)
+{
+    /// <summary>読み込まなかった情報の種類（「音色の切り替え（プログラムチェンジ）」など。なければ空。Issue #165）</summary>
+    public IReadOnlyList<string> DroppedKinds { get; init; } = Array.Empty<string>();
+}
 
 /// <summary>
 /// SequencerProject ⇔ 標準 MIDI ファイル（SMF）。
@@ -20,6 +25,18 @@ public static class MidiFileConverter
 {
     /// <summary>ドラムのチャンネル（1～16 の表記）</summary>
     public const int DrumChannel = 10;
+
+    /// <summary>読み込まなかった種類の名前：音色の切り替え</summary>
+    public const string DroppedProgramChange = "音色の切り替え（プログラムチェンジ）";
+
+    /// <summary>読み込まなかった種類の名前：アフタータッチ</summary>
+    public const string DroppedAftertouch = "鍵盤を押し込む強さ（アフタータッチ）";
+
+    /// <summary>読み込まなかった種類の名前：システムエクスクルーシブ</summary>
+    public const string DroppedSysex = "機器の設定（システムエクスクルーシブ）";
+
+    /// <summary>なめらかに変わる区間を書き出すときの間隔（tick。4分音符＝480 の 1/16）</summary>
+    internal const long ControllerStepTicks = 30;
 
     /// <summary>ドラム以外のトラックに順に割り当てるチャンネル</summary>
     internal static readonly int[] MelodicChannels = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 };
@@ -84,22 +101,58 @@ public static class MidiFileConverter
 
         // トラックとチャンネルの組ごとにまとめる（出てきた順）
         var groups = new List<SequencerTrack>();
+        var dropped = new SortedSet<string>(StringComparer.Ordinal);
+        var droppedControllers = new SortedSet<int>();
         for (int t = 0; t < file.Tracks; t++)
         {
             IList<MidiEvent> events = file.Events[t];
             TextEvent? nameEvent = events.OfType<TextEvent>().FirstOrDefault(e => e.MetaEventType == MetaEventType.SequenceTrackName);
             string? name = nameEvent is null ? null : DecodeText(nameEvent.Data);
             var byChannel = new Dictionary<int, SequencerTrack>();
+            var lanes = new Dictionary<(int Channel, string Id), List<AutomationPoint>>();
             foreach (MidiEvent ev in events)
             {
-                if (ev is NoteOnEvent on && on.CommandCode == MidiCommandCode.NoteOn && on.Velocity > 0)
+                switch (ev)
                 {
-                    SequencerTrack track = GetTrack(byChannel, groups, on.Channel, name, events);
-                    long start = Scale(on.AbsoluteTime);
-                    long length = on.OffEvent is null ? SequencerProject.Ppq : Scale(on.OffEvent.AbsoluteTime) - start;
-                    track.Notes.Add(new NoteEvent(start, Math.Max(1, length), on.NoteNumber, Math.Clamp(on.Velocity, 1, 127)));
+                    case NoteOnEvent on when on.CommandCode == MidiCommandCode.NoteOn && on.Velocity > 0:
+                        SequencerTrack track = GetTrack(byChannel, groups, on.Channel, name, events);
+                        long start = Scale(on.AbsoluteTime);
+                        long length = on.OffEvent is null ? SequencerProject.Ppq : Scale(on.OffEvent.AbsoluteTime) - start;
+                        track.Notes.Add(new NoteEvent(start, Math.Max(1, length), on.NoteNumber, Math.Clamp(on.Velocity, 1, 127)));
+                        break;
+                    case ControlChangeEvent cc:
+                        ImportControl(cc, Scale(cc.AbsoluteTime), lanes, droppedControllers);
+                        break;
+                    case PitchWheelChangeEvent pw:
+                        ControllerPoints.AddPoint(LanePoints(lanes, pw.Channel, MidiControllerLanes.PitchBend), Scale(pw.AbsoluteTime),
+                            MidiControllerLanes.FromPitchBend(pw.Pitch - 8192), MidiControllerLanes.PitchBendCenter);
+                        break;
+                    case PatchChangeEvent:
+                        dropped.Add(DroppedProgramChange);
+                        break;
+                    case ChannelAfterTouchEvent:
+                    case NAudio.Midi.NoteEvent { CommandCode: MidiCommandCode.KeyAfterTouch }:
+                        dropped.Add(DroppedAftertouch);
+                        break;
+                    case SysexEvent:
+                        dropped.Add(DroppedSysex);
+                        break;
                 }
             }
+
+            // ペダル・ピッチベンド・モジュレーションは、同じチャンネルの音があるトラックのレーンにする（音のないチャンネルの分は捨てる）
+            foreach (((int channel, string id), List<AutomationPoint> points) in lanes)
+            {
+                if (byChannel.TryGetValue(channel, out SequencerTrack? owner))
+                {
+                    owner.Automation.Add(new AutomationLane(id) { Points = points });
+                }
+            }
+        }
+
+        if (droppedControllers.Count > 0)
+        {
+            dropped.Add($"そのほかのコントロールチェンジ（CC {string.Join(", ", droppedControllers)}）");
         }
 
         int skipped = Math.Max(0, groups.Count - SequencerProject.MaxTracks);
@@ -109,7 +162,7 @@ public static class MidiFileConverter
             project.Tracks.Add(new SequencerTrack { Name = "トラック 1" });
         }
 
-        return new MidiImportResult(project, skipped);
+        return new MidiImportResult(project, skipped) { DroppedKinds = dropped.ToList() };
     }
 
     /// <summary>
@@ -156,6 +209,15 @@ public static class MidiFileConverter
                 collection.AddEvent(on.OffEvent!, index);
             }
 
+            // ペダル・ピッチベンド・モジュレーションのレーン（Issue #165）
+            foreach (AutomationLane lane in track.Automation.Where(l => MidiControllerLanes.IsMidiLane(l.ParameterId)))
+            {
+                foreach ((long tick, double value) in ControllerSamples(lane))
+                {
+                    collection.AddEvent(ToMidiEvent(lane.ParameterId, tick, channel, value), index);
+                }
+            }
+
             collection.AddEvent(new MetaEvent(MetaEventType.EndTrack, 0, end), index);
         }
 
@@ -181,6 +243,83 @@ public static class MidiFileConverter
     }
 
     private static int ToMidi(float value) => (int)Math.Round(Math.Clamp(value, 0f, 1f) * 127);
+
+    // CC64（ペダル）と CC1（モジュレーション）はレーンに、音量・パン以外のそのほかの番号は捨てた番号として覚える
+    private static void ImportControl(ControlChangeEvent cc, long tick, Dictionary<(int, string), List<AutomationPoint>> lanes, SortedSet<int> dropped)
+    {
+        int number = (int)cc.Controller;
+        switch (number)
+        {
+            case MidiControllerLanes.SustainController:
+                ControllerPoints.AddStep(LanePoints(lanes, cc.Channel, MidiControllerLanes.Sustain), tick, MidiControllerLanes.FromControl(number, cc.ControllerValue), 0);
+                break;
+            case MidiControllerLanes.ModulationController:
+                ControllerPoints.AddPoint(LanePoints(lanes, cc.Channel, MidiControllerLanes.Modulation), tick, MidiControllerLanes.FromControl(number, cc.ControllerValue), 0);
+                break;
+            case (int)MidiController.MainVolume:
+            case (int)MidiController.Pan:
+                break;
+            default:
+                dropped.Add(number);
+                break;
+        }
+    }
+
+    private static List<AutomationPoint> LanePoints(Dictionary<(int, string), List<AutomationPoint>> lanes, int channel, string id)
+    {
+        if (!lanes.TryGetValue((channel, id), out List<AutomationPoint>? points))
+        {
+            points = new List<AutomationPoint>();
+            lanes[(channel, id)] = points;
+        }
+
+        return points;
+    }
+
+    /// <summary>
+    /// レーンを書き出す位置と値の並びにする。点の位置ごとに書き、値が直線で変わる区間は <see cref="ControllerStepTicks"/> おきにも書く
+    /// （ペダルは段差だけなので点の位置だけ）。MIDI の値が前と同じになるところは書かない。
+    /// </summary>
+    internal static IEnumerable<(long Tick, double Value)> ControllerSamples(AutomationLane lane)
+    {
+        int? last = null;
+        IReadOnlyList<AutomationPoint> points = lane.Points;
+        for (int i = 0; i < points.Count; i++)
+        {
+            AutomationPoint p = points[i];
+            foreach ((long tick, double value) in Segment(lane.ParameterId, p, i + 1 < points.Count ? points[i + 1] : (AutomationPoint?)null))
+            {
+                int midi = lane.ParameterId == MidiControllerLanes.PitchBend ? MidiControllerLanes.ToPitchBend(value) : MidiControllerLanes.ToControl(lane.ParameterId, value);
+                if (midi != last)
+                {
+                    last = midi;
+                    yield return (tick, value);
+                }
+            }
+        }
+    }
+
+    // 点 a と、次の点 b までの途中（ペダルでなく、位置が離れていて値が変わるときだけ）
+    private static IEnumerable<(long Tick, double Value)> Segment(string id, AutomationPoint a, AutomationPoint? next)
+    {
+        yield return (a.Tick, a.Value);
+        if (id == MidiControllerLanes.Sustain || next is not { } b || b.Tick <= a.Tick || b.Value == a.Value)
+        {
+            yield break;
+        }
+
+        for (long tick = a.Tick + ControllerStepTicks; tick < b.Tick; tick += ControllerStepTicks)
+        {
+            yield return (tick, a.Value + ((b.Value - a.Value) * (tick - a.Tick) / (b.Tick - a.Tick)));
+        }
+    }
+
+    private static MidiEvent ToMidiEvent(string id, long tick, int channel, double value) => id switch
+    {
+        MidiControllerLanes.PitchBend => new PitchWheelChangeEvent(tick, channel, MidiControllerLanes.ToPitchBend(value) + 8192),
+        MidiControllerLanes.Sustain => new ControlChangeEvent(tick, channel, MidiController.Sustain, MidiControllerLanes.ToControl(id, value)),
+        _ => new ControlChangeEvent(tick, channel, MidiController.Modulation, MidiControllerLanes.ToControl(id, value)),
+    };
 
     private static SequencerTrack GetTrack(Dictionary<int, SequencerTrack> byChannel, List<SequencerTrack> groups, int channel, string? name, IList<MidiEvent> events)
     {

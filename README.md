@@ -64,4 +64,4 @@ URL からの取り込みとパート分離の注意書きは、アプリの「�
 - ビルド: `dotnet build MusicSoftware.slnx`
 - テスト: `dotnet test MusicSoftware.slnx`（Windows でしか動かないテストは CI で実行します）
 - 設計書・テスト仕様書の一覧は [docs/README.md](docs/README.md) にあります。新しい版の公開のしかたは [リリース手順](docs/リリース手順.md) を見てください。
-- 同梱しているライブラリ・音源・フォントのライセンスは、アプリの「ヘルプ → バージョン情報」で確認できます。
+- 同梱しているライブラリ・音源・フォント・AI モデル・外部ツールのライセンスは、アプリの「ヘルプ → バージョン情報 → ライセンス一覧…」（中身は [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)）で確認できます。

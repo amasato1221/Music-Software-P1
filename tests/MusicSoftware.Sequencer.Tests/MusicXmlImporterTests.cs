@@ -10,7 +10,7 @@ namespace MusicSoftware.Sequencer.Tests;
 
 /// <summary>
 /// MusicXmlImporter（MusicXML の読み込み）のテスト（U-MX-30〜）。
-/// 条件の組み合わせは docs/tests/シーケンサー_テスト仕様書.md 3.24 の MCC 表。
+/// 条件の組み合わせは docs/tests/シーケンサー_テスト仕様書.md 3.27 の MCC 表。
 /// </summary>
 public class MusicXmlImporterTests
 {

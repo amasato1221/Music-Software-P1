@@ -11,7 +11,7 @@ namespace MusicSoftware.Sequencer.Tests;
 
 /// <summary>
 /// シーケンサーの画面の MusicXML の読み込み・書き出しと、楽譜の PDF 書き出しのテスト（U-MX-60〜）。
-/// 条件の組み合わせは docs/tests/シーケンサー_テスト仕様書.md 3.24 の MCC 表。
+/// 条件の組み合わせは docs/tests/シーケンサー_テスト仕様書.md 3.27 の MCC 表。
 /// </summary>
 public sealed class MusicXmlViewModelTests : IDisposable
 {

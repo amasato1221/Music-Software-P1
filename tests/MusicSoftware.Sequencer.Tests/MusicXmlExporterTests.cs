@@ -7,7 +7,7 @@ namespace MusicSoftware.Sequencer.Tests;
 
 /// <summary>
 /// MusicXmlExporter（MusicXML の書き出し）のテスト（U-MX-10〜）。
-/// 条件の組み合わせは docs/tests/シーケンサー_テスト仕様書.md 3.24 の MCC 表。
+/// 条件の組み合わせは docs/tests/シーケンサー_テスト仕様書.md 3.27 の MCC 表。
 /// </summary>
 public class MusicXmlExporterTests
 {

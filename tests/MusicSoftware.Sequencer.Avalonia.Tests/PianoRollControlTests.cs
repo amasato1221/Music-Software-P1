@@ -1,4 +1,5 @@
 using Avalonia.Input;
+using Avalonia.Controls;
 using MusicSoftware.Core.Platform;
 using MusicSoftware.Sequencer.Avalonia.Controls;
 using MusicSoftware.Sequencer.Harmony;
@@ -182,9 +183,13 @@ public class PianoRollControlTests
             NoteEvent n = Assert.Single(vm.Document.SelectedTrack!.Notes);
             Assert.Equal(72, n.Note);
 
+            // 右ボタンは押しただけでは消さない。4 ピクセルより動かしたら、押した位置から消しゴムになる（Issue #167）
             w.Down(Tick480 + 5, Row72, MouseButton.Right);
+            Assert.Equal(EditTool.Pencil, vm.PianoRoll.Tool);
+            Assert.Single(vm.Document.SelectedTrack!.Notes);
+            w.Move(Tick480 + 10, Row72, RawInputModifiers.RightMouseButton);
             Assert.Equal(EditTool.Eraser, vm.PianoRoll.Tool);
-            w.Up(Tick480 + 5, Row72, MouseButton.Right);
+            w.Up(Tick480 + 10, Row72, MouseButton.Right);
             Assert.Empty(vm.Document.SelectedTrack!.Notes);
             Assert.Equal(EditTool.Pencil, vm.PianoRoll.Tool);
         }
@@ -216,6 +221,7 @@ public class PianoRollControlTests
         using (w)
         {
             w.Down(Tick480 + 2, Row72, MouseButton.Right);
+            w.Move(Tick480 + 12, Row72, RawInputModifiers.RightMouseButton);
             Assert.Equal(EditTool.Eraser, vm.PianoRoll.Tool);
 
             // 部品を外すとつかみが外れる（ウィンドウの切り替えなどと同じ）
@@ -341,5 +347,128 @@ public class PianoRollControlTests
             vm2.PianoRoll.Invalidate();
             Assert.Equal(1, changed);
         }
+    });
+    // ───── Issue #167：右クリックのメニュー・縦の拡大・拡大のボタン ─────
+
+    [Fact]
+    public void 右クリックで音を選んでメニューを開き音は消さない() => Ui.Run(() =>
+    {
+        var (vm, _) = CreateVm();
+        NoteEvent n = AddNote(vm, 72, 480, 480);
+        var (roll, w) = Show(vm);
+        using (w)
+        {
+            w.Down(Tick480 + 5, Row72, MouseButton.Right);
+            w.Move(Tick480 + 7, Row72, RawInputModifiers.RightMouseButton); // 4 ピクセル以内はドラッグにしない
+            w.Up(Tick480 + 7, Row72, MouseButton.Right);
+
+            Assert.Single(vm.Document.SelectedTrack!.Notes);
+            Assert.Equal(new[] { n }, vm.PianoRoll.Selection);
+            Assert.Equal(EditTool.Select, vm.PianoRoll.Tool);
+            ContextMenu menu = Assert.IsType<ContextMenu>(roll.LastContextMenu);
+            var items = Assert.IsAssignableFrom<IReadOnlyList<Control>>(menu.ItemsSource);
+            Assert.Equal("切り取り", Assert.IsType<MenuItem>(items[0]).Header);
+            Assert.IsType<Separator>(items[5]);
+            menu.Close();
+        }
+    });
+
+    [Fact]
+    public void 右ボタンをドラッグしたらメニューは開かない() => Ui.Run(() =>
+    {
+        var (vm, _) = CreateVm();
+        AddNote(vm, 72, 480, 480);
+        var (roll, w) = Show(vm);
+        using (w)
+        {
+            w.Down(Tick480 + 5, Row72, MouseButton.Right);
+            w.Move(Tick480 + 30, Row72, RawInputModifiers.RightMouseButton);
+            w.Up(Tick480 + 30, Row72, MouseButton.Right);
+            Assert.Empty(vm.Document.SelectedTrack!.Notes);
+            Assert.Null(roll.LastContextMenu);
+        }
+    });
+
+    [Fact]
+    public void Altホイールで縦を拡大縮小する() => Ui.Run(() =>
+    {
+        var (vm, _) = CreateVm();
+        var (_, w) = Show(vm);
+        using (w)
+        {
+            PianoRollViewModel roll = vm.PianoRoll;
+            w.Wheel(200, 100, 0, 1, RawInputModifiers.Alt);
+            Assert.True(roll.NoteHeight > 12);
+            w.Wheel(200, 100, 0, -1, RawInputModifiers.Alt);
+            Assert.Equal(12, roll.NoteHeight, 6);
+        }
+    });
+
+    [Fact]
+    public void 拡大縮小と全体を表示のボタンの処理() => Ui.Run(() =>
+    {
+        var (vm, _) = CreateVm();
+        AddNote(vm, 60, 0, 1920);
+        var (roll, w) = Show(vm);
+        using (w)
+        {
+            PianoRollViewModel r = vm.PianoRoll;
+            double ppt = r.PixelsPerTick;
+            roll.ZoomIn();
+            Assert.Equal(ppt * 1.25, r.PixelsPerTick, 6);
+            roll.ZoomOut();
+            Assert.Equal(ppt, r.PixelsPerTick, 6);
+            roll.ShowAll();
+            Assert.True(r.TickToX(1920) <= roll.NotesWidth);
+            Assert.Equal(62, r.TopNote);
+        }
+    });
+
+    [Fact]
+    public void ViewModelがなければボタンの処理は何もしない() => Ui.Run(() =>
+    {
+        var roll = new PianoRollControl();
+        roll.ZoomIn();
+        roll.ZoomOut();
+        roll.ShowAll();
+        roll.OpenContextMenu(new global::Avalonia.Point(100, 100));
+        Assert.Null(roll.LastContextMenu);
+    });
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("Ctrl+D", "Ctrl+D")]
+    [InlineData("Shift+↑", "Shift+Up")]
+    [InlineData("Shift+↓", "Shift+Down")]
+    [InlineData("Delete", "Delete")]
+    [InlineData("Ctrl+Ctrl+", null)] // 読めない
+    public void メニューのキーの表示をAvaloniaの形にする(string? text, string? expected)
+    {
+        KeyGesture? g = PianoRollControl.ToGesture(text);
+        Assert.Equal(expected is null ? null : KeyGesture.Parse(expected), g);
+    }
+
+    [Fact]
+    public void メニューの形から項目を作る_子_区切り_選べない_押したとき() => Ui.Run(() =>
+    {
+        int clicked = 0;
+        var child = new PianoRollMenuItem("子", null, () => clicked++, Array.Empty<PianoRollMenuItem>());
+        var entries = new[]
+        {
+            new PianoRollMenuItem("親", null, null, new[] { child }),
+            PianoRollMenuItem.Separator,
+            new PianoRollMenuItem("だめ", "Q", () => clicked += 10, Array.Empty<PianoRollMenuItem>(), IsEnabled: false),
+        };
+        IReadOnlyList<Control> items = PianoRollControl.ToMenuItems(entries);
+        var parent = Assert.IsType<MenuItem>(items[0]);
+        Assert.IsType<Separator>(items[1]);
+        var disabled = Assert.IsType<MenuItem>(items[2]);
+        Assert.False(disabled.IsEnabled);
+        Assert.Equal(KeyGesture.Parse("Q"), disabled.InputGesture);
+        var childItem = Assert.IsType<MenuItem>(Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<Control>>(parent.ItemsSource)!));
+        childItem.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        Assert.Equal(1, clicked);
+        Assert.Null(parent.InputGesture);
     });
 }

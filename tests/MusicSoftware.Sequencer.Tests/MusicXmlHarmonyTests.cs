@@ -5,7 +5,7 @@ namespace MusicSoftware.Sequencer.Tests;
 
 /// <summary>
 /// MusicXmlHarmony（コード名と &lt;harmony&gt; の変換）のテスト（U-MX-01〜）。
-/// 条件の組み合わせは docs/tests/シーケンサー_テスト仕様書.md 3.24 の MCC 表。
+/// 条件の組み合わせは docs/tests/シーケンサー_テスト仕様書.md 3.27 の MCC 表。
 /// </summary>
 public class MusicXmlHarmonyTests
 {

@@ -171,7 +171,7 @@ public class ShellViewModelTests
         _time.Advance(TimeSpan.FromSeconds(10));
         shell.ClearExpiredStatus();
         Assert.Equal(string.Empty, shell.StatusMessage);
-        shell.Report(null!);
+        shell.Report((string)null!);
         Assert.Equal(string.Empty, shell.StatusMessage);
     }
 

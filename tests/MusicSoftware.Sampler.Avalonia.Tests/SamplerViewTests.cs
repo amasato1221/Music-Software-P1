@@ -370,4 +370,131 @@ public sealed class SamplerViewTests : IDisposable
         Assert.False(view.KeyboardStyleRadio.IsChecked);
         Assert.True(view.PadStyleRadio.IsChecked);
     });
+
+    // ===== Issue #188：パッドの入れ替え・コピー、パッドごとの調整（SP-A24〜SP-A28） =====
+
+    [Fact]
+    public void SPA24_操作_パン_音程_微調整_逆再生_組の変更がViewModelへ入る() => Ui.Run(() =>
+    {
+        SamplerViewModel vm = CreateWithSample();
+        var view = new SamplerView(vm);
+        using var w = new TestWindow(view);
+        view.PanSlider.Value = -0.5;
+        view.TuneSlider.Value = 5;
+        view.FineTuneSlider.Value = -20;
+        view.ReverseCheck.IsChecked = true;
+        view.ChokeGroupBox.SelectedIndex = 2;
+        TestWindow.Flush();
+        Assert.Equal(-0.5, vm.Pan, 3);
+        Assert.Equal("L50", view.PanText.Text);
+        Assert.Equal(5, vm.Tune);
+        Assert.Equal(-20, vm.FineTune);
+        Assert.True(vm.IsReverse);
+        Assert.Equal(2, vm.ChokeGroup);
+        Assert.Equal(9, view.ChokeGroupBox.ItemCount);
+
+        // パンはダブルクリックで中央に戻す
+        var tap = new TappedEventArgs(InputElement.DoubleTappedEvent, new PointerEventArgs(InputElement.PointerPressedEvent, view.PanSlider,
+            new Pointer(3, PointerType.Mouse, true), w.Window, default, 0, new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.Other), KeyModifiers.None));
+        view.PanSlider.RaiseEvent(tap);
+        Assert.True(tap.Handled);
+        Assert.Equal(0, vm.Pan);
+    });
+
+    // 判定 押し始めたパッドがある && 離した位置にパッドがある && 別のパッド。MCC はテスト仕様書の表
+    [Fact]
+    public void SPA25_ドラッグ_別のパッドで離すと入れ替え_Ctrlなら写す() => Ui.Run(() =>
+    {
+        SamplerViewModel vm = CreateWithSample(0);
+        var view = new SamplerView(vm);
+        using var w = new TestWindow(view);
+        List<Border> pads = Pads(view);
+
+        // (真,真,真) 入れ替え（空のパッドへは移動になる）
+        w.Down(w.CenterOf(pads[0]));
+        w.Move(w.CenterOf(pads[5]));
+        w.Up(w.CenterOf(pads[5]));
+        Assert.False(vm.Pads[0].HasSample);
+        Assert.True(vm.Pads[5].HasSample);
+        Assert.Equal(5, vm.SelectedPadIndex);
+        Assert.Equal(-1, view.MousePad);
+
+        // Ctrl を押して離すと写す
+        w.Down(w.CenterOf(pads[5]));
+        global::Avalonia.Headless.HeadlessWindowExtensions.MouseUp(w.Window, w.CenterOf(pads[2]), MouseButton.Left, RawInputModifiers.Control);
+        TestWindow.Flush();
+        Assert.True(vm.Pads[5].HasSample);
+        Assert.True(vm.Pads[2].HasSample);
+    });
+
+    [Fact]
+    public void SPA26_ドラッグ_同じパッド_パッドの外_押していないときは何もしない() => Ui.Run(() =>
+    {
+        SamplerViewModel vm = CreateWithSample(0);
+        var view = new SamplerView(vm);
+        using var w = new TestWindow(view);
+        List<Border> pads = Pads(view);
+        Point center = w.CenterOf(pads[0]);
+
+        // (真,真,偽) 同じパッドで離す（ふつうに鳴らしただけ）
+        w.Down(center);
+        w.Up(w.At(pads[0], 2, 2));
+        Assert.True(vm.Pads[0].HasSample);
+        Assert.Equal(0, vm.SelectedPadIndex);
+
+        // (真,偽,－) パッドの外で離す
+        w.Down(center);
+        w.Up(w.CenterOf(view.Region));
+        Assert.True(vm.Pads[0].HasSample);
+
+        // (偽,－,－) 押していないのに離した
+        w.Up(w.CenterOf(pads[3]));
+        Assert.False(vm.Pads[3].HasSample);
+
+        // 位置からパッドを探す（なければ -1）
+        Assert.Equal(-1, view.PadAt(new Point(-50, -50)));
+        Assert.Equal(3, view.PadAt(w.CenterOf(pads[3])));
+    });
+
+    [Fact]
+    public void SPA27_ドラッグ_DropPadはViewModelへ渡す() => Ui.Run(() =>
+    {
+        SamplerViewModel vm = CreateWithSample(0);
+        var view = new SamplerView(vm);
+        using var w = new TestWindow(view);
+        Assert.True(view.DropPad(0, 4, copy: true));
+        Assert.True(vm.Pads[0].HasSample);
+        Assert.True(vm.Pads[4].HasSample);
+        Assert.False(view.DropPad(9, 10, copy: false));   // どちらも空
+    });
+
+    [Fact]
+    public void SPA28_右クリック_メニューを開いて選ぶとViewModelの操作になる() => Ui.Run(() =>
+    {
+        SamplerViewModel vm = CreateWithSample(0);
+        var view = new SamplerView(vm);
+        using var w = new TestWindow(view);
+        List<Border> pads = Pads(view);
+
+        IReadOnlyList<MenuItem> items = view.BuildMenuItems(0);
+        Assert.Equal(new object[] { "コピー", "ここに貼り付け", "選択中のパッド（1）と入れ替え" }, items.Select(i => i.Header!));
+        Assert.Equal(new[] { true, false, false }, items.Select(i => i.IsEnabled));
+        items[0].RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        Assert.True(vm.HasCopiedPad);
+
+        // パッドの枠で右クリックメニューを求めると開く
+        var request = new ContextRequestedEventArgs();
+        pads[7].RaiseEvent(request);
+        Assert.True(request.Handled);
+        Assert.NotNull(pads[7].ContextMenu);
+        pads[7].ContextMenu!.Close();
+        view.BuildMenuItems(7)[1].RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        Assert.True(vm.Pads[7].HasSample);
+
+        // 中身がパッドでない枠では何もしない
+        pads[8].DataContext = null;
+        var other = new ContextRequestedEventArgs();
+        pads[8].RaiseEvent(other);
+        Assert.False(other.Handled);
+    });
 }

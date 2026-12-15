@@ -38,6 +38,7 @@ public partial class SequencerView : UserControl
         Unloaded += (_, _) => _timer.Stop();
         Roll.ViewChanged += (_, _) => UpdateScrollBars();
         Roll.SizeChanged += (_, _) => UpdateScrollBars();
+        ArrangeView.ViewChanged += (_, _) => UpdateArrangeScrollBars();
         viewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SequencerViewModel.IsFullScreen))
@@ -67,6 +68,15 @@ public partial class SequencerView : UserControl
         StepsView.UpdatePlayhead();
         RackBelow.UpdatePlayhead();
         ViewModel.UpdateMixerMeters();
+        if (ViewModel.IsPlaying && ViewModel.IsArrangeView)
+        {
+            ArrangeView.FollowPlayhead(ViewModel.PositionTick);
+        }
+        else if (wasPlaying)
+        {
+            ArrangeView.InvalidateVisual();
+        }
+
         if (ViewModel.IsPlaying)
         {
             Roll.FollowPlayhead(ViewModel.PositionTick);
@@ -193,6 +203,29 @@ public partial class SequencerView : UserControl
         VerticalBar.SmallChange = 1;
         VerticalBar.Value = 127 - roll.TopNote;
     }
+
+    // アレンジ画面のスクロールバー（横はティック、縦は行の欄のピクセル）
+    private void UpdateArrangeScrollBars()
+    {
+        ArrangeViewModel arrange = ViewModel.Arrange;
+        double visible = arrange.VisibleTicks;
+        ArrangeHorizontalBar.Minimum = 0;
+        ArrangeHorizontalBar.Maximum = arrange.MaxScrollTick;
+        ArrangeHorizontalBar.ViewportSize = visible;
+        ArrangeHorizontalBar.LargeChange = visible * 0.9;
+        ArrangeHorizontalBar.SmallChange = visible / 16;
+        ArrangeHorizontalBar.Value = arrange.ScrollTick;
+        ArrangeVerticalBar.Minimum = 0;
+        ArrangeVerticalBar.Maximum = arrange.MaxTopOffset;
+        ArrangeVerticalBar.ViewportSize = arrange.RowsHeight;
+        ArrangeVerticalBar.LargeChange = Math.Max(ArrangeViewModel.RowHeight, arrange.RowsHeight - ArrangeViewModel.RowHeight);
+        ArrangeVerticalBar.SmallChange = ArrangeViewModel.RowHeight;
+        ArrangeVerticalBar.Value = arrange.TopOffset;
+    }
+
+    private void OnArrangeHorizontalScroll(object sender, ScrollEventArgs e) => ViewModel.Arrange.ScrollTick = e.NewValue;
+
+    private void OnArrangeVerticalScroll(object sender, ScrollEventArgs e) => ViewModel.Arrange.TopOffset = e.NewValue;
 
     private void OnHorizontalScroll(object sender, ScrollEventArgs e) => ViewModel.PianoRoll.ScrollTick = e.NewValue;
 

@@ -141,8 +141,10 @@
                       ToolTip.Tip="ピアノロールの欄を、楽譜（五線譜）・TAB譜で表示する" />
             <RadioButton Content="チャンネルラック" sc:CoachMark.Id="sequencer.channelRack" IsChecked="{Binding IsStepView}" GroupName="View" Classes="segment"
                          ToolTip.Tip="チャンネルラックを大きく表示する。ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
-            <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" Classes="segment" Margin="0,2,6,2"
+            <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" Classes="segment"
                          ToolTip.Tip="全トラックの音量・パン・エフェクト・送り・グループをまとめて調整する" />
+            <RadioButton x:Name="ArrangeRadio" Content="アレンジ" sc:CoachMark.Id="sequencer.arrange" IsChecked="{Binding IsArrangeView}" GroupName="View" Classes="segment" Margin="0,2,6,2"
+                         ToolTip.Tip="全トラックを1行ずつ時間軸に並べて、曲全体を見渡す（帯をダブルクリックでそのトラックのピアノロールを開く）" />
             <CheckBox Content="下にラック" IsChecked="{Binding ShowRackBelowRoll}" VerticalAlignment="Center" Margin="0,0,6,0"
                       ToolTip.Tip="ピアノロールの下にチャンネルラック（ドラムなどの行）を並べて表示する" />
             <TextBlock Text="他のトラック" Margin="0,0,3,0" VerticalAlignment="Center" />
@@ -285,6 +287,20 @@
       <Panel>
         <c:MixerView x:Name="MixerArea" DataContext="{Binding Mixer}" IsVisible="{Binding $parent[UserControl].((vm:SequencerViewModel)DataContext).IsMixerView}" />
         <c:StepSequencerView x:Name="StepsView" IsVisible="{Binding IsStepView}" />
+
+        <!-- アレンジ（Issue #160）：全トラックを1行ずつ時間軸に並べる。拡大したときの時間軸のスクロールバーはピアノロールと同じ例外として残す -->
+        <DockPanel x:Name="ArrangeArea" IsVisible="{Binding IsArrangeView}">
+          <WrapPanel DockPanel.Dock="Top" Margin="2">
+            <Button Content="全体を表示" Command="{Binding FitArrangeCommand}" ToolTip.Tip="曲全体が横幅に収まるように表示する" />
+            <TextBlock Text="帯をダブルクリック：そのトラックのピアノロールを開く　⌘+ホイール：拡大・縮小　Shift+ホイール：横に動かす　ルーラー：クリックで再生位置、Shift+ドラッグでループ範囲"
+                       Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </WrapPanel>
+          <Grid RowDefinitions="*,Auto" ColumnDefinitions="*,Auto">
+            <c:ArrangeControl x:Name="ArrangeView" />
+            <ScrollBar x:Name="ArrangeVerticalBar" Grid.Column="1" Orientation="Vertical" AllowAutoHide="False" />
+            <ScrollBar x:Name="ArrangeHorizontalBar" Grid.Row="1" Orientation="Horizontal" AllowAutoHide="False" />
+          </Grid>
+        </DockPanel>
 
         <!-- ピアノロール表示：上にトラック一覧とピアノロール、下にチャンネルラック（仕切りで高さを変えられる。ドラムはここで見る） -->
         <Grid x:Name="RollArea" IsVisible="{Binding IsPianoRollView}" RowDefinitions="*,4,180">

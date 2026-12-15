@@ -37,6 +37,8 @@ public static class WhatsNewTour
             "トラックを 32 本まで使えます（「縮小」で 1 行表示）。音声トラックは行の ⏺ で録音待ちにして伴奏を聴きながら録れ、クリップは端のドラッグで縮める・Ctrl+T で分割・フェード・音量の変更ができます。")),
         new WhatsNewTourItem("0.14.0.manual", "0.14.0", new TourStep(null, TourTargets.Help, "ヘルプ：説明書（PDF）",
             "「ヘルプ → 説明書（PDF）」で画面の写真付きの説明書を開けます。この案内は「ヘルプ → この版の新機能ツアー」でいつでも見直せます。")),
+        new WhatsNewTourItem("0.15.0.statusNotices", "0.15.0", new TourStep(null, TourTargets.StatusBar, "ステータスバー：お知らせの履歴",
+            "失敗は赤、注意は橙で出し、× で閉じるまで消えません。左の「⚠ 数字」はまだ見ていない注意・失敗の数です。お知らせを押すと、直近 50 件を時刻つきで読み返せます（「ヘルプ → お知らせの履歴」でも開けます）。")),
     };
 
     /// <summary>

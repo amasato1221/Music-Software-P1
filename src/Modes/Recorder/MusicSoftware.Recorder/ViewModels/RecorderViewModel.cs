@@ -15,6 +15,7 @@ using MusicSoftware.Recorder.Processing;
 using MusicSoftware.Recorder.Recording;
 using MusicSoftware.Recorder.Tuning;
 using NAudio.Wave;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Recorder.ViewModels;
 
@@ -803,7 +804,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _context.Logger.Warn("録音デバイスを開けませんでした", ex);
-            _context.Status.Report("録音デバイスを開けませんでした。デバイスがつながっているか確認してください。");
+            _context.Status.ReportError("録音デバイスを開けませんでした。デバイスがつながっているか確認してください。");
             return false;
         }
     }
@@ -903,7 +904,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         }
         else
         {
-            _context.Status.Report("録音デバイスが使えなくなりました。");
+            _context.Status.ReportError("録音デバイスが使えなくなりました。");
         }
     }
 
@@ -1218,7 +1219,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         if (failures.Count > 0)
         {
             _context.Logger.Warn("VST3 プラグインを読み込めませんでした: " + string.Join(" / ", failures));
-            _context.Status.Report($"VST3 プラグインを読み込めなかったため素通しにしています: {string.Join(" / ", failures)}");
+            _context.Status.ReportWarning($"VST3 プラグインを読み込めなかったため素通しにしています: {string.Join(" / ", failures)}");
         }
 
         foreach (EffectViewModel item in Effects)
@@ -1375,7 +1376,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _context.Logger.Warn("録音一覧を取得できませんでした", ex);
-            _context.Status.Report("録音フォルダを読めませんでした。");
+            _context.Status.ReportError("録音フォルダを読めませんでした。");
         }
 
         SelectedRecording = Recordings.FirstOrDefault(r => r.FilePath == selected);
@@ -1403,7 +1404,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _context.Logger.Warn("取り込んだファイルを録音フォルダへ移せませんでした", ex);
-                _context.Status.Report($"「{Path.GetFileName(source)}」を録音フォルダへ移せませんでした。");
+                _context.Status.ReportError($"「{Path.GetFileName(source)}」を録音フォルダへ移せませんでした。");
             }
         }
 

@@ -105,6 +105,7 @@ public sealed class ShortcutCatalog
         list.Add(Cmd(s, "Sequencer.Cut", "切り取り", C("X")));
         list.Add(Cmd(s, "Sequencer.Paste", "貼り付け", C("V")));
         list.Add(Cmd(s, "Sequencer.SelectAll", "すべて選択", C("A")));
+        list.Add(Cmd(s, "Sequencer.Duplicate", "選んだ音をすぐ後ろへ複製", C("D")));
         list.Add(Cmd(s, "Sequencer.Delete", "選んだ音を消す", K("Delete"), K("Back")));
         list.Add(Cmd(s, "Sequencer.Quantize", "クオンタイズ", K("Q")));
         list.Add(Cmd(s, "Sequencer.SplitClip", "音声クリップを再生位置で分割", C("T")));
@@ -116,6 +117,12 @@ public sealed class ShortcutCatalog
         list.Add(Cmd(s, "Sequencer.NudgeRight", "選んだ音を右へずらす", K("Right")));
         list.Add(Cmd(s, "Sequencer.ClearSelection", "選択を解除（全画面中で選んだ音がなければ全画面を終える）", K("Escape")));
         list.Add(Cmd(s, "Sequencer.FullScreen", "打ち込み欄の全画面表示の切り替え", K("F11")));
+
+        // ツールの切り替え。鍵盤に使う文字キー（A～P、Z/X）と重ならない数字キーにする（Issue #167）
+        list.Add(Cmd(s, "Sequencer.ToolSelect", "選択ツール", K("D1")));
+        list.Add(Cmd(s, "Sequencer.ToolPencil", "鉛筆ツール", K("D2")));
+        list.Add(Cmd(s, "Sequencer.ToolEraser", "消しゴムツール", K("D3")));
+        list.Add(Cmd(s, "Sequencer.ToolChord", "コードツール", K("D4")));
 
         list.Add(Cmd(AudioEditScope, "AudioEdit.PlayStop", "試聴／停止", K("Space")));
 

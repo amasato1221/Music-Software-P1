@@ -207,6 +207,15 @@ public class WhatsNewTourTests
     }
 
     [Fact]
+    public void 定義_0_15_0にシーケンサーのアレンジ画面がある()
+    {
+        WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.sequencerArrange");
+        Assert.Equal("0.15.0", item.Version);
+        Assert.Equal(ModeIds.Sequencer, item.Step.ModeId);
+        Assert.Equal(TourTargets.SequencerArrange, item.Step.TargetId);
+    }
+
+    [Fact]
     public void 定義_0_15_0にミキサーと負荷がある()
     {
         WhatsNewTourItem mixer = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.mixerMeters");

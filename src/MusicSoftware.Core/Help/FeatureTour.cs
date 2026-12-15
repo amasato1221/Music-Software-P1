@@ -113,6 +113,8 @@ public static class TourTargets
 
     /// <summary>シーケンサーの「ミキサー」の切り替え</summary>
     public const string SequencerMixer = "sequencer.mixer";
+    /// <summary>シーケンサー：アレンジ画面への切り替え（Issue #160）</summary>
+    public const string SequencerArrange = "sequencer.arrange";
 
     /// <summary>シーケンサーの「ファイル ▾」（音声に書き出し…を含むまとめボタン）</summary>
     public const string SequencerExport = "sequencer.export";

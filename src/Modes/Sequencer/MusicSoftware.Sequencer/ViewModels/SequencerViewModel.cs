@@ -132,6 +132,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         _selectedGrid = Quantizer.Grids[Math.Clamp(_settings.GridIndex, 0, Quantizer.Grids.Count - 1)];
         PianoRoll.GridTicks = _selectedGrid.Ticks;
         Score = new ScoreViewModel(Document, PianoRoll) { IsNoteAllowed = IsNoteAllowed };
+        Arrange = new ArrangeViewModel(Document);
         Score.PreviewRequested += (_, e) => PreviewNote(e);
         Score.StatusMessage += (_, message) => _context.Status.Report(message);
         Document.Changed += (_, _) => OnDocumentChanged();
@@ -158,7 +159,8 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         DeleteCommand = new RelayCommand(() => DeleteSelection());
         SelectAllCommand = new RelayCommand(PianoRoll.SelectAll);
         QuantizeCommand = new RelayCommand(() => PianoRoll.Quantize());
-        ToggleFullScreenCommand = new RelayCommand(() => ToggleFullScreen(), () => IsFullScreen || !IsMixerView);
+        ToggleFullScreenCommand = new RelayCommand(() => ToggleFullScreen(), () => IsFullScreen || CanUseFullScreen);
+        FitArrangeCommand = new RelayCommand(Arrange.FitToWidth);
         ExitFullScreenCommand = new RelayCommand(ExitFullScreen);
         ToggleAssistPanelCommand = new RelayCommand(() => IsAssistPanelOpen = !IsAssistPanelOpen);
         PlayCommand = new RelayCommand(TogglePlay);
@@ -272,6 +274,12 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>ピアノロール</summary>
     public PianoRollViewModel PianoRoll { get; }
 
+    /// <summary>アレンジ画面（全トラックを時間軸に並べた表示。Issue #160）</summary>
+    public ArrangeViewModel Arrange { get; }
+
+    /// <summary>アレンジ画面で、曲全体が幅に収まるように表示する</summary>
+    public RelayCommand FitArrangeCommand { get; }
+
     /// <summary>オートメーション（選択中のトラックのレーン）</summary>
     public AutomationViewModel Automation { get; }
 
@@ -287,7 +295,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>マスタリングの試聴（ミキサー画面の上の行に出す）</summary>
     public MasteringPreviewViewModel MasteringPreview { get; }
 
-    /// <summary>表示中の画面（ピアノロール・ステップ入力・ミキサー）</summary>
+    /// <summary>表示中の画面（ピアノロール・ステップ入力・ミキサー・アレンジ）</summary>
     public SequencerViewKind View
     {
         get => _view;
@@ -298,9 +306,10 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsPianoRollView));
                 OnPropertyChanged(nameof(IsStepView));
                 OnPropertyChanged(nameof(IsMixerView));
+                OnPropertyChanged(nameof(IsArrangeView));
 
-                // ミキサーは全画面の対象外のため、ミキサーへ切り替えたら全画面を終える
-                if (value == SequencerViewKind.Mixer)
+                // ミキサーとアレンジは全画面の対象外のため、切り替えたら全画面を終える
+                if (!CanUseFullScreen)
                 {
                     ExitFullScreen();
                 }
@@ -339,6 +348,35 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     {
         get => _view == SequencerViewKind.Mixer;
         set => SetView(SequencerViewKind.Mixer, value);
+    }
+
+    /// <summary>アレンジ画面を表示しているか。false を入れるとアレンジのときだけピアノロールに戻す</summary>
+    public bool IsArrangeView
+    {
+        get => _view == SequencerViewKind.Arrange;
+        set => SetView(SequencerViewKind.Arrange, value);
+    }
+
+    /// <summary>今の表示で全画面にできるか（ピアノロールとチャンネルラックだけ。ミキサーとアレンジは対象外）</summary>
+    public bool CanUseFullScreen => _view is SequencerViewKind.PianoRoll or SequencerViewKind.Steps;
+
+    /// <summary>
+    /// アレンジ画面の帯をダブルクリックした：そのトラックを選んでピアノロールを開き、帯の始まりが左端に来るようにする。
+    /// トラックの番号が範囲外なら何もせず false。
+    /// </summary>
+    /// <param name="trackIndex">トラックの番号（0 始まり）</param>
+    /// <param name="tick">左端に出す位置（帯の始まり）</param>
+    public bool OpenInPianoRoll(int trackIndex, long tick)
+    {
+        if (trackIndex < 0 || trackIndex >= Document.Project.Tracks.Count)
+        {
+            return false;
+        }
+
+        Document.SelectedTrackIndex = trackIndex;
+        View = SequencerViewKind.PianoRoll;
+        PianoRoll.ScrollTick = Math.Max(0, tick);
+        return true;
     }
 
     /// <summary>ミキサーのメーターを更新する（画面のタイマーから呼ぶ。ミキサー表示中でなければ何もしない）。</summary>
@@ -1016,7 +1054,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             return true;
         }
 
-        if (IsMixerView)
+        if (!CanUseFullScreen)
         {
             return false;
         }
@@ -2887,4 +2925,7 @@ public enum SequencerViewKind
 
     /// <summary>ミキサー</summary>
     Mixer,
+
+    /// <summary>アレンジ（全トラックを時間軸に並べる。Issue #160）</summary>
+    Arrange,
 }

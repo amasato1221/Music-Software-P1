@@ -37,7 +37,7 @@ public sealed class AudioEditModeModule : IModeModule, IAssetLoadTarget, IAudioI
         {
             // 出力デバイスがなくても編集と保存はできるようにする
             context.Logger.Error("オーディオ編集の音を出力へつなげませんでした", ex);
-            context.Status.Report("オーディオ編集の音を出力へつなげませんでした");
+            context.Status.ReportError("オーディオ編集の音を出力へつなげませんでした");
         }
     }
 

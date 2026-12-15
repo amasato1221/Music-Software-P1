@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using MusicSoftware.Sequencer.ViewModels.Mixer;
 
@@ -42,6 +43,16 @@ public partial class MixerView : UserControl
         if (ViewModel is { } vm && width > 0)
         {
             vm.StripsPerPage = StripsPerPage(width);
+        }
+    }
+
+    /// <summary>名前の帯の右クリック：トラックの帯ならトラック一覧と同じメニューを出す（Issue #168）。</summary>
+    internal void OnStripNameContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (sender is Control { DataContext: MixerStripViewModel { IsTrack: true } strip } control)
+        {
+            e.Handled = true;
+            TrackContextMenu.Open(control, strip.BuildTrackMenu());
         }
     }
 

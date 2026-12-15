@@ -50,6 +50,8 @@ public static class WhatsNewTour
             "細い線がいちばん大きかった位置を 2 秒残します。右端が赤く点いたら音が割れています（押すと消えます）。録音中に割れた録音は一覧に「割れあり」と出ます。録音前は入力の大きさが「小さすぎ・ちょうどよい・大きすぎ」で分かります。")),
         new WhatsNewTourItem("0.15.0.sequencerArrange", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerArrange, "シーケンサー：アレンジ画面",
             "「アレンジ」で全トラックを 1 行ずつ時間軸に並べ、どのトラックが何小節目から鳴るかを一目で確かめられます。帯をダブルクリックするとそのトラックのピアノロールが開きます。Ctrl+ホイール（Mac は ⌘+ホイール）で拡大、「全体を表示」で曲全体に戻ります。")),
+        new WhatsNewTourItem("0.15.0.trackMenu", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerTracks, "シーケンサー：トラックの複製・並べ替え・色",
+            "トラックを右クリックすると、名前の変更・複製・上下への移動・色・設定・削除ができます（チャンネルラック・ミキサーでも同じメニューです）。左の番号の色帯を上下にドラッグすると並べ替え、F2 でその場で名前を変えられます。")),
     };
 
     /// <summary>

@@ -47,6 +47,11 @@ public sealed class MixerViewModel : ObservableObject
     /// </summary>
     public event EventHandler<MixerKnobChangedEventArgs>? KnobChanged;
 
+    /// <summary>
+    /// トラックの帯の右クリックメニューを作る処理（トラックの番号を渡す。シーケンサーがつなぐ。Issue #168 でトラック一覧と同じ並びにした）
+    /// </summary>
+    public Func<int, IReadOnlyList<PianoRollMenuItem>>? TrackMenuProvider { get; set; }
+
     /// <summary>トラックとバスの帯（トラック、バスの順）</summary>
     public ObservableCollection<MixerStripViewModel> Strips { get; } = new();
 

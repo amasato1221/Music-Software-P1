@@ -1,5 +1,7 @@
 using System.Net;
+using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Player.Playback;
 using MusicSoftware.Player.Separation;
 using MusicSoftware.Player.Tests.Fakes;
@@ -323,7 +325,6 @@ public sealed class SeparationFixture
         },
         OpenInExplorer = Opened.Add,
         CheckRuntime = () => RuntimeProblem,
-        TrackConversion = TrackConversion,
         RunInBackground = action =>
         {
             action();
@@ -390,7 +391,7 @@ public sealed class SeparationFixture
 
     /// <summary>ViewModel を作る（ふつうは窓を開いて操作するので、窓が開いている状態にする）</summary>
     public StemSeparationViewModel CreateViewModel(List<IReadOnlyList<string>>? added = null, Action? pause = null, bool windowOpen = true) =>
-        new(Context, Deps, paths => added?.Add(paths), pause ?? (() => { })) { IsWindowOpen = windowOpen };
+        new(Context, Deps, paths => added?.Add(paths), pause ?? (() => { }), TrackConversion) { IsWindowOpen = windowOpen };
 
     private IAudioDecoder OpenDecoder(string path)
     {

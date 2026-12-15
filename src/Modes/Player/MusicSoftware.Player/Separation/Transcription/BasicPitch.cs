@@ -1,3 +1,4 @@
+
 namespace MusicSoftware.Player.Separation.Transcription;
 
 /// <summary>

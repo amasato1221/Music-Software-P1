@@ -67,10 +67,10 @@ public sealed class FactoryTests
         Assert.NotNull(deps.YouTube);
         Assert.Equal(extension, deps.YouTube!.Tools.ExecutableExtension);
         Assert.EndsWith("yt-dlp" + extension, deps.YouTube.Tools.BundledYtDlp, StringComparison.Ordinal);
-        Assert.NotNull(deps.StemSeparation!.TrackConversion);
+        Assert.NotNull(deps.StemTrackConversion);
 
         // 採譜の AI モデルはアプリのフォルダに同梱されている（ビルドで写される）ので開ける
-        using (deps.StemSeparation.TrackConversion!.Value.Item2.OpenNoteModel())
+        using (deps.StemTrackConversion!.Value.Item2.OpenNoteModel())
         {
         }
         if (isWindows)

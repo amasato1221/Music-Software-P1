@@ -1,6 +1,6 @@
 using Microsoft.ML.OnnxRuntime;
 
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>
 /// ONNX Runtime で動かすパート分離モデル（HTDemucs を ONNX にしたもの）。

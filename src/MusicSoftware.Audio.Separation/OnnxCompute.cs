@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.ML.OnnxRuntime;
 
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>AI（パート分離・採譜）の計算に使う装置の選び方。</summary>
 public enum AiDevice

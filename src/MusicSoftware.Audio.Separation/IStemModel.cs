@@ -1,4 +1,4 @@
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>
 /// パート分離の AI モデル（決まった長さの区間を1回ずつ処理する）。

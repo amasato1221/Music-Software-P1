@@ -1,4 +1,4 @@
-namespace MusicSoftware.AudioEdit.Timing;
+namespace MusicSoftware.Audio.Analysis;
 
 /// <summary>テンポ検出の結果。</summary>
 /// <param name="Bpm">テンポ（1分あたりの拍数）</param>

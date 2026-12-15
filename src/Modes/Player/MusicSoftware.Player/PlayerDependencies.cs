@@ -1,6 +1,8 @@
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Player.Download;
 using MusicSoftware.Player.Playback;
+using MusicSoftware.Player.Separation.Transcription;
 using MusicSoftware.Player.Separation;
 using MusicSoftware.Player.Services;
 
@@ -47,4 +49,10 @@ public sealed class PlayerDependencies
 
     /// <summary>パート分離の部品（null ならパート分離は使えない）</summary>
     public StemSeparationDependencies? StemSeparation { get; init; }
+
+    /// <summary>
+    /// 分離したパートをトラックに変える部品（変える方法の一覧と採譜の部品）。null ならトラックへの変換は使えない。
+    /// パート分離の本体を共有部品（MusicSoftware.Audio.Separation）へ移したため、P1 だけが使うこの部品はここで渡す。
+    /// </summary>
+    public (StemTrackConverterRegistry Registry, TranscriptionServices Services)? StemTrackConversion { get; init; }
 }

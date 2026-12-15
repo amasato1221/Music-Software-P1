@@ -1,6 +1,6 @@
 using MusicSoftware.Audio.Dsp;
 
-namespace MusicSoftware.AudioEdit.Timing;
+namespace MusicSoftware.Audio.Analysis;
 
 /// <summary>
 /// 音の頭（打点）らしさの時間変化（スペクトルフラックス）。

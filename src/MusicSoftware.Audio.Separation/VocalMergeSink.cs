@@ -1,4 +1,4 @@
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>
 /// ボーカルの扱いに合わせて、モデルの出力（ドラム・ベース・その他・ボーカルの順。6パート版はそのあとにギター・ピアノ）を書き込み先へ振り分ける。

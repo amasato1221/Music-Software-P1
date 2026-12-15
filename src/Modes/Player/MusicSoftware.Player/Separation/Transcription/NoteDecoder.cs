@@ -1,3 +1,4 @@
+
 namespace MusicSoftware.Player.Separation.Transcription;
 
 /// <summary>音符の取り出し方の設定（既定値は Basic Pitch の predict と同じ）。</summary>

@@ -1,9 +1,8 @@
 using MusicSoftware.Audio.Dsp;
-using MusicSoftware.Player.Playback;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>
 /// デコーダーなどの音を、モデルが受け取る形（決まったサンプリング周波数のステレオ、左右別）にする。
@@ -27,7 +26,7 @@ public sealed class SampleProviderStereoSource : IStereoSource
         {
             1 => new MonoToStereoSampleProvider(source),
             2 => source,
-            _ => new PlaybackEngine.FirstTwoChannels(source),
+            _ => new FirstTwoChannelsSampleProvider(source),
         };
         if (stereo.WaveFormat.SampleRate != sampleRate)
         {

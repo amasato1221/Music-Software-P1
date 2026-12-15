@@ -1,4 +1,4 @@
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>
 /// AI モデルを取得して保存する。いったん「.part」に書き、大きさとモデルとして開けるかを確かめてから本来の名前にする

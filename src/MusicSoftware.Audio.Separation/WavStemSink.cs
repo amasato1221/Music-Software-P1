@@ -1,6 +1,6 @@
 using NAudio.Wave;
 
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>
 /// 分離したパートを WAV（32bit 浮動小数点・ステレオ）に書く。Dispose でヘッダーを確定し、書き込み先も閉じる

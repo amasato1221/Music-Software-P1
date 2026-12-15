@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Player.Avalonia;
 using MusicSoftware.Player.Avalonia.Controls;

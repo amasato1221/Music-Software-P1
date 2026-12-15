@@ -1,4 +1,4 @@
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>パート分離の設定（settings.json の player.stems 区画）。</summary>
 public sealed class StemSeparationSettings

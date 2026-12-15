@@ -1,4 +1,4 @@
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>
 /// 分離するパート。並びは HTDemucs の出力の順（ドラム・ベース・その他・ボーカル）。

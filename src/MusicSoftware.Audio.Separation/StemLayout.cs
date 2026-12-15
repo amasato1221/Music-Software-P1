@@ -1,4 +1,4 @@
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>分ける細かさ（使うモデル）。</summary>
 public enum StemLayout

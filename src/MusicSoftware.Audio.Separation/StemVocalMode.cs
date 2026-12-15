@@ -1,4 +1,4 @@
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>分離する曲にボーカルがあるか（ボーカルのない曲＝インスト曲への対応）。</summary>
 public enum StemVocalMode

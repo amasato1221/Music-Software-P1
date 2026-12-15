@@ -1,4 +1,4 @@
-namespace MusicSoftware.Player.Separation;
+namespace MusicSoftware.Audio.Separation;
 
 /// <summary>取得済みのモデルを開けなかった（壊れている・形が違う）。取得し直せば直る見込みがある。</summary>
 public sealed class StemModelLoadException : Exception

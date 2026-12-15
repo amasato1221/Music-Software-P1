@@ -9,6 +9,7 @@ using MusicSoftware.Sequencer.Engine;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.Recording;
 using NAudio.Wave;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Sequencer.ViewModels;
 
@@ -272,7 +273,7 @@ public sealed class AudioRecordingViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             _context.Logger.Warn("録音のファイルを作れませんでした", ex);
-            _context.Status.Report($"録音のファイルを作れませんでした（{ex.Message}）。");
+            _context.Status.ReportError($"録音のファイルを作れませんでした（{ex.Message}）。");
             CloseInput();
             return false;
         }
@@ -306,9 +307,15 @@ public sealed class AudioRecordingViewModel : ObservableObject, IDisposable
         _recordingTrack = null;
         if (take is null)
         {
-            _context.Status.Report(_recorder.Failure is { } failure
-                ? $"録音を保存できませんでした（{failure.Message}）。"
-                : "録音した音がありません（開始位置まで再生する前に止めました）。");
+            if (_recorder.Failure is { } failure)
+            {
+                _context.Status.ReportError($"録音を保存できませんでした（{failure.Message}）。");
+            }
+            else
+            {
+                _context.Status.ReportWarning("録音した音がありません（開始位置まで再生する前に止めました）。");
+            }
+
             return null;
         }
 
@@ -362,7 +369,7 @@ public sealed class AudioRecordingViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _context.Logger.Warn("録音デバイスを開けませんでした", ex);
-            _context.Status.Report("録音デバイスを開けませんでした。デバイスがつながっているか確認してください。");
+            _context.Status.ReportError("録音デバイスを開けませんでした。デバイスがつながっているか確認してください。");
             return false;
         }
     }

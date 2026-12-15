@@ -875,7 +875,7 @@ public sealed class SamplerViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(files);
         if (IsRecording)
         {
-            _status.Report("録音中のため、サンプラーに読み込めませんでした");
+            _status.ReportWarning("録音中のため、サンプラーに読み込めませんでした");
             return;
         }
 
@@ -888,7 +888,7 @@ public sealed class SamplerViewModel : ObservableObject
         {
             if (index >= SamplerEngine.PadCount)
             {
-                _status.Report("パッドが足りないため、残りのファイルは読み込みませんでした");
+                _status.ReportWarning("パッドが足りないため、残りのファイルは読み込みませんでした");
                 break;
             }
 
@@ -974,7 +974,7 @@ public sealed class SamplerViewModel : ObservableObject
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
             // 止めるときの失敗は録れた音に影響しないので、表示だけにする
-            _status.Report("録音デバイスを止めるときにエラーが起きました：" + ex.Message);
+            _status.ReportError("録音デバイスを止めるときにエラーが起きました：" + ex.Message);
         }
 
         IsRecording = false;

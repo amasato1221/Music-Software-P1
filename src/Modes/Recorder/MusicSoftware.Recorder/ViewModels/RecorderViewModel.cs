@@ -131,6 +131,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         RenameRecordingCommand = new RelayCommand(RenameRecording, () => _selectedRecording is not null);
         DeleteRecordingCommand = new RelayCommand(DeleteRecording, () => _selectedRecording is not null);
         ConvertToMp3Command = new RelayCommand(() => RunSafe(ConvertToMp3Async), CanConvertToMp3);
+        EditRecordingCommand = new RelayCommand(EditRecording, () => _selectedRecording is not null && _context.AudioSend.CanSendTo(ModeIds.AudioEdit));
         ApplyEffectsToFileCommand = new RelayCommand(() => RunSafe(ApplyEffectsToFileAsync), () => !_isProcessing);
         CancelProcessingCommand = new RelayCommand(CancelProcessing, () => _isProcessing);
 
@@ -657,6 +658,9 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
 
     /// <summary>MP3 に変換</summary>
     public RelayCommand ConvertToMp3Command { get; }
+
+    /// <summary>選んでいる録音をオーディオ編集の「切り貼り」ページで開く（Issue #170）</summary>
+    public RelayCommand EditRecordingCommand { get; }
 
     // ───────────── ファイルへのエフェクト適用・MP3 変換の進捗 ─────────────
 
@@ -1705,6 +1709,21 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     public IReadOnlyList<AudioSendMenuItem> CreateSendMenu() =>
         _context.AudioSend.CreateMenu(ModeIds.Recorder, () => _selectedRecording?.FilePath, StopPreview);
 
+    /// <summary>選んでいる録音を、試聴を止めてからオーディオ編集の「切り貼り」ページで開く（元の録音ファイルは変えない）。</summary>
+    private void EditRecording()
+    {
+        if (_selectedRecording is not { } item)
+        {
+            return;
+        }
+
+        StopPreview();
+        if (!_context.AudioSend.SendTo(ModeIds.AudioEdit, item.FilePath, AudioSendService.AudioEditCutHint))
+        {
+            _context.Status.Report($"オーディオ編集で開けませんでした: {item.FileName}");
+        }
+    }
+
     private bool CanConvertToMp3() => !_isProcessing && _selectedRecording is not null && _selectedRecording.IsWav;
 
     /// <summary>選んでいる WAV を MP3 に変換して、同じフォルダに保存する。</summary>
@@ -1826,6 +1845,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         RenameRecordingCommand.RaiseCanExecuteChanged();
         DeleteRecordingCommand.RaiseCanExecuteChanged();
         ConvertToMp3Command.RaiseCanExecuteChanged();
+        EditRecordingCommand.RaiseCanExecuteChanged();
         ApplyEffectsToFileCommand.RaiseCanExecuteChanged();
         CancelProcessingCommand.RaiseCanExecuteChanged();
         TakeComp.RaiseAllCanExecuteChanged();

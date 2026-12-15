@@ -184,7 +184,7 @@ public sealed class AudioEditUndoTests : IDisposable
     }
 
     [Fact]
-    public void 標準のページは両方とも元に戻せる()
+    public void 標準のページはすべて元に戻せる()
     {
         using var m = (AudioEditModeModule)AudioEditMode.Create(_s.CreateContext());
         Assert.All(m.AudioEditViewModel.Pages, p => Assert.Same(m.History, Assert.IsAssignableFrom<IUndoableEditPage>(p).History));

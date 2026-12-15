@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Platform;
 using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Controls;
 using MusicSoftware.Core.Editing;
@@ -143,6 +144,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
         _engine.PlaybackEnded += OnEngineEnded;
         _engine.SpectrumSamples += OnEngineSamples;
+        _context.MediaSession.CommandReceived += OnMediaCommand;
         Playlist.CurrentChanged += (_, _) => OnPropertyChanged(nameof(CurrentTrack));
 
         if (deps.YouTube is not null)
@@ -236,6 +238,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _state, value))
             {
                 OnPropertyChanged(nameof(IsPlaying));
+                PublishNowPlaying();
             }
         }
     }
@@ -254,6 +257,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(NowPlayingTitle));
                 OnPropertyChanged(nameof(NowPlayingSubtitle));
                 OnPropertyChanged(nameof(CoverImage));
+                PublishNowPlaying();
             }
         }
     }
@@ -1154,6 +1158,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         _chordCancel = null;
         _engine.PlaybackEnded -= OnEngineEnded;
         _engine.SpectrumSamples -= OnEngineSamples;
+        _context.MediaSession.CommandReceived -= OnMediaCommand;
+        _context.MediaSession.Update(NowPlayingInfo.Empty);
         _engine.Dispose();
     }
 
@@ -1656,6 +1662,52 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
 
         Next(userRequested: false);
+    }
+
+    /// <summary>OS のメディア操作（裏のスレッドから届くことがあるので UI スレッドへ移す）。</summary>
+    private void OnMediaCommand(object? sender, MediaCommand command) => _context.Dispatcher.Post(() => HandleMediaCommand(command));
+
+    /// <summary>
+    /// OS のメディア操作（キーボードのメディアキー・音量の表示・タスクバーのボタン・Mac の「再生中」）を行う（UI スレッド）。
+    /// 再生・一時停止は今の状態と違うときだけ切り替える。
+    /// </summary>
+    internal void HandleMediaCommand(MediaCommand command)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        switch (command)
+        {
+            case MediaCommand.PlayPause:
+                PlayPause();
+                break;
+            case MediaCommand.Play when _state != PlaybackState.Playing:
+                PlayPause();
+                break;
+            case MediaCommand.Pause when _state == PlaybackState.Playing:
+                PlayPause();
+                break;
+            case MediaCommand.Next:
+                Next(true);
+                break;
+            case MediaCommand.Previous:
+                Previous();
+                break;
+            case MediaCommand.Stop:
+                Stop();
+                break;
+        }
+    }
+
+    /// <summary>再生中の曲と状態を OS のメディア操作に知らせる。</summary>
+    private void PublishNowPlaying()
+    {
+        TrackInfo? info = _nowPlaying;
+        _context.MediaSession.Update(info is null
+            ? NowPlayingInfo.Empty
+            : new NowPlayingInfo(info.Title, info.Artist, info.Album, info.CoverImage, _state == PlaybackState.Playing, true));
     }
 
     private void OnEngineSamples(object? sender, float[] samples) => Volatile.Write(ref _latestSamples, samples);

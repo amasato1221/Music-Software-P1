@@ -45,6 +45,7 @@ public partial class App : Application
     private MusicSoftware.Audio.Midi.FilteringMidiInput? _modeMidiInput;
     private IDisposable? _midiStatus;
     private MusicSoftware.App.PhoneImport.PhoneImportComponents? _phoneImport;
+    private MusicSoftware.Platform.Windows.Media.SmtcMediaSession? _smtc;
     private RunMarkerStore? _runMarker;
     private IReadOnlyList<RunMarker> _previousAbnormalExits = Array.Empty<RunMarker>();
     private DateTime _startedLocal;
@@ -128,6 +129,13 @@ public partial class App : Application
         // OS ごとの部品（音声・MIDI デバイス、音声ファイルの読み書き、ごみ箱など）
         PlatformServices platform = MusicSoftware.Platform.Windows.WindowsPlatform.Create(_logger);
 
+        // OS のメディア操作（メディアキー・音量の表示）とタスクバーのボタン（Issue #172）。プレイヤーが使う
+        _smtc = MusicSoftware.Platform.Windows.Media.SmtcMediaSession.TryCreate(_logger);
+        var taskbarButtons = new TaskbarMediaButtons();
+        var mediaSession = new CompositeMediaSession(
+            new IMediaSession[] { (IMediaSession?)_smtc ?? UnsupportedMediaSession.Instance, taskbarButtons },
+            ex => _logger.Warn("再生中の曲を Windows に知らせられませんでした", ex));
+
         // 音声・MIDI デバイス。開けなくてもアプリは起動する
         _audioOutput = platform.AudioOutput;
         try
@@ -175,6 +183,7 @@ public partial class App : Application
             AudioFiles = platform.AudioFiles,
             Mp3Encoder = platform.Mp3Encoder,
             DesktopShell = platform.DesktopShell,
+            MediaSession = mediaSession,
 
             // VST3 の読み込み・画面は UI スレッドで行う決まりのため、UI スレッドで作る
             Vst3Host = new MusicSoftware.Shared.Wpf.Audio.Vst3.WindowsVst3Host(System.Windows.Threading.Dispatcher.CurrentDispatcher),
@@ -286,6 +295,7 @@ public partial class App : Application
         };
         mainWindow = new MainWindow(shell, factories, services);
         MainWindow = mainWindow;
+        taskbarButtons.Attach(mainWindow);
         mainWindow.Show();
 
         // ダブルクリック・起動引数で渡されたファイルを拡張子に合うモードで開く。2つ目に起動したアプリから届いたファイルも同じ
@@ -595,6 +605,7 @@ public partial class App : Application
         _autoSave?.CompleteCleanExit();
         _phoneImport?.Dispose();
         _midiStatus?.Dispose();
+        _smtc?.Dispose();
         _modeMidiInput?.Dispose();
         _midiInput?.Dispose();
         _audioInput?.Dispose();

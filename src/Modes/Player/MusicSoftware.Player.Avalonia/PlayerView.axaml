@@ -202,24 +202,25 @@
             <TextBlock DockPanel.Dock="Bottom" Classes="dim" Margin="2,4" TextWrapping="Wrap"
                        Text="ファイルやフォルダ、M3U をここへドラッグ＆ドロップで追加できます。曲はドラッグで並べ替えできます。" />
             <!-- 一覧の見出し（行と同じ列幅） -->
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="24,3*,2*,56,40" Margin="4,0">
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="24,3*,2*,56" Margin="4,0">
                 <TextBlock Grid.Column="1" Text="タイトル" Classes="dim" />
                 <TextBlock Grid.Column="2" Text="アーティスト" Classes="dim" />
                 <TextBlock Grid.Column="3" Text="長さ" Classes="dim" />
-                <TextBlock Grid.Column="4" Text="分離" Classes="dim" />
             </Grid>
             <ListBox x:Name="TrackList" SelectedItem="{Binding SelectedTrack}" SelectionMode="Single"
                      DragDrop.AllowDrop="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="models:Track">
-                        <Grid ColumnDefinitions="24,3*,2*,56,40" Classes.current="{Binding IsCurrent}" Background="Transparent">
+                        <Grid ColumnDefinitions="24,3*,2*,56" Classes.current="{Binding IsCurrent}" Background="Transparent">
                             <TextBlock Text="♪" IsVisible="{Binding IsCurrent}" />
-                            <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                            <!-- パート分離済みの曲はタイトルの前に「済」の印（WPF 版と同じ） -->
+                            <DockPanel Grid.Column="1">
+                                <TextBlock DockPanel.Dock="Left" Text="済" Margin="0,0,4,0" Classes="dim" IsVisible="{Binding IsSeparated}"
+                                           ToolTip.Tip="パート分離済み（パート分離の窓の「分離済みの曲」から開けます）" />
+                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
                             <TextBlock Grid.Column="2" Text="{Binding Artist}" TextTrimming="CharacterEllipsis" />
                             <TextBlock Grid.Column="3" Text="{Binding DurationText}" />
-                            <!-- パート分離済みの曲に印（パート分離の窓の「分離済みの曲」から開ける） -->
-                            <TextBlock Grid.Column="4" Text="済" IsVisible="{Binding IsSeparated}"
-                                       ToolTip.Tip="パート分離済み（パート分離の窓の「分離済みの曲」から開けます）" />
                         </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>

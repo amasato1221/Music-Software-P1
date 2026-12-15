@@ -4,6 +4,8 @@
         xmlns:ad="https://github.com/Dirkster99/AvalonDock"
         xmlns:sc="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf"
         xmlns:v="clr-namespace:MusicSoftware.App.Views"
+        xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
+        xmlns:cs="clr-namespace:MusicSoftware.Core.Services;assembly=MusicSoftware.Core"
         Title="{Binding WindowTitle}"
         Icon="/Assets/app.ico"
         Width="1200" Height="800" MinWidth="800" MinHeight="600"
@@ -72,6 +74,8 @@
                     <MenuItem x:Name="FeedbackMenuItem" Header="意見・要望を送る(_F)…" Click="OnFeedbackClick"
                               ToolTip="不具合の報告や要望を作成者へ送ります（匿名で送れます）" />
                     <Separator />
+                    <MenuItem Header="お知らせの履歴(_I)…" Command="{Binding ShowStatusHistoryCommand}"
+                              ToolTip="ステータスバーに出たお知らせ（直近50件）を時刻つきで読み返します" />
                     <MenuItem Header="利用上の注意(_N)…" Click="OnUsageNoticesClick"
                               ToolTip="URLから取り込み（YouTube）とパート分離の注意書きを読みます" />
                     <MenuItem Header="バージョン情報(_A)…" Command="{Binding OpenAboutCommand}" />
@@ -107,6 +111,21 @@
                     </StackPanel>
                 </StatusBarItem>
                 <StatusBarItem DockPanel.Dock="Right">
+                    <!-- MIDI 機器（詳細設計書 2.27）。信号が来ると丸が光る。押すと機器の一覧を出し、その場で切り替える -->
+                    <Button x:Name="MidiDeviceButton" Margin="8,0,0,0" Padding="6,0" Click="OnMidiDeviceClick"
+                            Background="Transparent" BorderThickness="0" Cursor="Hand"
+                            AutomationProperties.Name="{Binding MidiStatusText}"
+                            ToolTip="{Binding MidiToolTip}">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="MidiLamp" Width="8" Height="8" Margin="0,0,5,0" VerticalAlignment="Center"
+                                     Fill="#4A4E56" AutomationProperties.Name="MIDI の信号" />
+                            <TextBlock>
+                                <Run Text="{Binding MidiStatusText, Mode=OneWay}" /><Run Text=" ▾" />
+                            </TextBlock>
+                        </StackPanel>
+                    </Button>
+                </StatusBarItem>
+                <StatusBarItem DockPanel.Dock="Right">
                     <!-- 押すと出力デバイスの一覧を出し、その場で切り替える -->
                     <Button x:Name="OutputDeviceButton" Margin="8,0" Padding="6,0" Click="OnOutputDeviceClick"
                             Background="Transparent" BorderThickness="0" Cursor="Hand"
@@ -116,8 +135,46 @@
                         </TextBlock>
                     </Button>
                 </StatusBarItem>
-                <StatusBarItem>
-                    <TextBlock Text="{Binding StatusMessage}" TextTrimming="CharacterEllipsis" />
+                <!-- お知らせ（詳細設計書 2.26）。情報は5秒で消え、注意・失敗は色と記号を変えて × で閉じるまで残す。
+                     文を押すとお知らせの履歴を開く。履歴をまだ開いていない注意・失敗の件数を「⚠ 2」で出す -->
+                <StatusBarItem x:Name="StatusNoticeItem">
+                    <DockPanel LastChildFill="True">
+                        <Button x:Name="UnreadAlertButton" DockPanel.Dock="Left" Content="{Binding UnreadAlertText}"
+                                Command="{Binding ShowStatusHistoryCommand}" Foreground="{x:Static t:ThemeBrushes.Warning}"
+                                Visibility="{Binding HasUnreadAlerts, Converter={StaticResource BoolToVisibility}}"
+                                Margin="0,0,6,0" Padding="4,0" Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                AutomationProperties.Name="まだ見ていない注意と失敗のお知らせ。押すと履歴を開く"
+                                ToolTip="まだ見ていない注意・失敗のお知らせがあります。クリックしてお知らせの履歴を開く" />
+                        <Button x:Name="DismissStatusButton" DockPanel.Dock="Right" Content="×" Command="{Binding DismissStatusCommand}"
+                                Visibility="{Binding IsStatusSticky, Converter={StaticResource BoolToVisibility}}"
+                                Margin="4,0,0,0" Padding="4,0" Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                AutomationProperties.Name="お知らせを閉じる" ToolTip="お知らせを閉じる" />
+                        <Button x:Name="StatusActionButton" DockPanel.Dock="Right" Content="{Binding StatusActionLabel}"
+                                Command="{Binding RunStatusActionCommand}"
+                                Visibility="{Binding HasStatusAction, Converter={StaticResource BoolToVisibility}}"
+                                Margin="6,0,0,0" Padding="6,0" />
+                        <Button x:Name="StatusMessageButton" Command="{Binding ShowStatusHistoryCommand}"
+                                HorizontalAlignment="Left" HorizontalContentAlignment="Left"
+                                Padding="0" Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                AutomationProperties.Name="{Binding StatusAccessibleText}"
+                                ToolTip="クリックしてお知らせの履歴を開く">
+                            <TextBlock TextTrimming="CharacterEllipsis">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StatusKind}" Value="{x:Static cs:StatusKind.Warning}">
+                                                <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.Warning}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding StatusKind}" Value="{x:Static cs:StatusKind.Error}">
+                                                <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.Error}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                                <Run Text="{Binding StatusIcon, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding StatusMessage, Mode=OneWay}" />
+                            </TextBlock>
+                        </Button>
+                    </DockPanel>
                 </StatusBarItem>
             </StatusBar>
 

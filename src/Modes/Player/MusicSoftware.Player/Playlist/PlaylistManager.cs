@@ -145,6 +145,34 @@ public sealed class PlaylistManager
         }
     }
 
+    /// <summary>
+    /// 曲の並びを丸ごと置き換える（元に戻す・やり直し用、Issue #171）。
+    /// 現在の曲が新しい並びにあればそのまま、なければ「曲なし」にする。シャッフル中は並びを作り直す。
+    /// </summary>
+    /// <returns>現在の曲が残った（または元から曲なし）なら true。現在の曲がなくなったら false</returns>
+    public bool RestoreOrder(IReadOnlyList<Track> tracks)
+    {
+        ArgumentNullException.ThrowIfNull(tracks);
+        Tracks.Clear();
+        foreach (Track track in tracks)
+        {
+            Tracks.Add(track);
+        }
+
+        bool currentKept = _current is null || Tracks.Contains(_current);
+        if (!currentKept)
+        {
+            SetCurrent(null);
+        }
+
+        if (_shuffle)
+        {
+            RebuildShuffleOrder();
+        }
+
+        return currentKept;
+    }
+
     /// <summary>指定した曲を現在の曲にする。</summary>
     /// <returns>位置が正しければ true</returns>
     public bool Select(int index)

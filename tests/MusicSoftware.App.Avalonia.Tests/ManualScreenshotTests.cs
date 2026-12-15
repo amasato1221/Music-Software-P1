@@ -82,6 +82,9 @@ public class ManualScreenshotTests
             vm.IsStepView = true;
             Ui.Flush();
             written.Add(Save(f.Window, "09_シーケンサー_ステップ入力"));
+            vm.IsArrangeView = true;
+            Ui.Flush();
+            written.Add(Save(f.Window, "09b_シーケンサー_アレンジ"));
             vm.IsPianoRollView = true;
             Ui.Flush();
         }
@@ -111,7 +114,7 @@ public class ManualScreenshotTests
         Assert.True(tour.IsCompleted);
 
         // 6 モード＋ミキサー＋ステップ入力＋ようこそ＋使い方＋設定＋機能ツアー
-        Assert.Equal(12, written.Count);
+        Assert.Equal(13, written.Count);
         Assert.All(written, p => Assert.True(new FileInfo(p).Length > 1000, p));
     }
 

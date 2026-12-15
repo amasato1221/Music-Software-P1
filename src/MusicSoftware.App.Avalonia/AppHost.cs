@@ -75,6 +75,7 @@ internal sealed class AppHostOptions
 internal sealed class AppHost : IDisposable
 {
     private readonly FilteringMidiInput _modeMidiInput;
+    private IDisposable? _midiStatus;
     private bool _disposed;
 
     private AppHost(ShellViewModel shell, IReadOnlyList<IModeViewFactory> factories, AppServices services, FilteringMidiInput modeMidiInput, FileOpenRouter fileOpener)
@@ -121,7 +122,9 @@ internal sealed class AppHost : IDisposable
         catch (Exception ex)
         {
             logger.Error("出力デバイスを開けませんでした", ex);
-            bridge.Report("出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください");
+            bridge.ReportError(
+                "出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください",
+                action: new StatusAction("設定を開く", () => bridge.Shell?.OpenSettingsCommand.Execute(null)));
         }
 
         IMidiInputDevice midiInput = platform.MidiInput;
@@ -198,7 +201,11 @@ internal sealed class AppHost : IDisposable
             Dialogs = options.Dialogs,
         };
         var fileOpener = new FileOpenRouter(factories.Select(f => f.Module).OfType<IFileOpenTarget>(), bridge, bridge);
-        return new AppHost(shell, factories, services, modeMidiInput, fileOpener);
+        return new AppHost(shell, factories, services, modeMidiInput, fileOpener)
+        {
+            // MIDI 機器の抜き差しを見張り、ステータスバーの表示と信号の印を更新する（Issue #175）
+            _midiStatus = MidiStatusConnector.Connect(midiInput, shell, options.Dispatcher),
+        };
 
         // 出力デバイスが変わったら、ステータスバーの名前を画面のスレッドで変える
         void OnDeviceChanged(object? sender, EventArgs e) => options.Dispatcher.Post(() => shell.OutputDeviceName = audioOutput.DeviceName);
@@ -270,6 +277,7 @@ internal sealed class AppHost : IDisposable
 
         _disposed = true;
         Services.PhoneImport.Dispose();
+        _midiStatus?.Dispose();
         _modeMidiInput.Dispose();
         Services.MidiInput.Dispose();
         Services.AudioInput.Dispose();

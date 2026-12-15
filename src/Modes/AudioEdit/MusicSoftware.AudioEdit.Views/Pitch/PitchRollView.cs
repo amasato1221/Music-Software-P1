@@ -32,6 +32,7 @@ public sealed class PitchRollView : FrameworkElement
     private static readonly Typeface LabelFace = new("Yu Gothic UI");
 
     private PitchNoteViewModel? _dragging;
+    private PitchEditPage? _dragPage;
     private double _dragStartY;
     private int _dragStartShift;
 
@@ -159,7 +160,10 @@ public sealed class PitchRollView : FrameworkElement
         page.SelectedNote = note;
         if (note is not null)
         {
+            EndDrag();
             _dragging = note;
+            _dragPage = page;
+            page.BeginNoteDrag();   // 離すまでを1手として元に戻せるようにする
             _dragStartY = p.Y;
             _dragStartShift = note.Shift;
             CaptureMouse();
@@ -184,8 +188,24 @@ public sealed class PitchRollView : FrameworkElement
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
-        _dragging = null;
+        EndDrag();
         ReleaseMouseCapture();
+    }
+
+    /// <inheritdoc />
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        EndDrag();
+    }
+
+    /// <summary>ドラッグを終える（動かしていれば1手として履歴に積む）。</summary>
+    private void EndDrag()
+    {
+        _dragging = null;
+        PitchEditPage? page = _dragPage;
+        _dragPage = null;
+        page?.EndNoteDrag();
     }
 
     private static void OnPageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

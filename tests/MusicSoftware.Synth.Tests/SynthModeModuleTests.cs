@@ -83,6 +83,23 @@ public sealed class SynthModeModuleTests : IDisposable
     }
 
     [Fact]
+    public void 表示中_MIDIキーボードの抜き差しで接続の表示を更新する_外すと購読をやめる()
+    {
+        using SynthModeModule m = Create();
+        m.OnActivated();
+        Assert.Equal(1, _s.MidiInput.DevicesChangedHandlerCount);
+        Assert.Equal("MIDI: 未接続", m.SynthViewModel.MidiStatus);
+
+        _s.MidiInput.CurrentDevice = "鍵盤";
+        _s.MidiInput.RaiseDevicesChanged();
+        Assert.Equal("MIDI: 接続中（鍵盤）", m.SynthViewModel.MidiStatus);
+        Assert.True(m.SynthViewModel.IsMidiConnected);
+
+        m.OnDeactivated();
+        Assert.Equal(0, _s.MidiInput.DevicesChangedHandlerCount);
+    }
+
+    [Fact]
     public void キー入力_タブ切替でPCキーを離す()
     {
         using SynthModeModule m = Create();

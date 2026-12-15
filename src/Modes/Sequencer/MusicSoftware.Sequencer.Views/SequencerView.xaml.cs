@@ -160,6 +160,8 @@ public partial class SequencerView : UserControl
 
     private void OnPrintScore(object sender, RoutedEventArgs e) => ScorePrinter.Print(ViewModel);
 
+    private void OnExportScorePdf(object sender, RoutedEventArgs e) => ScorePdfExporter.Export(ViewModel);
+
     /// <summary>
     /// 「ファイル ▾」「編集 ▾」ボタン：押したボタンの真下に、そのボタンの項目の一覧（ContextMenu）を開く。
     /// </summary>

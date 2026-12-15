@@ -37,6 +37,8 @@ public static class WhatsNewTour
             "トラックを 32 本まで使えます（「縮小」で 1 行表示）。音声トラックは行の ⏺ で録音待ちにして伴奏を聴きながら録れ、クリップは端のドラッグで縮める・Ctrl+T で分割・フェード・音量の変更ができます。")),
         new WhatsNewTourItem("0.14.0.manual", "0.14.0", new TourStep(null, TourTargets.Help, "ヘルプ：説明書（PDF）",
             "「ヘルプ → 説明書（PDF）」で画面の写真付きの説明書を開けます。この案内は「ヘルプ → この版の新機能ツアー」でいつでも見直せます。")),
+        new WhatsNewTourItem("0.15.0.dataStorage", "0.15.0", new TourStep(null, TourTargets.ToolsMenu, "設定：データと容量",
+            "「ツール → 設定 → データと容量…」で、録音・パート分離・AI モデルなどの置き場所と使っている容量を確かめられます。AI モデルとログは消せます。設定を初期値に戻す、設定・キー割り当て・音色・キットを 1 つのファイルに書き出して別の PC で読み込む、もできます。")),
     };
 
     /// <summary>

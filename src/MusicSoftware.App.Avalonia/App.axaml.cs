@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using MusicSoftware.App.Avalonia.Views;
 using MusicSoftware.App.Diagnostics;
 using MusicSoftware.App.Update;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Logging;
@@ -97,6 +98,8 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             _logger.Error("想定外のエラーでアプリが終了します", args.ExceptionObject as Exception);
 
+        // 「設定を初期値に戻す」「設定を読み込む」の予約は、設定を読む前に反映する（Issue #183）
+        PendingSettingsResult pendingSettings = new PendingSettingsChange(AppPaths.Current.RoamingData, _logger).ApplyAtStartup(DateTime.Now);
         var settings = new JsonSettingsStore(Path.Combine(AppPaths.Current.RoamingData, "settings.json"), _logger);
         AppSettings startSettings = settings.Load<AppSettings>(ModeIds.App);
 
@@ -120,6 +123,7 @@ public partial class App : Application
             CreateUpdateClient = channel => new CleanExitUpdateClient(new VelopackUpdateClient(_logger, channel), runMarker.EndCleanly, runMarker.Resume),
             AppVersion = AppVersion,
             Changelog = AppFiles.ReadEmbeddedChangelog(typeof(App).Assembly, _logger),
+            StartupMessage = pendingSettings.Message,
             UserGuide = UserGuideResources.Read(typeof(App).Assembly, _logger),
             Feedback = new SentryFeedbackSender(_logger),
             ReadLog = () => AppFiles.ReadTodayLog(_logger),

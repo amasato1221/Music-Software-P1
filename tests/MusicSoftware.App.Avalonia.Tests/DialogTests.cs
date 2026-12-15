@@ -47,6 +47,29 @@ public class DialogTests
     });
 
     [Fact]
+    public void 設定のデータと容量_設定画面の上に開き_種類ごとの行を出す() => Ui.Run(() =>
+    {
+        using var f = new ShellFixture();
+        Task task = f.Window.OpenSettingsAsync();
+        SettingsWindow settings = f.Dialog<SettingsWindow>();
+        var vm = (SettingsViewModel)settings.DataContext!;
+        Assert.True(vm.OpenDataStorageCommand.CanExecute(null));
+        Assert.NotNull(settings.FindControl<Button>("DataStorageButton"));
+
+        vm.OpenDataStorageCommand.Execute(null);
+        Ui.Flush();
+        DataStorageWindow data = settings.OwnedWindows.OfType<DataStorageWindow>().Single();
+        var dataVm = (DataStorageViewModel)data.DataContext!;
+        Assert.Equal(8, dataVm.Rows.Count);
+        Assert.Equal(8, data.FindControl<ItemsControl>("RowList")!.ItemCount);
+        ShellFixture.Click(data, "CloseButton");
+        Assert.Empty(settings.OwnedWindows.OfType<DataStorageWindow>());
+
+        ShellFixture.Click(settings, "CancelButton");
+        Assert.True(task.IsCompleted);
+    });
+
+    [Fact]
     public void 設定でデバイスを読めない_開けないときは知らせる() => Ui.Run(() =>
     {
         using var f = new ShellFixture();
@@ -182,6 +205,8 @@ public class DialogTests
         Assert.Equal(FeedbackWindow.Privacy, new FeedbackWindow().FindControl<TextBlock>("PrivacyText")!.Text);
         Assert.NotEmpty(new PhoneImportWindow().FindControl<ItemsControl>("StepsList")!.Items);
         Assert.Throws<ArgumentNullException>(() => new SettingsWindow(null!));
+        Assert.Equal("データと容量", new DataStorageWindow().Title);
+        Assert.Throws<ArgumentNullException>(() => new DataStorageWindow(null!));
         Assert.Throws<ArgumentNullException>(() => new AboutWindow(null!));
         Assert.Throws<ArgumentNullException>(() => new ChangelogWindow("x", null!));
         Assert.Throws<ArgumentNullException>(() => new ReleaseNotesWindow(null!));

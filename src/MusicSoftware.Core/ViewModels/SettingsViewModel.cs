@@ -62,6 +62,7 @@ public sealed class SettingsViewModel : ObservableObject
         ShowAsioControlPanelCommand = new RelayCommand(
             () => AsioControlPanel!(SelectedAsioDriver!),
             () => AsioControlPanel is not null && SelectedAsioDriver is not null);
+        OpenDataStorageCommand = new RelayCommand(() => OpenDataStorage!(), () => OpenDataStorage is not null);
         _autoUpdate = current.AutoUpdate;
         _updateChannel = UpdateChannelChoice.Find(current.UpdateChannel);
         _sendCrashReports = current.SendCrashReports == true;
@@ -141,6 +142,12 @@ public sealed class SettingsViewModel : ObservableObject
 
     /// <summary>選んでいる ASIO ドライバーの設定画面を開く</summary>
     public RelayCommand ShowAsioControlPanelCommand { get; }
+
+    /// <summary>「データと容量」の画面を開く処理（Issue #183。画面側が渡す。null なら押せない）</summary>
+    public Action? OpenDataStorage { get; init; }
+
+    /// <summary>「データと容量」の画面を開く</summary>
+    public RelayCommand OpenDataStorageCommand { get; }
 
     /// <summary>この OS で出力の方式（排他モード・ASIO）を選べるか（false なら方式の欄を出さない）</summary>
     public bool IsOutputModeSupported { get; init; }

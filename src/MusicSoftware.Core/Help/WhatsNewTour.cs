@@ -42,6 +42,9 @@ public static class WhatsNewTour
             "「ヘルプ → 説明書（PDF）」で画面の写真付きの説明書を開けます。この案内は「ヘルプ → この版の新機能ツアー」でいつでも見直せます。")),
         new WhatsNewTourItem("0.15.0.licenses", "0.15.0", new TourStep(null, TourTargets.Help, "ヘルプ：ライセンス一覧",
             "「ヘルプ → バージョン情報」の「ライセンス一覧…」で、同梱しているライブラリ・音源・フォント・AI モデル・外部ツールの名前とライセンスをすべて確認できます。")),
+        // モードの "sampler" は FeatureTour の SamplerId と同じ値（Core からサンプラーの SamplerMode.Id は参照できないため）
+        new WhatsNewTourItem("0.15.0.samplerPads", "0.15.0", new TourStep("sampler", TourTargets.SamplerPads, "サンプラー：パッドの入れ替え・調整",
+            "パッドをドラッグすると入れ替え、Ctrl（Mac は ⌘）を押しながらだとコピーになります。右クリックでもコピー・貼り付け・入れ替えができます。パッドごとにパン・音程・微調整・逆再生と「同時に鳴らさない組」（開いたハイハットを閉じた音で止めるなど）を設定できます。")),
         new WhatsNewTourItem("0.15.0.builtInLoops", "0.15.0", new TourStep(BrowserModeId, TourTargets.BrowserSearch, "素材ブラウザ：内蔵ループ",
             "ドラム・ベース・コード・メロディ・効果音のループを 48 個入れました。場所「内蔵ループ（…）」やタグで絞り込み、試聴してシーケンサーなどへ読み込めます。ファイル名にテンポ（例 120bpm）とキーが入っています。")),
         new WhatsNewTourItem("0.15.0.synthPresets", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthPreset, "シンセサイザー：内蔵の音色が 25 種類に",

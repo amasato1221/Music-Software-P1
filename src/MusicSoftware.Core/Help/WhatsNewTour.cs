@@ -42,6 +42,8 @@ public static class WhatsNewTour
         // モードの "sampler" は FeatureTour の SamplerId と同じ値（Core からサンプラーの SamplerMode.Id は参照できないため）
         new WhatsNewTourItem("0.15.0.samplerPads", "0.15.0", new TourStep("sampler", TourTargets.SamplerPads, "サンプラー：パッドの入れ替え・調整",
             "パッドをドラッグすると入れ替え、Ctrl（Mac は ⌘）を押しながらだとコピーになります。右クリックでもコピー・貼り付け・入れ替えができます。パッドごとにパン・音程・微調整・逆再生と「同時に鳴らさない組」（開いたハイハットを閉じた音で止めるなど）を設定できます。")),
+        new WhatsNewTourItem("0.15.0.exportRange", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerExport, "シーケンサー：書き出しの範囲・周波数・曲の情報",
+            "「ファイル ▾」の「音声に書き出し…」で、ループ範囲や小節を指定して一部だけを書き出せます。周波数（44.1kHz／48kHz）と最後の余韻の長さも選べ、曲名・作者名をファイルに書き込めます。")),
         new WhatsNewTourItem("0.15.0.playerPractice", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerPractice, "プレイヤー：練習の区間・曲ごとの記憶",
             "波形の上をドラッグすると A-B の区間を決められ、区間の端をドラッグで直せます。「練習」を開くと、区間に名前を付けて曲ごとに保存したり、くり返すたびに少しずつ速くしたり、キーと速度を曲ごとに覚えたりできます。10分以上の曲は前回の続きから再生します。")),
     };

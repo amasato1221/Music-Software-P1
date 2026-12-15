@@ -39,6 +39,9 @@ public static class WhatsNewTour
             "「ヘルプ → 説明書（PDF）」で画面の写真付きの説明書を開けます。この案内は「ヘルプ → この版の新機能ツアー」でいつでも見直せます。")),
         new WhatsNewTourItem("0.15.0.licenses", "0.15.0", new TourStep(null, TourTargets.Help, "ヘルプ：ライセンス一覧",
             "「ヘルプ → バージョン情報」の「ライセンス一覧…」で、同梱しているライブラリ・音源・フォント・AI モデル・外部ツールの名前とライセンスをすべて確認できます。")),
+        // モードの "sampler" は FeatureTour の SamplerId と同じ値（Core からサンプラーの SamplerMode.Id は参照できないため）
+        new WhatsNewTourItem("0.15.0.samplerPads", "0.15.0", new TourStep("sampler", TourTargets.SamplerPads, "サンプラー：パッドの入れ替え・調整",
+            "パッドをドラッグすると入れ替え、Ctrl（Mac は ⌘）を押しながらだとコピーになります。右クリックでもコピー・貼り付け・入れ替えができます。パッドごとにパン・音程・微調整・逆再生と「同時に鳴らさない組」（開いたハイハットを閉じた音で止めるなど）を設定できます。")),
         new WhatsNewTourItem("0.15.0.stemsResults", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerStems, "パート分離：分離済みの曲から開き直す",
             "分離の窓に「分離済みの曲」の一覧が出て、選ぶだけで前に分けた曲を開けます。プレイリストでは分離済みの曲に「済」の印が付き、同じ曲をもう一度分離しようとすると、開くか分離し直すかを尋ねます。")),
     };

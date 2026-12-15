@@ -19,6 +19,9 @@ public sealed class LevelAccumulator
         _updatesPerSecond = updatesPerSecond;
     }
 
+    /// <summary>直前に知らせた分の長さ（秒）。ピーク保持・入力の判定の時間に使う。</summary>
+    public double LastSeconds { get; private set; }
+
     /// <summary>
     /// サンプルを加える。知らせる時期になったら true を返し、left/right にピーク（dB）を入れてためた分を消す。
     /// モノラルの場合は左右とも同じ値。
@@ -43,6 +46,7 @@ public sealed class LevelAccumulator
             return false;
         }
 
+        LastSeconds = (double)_frames / sampleRate;
         leftDb = LevelMeter.ToDb(_left);
         rightDb = LevelMeter.ToDb(_right);
         _left = _right = 0;

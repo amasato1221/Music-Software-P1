@@ -159,13 +159,18 @@
                         <TextBlock Text="{Binding TunerText}" Margin="8,0,0,0" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"
                                    IsVisible="{Binding TunerEnabled}" />
                     </WrapPanel>
-                    <Grid Margin="0,8,0,0" ColumnDefinitions="20,*,Auto" RowDefinitions="14,4,14">
+                    <Grid Margin="0,8,0,0" ColumnDefinitions="20,*,Auto" RowDefinitions="14,4,14" c:CoachMark.Id="recorder.meter">
                         <TextBlock Text="L" VerticalAlignment="Center" Classes="small" />
-                        <c:LevelMeterView Grid.Column="1" Level="{Binding LeftLevel}" />
+                        <!-- 細い線はピークの保持、右端の赤い印は音割れ（押すと消えます） -->
+                        <c:LevelMeterView Grid.Column="1" Level="{Binding LeftLevel}" PeakLevel="{Binding LeftPeakLevel}" IsClipped="{Binding LeftClipped}"
+                                          ToolTip.Tip="左の入力の大きさ。細い線はいちばん大きかった位置、右端が赤く点いたら音が割れています（押すと消えます）" />
                         <TextBlock Grid.Row="2" Text="R" VerticalAlignment="Center" Classes="small" />
-                        <c:LevelMeterView Grid.Row="2" Grid.Column="1" Level="{Binding RightLevel}" />
-                        <TextBlock Grid.Column="2" Grid.RowSpan="3" Text="{Binding LevelText}" Width="150" Margin="8,0" VerticalAlignment="Center" />
+                        <c:LevelMeterView Grid.Row="2" Grid.Column="1" Level="{Binding RightLevel}" PeakLevel="{Binding RightPeakLevel}" IsClipped="{Binding RightClipped}"
+                                          ToolTip.Tip="右の入力の大きさ。細い線はいちばん大きかった位置、右端が赤く点いたら音が割れています（押すと消えます）" />
+                        <TextBlock Grid.Column="2" Grid.RowSpan="3" Text="{Binding LevelText}" Width="240" Margin="8,0" VerticalAlignment="Center" />
                     </Grid>
+                    <!-- 録音前の入力の大きさの判定（録音していないあいだだけ） -->
+                    <TextBlock Margin="20,4,0,0" Text="{Binding InputCheckText}" TextWrapping="Wrap" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
                     <WrapPanel Margin="0,8,0,0" IsVisible="{Binding !IsTakeMode}">
                         <Button Content="⏺ 録音" Width="80" Classes="transport" c:CoachMark.Id="recorder.record" Command="{Binding RecordCommand}"
                                 Foreground="{x:Static t:ThemeBrushes.Record}" FontWeight="Bold" />
@@ -251,21 +256,24 @@
                             </WrapPanel>
                         </StackPanel>
                         <!-- 一覧の見出し（WPF 版の GridView の列と同じ。ファイル名の列が残りの幅を使う） -->
-                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,60,70,120" Margin="6,0,6,2">
+                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,60,70,120,60" Margin="6,0,6,2">
                             <TextBlock Text="ファイル名" FontWeight="Bold" />
                             <TextBlock Grid.Column="1" Text="長さ" FontWeight="Bold" />
                             <TextBlock Grid.Column="2" Text="大きさ" FontWeight="Bold" />
                             <TextBlock Grid.Column="3" Text="更新日時" FontWeight="Bold" />
+                            <TextBlock Grid.Column="4" Text="割れ" FontWeight="Bold" />
                         </Grid>
                         <ListBox x:Name="RecordingList" ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="vm:RecordingItemViewModel">
-                                    <Grid ColumnDefinitions="*,60,70,120">
+                                    <Grid ColumnDefinitions="*,60,70,120,60">
                                         <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Grid.Column="1" Text="{Binding DurationText}" />
                                         <TextBlock Grid.Column="2" Text="{Binding SizeText}" />
                                         <TextBlock Grid.Column="3" Text="{Binding ModifiedText}" />
+                                        <!-- 録音中に音が割れた録音に「割れあり」 -->
+                                        <TextBlock Grid.Column="4" Text="{Binding ClipText}" Foreground="{x:Static t:ThemeBrushes.MeterHigh}" FontWeight="Bold" />
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>

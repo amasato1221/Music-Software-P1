@@ -285,10 +285,19 @@ public sealed class PedalViewModel
 public sealed class RecordingItemViewModel
 {
     /// <summary>作成する。</summary>
-    public RecordingItemViewModel(RecordingInfo info)
+    /// <param name="info">録音の情報</param>
+    /// <param name="hasClip">録音中に音が割れたか</param>
+    public RecordingItemViewModel(RecordingInfo info, bool hasClip = false)
     {
         Info = info ?? throw new ArgumentNullException(nameof(info));
+        HasClip = hasClip;
     }
+
+    /// <summary>録音中に音が割れたか</summary>
+    public bool HasClip { get; }
+
+    /// <summary>「割れ」の列の表示（割れたときだけ「割れあり」）</summary>
+    public string ClipText => HasClip ? "割れあり" : "";
 
     /// <summary>元の情報</summary>
     public RecordingInfo Info { get; }

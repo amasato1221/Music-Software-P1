@@ -241,7 +241,7 @@ public class ViewModelRecordingTests : ViewModelTestBase
         Assert.Equal("00:00:02", vm.ElapsedText);
         Assert.True(vm.LeftLevel > 0.5);
         Assert.Equal(vm.LeftLevel, vm.RightLevel);
-        Assert.StartsWith("L -6 dB / R -6 dB", vm.LevelText);
+        Assert.Equal("L -6 dB（最大 -6） / R -6 dB（最大 -6）", vm.LevelText);
 
         vm.PauseCommand.Execute(null);
         Assert.True(vm.IsPaused);

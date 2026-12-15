@@ -35,6 +35,9 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private readonly EffectPresetStore _presets;
     private readonly FileEffectProcessor _processor;
     private readonly LevelAccumulator _levels = new();
+    private readonly PeakHoldMeter _leftPeak = new();
+    private readonly PeakHoldMeter _rightPeak = new();
+    private readonly InputLevelCheck _inputCheck = new();
     private readonly Tuner _tuner;
     private readonly EffectChain _chain = new();
 
@@ -45,6 +48,10 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private double _leftLevel;
     private double _rightLevel;
     private string _levelText = NoLevelText;
+    private double _leftPeakLevel;
+    private double _rightPeakLevel;
+    private string _inputCheckText = "";
+    private bool _clippedWhileRecording;
     private RecordingState _state = RecordingState.Stopped;
     private string _elapsedText = "00:00:00";
     private bool _isMonitorOn;
@@ -249,11 +256,115 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _rightLevel, value);
     }
 
-    /// <summary>レベルの表示（例「L -12 dB / R -14 dB」）</summary>
+    /// <summary>レベルの表示（例「L -12 dB（最大 -3） / R -14 dB（最大 -5）」。最大は保持しているピーク）</summary>
     public string LevelText
     {
         get => _levelText;
         private set => SetProperty(ref _levelText, value);
+    }
+
+    /// <summary>左の保持しているピーク（0～1。メーターの細い線）</summary>
+    public double LeftPeakLevel
+    {
+        get => _leftPeakLevel;
+        private set => SetProperty(ref _leftPeakLevel, value);
+    }
+
+    /// <summary>右の保持しているピーク（0～1）</summary>
+    public double RightPeakLevel
+    {
+        get => _rightPeakLevel;
+        private set => SetProperty(ref _rightPeakLevel, value);
+    }
+
+    /// <summary>左の音割れの印が点いているか。false を入れると印を消す（メーターを押したとき）。true は入れても変えない</summary>
+    public bool LeftClipped
+    {
+        get => _leftPeak.IsClipped;
+        set => ClearClipIf(!value, _leftPeak, nameof(LeftClipped));
+    }
+
+    /// <summary>右の音割れの印が点いているか（入れ方は <see cref="LeftClipped"/> と同じ）</summary>
+    public bool RightClipped
+    {
+        get => _rightPeak.IsClipped;
+        set => ClearClipIf(!value, _rightPeak, nameof(RightClipped));
+    }
+
+    /// <summary>録音前の入力の大きさの判定（録音していないあいだ入力が動いているときだけ。それ以外は空）</summary>
+    public string InputCheckText
+    {
+        get => _inputCheckText;
+        private set => SetProperty(ref _inputCheckText, value);
+    }
+
+    /// <summary>録音前の入力の大きさの判定の結果</summary>
+    public InputLevelVerdict InputCheckVerdict => _inputCheck.Verdict;
+
+    /// <summary>音が割れたときにステータスバーへ出す文</summary>
+    public const string ClipWarningText = "音が割れました。大きすぎます。マイクやオーディオインターフェースの音量を下げてください。";
+
+    /// <summary>レベルの表示を作る（今のピークと保持しているピーク、dB は整数に丸める）。</summary>
+    public static string FormatLevel(float leftDb, float rightDb, float leftPeakDb, float rightPeakDb) =>
+        string.Create(CultureInfo.InvariantCulture, $"L {leftDb:0} dB（最大 {leftPeakDb:0}） / R {rightDb:0} dB（最大 {rightPeakDb:0}）");
+
+    private void ClearClipIf(bool clear, PeakHoldMeter meter, string propertyName)
+    {
+        if (clear && meter.IsClipped)
+        {
+            meter.ClearClip();
+            OnPropertyChanged(propertyName);
+        }
+    }
+
+    /// <summary>
+    /// 一定間隔で届いた左右のピークでメーター・ピーク保持・音割れの印・入力の判定を更新する（UI スレッド）。
+    /// </summary>
+    /// <param name="left">左のピーク（dB）</param>
+    /// <param name="right">右のピーク（dB）</param>
+    /// <param name="seconds">前回からの秒数</param>
+    private void UpdateLevels(float left, float right, double seconds)
+    {
+        LeftLevel = LevelMeter.ToRatio(left);
+        RightLevel = LevelMeter.ToRatio(right);
+        bool leftNew = _leftPeak.Update(left, seconds);
+        bool rightNew = _rightPeak.Update(right, seconds);
+        LeftPeakLevel = _leftPeak.PeakRatio;
+        RightPeakLevel = _rightPeak.PeakRatio;
+        LevelText = FormatLevel(left, right, _leftPeak.PeakDb, _rightPeak.PeakDb);
+        if (leftNew)
+        {
+            OnPropertyChanged(nameof(LeftClipped));
+        }
+
+        if (rightNew)
+        {
+            OnPropertyChanged(nameof(RightClipped));
+        }
+
+        float louder = Math.Max(left, right);
+        if (_state == RecordingState.Recording && louder >= PeakHoldMeter.ClipDb)
+        {
+            _clippedWhileRecording = true;
+        }
+
+        if (leftNew || rightNew)
+        {
+            _context.Status.Report(ClipWarningText);
+        }
+
+        if (_state == RecordingState.Stopped && !TakeComp.IsLoopRecording)
+        {
+            _inputCheck.Add(louder, seconds);
+            InputCheckText = InputLevelCheck.TextOf(_inputCheck.Verdict);
+        }
+        else
+        {
+            _inputCheck.Reset();
+            InputCheckText = "";
+        }
+
+        OnPropertyChanged(nameof(InputCheckVerdict));
     }
 
     // ───────────── 録音 ─────────────
@@ -858,11 +969,10 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         if (_levels.Add(samples, format.Channels, format.SampleRate, out float left, out float right))
         {
             TimeSpan elapsed = _session.Elapsed;
+            double seconds = _levels.LastSeconds;
             _context.Dispatcher.Post(() =>
             {
-                LeftLevel = LevelMeter.ToRatio(left);
-                RightLevel = LevelMeter.ToRatio(right);
-                LevelText = $"L {left:0} dB / R {right:0} dB";
+                UpdateLevels(left, right, seconds);
                 if (_state != RecordingState.Stopped)
                 {
                     ElapsedText = FormatElapsed(elapsed);
@@ -907,11 +1017,19 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>メーターを空に戻す（入力を止めたとき）。音割れの印は押すまで消さないので残す。</summary>
     private void ResetLevels()
     {
         LeftLevel = 0;
         RightLevel = 0;
         LevelText = NoLevelText;
+        _leftPeak.ResetPeak();
+        _rightPeak.ResetPeak();
+        LeftPeakLevel = 0;
+        RightPeakLevel = 0;
+        _inputCheck.Reset();
+        InputCheckText = "";
+        OnPropertyChanged(nameof(InputCheckVerdict));
     }
 
     // ───────────── 録音の操作 ─────────────
@@ -937,6 +1055,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             string path = _library.CreateNewFilePath(_platform.Clock());
             int inputChannels = _context.AudioInput.CurrentFormat?.Channels ?? _selectedChannels;
             _session.Start(path, CurrentFormat, inputChannels);
+            _clippedWhileRecording = false;
             ElapsedText = FormatElapsed(TimeSpan.Zero);
             State = RecordingState.Recording;
             OnPropertyChanged(nameof(CurrentFilePath));
@@ -968,6 +1087,13 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         string? path = await _session.StopAsync();
         State = RecordingState.Stopped;
         ElapsedText = FormatElapsed(_session.Elapsed);
+        bool clipped = _clippedWhileRecording && path is not null;
+        if (clipped)
+        {
+            MarkClipped(path!);
+        }
+
+        _clippedWhileRecording = false;
         RefreshRecordings();
         RecordingItemViewModel? saved = Recordings.FirstOrDefault(r => r.FilePath == path);
         if (saved is not null)
@@ -981,7 +1107,9 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         }
         else
         {
-            _context.Status.Report($"録音を保存しました: {Path.GetFileName(path)}");
+            _context.Status.Report(clipped
+                ? $"録音を保存しました: {Path.GetFileName(path)}（音が割れたところがあります。一覧の「割れ」の印を見てください）"
+                : $"録音を保存しました: {Path.GetFileName(path)}");
         }
 
         StopInputIfIdle();
@@ -1369,7 +1497,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         {
             foreach (RecordingInfo info in _library.GetRecordings())
             {
-                Recordings.Add(new RecordingItemViewModel(info));
+                Recordings.Add(new RecordingItemViewModel(info, IsMarkedClipped(info.FilePath)));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1379,6 +1507,45 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         }
 
         SelectedRecording = Recordings.FirstOrDefault(r => r.FilePath == selected);
+    }
+
+    // ───────────── 録音中の音割れの印（録音一覧） ─────────────
+
+    /// <summary>覚えておく「割れあり」の録音の数の上限（古いものから忘れる）</summary>
+    public const int MaxClipMarks = 200;
+
+    private bool IsMarkedClipped(string path) =>
+        _settings.ClippedRecordings?.Contains(path, StringComparer.OrdinalIgnoreCase) == true;
+
+    /// <summary>録音中に音が割れた録音として覚え、設定に保存する。</summary>
+    private void MarkClipped(string path)
+    {
+        List<string> list = _settings.ClippedRecordings ??= new List<string>();
+        list.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        list.Add(path);
+        if (list.Count > MaxClipMarks)
+        {
+            list.RemoveRange(0, list.Count - MaxClipMarks);
+        }
+
+        _context.Settings.Save(ModeIds.Recorder, _settings);
+    }
+
+    /// <summary>名前を変えた・消した録音の「割れあり」の印を付け替える（newPath が null なら外す）。印のない録音は何もしない。</summary>
+    private void MoveClipMark(string oldPath, string? newPath)
+    {
+        List<string>? list = _settings.ClippedRecordings;
+        if (list is null || list.RemoveAll(p => string.Equals(p, oldPath, StringComparison.OrdinalIgnoreCase)) == 0)
+        {
+            return;
+        }
+
+        if (newPath is not null)
+        {
+            list.Add(newPath);
+        }
+
+        _context.Settings.Save(ModeIds.Recorder, _settings);
     }
 
     /// <summary>
@@ -1488,7 +1655,9 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         StopPreview();
         try
         {
-            string newPath = _library.Rename(_selectedRecording!.FilePath, _renameText);
+            string oldPath = _selectedRecording!.FilePath;
+            string newPath = _library.Rename(oldPath, _renameText);
+            MoveClipMark(oldPath, newPath);
             _selectedRecording = null;
             RefreshRecordings();
             SelectedRecording = Recordings.FirstOrDefault(r => r.FilePath == newPath);
@@ -1517,6 +1686,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         try
         {
             _library.Delete(item.FilePath);
+            MoveClipMark(item.FilePath, null);
             _context.Status.Report($"ごみ箱へ移動しました: {item.FileName}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)

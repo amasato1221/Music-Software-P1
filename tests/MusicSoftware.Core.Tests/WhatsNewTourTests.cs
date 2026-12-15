@@ -198,6 +198,15 @@ public class WhatsNewTourTests
     }
 
     [Fact]
+    public void 定義_0_15_0に録音のメーターがある()
+    {
+        WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.recorderMeter");
+        Assert.Equal("0.15.0", item.Version);
+        Assert.Equal(ModeIds.Recorder, item.Step.ModeId);
+        Assert.Equal(TourTargets.RecorderMeter, item.Step.TargetId);
+    }
+
+    [Fact]
     public void 定義_0_15_0にシーケンサーのアレンジ画面がある()
     {
         WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.sequencerArrange");

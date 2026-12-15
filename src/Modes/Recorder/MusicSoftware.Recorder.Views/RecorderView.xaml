@@ -188,7 +188,7 @@
                     <TextBlock Text="{Binding TunerText}" Margin="8,0,0,0" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"
                                Visibility="{Binding TunerEnabled, Converter={StaticResource BoolToVisibility}}" />
                 </WrapPanel>
-                <Grid Margin="0,8,0,0">
+                <Grid Margin="0,8,0,0" c:CoachMark.Id="recorder.meter">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="20" />
                         <ColumnDefinition Width="*" />
@@ -200,11 +200,16 @@
                         <RowDefinition Height="14" />
                     </Grid.RowDefinitions>
                     <TextBlock Text="L" VerticalAlignment="Center" FontSize="11" />
-                    <c:LevelMeterView Grid.Column="1" Level="{Binding LeftLevel}" />
+                    <!-- 細い線はピークの保持、右端の赤い印は音割れ（押すと消えます） -->
+                    <c:LevelMeterView Grid.Column="1" Level="{Binding LeftLevel}" PeakLevel="{Binding LeftPeakLevel}" IsClipped="{Binding LeftClipped}"
+                                      ToolTip="左の入力の大きさ。細い線はいちばん大きかった位置、右端が赤く点いたら音が割れています（押すと消えます）" />
                     <TextBlock Grid.Row="2" Text="R" VerticalAlignment="Center" FontSize="11" />
-                    <c:LevelMeterView Grid.Row="2" Grid.Column="1" Level="{Binding RightLevel}" />
-                    <TextBlock Grid.Column="2" Grid.RowSpan="3" Text="{Binding LevelText}" Width="150" Margin="8,0" VerticalAlignment="Center" />
+                    <c:LevelMeterView Grid.Row="2" Grid.Column="1" Level="{Binding RightLevel}" PeakLevel="{Binding RightPeakLevel}" IsClipped="{Binding RightClipped}"
+                                      ToolTip="右の入力の大きさ。細い線はいちばん大きかった位置、右端が赤く点いたら音が割れています（押すと消えます）" />
+                    <TextBlock Grid.Column="2" Grid.RowSpan="3" Text="{Binding LevelText}" Width="240" Margin="8,0" VerticalAlignment="Center" />
                 </Grid>
+                <!-- 録音前の入力の大きさの判定（録音していないあいだだけ） -->
+                <TextBlock Margin="20,4,0,0" Text="{Binding InputCheckText}" TextWrapping="Wrap" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
                 <WrapPanel Margin="0,8,0,0" Style="{StaticResource NormalModeOnly}">
                     <Button Content="⏺ 録音" Width="80" c:CoachMark.Id="recorder.record" Command="{Binding RecordCommand}" Foreground="{x:Static t:ThemeBrushes.Record}" FontWeight="Bold"
                             Style="{StaticResource Theme.TransportButton}" />
@@ -298,6 +303,14 @@
                                     <GridViewColumn Header="長さ" Width="60" c:ListViewColumnFit.Weight="1" DisplayMemberBinding="{Binding DurationText}" />
                                     <GridViewColumn Header="大きさ" Width="70" c:ListViewColumnFit.Weight="1" DisplayMemberBinding="{Binding SizeText}" />
                                     <GridViewColumn Header="更新日時" Width="120" c:ListViewColumnFit.Weight="2" DisplayMemberBinding="{Binding ModifiedText}" />
+                                    <!-- 録音中に音が割れた録音に「割れあり」 -->
+                                    <GridViewColumn Header="割れ" Width="60" c:ListViewColumnFit.Weight="1">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding ClipText}" Foreground="{x:Static t:ThemeBrushes.MeterHigh}" FontWeight="Bold" />
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
                                 </GridView>
                             </ListView.View>
                         </ListView>

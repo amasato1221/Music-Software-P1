@@ -75,6 +75,8 @@ public static class WhatsNewTour
             "ドラム・ベース・コード・メロディ・効果音のループを 48 個入れました。場所「内蔵ループ（…）」やタグで絞り込み、試聴してシーケンサーなどへ読み込めます。ファイル名にテンポ（例 120bpm）とキーが入っています。")),
         new WhatsNewTourItem("0.15.0.synthPresets", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthPreset, "シンセサイザー：内蔵の音色が 25 種類に",
             "ベース・リード・パッド・鍵盤・効果音の音色を 3 つずつ足しました（サブベース・エレピ・風の音など）。プリセットの一覧から選べます。")),
+        new WhatsNewTourItem("0.15.0.playlists", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerPlaylists, "プレイヤー：プレイリストを複数・まとめて操作",
+            "名前を付けたプレイリストをいくつも持てます（「＋」で追加、選ぶと切り替え）。Shift・Ctrl（Mac は ⌘）で何曲も選んで、削除・↑↓・送るをまとめてできます。ファイルが見つからない曲は灰色で残り、右クリックの「場所を探す…」で選び直せます。")),
     };
 
     /// <summary>

@@ -93,6 +93,9 @@ public static class TourTargets
     /// <summary>プレイヤーのイコライザー</summary>
     public const string PlayerEqualizer = "player.equalizer";
 
+    /// <summary>プレイヤーのプレイリストの切り替え（新機能ツアー 0.15.0）</summary>
+    public const string PlayerPlaylists = "player.playlists";
+
     /// <summary>シンセのプリセット</summary>
     public const string SynthPreset = "synth.preset";
 

@@ -103,6 +103,32 @@ public sealed class PlaylistManager
         return true;
     }
 
+    /// <summary>曲を同じ位置で別の曲に置き換える（見つからない曲の場所を選び直したとき）。現在の曲なら新しい曲を現在の曲にする。</summary>
+    /// <returns>置き換えた場合 true（位置が範囲外なら false）</returns>
+    public bool Replace(int index, Track track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        if (!IsValid(index))
+        {
+            return false;
+        }
+
+        Track old = Tracks[index];
+        Tracks[index] = track;
+        int order = _shuffleOrder.IndexOf(old);
+        if (order >= 0)
+        {
+            _shuffleOrder[order] = track;
+        }
+
+        if (ReferenceEquals(old, _current))
+        {
+            SetCurrent(track);
+        }
+
+        return true;
+    }
+
     /// <summary>全曲を削除する。</summary>
     public void Clear()
     {

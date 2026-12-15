@@ -49,9 +49,12 @@ public partial class PlayerView : UserControl
             }
         };
 
-        // 右クリックの「送る」：開くたびにその時点の送り先で作り直す
+        // 右クリック：「送る」（開くたびにその時点の送り先で作り直す）・見つからない曲の「場所を探す…」・一覧から外す
         var sendMenu = new MenuItem { Header = "送る" };
-        TrackList.ContextMenu = new ContextMenu { Items = { sendMenu } };
+        var locateMenu = new MenuItem { Header = "場所を探す…", Command = viewModel.LocateMissingCommand };
+        var removeMenu = new MenuItem { Header = "一覧から外す", Command = viewModel.RemoveSelectedCommand, InputGestureText = "Delete" };
+        var removeMissingMenu = new MenuItem { Header = "見つからない曲をすべて外す", Command = viewModel.RemoveMissingCommand };
+        TrackList.ContextMenu = new ContextMenu { Items = { sendMenu, new Separator(), locateMenu, removeMenu, removeMissingMenu } };
         TrackList.ContextMenuOpening += (_, _) =>
         {
             sendMenu.Items.Clear();
@@ -60,7 +63,10 @@ public partial class PlayerView : UserControl
                 sendMenu.Items.Add(item);
             }
 
-            sendMenu.IsEnabled = _viewModel.SelectedTrack is not null;
+            sendMenu.IsEnabled = _viewModel.CanSendSelected;
+            locateMenu.IsEnabled = _viewModel.CanLocateSelected;
+            removeMenu.IsEnabled = _viewModel.CanRemoveSelected;
+            removeMissingMenu.IsEnabled = _viewModel.HasMissingTracks;
         };
     }
 
@@ -186,6 +192,10 @@ public partial class PlayerView : UserControl
         data.SetData(TrackDragFormat, track);
         DragDrop.DoDragDrop(TrackList, data, DragDropEffects.Move | DragDropEffects.Copy);
     }
+
+    /// <summary>何曲も選べる一覧の選択を ViewModel へ渡す。</summary>
+    private void OnTrackSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        _viewModel.SetSelectedTracks(TrackList.SelectedItems.OfType<Track>());
 
     private void OnListDoubleClick(object sender, MouseButtonEventArgs e)
     {

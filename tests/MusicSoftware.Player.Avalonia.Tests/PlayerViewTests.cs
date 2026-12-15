@@ -185,7 +185,7 @@ public sealed class PlayerViewTests
         using PlayerViewModel vm = setup.CreateViewModel(2);
         var view = new PlayerView(vm);
         using var window = new TestWindow(view, 1200, 800);
-        Assert.Contains(view.SendMenu, (IEnumerable<MenuItem>)view.TrackList.ContextMenu!.ItemsSource!);
+        Assert.Contains(view.SendMenu, (IEnumerable<Control>)view.TrackList.ContextMenu!.ItemsSource!);
 
         vm.SelectedTrack = null;
         view.RefreshSendMenu();
@@ -198,6 +198,59 @@ public sealed class PlayerViewTests
         Assert.True(view.TrackList.ContextMenu.IsOpen);
         Assert.True(view.SendMenu.IsEnabled);
         view.TrackList.ContextMenu.Close();
+    });
+
+    [Fact]
+    public void 複数選択_一覧で選んだ曲をViewModelへ渡す_右クリックの項目は選んだ曲で決まる() => Ui.Run(() =>
+    {
+        var setup = new PlayerTestSetup(false, false);
+        using PlayerViewModel vm = setup.CreateViewModel(3);
+        var view = new PlayerView(vm);
+        using var window = new TestWindow(view, 1200, 800);
+        window.Render();
+        Assert.Equal(SelectionMode.Multiple, view.TrackList.SelectionMode);
+        Assert.Equal(
+            new Control[] { view.SendMenu, view.LocateMenu, view.RemoveMenu, view.RemoveMissingMenu },
+            ((IEnumerable<Control>)view.TrackList.ContextMenu!.ItemsSource!).Where(c => c is MenuItem));
+
+        view.TrackList.SelectedItems!.Add(vm.Tracks[2]);
+        view.TrackList.SelectedItems.Add(vm.Tracks[0]);
+        Assert.Equal(new[] { vm.Tracks[0], vm.Tracks[2] }, vm.SelectedTracks);
+
+        // 見つかる曲だけ：送る・外すは使え、場所を探す・見つからない曲を外すは使えない
+        view.RefreshSendMenu();
+        Assert.Equal(new[] { true, false, true, false }, new[] { view.SendMenu.IsEnabled, view.LocateMenu.IsEnabled, view.RemoveMenu.IsEnabled, view.RemoveMissingMenu.IsEnabled });
+
+        // 見つからない曲だけ：送るは使えず、場所を探す・見つからない曲を外すは使える
+        vm.Tracks[1].IsMissing = true;
+        view.TrackList.SelectedItems.Clear();
+        view.TrackList.SelectedItems.Add(vm.Tracks[1]);
+        view.RefreshSendMenu();
+        Assert.Equal(new[] { false, true, true, true }, new[] { view.SendMenu.IsEnabled, view.LocateMenu.IsEnabled, view.RemoveMenu.IsEnabled, view.RemoveMissingMenu.IsEnabled });
+
+        // 何も選んでいない
+        view.TrackList.SelectedItems.Clear();
+        Assert.Empty(vm.SelectedTracks);
+        view.RefreshSendMenu();
+        Assert.False(view.RemoveMenu.IsEnabled);
+    });
+
+    [Fact]
+    public void プレイリストの切り替え欄と見つからない曲の知らせを出す() => Ui.Run(() =>
+    {
+        var setup = new PlayerTestSetup(false, false);
+        using PlayerViewModel vm = setup.CreateViewModel(2);
+        var view = new PlayerView(vm);
+        using var window = new TestWindow(view, 1200, 800);
+        window.Render();
+        Assert.Contains(view.GetVisualDescendants().OfType<Control>(), c => CoachMark.GetId(c) == "player.playlists");
+        Button removeMissing = view.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "見つからない曲を外す"));
+        Assert.False(removeMissing.IsEffectivelyVisible);
+
+        vm.Tracks[0].IsMissing = true;
+        vm.AddFiles(Array.Empty<string>(), playNow: false);   // 見つからない曲があるかを知らせ直す
+        window.Render();
+        Assert.True(removeMissing.IsEffectivelyVisible);
     });
 
     [Fact]

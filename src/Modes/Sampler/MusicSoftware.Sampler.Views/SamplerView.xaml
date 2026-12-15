@@ -84,7 +84,12 @@
                     <DataTemplate>
                         <Border Style="{StaticResource PadBorder}" Tag="{Binding Index}"
                                 MouseLeftButtonDown="OnPadDown" MouseLeftButtonUp="OnPadUp" MouseLeave="OnPadLeave"
+                                ContextMenuOpening="OnPadMenuOpening"
                                 ToolTip="{Binding Name}">
+                            <!-- 中身は開くときに作る（どのパッドか・貼り付けられるかで変わるため） -->
+                            <Border.ContextMenu>
+                                <ContextMenu />
+                            </Border.ContextMenu>
                             <Grid Margin="4">
                                 <TextBlock Text="{Binding Number}" Foreground="{x:Static t:ThemeBrushes.Text}" FontWeight="Bold" HorizontalAlignment="Left" VerticalAlignment="Top" />
                                 <TextBlock Text="{Binding KeyLabel}" Foreground="{x:Static t:ThemeBrushes.TextDim}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Top" />
@@ -120,8 +125,12 @@
                     <Button Content="範囲を全体に戻す" Command="{Binding ResetRegionCommand}" Margin="4,0,0,0" Padding="10,2" />
                 </WrapPanel>
 
+                <!-- 下段の調整。2列に並べて、行を増やさず波形の高さを保つ -->
                 <Grid DockPanel.Dock="Bottom" Margin="0,6,0,0">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -133,24 +142,42 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <WrapPanel Grid.Row="0" Grid.ColumnSpan="3" Margin="0,0,0,4">
-                        <CheckBox Content="ループ" IsChecked="{Binding LoopEnabled}" ToolTip="緑のつまみの間をくり返します（離すと止まります）" />
-                        <CheckBox Content="離したら止める" IsChecked="{Binding IsGate}" Margin="16,0,0,0"
+                    <WrapPanel Grid.Row="0" Grid.ColumnSpan="6" Margin="0,0,0,4">
+                        <CheckBox Content="ループ" IsChecked="{Binding LoopEnabled}" ToolTip="緑のつまみの間をくり返します（離すと止まります）" VerticalAlignment="Center" />
+                        <CheckBox Content="離したら止める" IsChecked="{Binding IsGate}" Margin="16,0,0,0" VerticalAlignment="Center"
                                   ToolTip="オフにすると、押した長さに関係なく最後まで鳴ります" />
+                        <CheckBox Content="逆再生" IsChecked="{Binding IsReverse}" Margin="16,0,0,0" VerticalAlignment="Center"
+                                  ToolTip="音を後ろから鳴らします（範囲とループは逆向きに効きます）" />
+                        <TextBlock Text="同時に鳴らさない組" Style="{StaticResource Label}" Margin="16,0,6,0" />
+                        <ComboBox ItemsSource="{Binding ChokeGroupChoices}" SelectedIndex="{Binding ChokeGroup}" Width="80"
+                                  AutomationProperties.Name="同時に鳴らさない組"
+                                  ToolTip="同じ組のパッドを鳴らすと、前に鳴っていた音を止めます（開いたハイハットを閉じた音で止めるなど）" />
                     </WrapPanel>
                     <TextBlock Grid.Row="1" Text="音量" Style="{StaticResource Label}" />
-                    <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" />
+                    <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" AutomationProperties.Name="音量" />
                     <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding Volume, StringFormat={}{0:P0}}" Style="{StaticResource ValueText}" />
-                    <TextBlock Grid.Row="2" Text="元の音の高さ" Style="{StaticResource Label}" />
-                    <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="127" Value="{Binding RootNote}" IsSnapToTickEnabled="True" TickFrequency="1"
-                            VerticalAlignment="Center" ToolTip="鍵盤でこの高さを弾くと、元の高さで鳴ります" />
-                    <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding RootNoteName}" Style="{StaticResource ValueText}" />
+                    <TextBlock Grid.Row="1" Grid.Column="3" Text="パン" Style="{StaticResource Label}" Margin="12,0,6,0" />
+                    <Slider Grid.Row="1" Grid.Column="4" Minimum="-1" Maximum="1" Value="{Binding Pan}" VerticalAlignment="Center" AutomationProperties.Name="パン"
+                            ToolTip="左右の位置（右クリックで中央に戻す）" MouseRightButtonUp="OnPanReset" />
+                    <TextBlock Grid.Row="1" Grid.Column="5" Text="{Binding PanText}" Style="{StaticResource ValueText}" />
+                    <TextBlock Grid.Row="2" Text="音程" Style="{StaticResource Label}" />
+                    <Slider Grid.Row="2" Grid.Column="1" Minimum="-24" Maximum="24" Value="{Binding Tune}" IsSnapToTickEnabled="True" TickFrequency="1"
+                            VerticalAlignment="Center" AutomationProperties.Name="音程" ToolTip="音の高さを半音単位でずらします（パッドでも鍵盤でも効きます）" />
+                    <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding Tune, StringFormat={}{0:+0;-0;0} 半音}" Style="{StaticResource ValueText}" />
+                    <TextBlock Grid.Row="2" Grid.Column="3" Text="微調整" Style="{StaticResource Label}" Margin="12,0,6,0" />
+                    <Slider Grid.Row="2" Grid.Column="4" Minimum="-100" Maximum="100" Value="{Binding FineTune}" IsSnapToTickEnabled="True" TickFrequency="1"
+                            VerticalAlignment="Center" AutomationProperties.Name="微調整" ToolTip="音の高さを細かくずらします（100 セント＝半音）" />
+                    <TextBlock Grid.Row="2" Grid.Column="5" Text="{Binding FineTune, StringFormat={}{0:+0;-0;0} セント}" Style="{StaticResource ValueText}" />
                     <TextBlock Grid.Row="3" Text="立ち上がり" Style="{StaticResource Label}" />
-                    <Slider Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="2000" Value="{Binding AttackMs}" VerticalAlignment="Center" />
+                    <Slider Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="2000" Value="{Binding AttackMs}" VerticalAlignment="Center" AutomationProperties.Name="立ち上がり" />
                     <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding AttackMs, StringFormat={}{0:0} ms}" Style="{StaticResource ValueText}" />
-                    <TextBlock Grid.Row="4" Text="余韻" Style="{StaticResource Label}" />
-                    <Slider Grid.Row="4" Grid.Column="1" Minimum="0" Maximum="5000" Value="{Binding ReleaseMs}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding ReleaseMs, StringFormat={}{0:0} ms}" Style="{StaticResource ValueText}" />
+                    <TextBlock Grid.Row="3" Grid.Column="3" Text="余韻" Style="{StaticResource Label}" Margin="12,0,6,0" />
+                    <Slider Grid.Row="3" Grid.Column="4" Minimum="0" Maximum="5000" Value="{Binding ReleaseMs}" VerticalAlignment="Center" AutomationProperties.Name="余韻" />
+                    <TextBlock Grid.Row="3" Grid.Column="5" Text="{Binding ReleaseMs, StringFormat={}{0:0} ms}" Style="{StaticResource ValueText}" />
+                    <TextBlock Grid.Row="4" Text="元の音の高さ" Style="{StaticResource Label}" />
+                    <Slider Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="4" Minimum="0" Maximum="127" Value="{Binding RootNote}" IsSnapToTickEnabled="True" TickFrequency="1"
+                            VerticalAlignment="Center" AutomationProperties.Name="元の音の高さ" ToolTip="鍵盤でこの高さを弾くと、元の高さで鳴ります" />
+                    <TextBlock Grid.Row="4" Grid.Column="5" Text="{Binding RootNoteName}" Style="{StaticResource ValueText}" />
                 </Grid>
 
                 <sc:SampleRegionView Peaks="{Binding Peaks}" Start="{Binding RegionStart}" End="{Binding RegionEnd}"

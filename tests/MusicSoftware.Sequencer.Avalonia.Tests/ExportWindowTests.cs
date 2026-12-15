@@ -83,4 +83,49 @@ public class ExportWindowTests
         Assert.True(vm.Stems);
         owner.Close();
     });
+
+    [Fact]
+    public void 時間の範囲と周波数と曲の情報がつながっている() => Ui.Run(() =>
+    {
+        // Issue #179
+        var vm = new ExportDialogViewModel(new SequencerSettings(), false, 2, new ExportSongInfo(true, "1.1～3.1", 8, "夏の歌"));
+        var window = new ExportWindow(vm, false);
+        window.Show();
+        TestWindow.Flush();
+
+        window.FindControl<ComboBox>("RangeBox")!.SelectedItem = vm.Ranges[2];
+        Assert.True(vm.IsBarsRange);
+        TextBox start = window.FindControl<TextBox>("StartBarBox")!;
+        TextBox end = window.FindControl<TextBox>("EndBarBox")!;
+        Assert.True(start.IsEffectivelyEnabled);
+        Assert.Equal("1", start.Text);
+        Assert.Equal("8", end.Text);
+        start.Text = "3";
+        end.Text = "2";
+        TestWindow.Flush();
+        Assert.Equal((3, 2), (vm.StartBar, vm.EndBar));
+        Assert.False(vm.CanExport);
+        Assert.False(window.FindControl<Button>("OkButton")!.IsEffectivelyEnabled);
+        end.Text = "4";
+        TestWindow.Flush();
+        Assert.True(vm.CanExport);
+        Assert.Equal("3 小節目の頭から 4 小節目の終わりまで", window.FindControl<TextBlock>("RangeText")!.Text);
+
+        // 曲全体に戻すと小節の欄は触れない
+        window.FindControl<ComboBox>("RangeBox")!.SelectedItem = vm.Ranges[0];
+        TestWindow.Flush();
+        Assert.False(start.IsEffectivelyEnabled);
+
+        window.FindControl<ComboBox>("SampleRateBox")!.SelectedItem = vm.SampleRates[0];
+        window.FindControl<ComboBox>("TailBox")!.SelectedItem = vm.Tails[3];
+        Assert.Equal((44100, 4d), (vm.SampleRate.Value, vm.Tail.Value));
+
+        TextBox title = window.FindControl<TextBox>("TitleBox")!;
+        Assert.Equal("夏の歌", title.Text);
+        title.Text = "冬の歌";
+        window.FindControl<TextBox>("ArtistBox")!.Text = "マサ";
+        TestWindow.Flush();
+        Assert.Equal(new AudioTags("冬の歌", "マサ"), vm.ToOptions().Tags);
+        window.Close();
+    });
 }

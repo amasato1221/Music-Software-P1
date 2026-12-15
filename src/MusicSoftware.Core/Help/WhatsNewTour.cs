@@ -37,6 +37,8 @@ public static class WhatsNewTour
             "トラックを 32 本まで使えます（「縮小」で 1 行表示）。音声トラックは行の ⏺ で録音待ちにして伴奏を聴きながら録れ、クリップは端のドラッグで縮める・Ctrl+T で分割・フェード・音量の変更ができます。")),
         new WhatsNewTourItem("0.14.0.manual", "0.14.0", new TourStep(null, TourTargets.Help, "ヘルプ：説明書（PDF）",
             "「ヘルプ → 説明書（PDF）」で画面の写真付きの説明書を開けます。この案内は「ヘルプ → この版の新機能ツアー」でいつでも見直せます。")),
+        new WhatsNewTourItem("0.15.0.sequencerArrange", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerArrange, "シーケンサー：アレンジ画面",
+            "「アレンジ」で全トラックを 1 行ずつ時間軸に並べ、どのトラックが何小節目から鳴るかを一目で確かめられます。帯をダブルクリックするとそのトラックのピアノロールが開きます。Ctrl+ホイール（Mac は ⌘+ホイール）で拡大、「全体を表示」で曲全体に戻ります。")),
     };
 
     /// <summary>

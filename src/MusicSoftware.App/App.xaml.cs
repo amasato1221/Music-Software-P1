@@ -128,7 +128,7 @@ public partial class App : Application
         var bridge = new ShellBridge();
         if (pendingSettings.Message is string pendingMessage)
         {
-            bridge.Report(pendingMessage);
+            bridge.Report(new StatusNotice(pendingMessage, pendingSettings.Succeeded ? StatusKind.Info : StatusKind.Error));
         }
 
         // OS ごとの部品（音声・MIDI デバイス、音声ファイルの読み書き、ごみ箱など）
@@ -147,7 +147,9 @@ public partial class App : Application
         catch (Exception ex)
         {
             _logger.Error("出力デバイスを開けませんでした", ex);
-            bridge.Report("出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください");
+            bridge.ReportError(
+                "出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください",
+                action: new StatusAction("設定を開く", () => bridge.Shell?.OpenSettingsCommand.Execute(null)));
         }
 
         _audioInput = platform.AudioInput;

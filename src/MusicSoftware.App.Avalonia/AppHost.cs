@@ -50,8 +50,8 @@ internal sealed class AppHostOptions
     /// <summary>更新履歴（CHANGELOG.md の中身。読めなければ null）</summary>
     public string? Changelog { get; init; }
 
-    /// <summary>起動したときにステータスバーへ出す文（設定を初期値に戻した、など。なければ null）</summary>
-    public string? StartupMessage { get; init; }
+    /// <summary>起動したときにステータスバーへ出すお知らせ（設定を初期値に戻した、など。なければ null）</summary>
+    public StatusNotice? StartupMessage { get; init; }
 
     /// <summary>使い方の手引き（docs/使い方/*.md の中身、名前の順）</summary>
     public IReadOnlyList<string> UserGuide { get; init; } = Array.Empty<string>();
@@ -110,7 +110,7 @@ internal sealed class AppHost : IDisposable
         PlatformServices platform = options.Platform;
         AppSettings appSettings = settings.Load<AppSettings>(ModeIds.App);
         var bridge = new ShellBridge();
-        if (options.StartupMessage is string startupMessage)
+        if (options.StartupMessage is StatusNotice startupMessage)
         {
             bridge.Report(startupMessage);
         }
@@ -128,7 +128,9 @@ internal sealed class AppHost : IDisposable
         catch (Exception ex)
         {
             logger.Error("出力デバイスを開けませんでした", ex);
-            bridge.Report("出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください");
+            bridge.ReportError(
+                "出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください",
+                action: new StatusAction("設定を開く", () => bridge.Shell?.OpenSettingsCommand.Execute(null)));
         }
 
         IMidiInputDevice midiInput = platform.MidiInput;

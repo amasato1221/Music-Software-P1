@@ -123,7 +123,9 @@ public partial class App : Application
             CreateUpdateClient = channel => new CleanExitUpdateClient(new VelopackUpdateClient(_logger, channel), runMarker.EndCleanly, runMarker.Resume),
             AppVersion = AppVersion,
             Changelog = AppFiles.ReadEmbeddedChangelog(typeof(App).Assembly, _logger),
-            StartupMessage = pendingSettings.Message,
+            StartupMessage = pendingSettings.Message is string pendingMessage
+                ? new MusicSoftware.Core.Services.StatusNotice(pendingMessage, pendingSettings.Succeeded ? MusicSoftware.Core.Services.StatusKind.Info : MusicSoftware.Core.Services.StatusKind.Error)
+                : null,
             UserGuide = UserGuideResources.Read(typeof(App).Assembly, _logger),
             Feedback = new SentryFeedbackSender(_logger),
             ReadLog = () => AppFiles.ReadTodayLog(_logger),

@@ -249,6 +249,10 @@ public class ScreenPreviewTests
             vm.IsStepView = true;
             Pump();
             Save(window, "09_シーケンサー_ステップ入力.png");
+            _step = "アレンジの表示";
+            vm.IsArrangeView = true;
+            Pump();
+            Save(window, "09b_シーケンサー_アレンジ.png");
         }
 
         // 画面の配置の決まり（横スクロールなし・部品のはみ出しなし）を、広い幅と最小の幅で確かめる。
@@ -475,6 +479,7 @@ public class ScreenPreviewTests
                         ("ピアノロール", () => vm.IsPianoRollView = true),
                         ("ステップ入力", () => vm.IsStepView = true),
                         ("ミキサー", () => vm.IsMixerView = true),
+                        ("アレンジ", () => vm.IsArrangeView = true),
                     })
                     {
                         _step = $"配置の検査 {size} {name}（{view}）";

@@ -46,6 +46,8 @@ public static class WhatsNewTour
             "「ファイル ▾」の「音声に書き出し…」で、ループ範囲や小節を指定して一部だけを書き出せます。周波数（44.1kHz／48kHz）と最後の余韻の長さも選べ、曲名・作者名をファイルに書き込めます。")),
         new WhatsNewTourItem("0.15.0.pianoRollEditing", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerPianoRoll, "ピアノロール：右クリックメニュー・複製・拡大",
             "音の上で右クリックすると、コピー・複製・クオンタイズ・強さ・長さ・1オクターブ上下のメニューが出ます（右ドラッグは今までどおり消しゴム）。Ctrl+D（Mac は ⌘D）で選んだ音をすぐ後ろへ複製、数字キー 1〜4 で選択・鉛筆・消しゴム・コードを切り替えられます。Alt（Mac は Option）＋ホイールで縦、下の「−／＋／全体」で横の拡大と全体の表示ができます。")),
+        new WhatsNewTourItem("0.15.0.recorderMeter", "0.15.0", new TourStep(ModeIds.Recorder, TourTargets.RecorderMeter, "録音：メーターのピークと音割れの印",
+            "細い線がいちばん大きかった位置を 2 秒残します。右端が赤く点いたら音が割れています（押すと消えます）。録音中に割れた録音は一覧に「割れあり」と出ます。録音前は入力の大きさが「小さすぎ・ちょうどよい・大きすぎ」で分かります。")),
     };
 
     /// <summary>

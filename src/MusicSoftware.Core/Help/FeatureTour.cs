@@ -120,6 +120,9 @@ public static class TourTargets
     /// <summary>録音のエフェクトチェーン</summary>
     public const string RecorderEffects = "recorder.effects";
 
+    /// <summary>録音のレベルメーター（L・R の帯と数字、入力の判定）</summary>
+    public const string RecorderMeter = "recorder.meter";
+
     /// <summary>サンプラーのパッド</summary>
     public const string SamplerPads = "sampler.pads";
 

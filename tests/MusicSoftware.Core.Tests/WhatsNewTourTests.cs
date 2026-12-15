@@ -196,6 +196,15 @@ public class WhatsNewTourTests
         Assert.Null(item.Step.ModeId);
         Assert.Contains("ライセンス一覧", item.Step.Text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void 定義_0_15_0に録音のメーターがある()
+    {
+        WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.recorderMeter");
+        Assert.Equal("0.15.0", item.Version);
+        Assert.Equal(ModeIds.Recorder, item.Step.ModeId);
+        Assert.Equal(TourTargets.RecorderMeter, item.Step.TargetId);
+    }
 }
 
 /// <summary>シェルでの新機能ツアー（見た記録・ヘルプのメニュー）のテスト。</summary>

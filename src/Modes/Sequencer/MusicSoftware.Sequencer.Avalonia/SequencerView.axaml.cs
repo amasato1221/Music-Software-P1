@@ -75,7 +75,13 @@ public partial class SequencerView : UserControl
         DetachedFromVisualTree += (_, _) => _timer.Stop();
         Roll.ViewChanged += (_, _) => UpdateScrollBars();
         HorizontalBar.ValueChanged += (_, e) => OnHorizontalScroll(e.NewValue);
+        ZoomOutButton.Click += (_, _) => Roll.ZoomOut();
+        ZoomInButton.Click += (_, _) => Roll.ZoomIn();
+        ShowAllButton.Click += (_, _) => Roll.ShowAll();
         VerticalBar.ValueChanged += (_, e) => OnVerticalScroll(e.NewValue);
+        ArrangeView.ViewChanged += (_, _) => UpdateArrangeScrollBars();
+        ArrangeHorizontalBar.ValueChanged += (_, e) => OnArrangeScroll(e.NewValue, horizontal: true);
+        ArrangeVerticalBar.ValueChanged += (_, e) => OnArrangeScroll(e.NewValue, horizontal: false);
         viewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SequencerViewModel.IsFullScreen))
@@ -180,6 +186,15 @@ public partial class SequencerView : UserControl
         StepsView.UpdatePlayhead();
         RackBelow.UpdatePlayhead();
         ViewModel.UpdateMixerMeters();
+        if (ViewModel.IsPlaying && ViewModel.IsArrangeView)
+        {
+            ArrangeView.FollowPlayhead(ViewModel.PositionTick);
+        }
+        else if (wasPlaying)
+        {
+            ArrangeView.InvalidateVisual();
+        }
+
         if (ViewModel.IsPlaying)
         {
             Roll.FollowPlayhead(ViewModel.PositionTick);
@@ -277,6 +292,58 @@ public partial class SequencerView : UserControl
         bar.LargeChange = range.LargeChange;
         bar.SmallChange = range.SmallChange;
         bar.Value = range.Value;
+    }
+
+    /// <summary>
+    /// アレンジ画面の横のスクロールバーの範囲（単位はティック。最大は内容の長さから見えている分を引いたもの）。
+    /// </summary>
+    public static ScrollRange ArrangeHorizontalRange(ArrangeViewModel arrange)
+    {
+        ArgumentNullException.ThrowIfNull(arrange);
+        double visible = arrange.VisibleTicks;
+        return new ScrollRange(arrange.MaxScrollTick, visible, visible * 0.9, visible / 16, arrange.ScrollTick);
+    }
+
+    /// <summary>
+    /// アレンジ画面の縦のスクロールバーの範囲（単位は行の欄のピクセル。ページ送りは見えている高さから 1 行引いたもの、最低 1 行）。
+    /// </summary>
+    public static ScrollRange ArrangeVerticalRange(ArrangeViewModel arrange)
+    {
+        ArgumentNullException.ThrowIfNull(arrange);
+        double row = ArrangeViewModel.RowHeight;
+        return new ScrollRange(arrange.MaxTopOffset, arrange.RowsHeight, Math.Max(row, arrange.RowsHeight - row), row, arrange.TopOffset);
+    }
+
+    /// <summary>アレンジ画面のスクロールバーの範囲を合わせる。</summary>
+    internal void UpdateArrangeScrollBars()
+    {
+        _updatingBars = true;
+        try
+        {
+            Apply(ArrangeHorizontalBar, ArrangeHorizontalRange(ViewModel.Arrange));
+            Apply(ArrangeVerticalBar, ArrangeVerticalRange(ViewModel.Arrange));
+        }
+        finally
+        {
+            _updatingBars = false;
+        }
+    }
+
+    private void OnArrangeScroll(double value, bool horizontal)
+    {
+        if (_updatingBars)
+        {
+            return;
+        }
+
+        if (horizontal)
+        {
+            ViewModel.Arrange.ScrollTick = value;
+        }
+        else
+        {
+            ViewModel.Arrange.TopOffset = value;
+        }
     }
 
     private void OnHorizontalScroll(double value)

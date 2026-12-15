@@ -43,6 +43,7 @@ public partial class App : Application
     private IAudioInputDevice? _audioInput;
     private IMidiInputDevice? _midiInput;
     private MusicSoftware.Audio.Midi.FilteringMidiInput? _modeMidiInput;
+    private IDisposable? _midiStatus;
     private MusicSoftware.App.PhoneImport.PhoneImportComponents? _phoneImport;
     private RunMarkerStore? _runMarker;
     private IReadOnlyList<RunMarker> _previousAbnormalExits = Array.Empty<RunMarker>();
@@ -140,7 +141,9 @@ public partial class App : Application
         catch (Exception ex)
         {
             _logger.Error("出力デバイスを開けませんでした", ex);
-            bridge.Report("出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください");
+            bridge.ReportError(
+                "出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください",
+                action: new StatusAction("設定を開く", () => bridge.Shell?.OpenSettingsCommand.Execute(null)));
         }
 
         _audioInput = platform.AudioInput;
@@ -242,6 +245,8 @@ public partial class App : Application
         shellForUpdate = shell;
         _modeMidiInput.Filter = shell.MidiShortcuts;
         _audioOutput.DeviceChanged += (_, _) => dispatcher.Post(() => shell.OutputDeviceName = _audioOutput.DeviceName);
+        // MIDI 機器の抜き差しを見張り、ステータスバーの表示と信号の印を更新する（Issue #175）
+        _midiStatus = MusicSoftware.Audio.Midi.MidiStatusConnector.Connect(_midiInput, shell, dispatcher);
 
         shell.Initialize();
         _shell = shell;
@@ -589,6 +594,7 @@ public partial class App : Application
         _autoSaveTimer?.Stop();
         _autoSave?.CompleteCleanExit();
         _phoneImport?.Dispose();
+        _midiStatus?.Dispose();
         _modeMidiInput?.Dispose();
         _midiInput?.Dispose();
         _audioInput?.Dispose();

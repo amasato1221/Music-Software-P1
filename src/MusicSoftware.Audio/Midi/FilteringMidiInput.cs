@@ -29,6 +29,16 @@ public sealed class FilteringMidiInput : IMidiInput, IDisposable
     public string? CurrentDevice => _inner.CurrentDevice;
 
     /// <inheritdoc />
+    public IReadOnlyList<string> OpenDevices => _inner.OpenDevices;
+
+    /// <summary>つないだ・外れたの知らせ（元の入力のものをそのまま渡す）</summary>
+    public event EventHandler<MidiDevicesChangedEventArgs>? DevicesChanged
+    {
+        add => _inner.DevicesChanged += value;
+        remove => _inner.DevicesChanged -= value;
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<string> GetDevices() => _inner.GetDevices();
 
     /// <inheritdoc />

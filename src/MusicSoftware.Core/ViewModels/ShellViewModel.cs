@@ -33,6 +33,8 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
     private string _statusMessage = string.Empty;
     private DateTimeOffset _statusExpiry;
     private string _outputDeviceName = string.Empty;
+    private readonly MidiActivityLamp _midiLamp = new();
+    private IReadOnlyList<string> _midiDevices = Array.Empty<string>();
     private string _updateStatus = string.Empty;
     private bool _canApplyUpdate;
     private bool _hasReleaseNotes;
@@ -388,6 +390,18 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
         get => _outputDeviceName;
         set => SetProperty(ref _outputDeviceName, value);
     }
+
+    /// <summary>使っている MIDI 機器（ステータスバー表示用）</summary>
+    public IReadOnlyList<string> MidiDevices => _midiDevices;
+
+    /// <summary>ステータスバーの MIDI 表示（「MIDI: 未接続」「MIDI: 機器名」など）</summary>
+    public string MidiStatusText => MidiDeviceMenu.StatusText(_midiDevices);
+
+    /// <summary>ステータスバーの MIDI ボタンのヒント</summary>
+    public string MidiToolTip => MidiDeviceMenu.ToolTip(_midiDevices);
+
+    /// <summary>MIDI の信号が来たとき（UI スレッドで、間引いて起こす）。画面は印を光らせる。</summary>
+    public event EventHandler? MidiActivity;
 
     /// <summary>すべての音を止める（Ctrl+.、ステータスバー・メニュー用）</summary>
     public RelayCommand StopAllSoundCommand { get; }
@@ -994,6 +1008,53 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
         _settings.Flush();
         Report("出力デバイスを切り替えました");
         return true;
+    }
+
+    /// <summary>
+    /// 使う MIDI 機器だけを変えて保存する（ステータスバーからの切り替え用）。今と同じなら何もしない。
+    /// </summary>
+    /// <param name="deviceName">デバイス名（null はすべての機器）</param>
+    /// <returns>変更した（MIDI 入力を開き直す必要がある）場合 true</returns>
+    public bool ChangeMidiInputDevice(string? deviceName)
+    {
+        if (deviceName == _appSettings.MidiInputDevice)
+        {
+            return false;
+        }
+
+        _appSettings.MidiInputDevice = deviceName;
+        _settings.Save(ModeIds.App, _appSettings);
+        _settings.Flush();
+        Report(deviceName is null ? "つないだ MIDI 機器をすべて使います" : $"MIDI 機器を切り替えました: {deviceName}");
+        return true;
+    }
+
+    /// <summary>
+    /// 使っている MIDI 機器の表示を更新する（UI スレッドで呼ぶ）。つないだ・外れた機器があればステータスバーで知らせる。
+    /// </summary>
+    /// <param name="openDevices">いま開いている機器</param>
+    /// <param name="added">新しく開いた機器</param>
+    /// <param name="removed">外れた機器</param>
+    public void UpdateMidiDevices(IReadOnlyList<string> openDevices, IReadOnlyList<string> added, IReadOnlyList<string> removed)
+    {
+        ArgumentNullException.ThrowIfNull(openDevices);
+        _midiDevices = openDevices.ToList();
+        OnPropertyChanged(nameof(MidiDevices));
+        OnPropertyChanged(nameof(MidiStatusText));
+        OnPropertyChanged(nameof(MidiToolTip));
+        if (MidiDeviceMenu.ChangeMessage(added, removed) is { } message)
+        {
+            Report(message);
+        }
+    }
+
+    /// <summary>MIDI の信号が来たことを記録する（MIDI のスレッドから呼ぶ）。間引いて UI スレッドで <see cref="MidiActivity"/> を起こす。</summary>
+    public void PulseMidiActivity()
+    {
+        if (_midiLamp.Pulse(_time.GetUtcNow().ToUnixTimeMilliseconds()))
+        {
+            _dispatcher.Post(() => MidiActivity?.Invoke(this, EventArgs.Empty));
+        }
     }
 
     /// <summary>すべてのモードに終了してよいかを確認する。</summary>

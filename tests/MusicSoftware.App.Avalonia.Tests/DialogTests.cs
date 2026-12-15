@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using MusicSoftware.App.Avalonia.Views;
 using MusicSoftware.Core.Changelog;
 using MusicSoftware.Core.Help;
@@ -91,6 +92,45 @@ public class DialogTests
         Task task = f.Window.ChangeOutputDeviceAsync(null);
         ShellFixture.Click(f.Dialog<MessageWindow>(), "OK");
         Assert.True(task.IsCompleted);
+    });
+
+    [Fact]
+    public void MIDI機器を一覧から選ぶ_信号で丸が光り_しばらくで消える() => Ui.Run(() =>
+    {
+        using var f = new ShellFixture();
+        Assert.Equal("MIDI: 未接続 ▾", f.Window.MidiDeviceText.Text);
+        f.Window.MidiDeviceButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Ui.Flush();
+        ContextMenu menu = f.Window.MidiDeviceMenu!;
+        Assert.Equal(new object?[] { "すべての機器（自動）", "キーボード" }, menu.Items.OfType<MenuItem>().Select(m => m.Header));
+        Assert.True(((MenuItem)menu.Items[0]!).IsChecked);
+        ((MenuItem)menu.Items[1]!).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Ui.Flush();
+        Assert.Equal("キーボード", f.Rig.Midi.Opened[^1]);
+        Assert.Equal("キーボード", f.Shell.AppSettings.MidiInputDevice);
+        menu.Close();
+
+        // 一覧を読めなくても「すべての機器」と案内は出す
+        f.Rig.Midi.ListError = new InvalidOperationException("一覧なし");
+        f.Window.OpenMidiDeviceMenu();
+        MenuItem[] items = f.Window.MidiDeviceMenu!.Items.OfType<MenuItem>().ToArray();
+        Assert.Equal(3, items.Length);
+        Assert.False(items[^1].IsEnabled);
+        Assert.Contains("W MIDI 機器の一覧を取得できませんでした", f.Rig.Logger.Lines);
+        f.Window.MidiDeviceMenu.Close();
+
+        // つないだ機器の表示
+        f.Shell.UpdateMidiDevices(new[] { "キーボード", "パッド" }, new[] { "パッド" }, Array.Empty<string>());
+        Ui.Flush();
+        Assert.Equal("MIDI: キーボード ほか1台 ▾", f.Window.MidiDeviceText.Text);
+
+        // 信号の丸
+        IBrush? off = f.Window.MidiLamp.Fill;
+        f.Shell.PulseMidiActivity();
+        Ui.Flush();
+        Assert.NotEqual(off, f.Window.MidiLamp.Fill);
+        f.Window.TurnOffMidiLamp();
+        Assert.Equal(off, f.Window.MidiLamp.Fill);
     });
 
     [Fact]

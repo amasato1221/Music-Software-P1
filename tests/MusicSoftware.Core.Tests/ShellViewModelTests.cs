@@ -575,11 +575,14 @@ public class SettingsViewModelTests
     }
 
     [Fact]
-    public void 作成_保存されたデバイスがない_既定を選ぶ_バッファが選択肢外なら50()
+    public void 作成_保存されたデバイスがない_出力は既定を選ぶ_MIDIはつながっていないまま残す_バッファが選択肢外なら50()
     {
         var vm = new SettingsViewModel(new AppSettings { OutputDeviceId = "消えた", MidiInputDevice = "消えた", BufferMs = 33 }, Outputs, Midis);
         Assert.Null(vm.SelectedOutput.Id);
-        Assert.Null(vm.SelectedMidi.Id);
+        // 抜いている間に設定を保存しても「すべての機器」に変わらないよう、選んでいた MIDI 機器を残す（Issue #175）
+        Assert.Equal("消えた", vm.SelectedMidi.Id);
+        Assert.Equal("消えた（つながっていません）", vm.SelectedMidi.ToString());
+        Assert.False(vm.MidiChanged);
         Assert.Equal(50, vm.BufferMs);
     }
 

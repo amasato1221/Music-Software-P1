@@ -37,6 +37,8 @@ public static class WhatsNewTour
             "トラックを 32 本まで使えます（「縮小」で 1 行表示）。音声トラックは行の ⏺ で録音待ちにして伴奏を聴きながら録れ、クリップは端のドラッグで縮める・Ctrl+T で分割・フェード・音量の変更ができます。")),
         new WhatsNewTourItem("0.14.0.manual", "0.14.0", new TourStep(null, TourTargets.Help, "ヘルプ：説明書（PDF）",
             "「ヘルプ → 説明書（PDF）」で画面の写真付きの説明書を開けます。この案内は「ヘルプ → この版の新機能ツアー」でいつでも見直せます。")),
+        new WhatsNewTourItem("0.15.0.midiDevices", "0.15.0", new TourStep(null, TourTargets.StatusBar, "ステータスバー：MIDI キーボード",
+            "アプリを起動したあとに MIDI キーボードをつないでも、自動で使えるようになりました。右下の「MIDI: 機器名」は弾くと丸が光り、押すと使う機器を選べます。鍵盤とパッドなど、つないだ機器を同時に使えます。")),
     };
 
     /// <summary>

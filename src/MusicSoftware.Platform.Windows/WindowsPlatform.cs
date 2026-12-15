@@ -23,7 +23,8 @@ public static class WindowsPlatform
     {
         AudioOutput = new WasapiAudioOutput(logger, asio),
         AudioInput = new WasapiAudioInput(logger, asio),
-        MidiInput = new NAudioMidiInput(logger),
+        // 複数の MIDI 機器を同時に使い、抜き差しを見張れるよう、1台用の部品を機器ごとに作って束ねる
+        MidiInput = new MusicSoftware.Audio.Midi.MidiInputHub(() => new NAudioMidiInput(logger), logger),
         AudioFiles = new WindowsAudioFileReaders(),
         Mp3Encoder = new MediaFoundationMp3FileEncoder(),
         DesktopShell = new WindowsDesktopShell(),

@@ -138,9 +138,37 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
                 paths => AddFiles(paths, playNow: false),
                 PauseIfPlaying,
                 deps.StemTrackConversion);
+
+            // プレイリストの曲に「分離済み」の印を付ける（分離済みの一覧が変わったとき・曲を足したとき）
+            StemSeparation.ResultsChanged += (_, _) => MarkSeparated(Tracks);
+            Tracks.CollectionChanged += OnTracksChangedForStems;
         }
 
         RestoreSettings();
+        MarkSeparated(Tracks);
+    }
+
+    /// <summary>曲を足したら「分離済み」の印を付ける（パート分離を使えるときだけ呼ばれる）。</summary>
+    private void OnTracksChangedForStems(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (e.NewItems is not null)
+        {
+            MarkSeparated(e.NewItems.Cast<Track>());
+        }
+    }
+
+    /// <summary>曲に「分離済み」の印を付け直す（パート分離を使えないときは何もしない）。</summary>
+    private void MarkSeparated(IEnumerable<Track> tracks)
+    {
+        if (StemSeparation is null)
+        {
+            return;
+        }
+
+        foreach (Track track in tracks)
+        {
+            track.IsSeparated = StemSeparation.IsSeparated(track.Path);
+        }
     }
 
     // ───────────── 表示する値 ─────────────

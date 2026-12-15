@@ -18,6 +18,11 @@ public sealed class FakeTimeProvider : TimeProvider
 
     public override DateTimeOffset GetUtcNow() => Now;
 
+    /// <summary>日付の表示に使う時間帯（既定は UTC。テストの結果が PC の時間帯で変わらないように）</summary>
+    public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Utc;
+
+    public override TimeZoneInfo LocalTimeZone => Zone;
+
     public void Advance(TimeSpan span) => Now += span;
 }
 

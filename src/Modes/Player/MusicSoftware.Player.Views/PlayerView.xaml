@@ -248,6 +248,15 @@
                         <GridViewColumn Header="タイトル" Width="180" controls:ListViewColumnFit.Weight="3" DisplayMemberBinding="{Binding Title}" />
                         <GridViewColumn Header="アーティスト" Width="120" controls:ListViewColumnFit.Weight="2" DisplayMemberBinding="{Binding Artist}" />
                         <GridViewColumn Header="長さ" Width="56" DisplayMemberBinding="{Binding DurationText}" />
+                        <!-- パート分離済みの曲に印（パート分離の窓の「分離済みの曲」から開ける） -->
+                        <GridViewColumn Header="分離" Width="40">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="済" ToolTip="パート分離済み（パート分離の窓の「分離済みの曲」から開けます）"
+                                               Visibility="{Binding IsSeparated, Converter={StaticResource BoolToVisibility}}" />
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
                     </GridView>
                 </ListView.View>
             </ListView>

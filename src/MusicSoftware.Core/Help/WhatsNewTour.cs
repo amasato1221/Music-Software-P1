@@ -17,6 +17,9 @@ public sealed record WhatsNewTourItem(string Id, string Version, TourStep Step);
 /// </summary>
 public static class WhatsNewTour
 {
+    /// <summary>オーディオ編集モードの ID（Core からはモードのプロジェクトを参照できないため文字で持つ。FeatureTour と同じ）</summary>
+    private const string AudioEditId = "audioedit";
+
     /// <summary>最初の案内（吹き出しを中央に出す）の見出し</summary>
     public const string IntroTitle = "新しい機能・変更点";
 
@@ -37,6 +40,8 @@ public static class WhatsNewTour
             "トラックを 32 本まで使えます（「縮小」で 1 行表示）。音声トラックは行の ⏺ で録音待ちにして伴奏を聴きながら録れ、クリップは端のドラッグで縮める・Ctrl+T で分割・フェード・音量の変更ができます。")),
         new WhatsNewTourItem("0.14.0.manual", "0.14.0", new TourStep(null, TourTargets.Help, "ヘルプ：説明書（PDF）",
             "「ヘルプ → 説明書（PDF）」で画面の写真付きの説明書を開けます。この案内は「ヘルプ → この版の新機能ツアー」でいつでも見直せます。")),
+        new WhatsNewTourItem("0.15.0.audioEditUndo", "0.15.0", new TourStep(AudioEditId, TourTargets.AudioEditOpen, "オーディオ編集・プレイリスト：1手ずつ元に戻す",
+            "打点の印や音程の帯を動かしたあと、Ctrl+Z（Mac は ⌘Z）で1手ずつ戻せます（やり直しは Ctrl+Y）。「編集を確定」「最初に戻す」も直前の1回分は戻せます。プレイヤーのプレイリストの追加・削除・並べ替えも同じキーで戻せます。")),
     };
 
     /// <summary>

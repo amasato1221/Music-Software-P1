@@ -90,6 +90,7 @@ public sealed class FakeMode : IModeModule
     public object ViewModel { get; } = new object();
     public List<string> Calls { get; } = new();
     public bool CanClose { get; set; } = true;
+    public Exception? CanCloseException { get; set; }
     public Func<KeyInput, bool> KeyHandler { get; set; } = _ => false;
     public bool ThrowOnSave { get; set; }
     public bool ThrowOnDispose { get; set; }
@@ -97,7 +98,7 @@ public sealed class FakeMode : IModeModule
     public void OnActivated() => Calls.Add("Activated");
     public void OnDeactivated() => Calls.Add("Deactivated");
     public bool HandleKey(KeyInput key) { Calls.Add("Key:" + key.Key); return KeyHandler(key); }
-    public Task<bool> CanCloseAsync() => Task.FromResult(CanClose);
+    public Task<bool> CanCloseAsync() => CanCloseException is null ? Task.FromResult(CanClose) : Task.FromException<bool>(CanCloseException);
 
     public void SaveState()
     {
@@ -125,6 +126,7 @@ public sealed class FakeUpdateClient : IUpdateClient
     public int CheckCount { get; private set; }
     public int ApplyAndRestartCount { get; private set; }
     public int ApplyOnExitCount { get; private set; }
+    public bool? LastApplyOnExitRestart { get; private set; }
 
     public async Task<UpdateCheckResult?> CheckForUpdateAsync(CancellationToken cancellationToken)
     {
@@ -145,7 +147,11 @@ public sealed class FakeUpdateClient : IUpdateClient
 
     public void ApplyAndRestart() => ApplyAndRestartCount++;
 
-    public void ApplyOnExit() => ApplyOnExitCount++;
+    public void ApplyOnExit(bool restart)
+    {
+        ApplyOnExitCount++;
+        LastApplyOnExitRestart = restart;
+    }
 }
 
 /// <summary>元に戻す・やり直しに対応したモード。</summary>

@@ -83,11 +83,13 @@ public sealed class VelopackUpdateClient : IUpdateClient
     }
 
     /// <inheritdoc />
-    public void ApplyOnExit()
+    public void ApplyOnExit(bool restart)
     {
         UpdateInfo info = _info ?? throw new InvalidOperationException("ダウンロード済みの更新がありません。");
-        _logger.Info($"終了後に更新を適用します（{info.TargetFullRelease.Version}）");
-        _manager.WaitExitThenApplyUpdates(info.TargetFullRelease, silent: true, restart: false);
+        _logger.Info(restart
+            ? $"終了後に更新を適用して再起動します（{info.TargetFullRelease.Version}）"
+            : $"終了後に更新を適用します（{info.TargetFullRelease.Version}）");
+        _manager.WaitExitThenApplyUpdates(info.TargetFullRelease, silent: true, restart: restart);
     }
 
     /// <summary>

@@ -313,9 +313,111 @@ public class ShellViewModelTests
         shell.ReleaseNotesRequested += (_, _) => notes++;
         shell.ShowReleaseNotesCommand.Execute(null);
         Assert.Equal(1, notes);
+        int exits = 0;
+        shell.ExitRequested += (_, _) => exits++;
         shell.ApplyUpdateCommand.Execute(null);
-        Assert.Equal(1, _client.ApplyAndRestartCount);
-        Assert.False(shell.CanApplyUpdate);
+
+        // すぐには再起動しない。画面を閉じる依頼を出し、終了処理のあとで適用・再起動する
+        Assert.Equal(0, _client.ApplyAndRestartCount);
+        Assert.Equal(0, _client.ApplyOnExitCount);
+        Assert.Equal(1, exits);
+        Assert.True(shell.RestartAfterExit);
+        Assert.True(shell.CanApplyUpdate);
+    }
+
+    [Fact]
+    public void 再起動して更新_準備ができていなければ何もしない()
+    {
+        ShellViewModel shell = Create();
+        int exits = 0;
+        shell.ExitRequested += (_, _) => exits++;
+        Assert.False(shell.ApplyUpdateCommand.CanExecute(null));
+        shell.ApplyUpdateCommand.Execute(null);
+        Assert.Equal(0, exits);
+        Assert.False(shell.RestartAfterExit);
+    }
+
+    [Fact]
+    public async Task 再起動して更新_購読者なしでも例外にならない()
+    {
+        _client.Result = new UpdateCheckResult("0.2.0", null);
+        ShellViewModel shell = Create();
+        await shell.CheckForUpdateAsync(manual: false);
+        shell.ApplyUpdateCommand.Execute(null);
+        Assert.True(shell.RestartAfterExit);
+    }
+
+    [Fact]
+    public async Task 再起動して更新_閉じられたら保存してから適用して再起動する()
+    {
+        _client.Result = new UpdateCheckResult("0.2.0", null);
+        ShellViewModel shell = Create();
+        await shell.CheckForUpdateAsync(manual: false);
+        shell.ApplyUpdateCommand.Execute(null);
+
+        Assert.True(await shell.CanCloseAsync());
+        Assert.True(shell.RestartAfterExit);
+        Assert.DoesNotContain("Save", _player.Calls);
+        shell.Shutdown(null);
+
+        Assert.Contains("Save", _player.Calls);   // プレイリストなどの保存を通る
+        Assert.Equal(1, _client.ApplyOnExitCount);
+        Assert.True(_client.LastApplyOnExitRestart);
+        Assert.Equal(0, _client.ApplyAndRestartCount);
+    }
+
+    [Fact]
+    public async Task 再起動して更新_閉じるのをやめたら取りやめ_次に閉じても再起動しない()
+    {
+        _client.Result = new UpdateCheckResult("0.2.0", null);
+        _seq.CanClose = false;
+        ShellViewModel shell = Create();
+        await shell.CheckForUpdateAsync(manual: false);
+        shell.ApplyUpdateCommand.Execute(null);
+
+        Assert.False(await shell.CanCloseAsync());
+        Assert.False(shell.RestartAfterExit);
+
+        // あとで × で閉じたときは、終了後に適用するだけで起動し直さない
+        _seq.CanClose = true;
+        Assert.True(await shell.CanCloseAsync());
+        shell.Shutdown(null);
+        Assert.Equal(1, _client.ApplyOnExitCount);
+        Assert.False(_client.LastApplyOnExitRestart);
+    }
+
+    [Fact]
+    public async Task 再起動して更新_確認中に例外なら取りやめて例外を伝える()
+    {
+        _client.Result = new UpdateCheckResult("0.2.0", null);
+        _seq.CanCloseException = new InvalidOperationException("確認失敗");
+        ShellViewModel shell = Create();
+        await shell.CheckForUpdateAsync(manual: false);
+        shell.ApplyUpdateCommand.Execute(null);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => shell.CanCloseAsync());
+        Assert.False(shell.RestartAfterExit);
+    }
+
+    /// <summary>判定「再起動して更新を押したか」×「閉じてよいか」の組み合わせ（複数条件網羅）。</summary>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    public async Task 再起動して更新_押したかと閉じてよいかの組み合わせ(bool pressed, bool canClose, bool expectedRestart)
+    {
+        _client.Result = new UpdateCheckResult("0.2.0", null);
+        _seq.CanClose = canClose;
+        ShellViewModel shell = Create();
+        await shell.CheckForUpdateAsync(manual: false);
+        if (pressed)
+        {
+            shell.ApplyUpdateCommand.Execute(null);
+        }
+
+        Assert.Equal(canClose, await shell.CanCloseAsync());
+        Assert.Equal(expectedRestart, shell.RestartAfterExit);
     }
 
     [Fact]
@@ -421,6 +523,7 @@ public class ShellViewModelTests
         Assert.Equal("synth", saved.LastModeId);
         Assert.Same(placement, saved.Window);
         Assert.Equal(1, _client.ApplyOnExitCount);
+        Assert.False(_client.LastApplyOnExitRestart);   // × で閉じたときは起動し直さない
     }
 
     [Fact]

@@ -780,7 +780,7 @@ public class ScreenPreviewTests
         {
         }
 
-        public void ApplyOnExit()
+        public void ApplyOnExit(bool restart)
         {
         }
     }

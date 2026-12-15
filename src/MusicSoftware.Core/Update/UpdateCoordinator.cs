@@ -2,7 +2,7 @@ namespace MusicSoftware.Core.Update;
 
 /// <summary>
 /// 自動更新の流れを管理する。
-/// 1. 新しいバージョンを確認 → 2. 裏で自動ダウンロード → 3. 「再起動して更新」で今すぐ適用、または終了時に自動で適用。
+/// 1. 新しいバージョンを確認 → 2. 裏で自動ダウンロード → 3. 終了時に適用（「再起動して更新」は普通に終了したあと適用して起動し直す）。
 /// </summary>
 public sealed class UpdateCoordinator
 {
@@ -114,30 +114,25 @@ public sealed class UpdateCoordinator
         return State;
     }
 
-    /// <summary>ダウンロード済みの更新を今すぐ適用して再起動する。</summary>
-    /// <returns>適用を開始した場合 true</returns>
-    public bool ApplyNow()
-    {
-        if (State != UpdateState.ReadyToApply)
-        {
-            return false;
-        }
-
-        SetState(UpdateState.Applying);
-        _client.ApplyAndRestart();
-        return true;
-    }
-
-    /// <summary>アプリ終了時に呼ぶ。ダウンロード済みの更新があれば終了後に適用する。</summary>
+    /// <summary>
+    /// アプリ終了時（設定・プレイリストを保存したあと）に呼ぶ。ダウンロード済みの更新があれば終了後に適用する。
+    /// 「再起動して更新」もこの経路を通す（すぐ再起動すると終了処理を通らず、プレイリストなどが保存されないため）。
+    /// </summary>
+    /// <param name="restart">適用後にアプリを起動し直すなら true</param>
     /// <returns>適用を予約した場合 true</returns>
-    public bool OnAppExit()
+    public bool OnAppExit(bool restart = false)
     {
         if (State != UpdateState.ReadyToApply)
         {
             return false;
         }
 
-        _client.ApplyOnExit();
+        if (restart)
+        {
+            SetState(UpdateState.Applying);
+        }
+
+        _client.ApplyOnExit(restart);
         return true;
     }
 

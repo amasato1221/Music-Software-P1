@@ -230,7 +230,7 @@ public sealed class FakeUpdateClient : IUpdateClient
     }
 
     /// <inheritdoc />
-    public void ApplyOnExit()
+    public void ApplyOnExit(bool restart)
     {
     }
 }

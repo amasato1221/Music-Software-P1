@@ -93,7 +93,7 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
             source.SoundingChanged += (_, _) => _dispatcher.Post(RefreshSounding);
         }
 
-        ApplyUpdateCommand = new RelayCommand(() => _updater.ApplyNow(), () => CanApplyUpdate);
+        ApplyUpdateCommand = new RelayCommand(RequestUpdateRestart, () => CanApplyUpdate);
         CheckUpdateCommand = new RelayCommand(() => _ = CheckForUpdateAsync(manual: true));
         ShowReleaseNotesCommand = new RelayCommand(() => ReleaseNotesRequested?.Invoke(this, EventArgs.Empty), () => HasReleaseNotes);
         OpenSettingsCommand = new RelayCommand(() => SettingsRequested?.Invoke(this, EventArgs.Empty));
@@ -223,8 +223,11 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
     /// <summary>アプリ全体の設定（読み込み後）</summary>
     public AppSettings AppSettings => _appSettings;
 
-    /// <summary>今すぐ再起動して更新</summary>
+    /// <summary>再起動して更新（普通に閉じて保存したあと、更新を適用して起動し直す）</summary>
     public RelayCommand ApplyUpdateCommand { get; }
+
+    /// <summary>「再起動して更新」が押され、終了後に更新して起動し直す予定か（閉じるのをやめたら false に戻る）</summary>
+    public bool RestartAfterExit { get; private set; }
 
     /// <summary>手動で更新を確認</summary>
     public RelayCommand CheckUpdateCommand { get; }
@@ -1003,6 +1006,24 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
     /// <param name="dialogs">まとめて確認するときのダイアログ。null なら各モードが順に確認する</param>
     public async Task<bool> CanCloseAsync(IDialogService? dialogs)
     {
+        bool canClose = false;
+        try
+        {
+            canClose = await CanCloseCoreAsync(dialogs).ConfigureAwait(true);
+            return canClose;
+        }
+        finally
+        {
+            // 閉じるのをやめたとき（キャンセル・例外）は「再起動して更新」も取りやめる。次に × で閉じたときに再起動しないように
+            if (!canClose)
+            {
+                RestartAfterExit = false;
+            }
+        }
+    }
+
+    private async Task<bool> CanCloseCoreAsync(IDialogService? dialogs)
+    {
         if (dialogs is not null && !await UnsavedChangesPrompt.ConfirmAsync(Modes, dialogs, SwitchTo).ConfigureAwait(true))
         {
             return false;
@@ -1023,6 +1044,19 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// 「再起動して更新」。すぐには再起動せず、× で閉じるときと同じ流れ（保存の確認 → 各モードの設定・プレイリストの保存）で
+    /// 画面を閉じ、<see cref="Shutdown"/> で更新の適用と再起動を予約する。以前は終了処理を通らずに再起動していたため、
+    /// プレイリストなどが保存されず消えていた。画面を閉じる依頼（<see cref="ExitRequested"/>）は、更新内容の小窓から
+    /// 押されたときに小窓が閉じきってから届くよう、画面スレッドへ回して出す。
+    /// </summary>
+    private void RequestUpdateRestart()
+    {
+        // 押せるのは更新の準備ができているときだけ（ApplyUpdateCommand の CanExecute が CanApplyUpdate）
+        RestartAfterExit = true;
+        _dispatcher.Post(() => ExitRequested?.Invoke(this, EventArgs.Empty));
     }
 
     /// <summary>
@@ -1054,7 +1088,7 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
         _settings.Save(ModeIds.App, _appSettings);
         _settings.Flush();
 
-        _updater.OnAppExit();
+        _updater.OnAppExit(RestartAfterExit);
 
         foreach (IModeModule mode in Modes)
         {

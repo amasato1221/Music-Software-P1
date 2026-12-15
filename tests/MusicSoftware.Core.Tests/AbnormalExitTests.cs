@@ -572,7 +572,7 @@ public class CleanExitUpdateClientTests
         public Task<UpdateCheckResult?> CheckForUpdateAsync(CancellationToken cancellationToken) => Task.FromResult<UpdateCheckResult?>(null);
         public Task DownloadAsync(Action<int> progress, CancellationToken cancellationToken) => Task.CompletedTask;
         public void ApplyAndRestart() => throw new InvalidOperationException("適用失敗");
-        public void ApplyOnExit()
+        public void ApplyOnExit(bool restart)
         {
         }
     }
@@ -598,11 +598,12 @@ public class CleanExitUpdateClientTests
         Assert.Equal("0.9.0", client.CurrentVersion);
         Assert.Equal("1.0.0", (await client.CheckForUpdateAsync(CancellationToken.None))!.Version);
         await client.DownloadAsync(progress.Add, CancellationToken.None);
-        client.ApplyOnExit();
+        client.ApplyOnExit(true);
 
         Assert.Equal(inner.ProgressSteps, progress);
         Assert.Equal(1, inner.CheckCount);
         Assert.Equal(1, inner.ApplyOnExitCount);
+        Assert.True(inner.LastApplyOnExitRestart);   // 再起動するかどうかもそのまま渡す
         Assert.Equal(0, calls);   // 終了後の適用は普通の終了処理を通るので印は終了処理で消える
     }
 

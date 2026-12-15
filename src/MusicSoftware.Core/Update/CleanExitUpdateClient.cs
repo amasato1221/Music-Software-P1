@@ -53,5 +53,5 @@ public sealed class CleanExitUpdateClient : IUpdateClient
     }
 
     /// <inheritdoc />
-    public void ApplyOnExit() => _inner.ApplyOnExit();
+    public void ApplyOnExit(bool restart) => _inner.ApplyOnExit(restart);
 }

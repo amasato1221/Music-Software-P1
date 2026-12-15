@@ -19,11 +19,15 @@ public interface IUpdateClient
     /// <param name="cancellationToken">中断用</param>
     Task DownloadAsync(Action<int> progress, CancellationToken cancellationToken);
 
-    /// <summary>ダウンロード済みの更新を適用してアプリを再起動する。</summary>
+    /// <summary>
+    /// ダウンロード済みの更新を適用してアプリを再起動する。アプリの終了処理（設定・プレイリストの保存）を通らずにすぐ終わるため、
+    /// アプリからは使わない（「再起動して更新」は <see cref="ApplyOnExit"/> の restart=true を使う）。
+    /// </summary>
     void ApplyAndRestart();
 
     /// <summary>アプリ終了後に、ダウンロード済みの更新を静かに適用する。</summary>
-    void ApplyOnExit();
+    /// <param name="restart">適用したあとアプリを起動し直すなら true（「再起動して更新」）、終了したままなら false</param>
+    void ApplyOnExit(bool restart);
 }
 
 /// <summary>新しいバージョンの情報。</summary>

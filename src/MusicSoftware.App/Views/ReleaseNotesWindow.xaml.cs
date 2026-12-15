@@ -12,4 +12,7 @@ public partial class ReleaseNotesWindow : Window
         InitializeComponent();
         DataContext = shell;
     }
+
+    // 「再起動して更新」は、この小窓を先に閉じてから、メイン画面を普通に閉じる流れ（保存の確認・保存）に入る
+    private void OnApply(object sender, RoutedEventArgs e) => DialogResult = true;
 }

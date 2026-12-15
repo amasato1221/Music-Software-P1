@@ -13,6 +13,10 @@ public partial class SamplerView : UserControl
     private readonly SamplerViewModel _viewModel;
     private int _mousePad = -1;
 
+    // ドラッグで入れ替え・コピーするときの、押し始めたパッド（押していなければ -1）。
+    // 別のパッドの上で離したことが、動かした印になる
+    private int _dragFrom = -1;
+
     /// <summary>作成する。</summary>
     public SamplerView(SamplerViewModel viewModel)
     {
@@ -28,6 +32,9 @@ public partial class SamplerView : UserControl
         // パッドのラジオボタンは「鍵盤でない」ことを表す（片方だけ ViewModel に結びつける）
         PadStyleRadio.IsChecked = !viewModel.IsKeyboardStyle;
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
+
+        // パッドの外で離したときもドラッグを終える（ほかの部品が処理した離す操作も受け取る）
+        AddHandler(MouseLeftButtonUpEvent, new MouseButtonEventHandler((_, _) => _dragFrom = -1), handledEventsToo: true);
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -46,12 +53,47 @@ public partial class SamplerView : UserControl
         {
             ReleaseMousePad();
             _mousePad = pad;
+            _dragFrom = pad;
             _viewModel.PressPad(pad);
             e.Handled = true;
         }
     }
 
-    private void OnPadUp(object sender, MouseButtonEventArgs e) => ReleaseMousePad();
+    private void OnPadUp(object sender, MouseButtonEventArgs e)
+    {
+        ReleaseMousePad();
+        if (sender is FrameworkElement { Tag: int target } && _dragFrom >= 0 && target != _dragFrom)
+        {
+            // 別のパッドの上で離したら入れ替え、Ctrl を押していたらコピー
+            bool copy = (System.Windows.Input.Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            _viewModel.DropPad(_dragFrom, target, copy);
+        }
+
+        _dragFrom = -1;
+    }
+
+    private void OnPadMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: int pad, ContextMenu: { } menu })
+        {
+            return;
+        }
+
+        menu.Items.Clear();
+        foreach (PadMenuItem item in _viewModel.BuildPadMenu(pad))
+        {
+            var menuItem = new MenuItem { Header = item.Header, IsEnabled = item.IsEnabled };
+            Action run = item.Run;
+            menuItem.Click += (_, _) => run();
+            menu.Items.Add(menuItem);
+        }
+    }
+
+    private void OnPanReset(object sender, MouseButtonEventArgs e)
+    {
+        _viewModel.Pan = 0;
+        e.Handled = true;
+    }
 
     private void OnPadLeave(object sender, MouseEventArgs e) => ReleaseMousePad();
 

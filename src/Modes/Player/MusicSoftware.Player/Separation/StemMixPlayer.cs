@@ -7,6 +7,7 @@ namespace MusicSoftware.Player.Separation;
 /// <summary>
 /// 分離したパートを同時に再生する。パートごとの音量（ミュート・ソロを反映した値）をかけて混ぜ、共通ミキサーへ流す。
 /// 一時停止中も共通ミキサーからは外さない（無音を返す）。
+/// 混ぜた音はプレイヤーと同じ <see cref="SpeedPitchSampleProvider"/> に通し、速度（0.5～2倍）とキー（±12半音）を変えられる（標準のときは元の音のまま）。
 /// </summary>
 public sealed class StemMixPlayer : IDisposable
 {
@@ -20,6 +21,9 @@ public sealed class StemMixPlayer : IDisposable
     private float[] _gains = Array.Empty<float>();
     private float[] _temp = Array.Empty<float>();
     private IDisposable? _registration;
+    private SpeedPitchSampleProvider? _speedPitch;
+    private int _semitones;
+    private double _speed = 1.0;
     private volatile bool _playing;
     private volatile bool _ended;
 
@@ -74,6 +78,7 @@ public sealed class StemMixPlayer : IDisposable
                     decoder.CurrentTime = clamped < decoder.TotalTime ? clamped : decoder.TotalTime;
                 }
 
+                _speedPitch!.Reset();   // 前の位置の音を捨てる（読み込んでいれば必ずある）
                 _ended = false;
             }
         }
@@ -105,20 +110,27 @@ public sealed class StemMixPlayer : IDisposable
                 throw new InvalidDataException("パートのファイルの形式（サンプリング周波数・チャンネル数）がそろっていません。");
             }
 
+            var speedPitch = new SpeedPitchSampleProvider(new MixProvider(this, WaveFormat.CreateIeeeFloatWaveFormat(first.SampleRate, first.Channels)))
+            {
+                Semitones = _semitones,
+                Speed = _speed,
+            };
             lock (_sync)
             {
+                _speedPitch = speedPitch;
                 _decoders = decoders.ToArray();
                 _gains = Enumerable.Repeat(1f, decoders.Count).ToArray();
                 Duration = decoders.Max(d => d.TotalTime);
                 _ended = false;
             }
 
-            _registration = _output.AddSource(new MixProvider(this, WaveFormat.CreateIeeeFloatWaveFormat(first.SampleRate, first.Channels)), SourceName);
+            _registration = _output.AddSource(speedPitch, SourceName);
         }
         catch
         {
             lock (_sync)
             {
+                _speedPitch = null;
                 _decoders = Array.Empty<IAudioDecoder>();
                 _gains = Array.Empty<float>();
                 Duration = TimeSpan.Zero;
@@ -137,6 +149,7 @@ public sealed class StemMixPlayer : IDisposable
         _registration = null;
         lock (_sync)
         {
+            _speedPitch = null;
             foreach (IAudioDecoder decoder in _decoders)
             {
                 decoder.Dispose();
@@ -148,6 +161,37 @@ public sealed class StemMixPlayer : IDisposable
             _ended = false;
         }
     }
+
+    /// <summary>キー（半音、±12 に丸める）。読み込み直しても引き継ぐ。</summary>
+    public int Semitones
+    {
+        get => _semitones;
+        set
+        {
+            _semitones = Math.Clamp(value, SpeedPitchSampleProvider.MinSemitones, SpeedPitchSampleProvider.MaxSemitones);
+            if (_speedPitch is { } speedPitch)
+            {
+                speedPitch.Semitones = _semitones;
+            }
+        }
+    }
+
+    /// <summary>再生速度（倍、0.5～2.0 に丸める）。読み込み直しても引き継ぐ。</summary>
+    public double Speed
+    {
+        get => _speed;
+        set
+        {
+            _speed = Math.Clamp(value, SpeedPitchSampleProvider.MinSpeed, SpeedPitchSampleProvider.MaxSpeed);
+            if (_speedPitch is { } speedPitch)
+            {
+                speedPitch.Speed = _speed;
+            }
+        }
+    }
+
+    /// <summary>速度・キーの処理（確認用。読み込んでいなければ null）</summary>
+    internal SpeedPitchSampleProvider? SpeedPitch => _speedPitch;
 
     /// <summary>パートの音量を設定する（0～1。ミュート・ソロを反映した値を渡す）。</summary>
     public void SetGain(int index, float gain)

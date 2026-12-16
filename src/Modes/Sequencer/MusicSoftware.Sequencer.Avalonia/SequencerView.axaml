@@ -136,7 +136,8 @@
             </Border>
             <CheckBox Content="🔁 ループ" IsChecked="{Binding LoopEnabled}" Margin="6,0"
                       ToolTip.Tip="ループ範囲はルーラーを Shift+ドラッグで指定" />
-            <Button x:Name="MarkerMenuButton" Content="マーカー ▾" sc:CoachMark.Id="sequencer.markers" MinWidth="0" Margin="0,0,6,0"
+            <!-- 1280 幅の Mac の字幅でも上の帯が2段に収まるよう、余白を詰める（SequencerToolbarTests） -->
+            <Button x:Name="MarkerMenuButton" Content="マーカー ▾" sc:CoachMark.Id="sequencer.markers" MinWidth="0" Padding="6,3" Margin="0,0,2,0"
                     ToolTip.Tip="マーカーへ再生位置を移す（マーカーはルーラーを右クリックして置く）" />
             <TextBlock Text="テンポ" />
             <TextBox Text="{Binding Tempo, UpdateSourceTrigger=LostFocus}" Width="56" MinWidth="0" ToolTip.Tip="20～300 BPM" />
@@ -149,7 +150,7 @@
             <CheckBox Content="メトロノーム" IsChecked="{Binding MetronomeEnabled}" Margin="10,0,4,0" />
             <CheckBox Content="カウントイン" IsChecked="{Binding CountInEnabled}" Margin="4,0"
                       ToolTip.Tip="録音の前に1小節メトロノームを鳴らす" />
-            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="12,0,0,0" MaxWidth="140" TextTrimming="CharacterEllipsis"
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="12,0,0,0" MaxWidth="120" TextTrimming="CharacterEllipsis"
                        ToolTip.Tip="{Binding Title}" />
           </WrapPanel>
 

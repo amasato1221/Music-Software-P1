@@ -266,7 +266,12 @@
                     <DataTemplate x:DataType="models:Track">
                         <Grid ColumnDefinitions="24,3*,2*,56" Classes.current="{Binding IsCurrent}" Background="Transparent">
                             <TextBlock Text="♪" IsVisible="{Binding IsCurrent}" />
-                            <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                            <!-- パート分離済みの曲はタイトルの前に「済」の印（WPF 版と同じ） -->
+                            <DockPanel Grid.Column="1">
+                                <TextBlock DockPanel.Dock="Left" Text="済" Margin="0,0,4,0" Classes="dim" IsVisible="{Binding IsSeparated}"
+                                           ToolTip.Tip="パート分離済み（パート分離の窓の「分離済みの曲」から開けます）" />
+                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
                             <TextBlock Grid.Column="2" Text="{Binding Artist}" TextTrimming="CharacterEllipsis" />
                             <TextBlock Grid.Column="3" Text="{Binding DurationText}" />
                         </Grid>

@@ -110,6 +110,7 @@ internal sealed class AppHost : IDisposable
 
         // 音声・MIDI デバイス。開けなくてもアプリは起動する
         IAudioOutputDevice audioOutput = platform.AudioOutput;
+        audioOutput.LimiterEnabled = appSettings.OutputLimiter;   // 音割れを防ぐ（Issue #246）
         try
         {
             audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs, appSettings.OutputMode, appSettings.AsioDriverName);

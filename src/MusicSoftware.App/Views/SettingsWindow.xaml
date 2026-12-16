@@ -21,6 +21,8 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <TextBlock Text="出力デバイス" VerticalAlignment="Center" />
                 <ComboBox Grid.Column="1" ItemsSource="{Binding OutputDevices}" SelectedItem="{Binding SelectedOutput}" Margin="0,2" />
@@ -50,6 +52,9 @@
                            Visibility="{Binding HasLatencyText, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock Grid.Row="8" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding LatencyText}"
                            Visibility="{Binding HasLatencyText, Converter={StaticResource BoolToVisibility}}" />
+                <CheckBox Grid.Row="9" Grid.ColumnSpan="2" Margin="0,8,0,0" IsChecked="{Binding OutputLimiter}" Content="音割れを防ぐ（大きすぎる音を自動で下げる）" />
+                <TextBlock Grid.Row="10" Grid.Column="1" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="音量の大きい曲などで、0dB を超える部分だけを自動で下げます。小さい音は変わりません。音を加工せずに聴き比べたいときだけ外してください。" />
             </Grid>
         </GroupBox>
         <GroupBox Header="表示" Padding="8" Margin="0,8,0,0">

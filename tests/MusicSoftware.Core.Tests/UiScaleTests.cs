@@ -212,6 +212,7 @@ public class SettingsCopiesAllPropertiesTests
             nameof(AppSettings.OutputDeviceId), nameof(AppSettings.BufferMs), nameof(AppSettings.MidiInputDevice),
             nameof(AppSettings.AutoUpdate), nameof(AppSettings.UpdateChannel), nameof(AppSettings.SendCrashReports),
             nameof(AppSettings.PhoneImportDestination), nameof(AppSettings.PhoneImportAlwaysOn), nameof(AppSettings.UiScalePercent),
+            nameof(AppSettings.OutputLimiter),
         };
         foreach (System.Reflection.PropertyInfo p in typeof(AppSettings).GetProperties().Where(p => p.CanWrite && !edited.Contains(p.Name)))
         {

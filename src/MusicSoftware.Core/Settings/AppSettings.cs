@@ -31,6 +31,9 @@ public sealed class AppSettings
     /// <summary>ASIO ドライバーの名前（出力の方式が ASIO のときに使う。null は最初のドライバー）</summary>
     public string? AsioDriverName { get; set; }
 
+    /// <summary>音割れを防ぐか（出口のリミッター、Issue #246）。初期値 true。</summary>
+    public bool OutputLimiter { get; set; } = true;
+
     /// <summary>MIDI 入力デバイス名（null は最初のデバイス）</summary>
     public string? MidiInputDevice { get; set; }
 

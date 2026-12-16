@@ -18,6 +18,16 @@ public interface IAudioOutput
     /// <summary>全体の音量（0～1）</summary>
     float MasterVolume { get; set; }
 
+    /// <summary>
+    /// 音割れ防止（出口のリミッター、Issue #246）を働かせるか。
+    /// 既定の実装は常に true で、設定しても何もしない（テスト用の偽物など）。
+    /// </summary>
+    bool LimiterEnabled
+    {
+        get => true;
+        set { }
+    }
+
     /// <summary>出力デバイス名</summary>
     string DeviceName { get; }
 

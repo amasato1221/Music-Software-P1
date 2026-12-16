@@ -83,6 +83,8 @@ public static class WhatsNewTour
             "右下に音声処理の負荷（%）が出ます。処理が追いつかず音が途切れたときは「バッファを大きく…」が出て、押すと設定を開けます。")),
         new WhatsNewTourItem("0.15.0.trackMenu", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerTracks, "シーケンサー：トラックの複製・並べ替え・色",
             "トラックを右クリックすると、名前の変更・複製・上下への移動・色・設定・削除ができます（チャンネルラック・ミキサーでも同じメニューです）。左の番号の色帯を上下にドラッグすると並べ替え、F2 でその場で名前を変えられます。")),
+        new WhatsNewTourItem("0.15.0.audioEditCut", "0.15.0", new TourStep(AudioEditId, TourTargets.AudioEditOpen, "オーディオ編集：切り貼り",
+            "3つ目のページ「切り貼り」で、録音の前後を切る・一部を消して詰める・無音にする・フェード・音量をそろえるができます。「前後の無音を切る」で自動でも切れます。録音・エフェクトの録音一覧で「編集…」を押すと、このページで開きます。")),
     };
 
     /// <summary>

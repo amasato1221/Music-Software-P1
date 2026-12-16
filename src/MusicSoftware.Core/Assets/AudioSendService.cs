@@ -15,6 +15,9 @@ public sealed record AudioSendMenuItem(string Label, ICommand Command);
 /// </summary>
 public sealed class AudioSendService
 {
+    /// <summary>オーディオ編集へ「切り貼り」ページで開くよう頼む印（<see cref="AssetReference.OpenHint"/>、Issue #170）</summary>
+    public const string AudioEditCutHint = "audioedit.cut";
+
     /// <summary>送り先がないときにメニューへ出す名前</summary>
     public const string NoTargetLabel = "送り先がありません";
 
@@ -46,6 +49,27 @@ public sealed class AudioSendService
         ArgumentException.ThrowIfNullOrEmpty(filePath);
         return Router is not null && Router.Load(action, ToAsset(filePath));
     }
+
+    /// <summary>
+    /// 指定したモードへ音声ファイルを送る（「送る ▾」を通さないボタン用。例：録音一覧の「編集…」→ オーディオ編集）。
+    /// 送れたらそのモードへ切り替えて true。送り先がない・読み込めなかったら false。
+    /// </summary>
+    /// <param name="modeId">送り先のモードID</param>
+    /// <param name="filePath">音声ファイル</param>
+    /// <param name="openHint">送り先への頼み（<see cref="AssetReference.OpenHint"/>。なければ null）</param>
+    public bool SendTo(string modeId, string filePath, string? openHint = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(modeId);
+        ArgumentException.ThrowIfNullOrEmpty(filePath);
+        AssetLoadAction? action = FindAction(modeId);
+        return action is not null && Router!.Load(action, ToAsset(filePath) with { OpenHint = openHint });
+    }
+
+    /// <summary>指定したモードが音声を受け取れるか（ボタンを押せるかの判定用）。</summary>
+    public bool CanSendTo(string modeId) => FindAction(modeId) is not null;
+
+    private AssetLoadAction? FindAction(string modeId) =>
+        GetActions(excludeModeId: null).FirstOrDefault(a => a.Target.ModeId == modeId);
 
     /// <summary>音声ファイルを素材ブラウザと同じ形の素材にする（種類は「長い音声」）。</summary>
     public static AssetReference ToAsset(string filePath)

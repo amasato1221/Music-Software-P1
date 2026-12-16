@@ -742,6 +742,9 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
             case KeyListId:
                 KeyListRequested?.Invoke(this, EventArgs.Empty);
                 return true;
+            case FeatureSearch.CommandId:
+                FeatureSearchRequested?.Invoke(this, EventArgs.Empty);
+                return true;
             case StopAllSoundId:
                 return StopAllSound();
             default:

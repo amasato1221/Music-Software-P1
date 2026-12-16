@@ -67,6 +67,8 @@
                               ToolTip="画面の写真付きの説明書（PDF）を開きます（インストール・各モードの使い方・困ったとき）" />
                     <MenuItem x:Name="KeyListMenuItem" Header="キーの一覧(_K)…" Command="{Binding ShowKeyListCommand}"
                               ToolTip="今のモードとアプリ全体で使えるキー・MIDI コマンドを一覧で読みます" />
+                    <MenuItem x:Name="FeatureSearchMenuItem" Header="機能を探す(_S)…" Command="{Binding ShowFeatureSearchCommand}"
+                              ToolTip="名前の一部を入れて機能を探し、実行するか、ある場所を示します" />
                     <MenuItem Header="ようこそ画面(_W)…" Command="{Binding ShowWelcomeCommand}"
                               ToolTip="初回起動のときの案内を開きます（やりたいことからモードを開く・サンプル曲を開く）" />
                     <Separator />

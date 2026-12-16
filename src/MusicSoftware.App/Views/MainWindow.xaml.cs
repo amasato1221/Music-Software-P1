@@ -98,6 +98,8 @@ public partial class MainWindow : Window
         shell.WhatsNewTourRequested += (_, _) => _ = RunTourAsync(shell.LatestWhatsNewTourSteps);
         shell.StatusHistoryRequested += (_, _) => new StatusHistoryWindow(shell.StatusHistory) { Owner = this }.ShowDialog();
         shell.KeyListRequested += (_, _) => new KeyListWindow(shell) { Owner = this }.ShowDialog();
+        shell.FeatureSearchRequested += (_, _) => new FeatureSearchWindow(shell) { Owner = this }.ShowDialog();
+        shell.FeatureLocateRequested += (_, step) => _ = RunTourAsync(new[] { step });
         // 時間のかかる処理の進み具合をタスクバーに出し、終わったら点滅で知らせる（Issue #181）
         TaskbarTaskProgress.Attach(this, shell);
         shell.ExitRequested += (_, _) => Close();
@@ -423,6 +425,7 @@ public partial class MainWindow : Window
         SettingsMenuItem.InputGestureText = _shell.KeyTextOf("App.Settings");
         KeyAssignMenuItem.InputGestureText = _shell.KeyTextOf("App.KeyAssign");
         KeyListMenuItem.InputGestureText = _shell.KeyTextOf("App.KeyList");
+        FeatureSearchMenuItem.InputGestureText = _shell.KeyTextOf("App.FindFeature");
         UndoMenuItem.InputGestureText = _shell.KeyTextOf("Edit.Undo");
         RedoMenuItem.InputGestureText = _shell.KeyTextOf("Edit.Redo");
         FileNewMenuItem.InputGestureText = _shell.KeyTextOf("File.New");

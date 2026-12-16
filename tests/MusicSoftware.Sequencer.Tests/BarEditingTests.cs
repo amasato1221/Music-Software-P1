@@ -217,6 +217,60 @@ public class BarEditingTests
 
     // ───────── くり返し・写し ─────────
 
+    /// <summary>元のテンポ 60 で曲のテンポに合わせるクリップ（曲は 120 BPM なので 1 小節＝ファイルの 4 秒）。</summary>
+    private static AudioClipRegion SyncedClip(long start, double seconds)
+    {
+        AudioClipRegion clip = Clip(start, seconds);
+        clip.SourceTempo = 60;
+        clip.FollowTempo = true;
+        return clip;
+    }
+
+    [Fact]
+    public void U_Q_BE_14_曲のテンポに合わせるクリップは元のテンポの秒で分ける()
+    {
+        SequencerProject project = NewProject();
+        SequencerTrack audio = project.Tracks[1];
+        AudioClipRegion synced = SyncedClip(0, 6);        // 1 小節半（ファイルの 0～6 秒）
+
+        audio.Clips.Add(synced);
+        BarEditing.InsertEmpty(project, new BarSection(1, 2));
+
+        Assert.Equal(2, audio.Clips.Count);
+        Assert.Equal(new AudioClipState(0, 0, 4, 0.25, 0, -3), synced.State);
+        AudioClipRegion right = audio.Clips[1];
+        Assert.Equal(new AudioClipState(2 * Bar, 4, 2, 0, 0.25, -3), right.State);
+        Assert.True(right.IsTempoSynced);
+        Assert.Equal(60, right.SourceTempo);
+    }
+
+    [Fact]
+    public void U_Q_BE_27_曲のテンポに合わせるクリップの写しは元のテンポの秒で切る()
+    {
+        SequencerProject project = NewProject();
+        project.Tracks[1].Clips.Add(SyncedClip(0, 6));
+
+        BarBlock block = BarEditing.Copy(project, new BarSection(1, 2));
+
+        AudioClipRegion copy = Assert.Single(block.Tracks[1].Clips);
+        Assert.Equal(new AudioClipState(0, 4, 2, 0, 0.25, -3), copy.State);
+        Assert.True(copy.IsTempoSynced);
+    }
+
+    [Fact]
+    public void U_Q_BE_36_曲のテンポに合わせるクリップは元のテンポの秒で消す()
+    {
+        SequencerProject project = NewProject();
+        SequencerTrack audio = project.Tracks[1];
+        AudioClipRegion synced = SyncedClip(0, 6);
+        audio.Clips.Add(synced);
+
+        BarEditing.Delete(project, new BarSection(0, 1));
+
+        Assert.Same(synced, Assert.Single(audio.Clips));
+        Assert.Equal(new AudioClipState(0, 4, 2, 0, 0.25, -3), synced.State);
+    }
+
     [Fact]
     public void U_Q_BE_20_区間を写す()
     {

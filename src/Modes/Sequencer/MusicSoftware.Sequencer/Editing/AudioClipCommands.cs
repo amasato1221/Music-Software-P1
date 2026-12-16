@@ -133,6 +133,10 @@ public sealed class SplitClipCommand : IEditCommand
                 FadeInSeconds = 0,
                 FadeOutSeconds = Math.Min(_before.FadeOutSeconds, rest),
             },
+
+            // 元のテンポと「曲のテンポに合わせる」は後半にも引き継ぐ（Issue #166）
+            SourceTempo = clip.SourceTempo,
+            FollowTempo = clip.FollowTempo,
         };
     }
 

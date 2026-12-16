@@ -24,7 +24,7 @@ public static class ImportedTrackConverter
     }
 
     /// <summary>
-    /// 音声のままのトラックを、音声トラックとして追加する内容に変える（開始の拍をティックに。負なら 0）。
+    /// 音声のままのトラックを、音声トラックとして追加する内容に変える（開始の拍をティックに。負なら 0。元のテンポはそのまま渡す）。
     /// </summary>
     /// <param name="source">受け取ったトラック</param>
     /// <param name="ticksPerQuarter">4分音符のティック数</param>
@@ -33,7 +33,7 @@ public static class ImportedTrackConverter
         ArgumentNullException.ThrowIfNull(source);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(ticksPerQuarter);
         long start = Math.Max(0, (long)Math.Round(source.StartBeat * ticksPerQuarter));
-        return new AudioTrackSource(source.Name, source.FilePath, start);
+        return new AudioTrackSource(source.Name, source.FilePath, start, source.SourceTempo);
     }
 
     /// <summary>

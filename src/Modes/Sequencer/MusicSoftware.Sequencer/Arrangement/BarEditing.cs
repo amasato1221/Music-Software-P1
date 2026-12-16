@@ -85,7 +85,7 @@ public sealed class BarBlock
 /// 小節単位の編集（Issue #163）。区間の挿入・削除・くり返し・写し・貼り付けを、全トラックのノート・音声クリップ・オートメーション、
 /// コードトラック、テンポ・拍子の変化点、マーカー、ループ範囲に一緒にかける。
 /// 境目をまたぐノート・コードは境目で短くし、音声クリップは境目で分ける（音の続きが消えないように）。
-/// 音声クリップの秒は、編集する前のテンポで数える。
+/// 音声クリップの秒は、編集する前のテンポで数える（曲のテンポに合わせるクリップは元のテンポで数える。<see cref="ClipClock"/>）。
 /// </summary>
 public static class BarEditing
 {
@@ -146,8 +146,9 @@ public static class BarEditing
 
             foreach (AudioClipRegion clip in track.Clips)
             {
-                double from = Math.Max(0, map.SecondsBetween(clip.StartTick, a));
-                double to = Math.Min(clip.DurationSeconds, map.SecondsBetween(clip.StartTick, b));
+                ClipClock clock = ClipClock.For(clip, map);
+                double from = Math.Max(0, clock.SecondsBetween(clip.StartTick, a));
+                double to = Math.Min(clip.DurationSeconds, clock.SecondsBetween(clip.StartTick, b));
                 if (to - from > Epsilon)
                 {
                     AudioClipRegion copy = clip.Clone();
@@ -439,7 +440,7 @@ public static class BarEditing
                 continue;
             }
 
-            double seconds = map.SecondsBetween(clip.StartTick, at);
+            double seconds = ClipClock.For(clip, map).SecondsBetween(clip.StartTick, at);
             if (seconds < clip.DurationSeconds - Epsilon)
             {
                 // 位置をまたぐクリップは分けて、後ろの部分を入れた小節の後ろへ
@@ -499,8 +500,9 @@ public static class BarEditing
             }
 
             AudioClipState state = clip.State;
-            double toA = map.SecondsBetween(clip.StartTick, a);
-            double toB = map.SecondsBetween(clip.StartTick, b);
+            ClipClock clock = ClipClock.For(clip, map);
+            double toA = clock.SecondsBetween(clip.StartTick, a);
+            double toB = clock.SecondsBetween(clip.StartTick, b);
             bool keepsHead = toA > Epsilon;
             bool keepsTail = toB < state.DurationSeconds - Epsilon;
             if (keepsHead && toA >= state.DurationSeconds - Epsilon)

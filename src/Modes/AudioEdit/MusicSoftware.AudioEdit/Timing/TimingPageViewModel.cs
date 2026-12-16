@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows.Input;
 using MusicSoftware.Audio.Analysis;
+using MusicSoftware.Audio.Dsp;
 using MusicSoftware.AudioEdit.Audio;
 using MusicSoftware.AudioEdit.Pages;
 using MusicSoftware.Core.Editing;

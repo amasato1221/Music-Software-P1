@@ -66,7 +66,7 @@ public sealed class AssetItemViewModel : ObservableObject
     public string? DragFilePath => IsAudio ? Item.FilePath : null;
 
     /// <summary>読み込み先へ渡す素材</summary>
-    public AssetReference ToReference() => new(_kind, Name, Item.FilePath, Item.PreviewPreset);
+    public AssetReference ToReference() => new(_kind, Name, Item.FilePath, Item.PreviewPreset, Bpm: Item.Bpm);
 
     /// <summary>保存データから種類・タグ・お気に入りを読み直す。</summary>
     public void Refresh(AssetLibrary library)

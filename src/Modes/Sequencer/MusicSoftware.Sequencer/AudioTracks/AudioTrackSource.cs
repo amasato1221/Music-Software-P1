@@ -4,7 +4,8 @@ namespace MusicSoftware.Sequencer.AudioTracks;
 /// <param name="Name">トラック名（空ならファイル名）</param>
 /// <param name="FilePath">音声ファイルの場所（絶対パス。コピーせずに参照する）</param>
 /// <param name="StartTick">クリップを置く位置（ティック、負なら 0）</param>
-public sealed record AudioTrackSource(string Name, string FilePath, long StartTick = 0);
+/// <param name="SourceTempo">音声の元のテンポ（BPM）。分かっていればクリップを曲のテンポに合わせる（Issue #166）。分からなければ null</param>
+public sealed record AudioTrackSource(string Name, string FilePath, long StartTick = 0, double? SourceTempo = null);
 
 /// <summary>音声トラックの追加の結果。</summary>
 /// <param name="Added">追加したトラックの数</param>

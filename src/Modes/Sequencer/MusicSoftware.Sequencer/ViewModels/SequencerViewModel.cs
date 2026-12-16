@@ -86,6 +86,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
     private bool _disposed;
     private SequencerDisplay _display = SequencerDisplay.PianoRoll;
     private AudioClipLibrary _audioClips = new();
+    private bool _unsyncedClipsWarned;
 
     /// <summary>作成する。</summary>
     /// <param name="context">共通サービス</param>
@@ -125,6 +126,9 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         PianoRoll.Chord = ChordSymbol.Parse(_chordText);
         AudioClipEditor = new AudioClipEditor(Document, PianoRoll);
         AudioClipEditor.SourceSeconds = clip => AudioClips.Get(clip.FilePath)?.DurationSeconds;
+
+        // 曲のテンポに合わせるクリップの音ができたら、再生のデータを作り直す（Issue #166。閉じたあとにできたときは何もしない）
+        ClipStretches.Rendered += (_, _) => _context.Dispatcher.Post(OnClipStretched);
         Automation = new AutomationViewModel(Document, () => PianoRoll.GridTicks, () => Player.IsPlaying, () => Player.PositionTick)
         {
             ExtraParameters = MixerAutomationParameters,
@@ -275,6 +279,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>テンポ・拍子の変化点が変わった（元に戻したときも）。テンポ欄・拍子欄と画面を直す。</summary>
     private void OnTimeChangesChanged()
     {
+        WarnUnsyncedClips();
         OnPropertyChanged(nameof(Tempo));
         OnPropertyChanged(nameof(Numerator));
         OnPropertyChanged(nameof(Denominator));
@@ -285,6 +290,34 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>音声トラックの打ち込み欄（クリップの選択・移動・削除）</summary>
     public AudioClipEditor AudioClipEditor { get; }
+
+    /// <summary>曲のテンポに合わせるクリップの伸び縮みの結果（再生と書き出しで共用。Issue #166）</summary>
+    public ClipStretchCache ClipStretches { get; } = new();
+
+    /// <summary>裏で伸び縮みさせた音ができた（閉じたあとなら何もしない）。</summary>
+    private void OnClipStretched()
+    {
+        if (!_disposed)
+        {
+            RebuildPlayback();
+        }
+    }
+
+    /// <summary>
+    /// テンポを変えたとき、曲のテンポに合わせていない音声クリップがあれば「ずれます」と知らせる（Issue #166）。
+    /// 曲を開き直すまでは 1 回だけ知らせる。
+    /// </summary>
+    private void WarnUnsyncedClips()
+    {
+        int unsynced = Document.Project.Tracks.Sum(t => t.Clips.Count(c => !c.IsTempoSynced));
+        if (unsynced == 0 || _unsyncedClipsWarned)
+        {
+            return;
+        }
+
+        _unsyncedClipsWarned = true;
+        _context.Status.ReportWarning($"曲のテンポに合わせていない音声クリップが {unsynced} 個あり、元の速さのまま鳴るため曲とずれます（クリップを右クリック →「曲のテンポに合わせる」）。");
+    }
 
     /// <summary>音声トラックへの直接録音（録音待ち・入力デバイス・遅れの補正。Issue #115）</summary>
     public AudioRecordingViewModel AudioRecording { get; }
@@ -558,6 +591,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
             {
                 Document.Project.Tempo = tempo;
                 RecordSetting("テンポの変更", before, tempo, v => Document.Project.Tempo = v, nameof(Tempo));
+                WarnUnsyncedClips();
             }
 
             // 範囲外の値を入力された場合も、丸めた値を表示し直す
@@ -1520,7 +1554,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         CapturePluginStates();
         SequencerProject copy = ProjectSerializer.Deserialize(ProjectSerializer.Serialize(Document.Project));
         string baseName = DefaultFileName(string.Empty);
-        var exporter = new AudioExporter(_instruments, Mp3Encoder) { DitherSeed = DitherSeed, Clips = AudioClips };
+        var exporter = new AudioExporter(_instruments, Mp3Encoder) { DitherSeed = DitherSeed, Clips = AudioClips, Stretch = ClipStretches };
         using var cts = new CancellationTokenSource();
         _exportCancel = cts;
         ExportProgress = 0;
@@ -1738,14 +1772,22 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         return new AudioTrackAddResult(added, skipped, message);
     }
 
-    /// <summary>音声トラックを1つ作る（クリップ1つ）。名前が空ならファイル名にする。</summary>
+    /// <summary>
+    /// 音声トラックを1つ作る（クリップ1つ）。名前が空ならファイル名にする。
+    /// 元のテンポが分かっていれば（素材ブラウザの BPM など）、クリップを曲のテンポに合わせる（Issue #166）。
+    /// </summary>
     internal static SequencerTrack CreateAudioTrack(AudioTrackSource source, double durationSeconds)
     {
         ArgumentNullException.ThrowIfNull(source);
         string fileName = Path.GetFileNameWithoutExtension(source.FilePath);
         string name = string.IsNullOrWhiteSpace(source.Name) ? fileName : source.Name.Trim();
         var track = new SequencerTrack { Name = name, Kind = TrackKind.Audio };
-        track.Clips.Add(new AudioClipRegion(source.FilePath, Math.Max(0, source.StartTick), durationSeconds, fileName));
+        double? tempo = AudioClipRegion.CleanTempo(source.SourceTempo);
+        track.Clips.Add(new AudioClipRegion(source.FilePath, Math.Max(0, source.StartTick), durationSeconds, fileName)
+        {
+            SourceTempo = tempo,
+            FollowTempo = tempo is not null,
+        });
         return track;
     }
 
@@ -2854,6 +2896,9 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
 
     private void OnProjectReplaced()
     {
+        // 開き直した曲では、テンポに合わせていないクリップのことをまた 1 回知らせる（Issue #166）
+        _unsyncedClipsWarned = false;
+
         // 曲を開き直したときは、録った音は保存だけしてトラックには置かない
         AudioRecording.Finish(keep: false);
         if (IsRecording)
@@ -2960,7 +3005,14 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
             }
         }
 
-        Player.SetSnapshot(PlaybackSnapshot.Build(project, project.Tracks.Select(t => _synths[t]).ToList(), isTouched: Automation.IsTouched, clipData: AudioClips.Get));
+        // 曲のテンポに合わせるクリップは裏で伸び縮みさせ、できるまでは元の速さで鳴らす（Issue #166）
+        Model.TempoMap map = project.BuildTempoMap();
+        Player.SetSnapshot(PlaybackSnapshot.Build(
+            project,
+            project.Tracks.Select(t => _synths[t]).ToList(),
+            isTouched: Automation.IsTouched,
+            clipData: AudioClips.Get,
+            stretched: (c, d) => ClipStretches.GetOrQueue(c, d, map)));
         foreach (SequencerTrack track in removed)
         {
             _synths[track].Dispose();

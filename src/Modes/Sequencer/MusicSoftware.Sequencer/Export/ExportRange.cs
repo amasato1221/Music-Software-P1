@@ -101,7 +101,8 @@ public sealed record ExportRange(ExportRangeKind Kind, int StartBar = 1, int End
             track.Clips.RemoveAll(c => c.StartTick >= end);
             foreach (AudioClipRegion clip in track.Clips.Where(c => copy.ClipEndTick(c) > end))
             {
-                clip.DurationSeconds = copy.TicksToSeconds(clip.StartTick, end);
+                // 曲のテンポに合わせるクリップは元のテンポで秒に直す（Issue #166）
+                clip.DurationSeconds = ClipClock.For(clip, copy.BuildTempoMap()).SecondsBetween(clip.StartTick, end);
                 clip.FadeOutSeconds = Math.Max(clip.FadeOutSeconds, CutFadeSeconds);
                 clip.ClampFades();
             }

@@ -20,6 +20,7 @@ namespace MusicSoftware.Sequencer.Avalonia.Controls;
 /// 音声トラックを選んだときに、ピアノロールの代わりに出す打ち込み欄（WPF 版と同じ）。クリップを波形で描き、
 /// 押して選ぶ・ドラッグで移動／端の伸縮（グリッドに合わせる）・上端でフェードと音量・ダブルクリックで音量を戻すを
 /// <see cref="AudioClipEditor"/> に渡す（Delete での削除・Ctrl+T（Mac は ⌘T）での分割はキー操作から）。
+/// 右クリックで、曲のテンポに合わせる設定のメニューを出す（Issue #166）。
 /// 時間軸（表示位置・拡大率・ルーラー）はピアノロールと同じ寸法・同じ値を使う。
 /// </summary>
 public sealed class AudioClipLaneControl : Control
@@ -170,6 +171,12 @@ public sealed class AudioClipLaneControl : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        if (_vm is { } menuVm && e.GetCurrentPoint(this).Properties.IsRightButtonPressed)
+        {
+            e.Handled = OpenClipMenu(menuVm, e.GetPosition(this));
+            return;
+        }
+
         if (_vm is not { } vm || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             return;
@@ -203,6 +210,32 @@ public sealed class AudioClipLaneControl : Control
         }
 
         e.Handled = true;
+    }
+
+    /// <summary>最後に開いた右クリックのメニュー（テスト用）</summary>
+    internal ContextMenu? LastContextMenu { get; private set; }
+
+    /// <summary>
+    /// クリップの右クリックで、曲のテンポに合わせる設定のメニューを出す（Issue #166）。
+    /// 左の欄・ルーラー・ドラッグ中・クリップの外では何もしない。開いたら true。
+    /// </summary>
+    internal bool OpenClipMenu(SequencerViewModel vm, Point p)
+    {
+        if (p.X < KeyWidth || p.Y < RulerHeight || _draggingClip || _draggingRuler)
+        {
+            return false;
+        }
+
+        IReadOnlyList<PianoRollMenuItem> items = vm.ClipMenuAt(p.X - KeyWidth);
+        if (items.Count == 0)
+        {
+            return false;
+        }
+
+        var menu = new ContextMenu { ItemsSource = PianoRollControl.ToMenuItems(items), Placement = PlacementMode.Pointer };
+        LastContextMenu = menu;
+        menu.Open(this);
+        return true;
     }
 
     /// <inheritdoc />
@@ -343,7 +376,7 @@ public sealed class AudioClipLaneControl : Control
             AudioClipData? data = vm.AudioClips.Get(clip.FilePath);
 
             // テンポの変化点（Issue #164）がクリップの中にあっても、クリップの四角に合わせて波形を描く
-            double secondsPerTick = project.SecondsPerTick(start, state.DurationSeconds);
+            double secondsPerTick = project.SecondsPerTick(clip, start, state.DurationSeconds);
             var rect = new Rect(x1, ClipPadding, x2 - x1, clipHeight);
             bool selected = ReferenceEquals(clip, editor.Selected);
             dc.DrawRectangle(data is null ? MissingBrush : fill, selected ? SelectedPen : ClipPen, rect, 3, 3);
@@ -356,7 +389,7 @@ public sealed class AudioClipLaneControl : Control
                 }
 
                 DrawFades(dc, state, x1, x2, ClipPadding, clipHeight, roll.PixelsPerTick / secondsPerTick, selected);
-                dc.DrawText(Text(ClipHints.Label(ClipLabel(clip.Name, data is null), state.GainDb), 11), new Point(x1 + 4, ClipPadding + 2));
+                dc.DrawText(Text(ClipHints.Label(ClipHints.TempoMark(clip, ClipLabel(clip.Name, data is null)), state.GainDb), 11), new Point(x1 + 4, ClipPadding + 2));
             }
         }
     }

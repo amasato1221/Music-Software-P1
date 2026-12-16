@@ -74,6 +74,9 @@ public sealed class ModeContext
     /// <summary>ファイルを見せる・ごみ箱へ移す（OS ごとの実装。既定は使えない）</summary>
     public IDesktopShell DesktopShell { get; init; } = UnsupportedDesktopShell.Instance;
 
+    /// <summary>OS のメディア操作（メディアキー・音量の表示・タスクバーのボタン・「再生中」）。プレイヤーが使う。指定しなければ使えない扱い</summary>
+    public IMediaSession MediaSession { get; init; } = UnsupportedMediaSession.Instance;
+
     /// <summary>保存先の空き容量の調べ方（録音・書き出しなどの前の確認に使う。既定は本物のドライブ）</summary>
     public IFreeSpaceProbe FreeSpace { get; init; } = DriveFreeSpaceProbe.Instance;
 }

@@ -26,6 +26,7 @@ public static class MacPlatform
             Mp3Encoder = UnsupportedMp3FileEncoder.Instance,
             DesktopShell = new MacDesktopShell(ProcessCommandRunner.Instance),
             WavConverter = new AfconvertWavConverter(afconvert),
+            MediaSession = (IMediaSession?)MacMediaSession.TryCreate(logger) ?? UnsupportedMediaSession.Instance,
         };
     }
 }

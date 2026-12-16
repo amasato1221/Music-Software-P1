@@ -101,6 +101,8 @@ public static class WhatsNewTour
             "名前を付けたプレイリストをいくつも持てます（「＋」で追加、選ぶと切り替え）。Shift・Ctrl（Mac は ⌘）で何曲も選んで、削除・↑↓・送るをまとめてできます。ファイルが見つからない曲は灰色で残り、右クリックの「場所を探す…」で選び直せます。")),
         new WhatsNewTourItem("0.15.0.taskProgress", "0.15.0", new TourStep(null, TourTargets.StatusBar, "ステータスバー：時間のかかる処理の進み具合",
             "書き出し・パート分離・URL 取り込みなどの進み具合を、どのモードにいても右下の棒で見られます（タスクバーのアイコン、Mac は Dock にも出ます）。処理中もほかのモードは使えます。アプリを手前に出していないときに終わると、タスクバーのボタンが点滅（Mac は Dock のアイコンが跳ねる）して知らせます（「ツール → 設定」で切れます）。")),
+        new WhatsNewTourItem("0.15.0.stemsBatch", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerStems, "パート分離：まとめて分離",
+            "分離の窓の「曲を選ぶ…」で複数の曲を選ぶと、選んだ順に1曲ずつ分離します。分離済みの曲は飛ばし、うまくいかなかった曲があっても次の曲へ進むので、PC を使わない間にまとめて処理できます。")),
     };
 
     /// <summary>

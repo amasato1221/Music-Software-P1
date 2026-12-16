@@ -46,6 +46,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _cancel;
     private IBackgroundTask? _task;
     private string? _sourcePath;
+    private IReadOnlyList<string> _queued = Array.Empty<string>();
     private string _saveFolder;
     private StemVocalMode _vocalMode;
     private StemLayout _layout;
@@ -129,13 +130,22 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _sourcePath, value))
             {
                 OnPropertyChanged(nameof(SourceName));
+                OnPropertyChanged(nameof(SourceCount));
                 RaiseCommands();
             }
         }
     }
 
     /// <summary>分離する曲の名前（未選択なら案内）</summary>
-    public string SourceName => _sourcePath is null ? "（曲を選んでください）" : Path.GetFileName(_sourcePath);
+    public string SourceName => _sourcePath is null
+        ? "（曲を選んでください）"
+        : _queued.Count == 0 ? Path.GetFileName(_sourcePath) : $"{Path.GetFileName(_sourcePath)} ほか {_queued.Count} 曲";
+
+    /// <summary>SourcePath のあとに続けて分離する曲（複数の曲を選んだとき。1曲だけなら空）</summary>
+    public IReadOnlyList<string> QueuedPaths => _queued;
+
+    /// <summary>分離する曲の数（未選択なら 0）</summary>
+    public int SourceCount => _sourcePath is null ? 0 : 1 + _queued.Count;
 
     /// <summary>保存先</summary>
     public string SaveFolder
@@ -486,25 +496,67 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
             return;
         }
 
-        SourcePath = path;
+        SetSourcesCore(path, Array.Empty<string>());
     }
 
+    /// <summary>
+    /// 分離する曲を複数決める（選んだ順に1曲ずつ分離する）。空・空白の項目は除く。処理中や1曲も無いときは何もしない。
+    /// </summary>
+    public void SetSources(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        var songs = paths.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        if (_isBusy || songs.Count == 0)
+        {
+            return;
+        }
+
+        SetSourcesCore(songs[0], songs.Skip(1).ToList());
+    }
+
+    private void SetSourcesCore(string first, IReadOnlyList<string> rest)
+    {
+        bool queueChanged = !_queued.SequenceEqual(rest, StringComparer.Ordinal);
+        _queued = rest;
+        SourcePath = first;   // 変われば名前の表示も知らせる
+        if (queueChanged)
+        {
+            // 1曲目が同じでも、続く曲が変われば表示が変わる
+            OnPropertyChanged(nameof(SourceName));
+            OnPropertyChanged(nameof(QueuedPaths));
+            OnPropertyChanged(nameof(SourceCount));
+        }
+    }
     /// <summary>
     /// 分離する前に空き容量を確かめる（Issue #183）。パートの数＋1（ボーカルをまとめるときなどの分）の
     /// float・ステレオの WAV を見積もる。曲の長さが分からなければ確かめない。足りないおそれがあれば尋ね、「いいえ」なら false。
     /// </summary>
-    internal bool ConfirmSeparationSpace(string source, StemLayout layout)
+    internal bool ConfirmSeparationSpace(string source, StemLayout layout) => ConfirmSeparationSpace([source], layout);
+
+    /// <summary>
+    /// まとめて分離するときは、選んだ曲の長さを足して1回だけ確かめる。長さが分からない曲は見積もりに入れない（1曲も分からなければ確かめない）。
+    /// </summary>
+    internal bool ConfirmSeparationSpace(IReadOnlyList<string> sources, StemLayout layout)
     {
-        double seconds;
-        try
+        double seconds = 0;
+        int known = 0;
+        foreach (string source in sources)
         {
-            using IAudioDecoder decoder = _deps.OpenDecoder(source);
-            seconds = decoder.TotalTime.TotalSeconds;
+            try
+            {
+                using IAudioDecoder decoder = _deps.OpenDecoder(source);
+                seconds += decoder.TotalTime.TotalSeconds;
+                known++;
+            }
+            catch (Exception ex)
+            {
+                // 長さは見積もりに使うだけなので、どんな理由で開けなくても確かめずに進む（開けない曲は分離のところで知らせる）
+                _context.Logger.Warn("空き容量の見積もりのために曲を開けませんでした", ex);
+            }
         }
-        catch (Exception ex)
+
+        if (known == 0)
         {
-            // 長さは見積もりに使うだけなので、どんな理由で開けなくても確かめずに進む（開けない曲は分離のところで知らせる）
-            _context.Logger.Warn("空き容量の見積もりのために曲を開けませんでした", ex);
             return true;
         }
 
@@ -515,6 +567,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// 分離する。モデルが無ければ先に取得する（確認あり）。終わったらパートを読み込む。
+    /// 複数の曲を選んでいれば順に分離し（同じ曲を同じ細かさで分離済みの曲は尋ねずに飛ばす。1曲が失敗しても次へ進む）、最後に分離した曲を読み込む。
     /// </summary>
     public async Task SeparateAsync()
     {
@@ -523,9 +576,27 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (_catalog.FindSame(Results.Select(r => r.Entry), _sourcePath!, _layout) is { } same && !ConfirmSeparateAgain(same))
+        var songs = new List<string> { _sourcePath! };
+        songs.AddRange(_queued);
+        bool batch = songs.Count > 1;
+        var skipped = new List<string>();
+        if (!batch)
         {
-            return;
+            if (_catalog.FindSame(Results.Select(r => r.Entry), songs[0], _layout) is { } same && !ConfirmSeparateAgain(same))
+            {
+                return;
+            }
+        }
+        else
+        {
+            // まとめて分離するときは PC から離れていることが多いので、確認を出さずに分離済みの曲を飛ばす
+            skipped = songs.Where(p => _catalog.FindSame(Results.Select(r => r.Entry), p, _layout) is not null).ToList();
+            songs = songs.Except(skipped).ToList();
+            if (songs.Count == 0)
+            {
+                StatusText = $"選んだ {skipped.Count} 曲はすべて{StemLayouts.DisplayName(_layout)}で分離済みです。「分離済みの曲」から開けます。";
+                return;
+            }
         }
 
         if (!IsModelInstalled && !await DownloadModelAsync().ConfigureAwait(true))
@@ -533,72 +604,126 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
             return;
         }
 
-        string source = _sourcePath!;
         StemVocalMode vocalMode = _vocalMode;
         StemLayout layout = _layout;
-        if (!ConfirmSeparationSpace(source, layout))
+        if (!ConfirmSeparationSpace(songs, layout))
         {
             return;
         }
 
-        OnnxComputeOptions compute = ComputeOptions;
-        string folder = _service.MakeOutputFolder(_saveFolder, source);
         UnloadStems();
         CancellationToken token = Begin("分離の準備をしています…（AI モデルの読み込みに少し時間がかかります）", "パート分離");
-        DateTimeOffset started = _deps.Time.GetUtcNow();
-        StemSeparationResult? result = null;
-        try
+        DateTimeOffset batchStarted = _deps.Time.GetUtcNow();
+        var failed = new List<string>();
+        StemSeparationResult? last = null;
+        string notes = string.Empty;
+        int done = 0;
+        for (int i = 0; i < songs.Count; i++)
         {
-            await _deps.RunInBackground(() => result = _service.Separate(
-                source,
-                folder,
-                p => _context.Dispatcher.Post(() => ReportSeparation(p, started)),
-                token,
-                vocalMode,
-                layout,
-                compute)).ConfigureAwait(true);
+            string source = songs[i];
+            int index = i;   // 進み具合の知らせは後から届くので、その時点の i ではなくこの曲の番号を使う
+            string label = batch ? $"{i + 1}/{songs.Count} 曲目「{Path.GetFileName(source)}」" : string.Empty;
+            OnnxComputeOptions compute = ComputeOptions;   // GPU で失敗して CPU だけに変えたら、次の曲から CPU だけ
+            string folder = _service.MakeOutputFolder(_saveFolder, source);
+            DateTimeOffset started = _deps.Time.GetUtcNow();
+            StemSeparationResult? result = null;
+            try
+            {
+                await _deps.RunInBackground(() => result = _service.Separate(
+                    source,
+                    folder,
+                    p => _context.Dispatcher.Post(() => ReportSeparation(p, started, label, (index + p) / songs.Count)),
+                    token,
+                    vocalMode,
+                    layout,
+                    compute)).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                End(batch && done > 0 ? $"分離を中止しました（{done} 曲は分離できています）。" : "分離を中止しました。");
+                FinishBatch(last, notify: false);
+                return;
+            }
+            catch (StemModelLoadException ex)
+            {
+                // 壊れたモデルは消して、次に分離するときに取得し直す（ほかの曲も同じモデルなので、まとめて分離するときも止める）
+                _context.Logger.Error("パート分離のモデルを開けませんでした", ex);
+                _deps.DeleteFile(_deps.ModelPathFor(StemLayouts.Spec(layout)));
+                NotifyModelState();
+                End("AI モデルを開けませんでした。");
+                _context.Dialogs.ShowError(DialogTitle, ex.Message + "\nもう一度「分離する」を押すと、モデルを取得し直します。");
+                FinishBatch(last, notify: false);
+                return;
+            }
+            catch (Exception ex)
+            {
+                _context.Logger.Error("パート分離に失敗しました", ex);
+                if (!batch)
+                {
+                    End("分離できませんでした。");
+                    _context.Dialogs.ShowError(DialogTitle, "分離できませんでした。", ex);
+                    return;
+                }
+
+                failed.Add($"{Path.GetFileName(source)}：{FailureExplainer.Explain(ex).CauseText}");
+                continue;
+            }
+
+            if (result!.FallbackReason is { } reason)
+            {
+                // GPU で失敗した PC では次も失敗するので、次からは CPU だけで計算する（GPU を試して失敗する時間をなくす。「計算」でいつでも自動に戻せる）
+                _context.Logger.Warn("パート分離の GPU を使えなかったため CPU で計算しました: " + reason.Message, reason);
+                _device = AiDevice.CpuOnly;
+                OnPropertyChanged(nameof(SelectedDevice));
+                SaveState();
+                notes = OnnxCompute.DescribeFallback(reason) + "、CPU で計算しました。次からは「CPU だけ」で計算します（「計算」で自動に戻せます）。";
+            }
+
+            done++;
+            WriteRecord(result.Folder, source, layout, vocalMode);
+            last = result;
+            if (!batch)
+            {
+                TimeSpan elapsed = _deps.Time.GetUtcNow() - started;
+                string device = OnnxCompute.DisplayName(result.Accelerator);
+                End($"分離しました（{TimeFormat.Format(elapsed)} かかりました、計算：{device}）。" + notes + MergedNote(vocalMode, result.VocalsMerged, layout), completed: true);
+                _context.Status.Report($"パート分離が終わりました（{TimeFormat.Format(elapsed)}）");
+            }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+
+        if (batch)
         {
-            End("分離を中止しました。");
-            return;
+            TimeSpan elapsed = _deps.Time.GetUtcNow() - batchStarted;
+            string summary = $"{done} 曲を分離しました（{TimeFormat.Format(elapsed)} かかりました）。"
+                + (skipped.Count > 0 ? $"分離済みの {skipped.Count} 曲は飛ばしました。" : string.Empty)
+                + (failed.Count > 0 ? $"{failed.Count} 曲は分離できませんでした。" : string.Empty)
+                + notes;
+            End(summary, completed: failed.Count == 0);   // 分離できなかった曲があればタスクバーでは「終わった」と知らせない
+            _context.Status.Report($"パート分離が終わりました（{done} 曲、{TimeFormat.Format(elapsed)}）");
+            if (failed.Count > 0)
+            {
+                _context.Dialogs.ShowError(DialogTitle, "分離できなかった曲があります。\n" + string.Join("\n", failed));
+            }
         }
-        catch (StemModelLoadException ex)
+
+        FinishBatch(last, notify: true);
+    }
+
+    /// <summary>
+    /// 分離のあと片付け。最後に分離できた曲を読み込み（無ければ何もしない）、窓を閉じていれば知らせる。
+    /// </summary>
+    private void FinishBatch(StemSeparationResult? last, bool notify)
+    {
+        if (last is null)
         {
-            // 壊れたモデルは消して、次に分離するときに取得し直す
-            _context.Logger.Error("パート分離のモデルを開けませんでした", ex);
-            _deps.DeleteFile(_deps.ModelPathFor(StemLayouts.Spec(layout)));
-            NotifyModelState();
-            End("AI モデルを開けませんでした。");
-            _context.Dialogs.ShowError(DialogTitle, ex.Message + "\nもう一度「分離する」を押すと、モデルを取得し直します。");
-            return;
-        }
-        catch (Exception ex)
-        {
-            _context.Logger.Error("パート分離に失敗しました", ex);
-            End("分離できませんでした。");
-            _context.Dialogs.ShowError(DialogTitle, "分離できませんでした。", ex);
             return;
         }
 
-        string fallbackNote = string.Empty;
-        if (result!.FallbackReason is { } reason)
+        LoadStems(last.Folder, last.Files);
+        if (notify)
         {
-            // GPU で失敗した PC では次も失敗するので、次からは CPU だけで計算する（GPU を試して失敗する時間をなくす。「計算」でいつでも自動に戻せる）
-            _context.Logger.Warn("パート分離の GPU を使えなかったため CPU で計算しました: " + reason.Message, reason);
-            _device = AiDevice.CpuOnly;
-            OnPropertyChanged(nameof(SelectedDevice));
-            SaveState();
-            fallbackNote = OnnxCompute.DescribeFallback(reason) + "、CPU で計算しました。次からは「CPU だけ」で計算します（「計算」で自動に戻せます）。";
+            NotifyFinishedWhileClosed();
         }
-
-        TimeSpan elapsed = _deps.Time.GetUtcNow() - started;
-        string device = OnnxCompute.DisplayName(result.Accelerator);
-        End($"分離しました（{TimeFormat.Format(elapsed)} かかりました、計算：{device}）。" + fallbackNote + MergedNote(vocalMode, result.VocalsMerged, layout), completed: true);
-        _context.Status.Report($"パート分離が終わりました（{TimeFormat.Format(elapsed)}）");
-        WriteRecord(result.Folder, source, layout, vocalMode);
-        LoadStems(result.Folder, result.Files);
-        NotifyFinishedWhileClosed();
     }
 
     /// <summary>
@@ -850,11 +975,8 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
 
     private void ChooseFile()
     {
-        IReadOnlyList<string> files = _context.Dialogs.OpenFiles("分離する曲を選ぶ", SupportedFormats.AudioFilter, multiselect: false);
-        if (files.Count > 0)
-        {
-            SetSource(files[0]);
-        }
+        // 複数選ぶと順番に分離する（PC を使わない間にまとめて処理できる）
+        SetSources(_context.Dialogs.OpenFiles("分離する曲を選ぶ（複数選ぶと順番に分離します）", SupportedFormats.AudioFilter, multiselect: true));
     }
 
     private void Cancel() => _cancel?.Cancel();
@@ -1047,7 +1169,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         IsBusy = false;
     }
 
-    private void ReportSeparation(double progress, DateTimeOffset started)
+    private void ReportSeparation(double progress, DateTimeOffset started, string label, double overall)
     {
         if (!_isBusy)
         {
@@ -1056,7 +1178,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
 
         IsIndeterminate = false;
         ProgressPercent = progress * 100;
-        string text = $"分離しています… {progress * 100:0}%";
+        string text = label.Length == 0 ? $"分離しています… {progress * 100:0}%" : $"分離しています… {label} {progress * 100:0}%";
         if (progress >= MinProgressForEstimate)
         {
             TimeSpan elapsed = _deps.Time.GetUtcNow() - started;
@@ -1065,7 +1187,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         }
 
         StatusText = text;
-        _task!.Report(progress);   // 窓を閉じていても、ステータスバー・タスクバーで進み具合が分かる（お知らせの履歴には残さない）
+        _task!.Report(overall);   // まとめて分離するときは全体の進み具合。窓を閉じていても、ステータスバー・タスクバーで進み具合が分かる（お知らせの履歴には残さない）
     }
 
     private void ReportDownload(long received, long? total)

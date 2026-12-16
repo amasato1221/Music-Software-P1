@@ -87,6 +87,9 @@ public static class TourTargets
     /// <summary>プレイヤーの「パート分離」</summary>
     public const string PlayerStems = "player.stems";
 
+    /// <summary>プレイヤーの「練習」（区間の保存・曲ごとの記憶）</summary>
+    public const string PlayerPractice = "player.practice";
+
     /// <summary>プレイヤーのイコライザー</summary>
     public const string PlayerEqualizer = "player.equalizer";
 
@@ -114,6 +117,8 @@ public static class TourTargets
     /// <summary>シーケンサーの「チャンネルラック」</summary>
     public const string SequencerChannelRack = "sequencer.channelRack";
 
+    /// <summary>シーケンサーの「ミキサー」の切り替え</summary>
+    public const string SequencerMixer = "sequencer.mixer";
     /// <summary>シーケンサー：アレンジ画面への切り替え（Issue #160）</summary>
     public const string SequencerArrange = "sequencer.arrange";
 

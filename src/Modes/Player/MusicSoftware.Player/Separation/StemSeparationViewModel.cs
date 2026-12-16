@@ -31,6 +31,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     private readonly Action _pauseMainPlayer;
     private readonly StemSeparationSettings _settings;
     private readonly StemSeparationService _service;
+    private readonly StemResultCatalog _catalog;
     private readonly Dictionary<StemLayout, StemModelDownloader> _downloaders;
     private readonly StemMixPlayer _player;
     private CancellationTokenSource? _cancel;
@@ -46,6 +47,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     private bool _isIndeterminate;
     private string _statusText = string.Empty;
     private string? _resultFolder;
+    private StemResultItem? _selectedResult;
     private bool _disposed;
 
     /// <summary>作成する。前回の保存先を読み込む。</summary>
@@ -67,6 +69,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         _pauseMainPlayer = pauseMainPlayer ?? throw new ArgumentNullException(nameof(pauseMainPlayer));
         _trackConversion = trackConversion;
         _service = new StemSeparationService(deps);
+        _catalog = new StemResultCatalog(deps);
         _downloaders = StemLayouts.All.ToDictionary(l => l, l => new StemModelDownloader(deps, StemLayouts.Spec(l)));
         _player = new StemMixPlayer(context.AudioOutput, deps.OpenDecoder);
         _player.PlaybackEnded += OnPlaybackEnded;
@@ -89,6 +92,8 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         PlayPauseCommand = new RelayCommand(PlayPause, () => HasStems);
         StopCommand = new RelayCommand(Stop, () => HasStems);
         ExportMixCommand = new RelayCommand(() => _ = ExportMixAsync(), () => HasStems && !_isBusy);
+        OpenSelectedResultCommand = new RelayCommand(OpenSelectedResult, () => !_isBusy && _selectedResult is not null);
+        RefreshResults();
     }
 
     // ───────────── 表示する値 ─────────────
@@ -298,6 +303,28 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     /// <summary>分離したパート</summary>
     public ObservableCollection<StemChannelViewModel> Stems { get; } = new();
 
+    /// <summary>保存先の中にある分離済みの曲（新しい順）</summary>
+    public ObservableCollection<StemResultItem> Results { get; } = new();
+
+    /// <summary>分離済みの曲があるか</summary>
+    public bool HasResults => Results.Count > 0;
+
+    /// <summary>一覧で選んでいる分離済みの曲</summary>
+    public StemResultItem? SelectedResult
+    {
+        get => _selectedResult;
+        set
+        {
+            if (SetProperty(ref _selectedResult, value))
+            {
+                OpenSelectedResultCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>分離済みの曲の一覧が変わった（プレイリストの「分離済み」の印を付け直す）</summary>
+    public event EventHandler? ResultsChanged;
+
     /// <summary>パートを読み込んでいるか</summary>
     public bool HasStems => Stems.Count > 0;
 
@@ -354,6 +381,31 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     /// <summary>今の聞こえ方（ミュート・ソロ・音量）で1つの WAV に書き出す</summary>
     public RelayCommand ExportMixCommand { get; }
 
+    /// <summary>一覧で選んだ分離済みの曲を開く</summary>
+    public RelayCommand OpenSelectedResultCommand { get; }
+
+    /// <summary>
+    /// 保存先の中から分離済みの曲を探し直す（窓を開いたとき・分離したとき・保存先を変えたときに呼ぶ）。
+    /// 選んでいた曲が一覧に残っていれば選んだままにする。
+    /// </summary>
+    public void RefreshResults()
+    {
+        string? selected = _selectedResult?.Folder;
+        Results.Clear();
+        foreach (StemResultEntry entry in _catalog.List(_saveFolder))
+        {
+            Results.Add(new StemResultItem(entry, _deps.Time.LocalTimeZone));
+        }
+
+        SelectedResult = Results.FirstOrDefault(r => r.Folder == selected);
+        OnPropertyChanged(nameof(HasResults));
+        ResultsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>この曲を分離済みか（保存先の中に、記録のある結果がある。プレイリストの印に使う）</summary>
+    public bool IsSeparated(string? path) =>
+        !string.IsNullOrWhiteSpace(path) && _catalog.IsSeparated(Results.Select(r => r.Entry), path);
+
     /// <summary>分離する曲を決める（処理中や空のときは何もしない）。プレイヤーの選択中の曲を渡す。</summary>
     public void SetSource(string? path)
     {
@@ -371,6 +423,11 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     public async Task SeparateAsync()
     {
         if (!CanSeparate || !EnsureRuntime())
+        {
+            return;
+        }
+
+        if (_catalog.FindSame(Results.Select(r => r.Entry), _sourcePath!, _layout) is { } same && !ConfirmSeparateAgain(same))
         {
             return;
         }
@@ -438,8 +495,42 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         string device = OnnxCompute.DisplayName(result.Accelerator);
         End($"分離しました（{TimeFormat.Format(elapsed)} かかりました、計算：{device}）。" + fallbackNote + MergedNote(vocalMode, result.VocalsMerged, layout));
         _context.Status.Report($"パート分離が終わりました（{TimeFormat.Format(elapsed)}）");
+        WriteRecord(result.Folder, source, layout, vocalMode);
         LoadStems(result.Folder, result.Files);
         NotifyFinishedWhileClosed();
+    }
+
+    /// <summary>
+    /// 同じ曲を同じ細かさで分離済みのとき、開くか・もう一度分離するかを尋ねる。もう一度分離するなら true。
+    /// 「開く」を選んだら前の結果を読み込む。
+    /// </summary>
+    private bool ConfirmSeparateAgain(StemResultEntry same)
+    {
+        string when = StemResultItem.FormatDate(same.SeparatedAtUtc, _deps.Time.LocalTimeZone);
+        if (_context.Dialogs.Confirm(
+            DialogTitle,
+            $"「{same.SongName}」は {when} に{StemLayouts.DisplayName(_layout)}で分離済みです。\n分離した結果を開きますか？\n\n（「いいえ」を選ぶと、もう一度分離するか尋ねます）"))
+        {
+            LoadStems(same.Folder, same.Files);
+            return false;
+        }
+
+        return _context.Dialogs.Confirm(DialogTitle, "もう一度分離しますか？\n数分かかります。前の結果は消さずに残します。");
+    }
+
+    /// <summary>分離の記録を書き、一覧を探し直す。記録を書けなくても分離の結果は使える（記録に残す）。</summary>
+    private void WriteRecord(string folder, string source, StemLayout layout, StemVocalMode vocalMode)
+    {
+        try
+        {
+            _catalog.Write(folder, source, layout, vocalMode, _deps.Time.GetUtcNow().UtcDateTime);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _context.Logger.Warn("パート分離の記録を書けませんでした: " + ex.Message, ex);
+        }
+
+        RefreshResults();
     }
 
     /// <summary>
@@ -688,6 +779,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         {
             SaveFolder = folder;
             SaveState();
+            RefreshResults();
         }
     }
 
@@ -718,6 +810,20 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         }
 
         LoadStems(folder, files);
+    }
+
+    private void OpenSelectedResult()
+    {
+        StemResultItem item = _selectedResult!;   // 選んでいるときだけ実行できる
+        IReadOnlyList<(StemKind Kind, string Path)> files = _catalog.FindStemFiles(item.Folder);
+        if (files.Count == 0)
+        {
+            _context.Dialogs.ShowError(DialogTitle, $"「{item.SongName}」の分離したファイルが見つかりません。消すか移した可能性があります。");
+            RefreshResults();
+            return;
+        }
+
+        LoadStems(item.Folder, files);
     }
 
     private void LoadStems(string folder, IReadOnlyList<(StemKind Kind, string Path)> files)
@@ -882,7 +988,49 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         ChangeFolderCommand.RaiseCanExecuteChanged();
         OpenResultCommand.RaiseCanExecuteChanged();
         ExportMixCommand.RaiseCanExecuteChanged();
+        OpenSelectedResultCommand.RaiseCanExecuteChanged();
     }
+}
+
+/// <summary>分離済みの曲の一覧の1行。</summary>
+public sealed class StemResultItem
+{
+    /// <summary>作成する。</summary>
+    /// <param name="entry">分離済みの結果</param>
+    /// <param name="timeZone">日付を表示する時間帯</param>
+    public StemResultItem(StemResultEntry entry, TimeZoneInfo timeZone)
+    {
+        Entry = entry ?? throw new ArgumentNullException(nameof(entry));
+        ArgumentNullException.ThrowIfNull(timeZone);
+        DateText = FormatDate(entry.SeparatedAtUtc, timeZone);
+    }
+
+    /// <summary>分離済みの結果</summary>
+    public StemResultEntry Entry { get; }
+
+    /// <summary>結果のフォルダ</summary>
+    public string Folder => Entry.Folder;
+
+    /// <summary>曲名</summary>
+    public string SongName => Entry.SongName;
+
+    /// <summary>分離した日付の表示（例「2026/12/15 12:30」。分からなければ「日付不明」）</summary>
+    public string DateText { get; }
+
+    /// <summary>パートの数の表示（例「4パート」）</summary>
+    public string StemCountText => $"{Entry.StemCount}パート";
+
+    /// <summary>一覧に出す1行（読み上げにも使う）</summary>
+    public string DisplayText => $"{SongName}（{DateText}・{StemCountText}）";
+
+    /// <summary>日付を表示用にする（最小値は「日付不明」）。</summary>
+    public static string FormatDate(DateTime utc, TimeZoneInfo timeZone) =>
+        utc == DateTime.MinValue
+            ? "日付不明"
+            : TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), timeZone).ToString("yyyy/MM/dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <inheritdoc />
+    public override string ToString() => DisplayText;
 }
 
 /// <summary>ボーカルの扱いの選択肢1つ（画面の一覧に出す）。</summary>

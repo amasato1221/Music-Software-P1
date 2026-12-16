@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Windows のメディア操作（SystemMediaTransportControls：キーボードのメディアキー・音量の表示に出る曲名と操作ボタン）。
+    Windows Runtime の API を使うため、このプロジェクトだけ対象の Windows の版（10.0.19041.0 = Windows 10 2004）を指定する。
+    使うのは WPF 版のアプリ（MusicSoftware.App）だけ。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>MusicSoftware.Platform.Windows.Media</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MusicSoftware.Platform.Windows.Tests" />
+  </ItemGroup>
+</Project>

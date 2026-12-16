@@ -166,7 +166,15 @@ public partial class StepSequencerView : UserControl
         }
     }
 
-    private void OnRemoveRowClick(object? sender, RoutedEventArgs e) => RemoveRow(RowOf(sender));
+    /// <summary>行の名前の右クリック：トラック一覧と同じメニュー（先頭に「ピアノロールで開く」）を出す（Issue #168）。</summary>
+    internal void OnRowNameContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (ViewModel is { } vm && sender is Control { DataContext: StepRowViewModel row } control)
+        {
+            e.Handled = true;
+            TrackContextMenu.Open(control, TrackMenu.Build(vm, row.Track, openInPianoRoll: true));
+        }
+    }
 
     private void OnStepWheel(object? sender, PointerWheelEventArgs e)
     {

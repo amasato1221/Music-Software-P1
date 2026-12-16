@@ -108,7 +108,15 @@ public partial class MainWindow : Window
 
         // ステータスメッセージを一定時間で消すためのタイマー
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _statusTimer.Tick += (_, _) => _shell.ClearExpiredStatus();
+        _statusTimer.Tick += (_, _) =>
+        {
+            _shell.ClearExpiredStatus();
+            if (_services.AudioOutput.Load is { } meter)
+            {
+                MusicSoftware.Audio.Mixing.AudioLoadReading reading = meter.Take();
+                _shell.UpdateAudioLoad(reading.Load, reading.Dropouts);
+            }
+        };
         _statusTimer.Start();
 
         // MIDI の信号が来たら丸を光らせ、しばらく来なければ消す（詳細設計書 2.27）
@@ -809,6 +817,8 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>「バッファを大きく…」：案内を消して設定を開く（Issue #189）。</summary>
+    private void OnBufferAdviceClick(object sender, RoutedEventArgs e) => _shell.OpenBufferSettings();
     /// <summary>「データと容量」の画面を開く（設定画面の「データと容量…」。Issue #183）。</summary>
     private void OpenDataStorage(Window owner)
     {

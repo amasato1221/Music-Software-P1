@@ -77,6 +77,10 @@ public static class WhatsNewTour
             "ベース・リード・パッド・鍵盤・効果音の音色を 3 つずつ足しました（サブベース・エレピ・風の音など）。プリセットの一覧から選べます。")),
         new WhatsNewTourItem("0.15.0.midiPedalRecording", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerPianoRoll, "MIDI 録音：ペダル・ピッチベンドも記録",
             "MIDI キーボードで録音すると、サステインペダル・ピッチベンド・モジュレーションの動きも記録し、ピアノロールの下のオートメーションの欄にレーンとして出ます。レーンは描いて直せ、再生・音声の書き出し・MIDI ファイルの読み書きにも反映されます。")),
+        new WhatsNewTourItem("0.15.0.mixerMeters", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerMixer, "ミキサー：数値・音割れ・ラウドネス",
+            "フェーダーの下の数値をダブルクリックすると音量を dB で入力できます。メーターにはいちばん大きかった値と、0 dB を超えたときの赤い印（押すと消える）が出ます。マスターには再生中のラウドネス（LUFS）が出ます。")),
+        new WhatsNewTourItem("0.15.0.audioLoad", "0.15.0", new TourStep(null, TourTargets.StatusBar, "ステータスバー：音声処理の負荷",
+            "右下に音声処理の負荷（%）が出ます。処理が追いつかず音が途切れたときは「バッファを大きく…」が出て、押すと設定を開けます。")),
     };
 
     /// <summary>

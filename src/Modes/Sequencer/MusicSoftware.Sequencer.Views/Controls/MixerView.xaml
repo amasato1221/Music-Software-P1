@@ -126,10 +126,47 @@
                     <!-- バスの削除 -->
                     <Button DockPanel.Dock="Bottom" Content="バスを削除" Command="{Binding RemoveBusCommand}"
                             Visibility="{Binding IsBus, Converter={StaticResource BoolToVisibility}}" />
-                    <!-- 音量の数値（液晶風） -->
-                    <Border DockPanel.Dock="Bottom" Style="{StaticResource Theme.Lcd}" Margin="0,2,0,0" Padding="4,0" HorizontalAlignment="Stretch">
-                        <TextBlock Text="{Binding VolumeText}" Style="{StaticResource Theme.LcdText}" FontSize="12" HorizontalAlignment="Center" />
-                    </Border>
+                    <!-- マスターの再生中のラウドネス（直近 3 秒） -->
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding LufsText}" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0"
+                               ToolTip="再生中のマスターの音量感（ラウドネス、直近 3 秒）。配信の目安は -14 LUFS 前後"
+                               Visibility="{Binding IsMaster, Converter={StaticResource BoolToVisibility}}" />
+                    <!-- 音量の数値（液晶風）。ダブルクリックで数値を入力（Enter で決定、Esc で取り消し） -->
+                    <Grid DockPanel.Dock="Bottom" Margin="0,2,0,0">
+                        <Border Style="{StaticResource Theme.Lcd}" Padding="4,0" HorizontalAlignment="Stretch" Background="{x:Static t:ThemeBrushes.LcdBackground}"
+                                ToolTip="音量。ダブルクリックで数値（dB）を入力">
+                            <Border.InputBindings>
+                                <MouseBinding Gesture="LeftDoubleClick" Command="{Binding BeginEditVolumeCommand}" />
+                            </Border.InputBindings>
+                            <TextBlock Text="{Binding VolumeText}" Style="{StaticResource Theme.LcdText}" FontSize="12" HorizontalAlignment="Center" />
+                        </Border>
+                        <TextBox Text="{Binding VolumeInput, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Center"
+                                 AutomationProperties.Name="音量（dB）" ToolTip="音量を dB で入力（例 -6、無音は -∞）。Enter で決定、Esc で取り消し"
+                                 Visibility="{Binding IsEditingVolume, Converter={StaticResource BoolToVisibility}}"
+                                 IsVisibleChanged="OnVolumeInputVisibleChanged" LostKeyboardFocus="OnVolumeInputLostFocus">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Command="{Binding CommitVolumeCommand}" />
+                                <KeyBinding Key="Escape" Command="{Binding CancelEditVolumeCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                    </Grid>
+                    <!-- ピークの数値（0 dB を超えたら赤）。押すとピークと音割れの印を消す -->
+                    <Button DockPanel.Dock="Bottom" Command="{Binding ClearPeakCommand}" Padding="0" Margin="0,2,0,0" Background="Transparent" BorderThickness="0"
+                            ToolTip="いちばん大きかった音（dB）。押すとピークと音割れの印を消します">
+                        <TextBlock FontSize="11">
+                            <Run Text="最大 " /><Run Text="{Binding PeakText, Mode=OneWay}" />
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.TextDim}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsClipped}" Value="True">
+                                            <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.MeterHigh}" />
+                                            <Setter Property="FontWeight" Value="Bold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Button>
 
                     <!-- フェーダーとメーター（残りの高さいっぱい） -->
                     <Grid MinHeight="80" Margin="0,4">
@@ -139,7 +176,8 @@
                         </Grid.ColumnDefinitions>
                         <Slider Orientation="Vertical" Minimum="0" Maximum="1" Value="{Binding Fader}" HorizontalAlignment="Center"
                                 SmallChange="0.01" LargeChange="0.1" ToolTip="音量（いちばん上が 0dB）" />
-                        <w:LevelMeterView Grid.Column="1" Level="{Binding Meter}" Orientation="Vertical" />
+                        <w:LevelMeterView Grid.Column="1" Level="{Binding Meter}" PeakLevel="{Binding PeakLevel}" IsClipped="{Binding IsClipped}" Orientation="Vertical"
+                                          ToolTip="細い線はいちばん大きかった位置、上の端が赤く点いたら 0 dB を超えて音が割れています（押すと消えます）" />
                     </Grid>
                 </DockPanel>
             </Border>

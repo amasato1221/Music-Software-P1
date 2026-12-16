@@ -3,6 +3,7 @@ using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Platform;
 using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Core.Assets;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Platform;
@@ -78,4 +79,7 @@ public sealed class ModeContext
 
     /// <summary>OS のメディア操作（メディアキー・音量の表示・タスクバーのボタン・「再生中」）。プレイヤーが使う。指定しなければ使えない扱い</summary>
     public IMediaSession MediaSession { get; init; } = UnsupportedMediaSession.Instance;
+
+    /// <summary>保存先の空き容量の調べ方（録音・書き出しなどの前の確認に使う。既定は本物のドライブ）</summary>
+    public IFreeSpaceProbe FreeSpace { get; init; } = DriveFreeSpaceProbe.Instance;
 }

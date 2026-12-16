@@ -51,6 +51,36 @@ public static class MixerMath
         return db <= MinDb ? "-∞ dB" : $"{db:0.0} dB";
     }
 
+    /// <summary>
+    /// 入力した音量の数値（dB）を読む。「-6」「-6.5」「-6 dB」「－６．５ｄＢ」「−6」（全角・記号のマイナス）、
+    /// 「-∞」「-inf」（無音）を読める。0 dB より大きい値は 0、<see cref="MinDb"/> 以下は無音（負の無限大）にする。読めなければ false。
+    /// </summary>
+    public static bool TryParseDb(string? text, out double db)
+    {
+        db = 0;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        string s = text.Normalize(System.Text.NormalizationForm.FormKC).Trim()
+            .Replace('−', '-').Replace("dB", "", StringComparison.OrdinalIgnoreCase).Trim();
+        if (s is "-∞" or "∞" || s.Equals("-inf", StringComparison.OrdinalIgnoreCase))
+        {
+            db = double.NegativeInfinity;
+            return true;
+        }
+
+        if (!double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value)
+            || !double.IsFinite(value))
+        {
+            return false;
+        }
+
+        db = value <= MinDb ? double.NegativeInfinity : Math.Min(0, value);
+        return true;
+    }
+
     /// <summary>パンを「L30」「C」「R100」の形にする。</summary>
     public static string FormatPan(double pan)
     {

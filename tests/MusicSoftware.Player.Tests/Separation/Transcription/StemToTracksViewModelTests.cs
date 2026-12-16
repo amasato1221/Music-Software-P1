@@ -338,7 +338,7 @@ public sealed class StemToTracksViewModelTests
         f.Drums.Throw = (Exception)Activator.CreateInstance(exceptionType, "読めません")!;
         using var vm = f.Create();
         Assert.False(await vm.SendToSequencerAsync());
-        Assert.Equal(["変換できませんでした。\n読めません"], f.Dialogs.Errors);
+        Assert.Equal([FailureExplainer.Compose("変換できませんでした。", f.Drums.Throw)], f.Dialogs.Errors);
         Assert.Equal("変換できませんでした。", vm.StatusText);
         Assert.Empty(f.Sink.Requests);
         Assert.False(vm.IsBusy);
@@ -478,7 +478,7 @@ public sealed class StemToTracksViewModelTests
         f.OpenWriteThrows = new UnauthorizedAccessException("書けない");
         Assert.False(await vm.SaveMidiAsync());
         Assert.Equal("保存できませんでした。", vm.StatusText);
-        Assert.Equal("MIDI ファイルを保存できませんでした。\n書けない", f.Dialogs.Errors[^1]);
+        Assert.Equal(FailureExplainer.Compose("MIDI ファイルを保存できませんでした。", f.OpenWriteThrows), f.Dialogs.Errors[^1]);
 
         f.OpenWriteThrows = new IOException("いっぱい");
         Assert.False(await vm.SaveMidiAsync());

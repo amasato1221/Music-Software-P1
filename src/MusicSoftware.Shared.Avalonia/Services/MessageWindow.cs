@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using MusicSoftware.Shared.Avalonia.Theme;
@@ -33,7 +34,11 @@ public sealed class MessageWindow : Window
     private bool _result;
 
     /// <summary>作成する。</summary>
-    public MessageWindow(string title, string message, MessageKind kind)
+    /// <param name="title">タイトル</param>
+    /// <param name="message">文</param>
+    /// <param name="kind">種類</param>
+    /// <param name="detail">開いたときだけ見せる「詳しい内容」（失敗の英語の元の文など、Issue #162）。null なら出さない</param>
+    public MessageWindow(string title, string message, MessageKind kind, string? detail = null)
     {
         Title = title;
         Kind = kind;
@@ -56,7 +61,17 @@ public sealed class MessageWindow : Window
         var body = new DockPanel();
         DockPanel.SetDock(mark, Dock.Left);
         body.Children.Add(mark);
-        body.Children.Add(text);
+        if (detail is null)
+        {
+            body.Children.Add(text);
+        }
+        else
+        {
+            var column = new StackPanel();
+            column.Children.Add(text);
+            column.Children.Add(BuildDetail(detail));
+            body.Children.Add(column);
+        }
 
         _primary = new Button { Content = kind == MessageKind.Question ? "はい" : "OK", IsDefault = true, MinWidth = 80 };
         _primary.Click += (_, _) => Close(true);
@@ -85,6 +100,15 @@ public sealed class MessageWindow : Window
     /// <summary>「はい」「OK」のボタン（テスト用）</summary>
     internal Button PrimaryButton => _primary;
 
+    /// <summary>「詳しい内容」（なければ null。テスト用）</summary>
+    internal Expander? DetailExpander { get; private set; }
+
+    /// <summary>詳しい内容の文（なければ null。テスト用）</summary>
+    internal TextBox? DetailText { get; private set; }
+
+    /// <summary>「詳しい内容をコピー」（なければ null。テスト用）</summary>
+    internal Button? CopyButton { get; private set; }
+
     /// <summary>種類ごとの印</summary>
     public static string MarkOf(MessageKind kind) => kind switch
     {
@@ -98,9 +122,9 @@ public sealed class MessageWindow : Window
     /// メッセージを出して閉じるまで待つ。親がなければ単独のウィンドウとして出す。
     /// 「はい」「OK」なら true。
     /// </summary>
-    public static async Task<bool> ShowAsync(Window? owner, string title, string message, MessageKind kind)
+    public static async Task<bool> ShowAsync(Window? owner, string title, string message, MessageKind kind, string? detail = null)
     {
-        var window = new MessageWindow(title, message, kind);
+        var window = new MessageWindow(title, message, kind, detail);
         window.Opened += (_, _) => Shown(null, window);
         if (owner is not null && owner.IsVisible)
         {
@@ -130,6 +154,32 @@ public sealed class MessageWindow : Window
             Close(false);
             e.Handled = true;
         }
+    }
+
+    // 開け閉めできる「詳しい内容」：選んでコピーできる文の欄と、まとめてコピーするボタン
+    private Expander BuildDetail(string detail)
+    {
+        DetailText = new TextBox
+        {
+            Text = detail,
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.Wrap,
+            MaxHeight = 160,
+            FontFamily = new FontFamily("Menlo, Consolas, monospace"),
+        };
+        CopyButton = new Button { Content = "詳しい内容をコピー", Margin = new Thickness(0, 6, 0, 0), Classes = { "small" } };
+        CopyButton.Click += async (_, _) =>
+        {
+            if (Clipboard is { } clipboard)
+            {
+                await clipboard.SetTextAsync(detail);
+            }
+        };
+        var panel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+        panel.Children.Add(DetailText);
+        panel.Children.Add(CopyButton);
+        DetailExpander = new Expander { Header = "詳しい内容", Content = panel, IsExpanded = false, Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
+        return DetailExpander;
     }
 
     private static IBrush BrushOf(MessageKind kind) => kind switch

@@ -90,7 +90,7 @@
                 <Button Style="{StaticResource TransportButton}" Content="⏭" AutomationProperties.Name="次の曲" Command="{Binding NextCommand}" ToolTip="次の曲（Ctrl+→）" />
                 <ToggleButton Margin="12,2,2,2" Padding="8,3" IsChecked="{Binding Shuffle}" Content="🔀 シャッフル" Focusable="False" />
                 <Button Content="🔁 リピート" Command="{Binding CycleRepeatCommand}" ToolTip="なし → 全曲 → 1曲" />
-                <Button Content="A-B" Command="{Binding ABRepeatCommand}" ToolTip="1回目：A 地点、2回目：B 地点、3回目：解除" />
+                <Button Content="A-B" Command="{Binding ABRepeatCommand}" ToolTip="1回目：A 地点、2回目：B 地点、3回目：解除（波形の上をドラッグしても決められます）" />
                 <TextBlock Text="音量" Margin="12,0,4,0" VerticalAlignment="Center" />
                 <Slider Width="120" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" Focusable="False" ToolTip="音量（↑↓）" />
                 <TextBlock Text="{Binding VolumePercent, StringFormat={}{0}%}" Width="40" Margin="4,0" VerticalAlignment="Center" />
@@ -145,6 +145,37 @@
                 <Button Content="元に戻す" Command="{Binding ResetSpeedCommand}" />
             </WrapPanel>
 
+            <!-- 練習（区間の保存・くり返すたびに速く・曲ごとの記憶）。ふだんは閉じておく -->
+            <Expander DockPanel.Dock="Top" Header="練習（区間・曲ごとの記憶）" Margin="0,0,0,6" controls:CoachMark.Id="player.practice">
+                <StackPanel Margin="4">
+                    <WrapPanel Margin="0,2">
+                        <TextBlock Text="区間：" VerticalAlignment="Center" />
+                        <ComboBox Width="200" ItemsSource="{Binding Sections}" SelectedItem="{Binding SelectedSection}" DisplayMemberPath="DisplayText"
+                                  AutomationProperties.Name="保存した区間" ToolTip="選ぶとその区間をくり返します" />
+                        <Button Content="消す" Command="{Binding DeleteSectionCommand}" ToolTip="選んだ区間を消す" />
+                        <TextBlock Text="名前：" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        <TextBox Width="120" Text="{Binding NewSectionName, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center"
+                                 AutomationProperties.Name="区間の名前" ToolTip="空のときは「区間 1」などの名前にします" />
+                        <Button Content="区間を保存" Command="{Binding SaveSectionCommand}" ToolTip="今の A-B をこの曲に保存（A-B を決めてから）" />
+                    </WrapPanel>
+                    <WrapPanel Margin="0,2">
+                        <CheckBox Content="くり返すたびに速くする" IsChecked="{Binding SpeedRampEnabled}" VerticalAlignment="Center"
+                                  ToolTip="A-B で戻るたびに速度を少しずつ上げ、上限で止めます" />
+                        <ComboBox Width="64" Margin="6,0,0,0" ItemsSource="{Binding SpeedRampStepChoices}" SelectedItem="{Binding SpeedRampStepPercent}"
+                                  ItemStringFormat="+{0}%" AutomationProperties.Name="1回ごとに上げる割合" />
+                        <TextBlock Text="上限：" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        <ComboBox Width="72" ItemsSource="{Binding SpeedRampTargetChoices}" SelectedItem="{Binding SpeedRampTarget}"
+                                  ItemStringFormat="{}{0:0.00}倍" AutomationProperties.Name="速くするときの上限" />
+                    </WrapPanel>
+                    <WrapPanel Margin="0,2">
+                        <CheckBox Content="キーと速度を曲ごとに覚える" IsChecked="{Binding RememberPitchSpeedPerSong}" VerticalAlignment="Center" Margin="0,0,16,0"
+                                  ToolTip="オフのときはアプリ全体で1つのキーと速度を使います" />
+                        <CheckBox Content="長い曲（10分以上）は続きから再生" IsChecked="{Binding ResumeLongTracks}" VerticalAlignment="Center"
+                                  ToolTip="前回止めた位置から再生します" />
+                    </WrapPanel>
+                </StackPanel>
+            </Expander>
+
             <!-- イコライザー -->
             <GroupBox DockPanel.Dock="Bottom" Header="イコライザー" Padding="6" Margin="0,6,0,0" controls:CoachMark.Id="player.equalizer">
                 <DockPanel>
@@ -187,7 +218,9 @@
                     <RowDefinition Height="*" MinHeight="60" />
                 </Grid.RowDefinitions>
                 <controls:WaveformView Grid.Row="0" Peaks="{Binding WaveformPeaks}" Progress="{Binding Progress}"
-                                       SeekCommand="{Binding SeekCommand}" ToolTip="クリックでその位置へ移動" />
+                                       SeekCommand="{Binding SeekCommand}" LoopStart="{Binding LoopStartRatio, Mode=OneWay}" LoopEnd="{Binding LoopEndRatio, Mode=OneWay}"
+                                       LoopRangeCommand="{Binding SetLoopRangeCommand}"
+                                       ToolTip="クリックでその位置へ移動、ドラッグで A-B の区間を決める（区間の端をドラッグで直せます）" />
                 <local:ChordLaneView Grid.Row="1" Height="24" Items="{Binding ChordLane}" Progress="{Binding Progress}"
                                      Visibility="{Binding ShowChords, Converter={StaticResource BoolToVisibility}}" />
                 <controls:SpectrumView Grid.Row="3" Values="{Binding SpectrumBars}" />
@@ -245,7 +278,19 @@
                                 </DataTemplate>
                             </GridViewColumn.CellTemplate>
                         </GridViewColumn>
-                        <GridViewColumn Header="タイトル" Width="180" controls:ListViewColumnFit.Weight="3" DisplayMemberBinding="{Binding Title}" />
+                        <!-- パート分離済みの曲はタイトルの前に「済」の印（列を増やすと狭い画面ではみ出すため、タイトルの欄に入れる） -->
+                        <GridViewColumn Header="タイトル" Width="180" controls:ListViewColumnFit.Weight="3">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Text="済" Margin="0,0,4,0" Foreground="{x:Static t:ThemeBrushes.TextDim}"
+                                                   ToolTip="パート分離済み（パート分離の窓の「分離済みの曲」から開けます）"
+                                                   Visibility="{Binding IsSeparated, Converter={StaticResource BoolToVisibility}}" />
+                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
                         <GridViewColumn Header="アーティスト" Width="120" controls:ListViewColumnFit.Weight="2" DisplayMemberBinding="{Binding Artist}" />
                         <GridViewColumn Header="長さ" Width="56" DisplayMemberBinding="{Binding DurationText}" />
                     </GridView>

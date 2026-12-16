@@ -93,15 +93,8 @@
                                         <TextBlock Text="{Binding RouteText}" Foreground="{x:Static t:ThemeBrushes.LcdText}" FontSize="10"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0" />
                                     </Border>
-                                    <Button Click="OnRowNameClick" HorizontalContentAlignment="Left" Padding="4,0" ToolTip="{Binding SoundText}">
-                                        <Button.ContextMenu>
-                                            <ContextMenu>
-                                                <MenuItem Header="ピアノロールで開く" Click="OnRowNameClick" />
-                                                <MenuItem Header="上へ移動" Command="{Binding MoveUpCommand}" />
-                                                <MenuItem Header="下へ移動" Command="{Binding MoveDownCommand}" />
-                                                <MenuItem Header="この行（トラック）を削除" Click="OnRemoveRowClick" />
-                                            </ContextMenu>
-                                        </Button.ContextMenu>
+                                    <Button Click="OnRowNameClick" MouseRightButtonUp="OnRowNameRightClick" HorizontalContentAlignment="Left" Padding="4,0" ToolTip="{Binding SoundText}">
+                                        <!-- 右クリックはトラック一覧と同じメニュー（Issue #168） -->
                                         <TextBlock Text="{Binding Track.Name}" TextTrimming="CharacterEllipsis" />
                                     </Button>
                                 </DockPanel>

@@ -142,6 +142,12 @@ public sealed class AutomationViewModel : ObservableObject
             list.AddRange(extra(track).Where(p => p is not null && !list.Any(b => b.Id == p.Id)));
         }
 
+        // MIDI のトラックは、ペダル・ピッチベンド・モジュレーションも描ける（最後に並べる。Issue #165）
+        if (!track.IsAudio)
+        {
+            list.AddRange(MidiControllerLanes.All.Where(m => !list.Any(b => b.Id == m.Id)));
+        }
+
         return list;
     }
 

@@ -71,10 +71,28 @@
         <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Margin="0,4,0,0" />
         <TextBlock Text="{Binding ModelStatusText}" Classes="dim" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
 
-        <!-- 2. パートごとに聞く -->
+        <!-- 2. 分離済みの曲（保存先の中から探す。選んで開くか、ダブルクリックで開く） -->
+        <Separator Margin="0,10" />
+        <TextBlock Text="分離済みの曲" FontWeight="Bold" />
+        <TextBlock x:Name="NoResultsHint" Text="まだありません。分離すると、ここから選ぶだけで開き直せます。" Classes="dim" TextWrapping="Wrap"
+                   IsVisible="{Binding !HasResults}" />
+        <ListBox x:Name="ResultList" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" MaxHeight="140" Margin="0,4,0,0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="OnResultDoubleTapped"
+                 AutomationProperties.Name="分離済みの曲" IsVisible="{Binding HasResults}">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="sep:StemResultItem">
+                    <TextBlock Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Folder}" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <WrapPanel>
+            <Button x:Name="OpenSelectedResultButton" Content="選んだ曲を開く" Command="{Binding OpenSelectedResultCommand}" ToolTip.Tip="一覧で選んだ曲の分離結果を読み込みます（ダブルクリックでも開けます）" />
+        </WrapPanel>
+
+        <!-- 3. パートごとに聞く -->
         <Separator Margin="0,10" />
         <DockPanel>
-            <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="分離したフォルダを開く…" Command="{Binding OpenResultCommand}" ToolTip.Tip="前に分離した結果（drums.wav などがあるフォルダ）を読み込みます" />
+            <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="分離したフォルダを開く…" Command="{Binding OpenResultCommand}" ToolTip.Tip="保存先以外にある分離結果（drums.wav などがあるフォルダ）を読み込みます" />
             <TextBlock Text="パートごとに聞く" FontWeight="Bold" VerticalAlignment="Center" />
         </DockPanel>
         <TextBlock x:Name="NoStemsHint" Text="分離するか、分離したフォルダを開くと、ここでパートごとに鳴らし分けられます。" Classes="dim" TextWrapping="Wrap"

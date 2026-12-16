@@ -19,6 +19,8 @@ public static class WhatsNewTour
 {
     /// <summary>オーディオ編集モードの ID（Core からはモードのプロジェクトを参照できないため文字で持つ。FeatureTour と同じ）</summary>
     private const string AudioEditId = "audioedit";
+    /// <summary>素材ブラウザのモードID（FeatureTour と同じ。素材ブラウザは Core の ModeIds に定数がない）</summary>
+    private const string BrowserModeId = "browser";
 
     /// <summary>最初の案内（吹き出しを中央に出す）の見出し</summary>
     public const string IntroTitle = "新しい機能・変更点";
@@ -61,6 +63,28 @@ public static class WhatsNewTour
             "打点の印や音程の帯を動かしたあと、Ctrl+Z（Mac は ⌘Z）で1手ずつ戻せます（やり直しは Ctrl+Y）。「編集を確定」「最初に戻す」も直前の1回分は戻せます。プレイヤーのプレイリストの追加・削除・並べ替えも同じキーで戻せます。")),
         new WhatsNewTourItem("0.15.0.synthUnisonEffects", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthSections, "シンセサイザー：ユニゾンとエフェクト",
             "音作りの欄に「ユニゾン」（同じ音を重ねて厚くする・左右に広げる）と「エフェクト」（コーラス・ディレイ・リバーブ）が加わりました。欄が入りきらないときは ◀ ▶ で切り替えます。設定はプリセットに保存され、シーケンサーで同じ音色を使ったときも同じように鳴ります。")),
+        new WhatsNewTourItem("0.15.0.stemsResults", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerStems, "パート分離：分離済みの曲から開き直す",
+            "分離の窓に「分離済みの曲」の一覧が出て、選ぶだけで前に分けた曲を開けます。プレイリストでは分離済みの曲に「済」の印が付き、同じ曲をもう一度分離しようとすると、開くか分離し直すかを尋ねます。")),
+        new WhatsNewTourItem("0.15.0.playerPractice", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerPractice, "プレイヤー：練習の区間・曲ごとの記憶",
+            "波形の上をドラッグすると A-B の区間を決められ、区間の端をドラッグで直せます。「練習」を開くと、区間に名前を付けて曲ごとに保存したり、くり返すたびに少しずつ速くしたり、キーと速度を曲ごとに覚えたりできます。10分以上の曲は前回の続きから再生します。")),
+        new WhatsNewTourItem("0.15.0.musicXml", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerExport, "シーケンサー：楽譜を MusicXML でやり取り",
+            "「ファイル ▾」の「MusicXML 書き出し」で、ドラム以外のトラックを MuseScore などの楽譜ソフトで開ける形にできます（コード名・TAB の弦とフレットつき）。「MusicXML 読み込み」では、もらった譜面を新しいトラックとして追加します。Windows 版でも楽譜欄の「PDF に書き出す」で PDF にできます。")),
+        new WhatsNewTourItem("0.15.0.dataStorage", "0.15.0", new TourStep(null, TourTargets.ToolsMenu, "設定：データと容量",
+            "「ツール → 設定 → データと容量…」で、録音・パート分離・AI モデルなどの置き場所と使っている容量を確かめられます。AI モデルとログは消せます。設定を初期値に戻す、設定・キー割り当て・音色・キットを 1 つのファイルに書き出して別の PC で読み込む、もできます。")),
+        new WhatsNewTourItem("0.15.0.builtInLoops", "0.15.0", new TourStep(BrowserModeId, TourTargets.BrowserSearch, "素材ブラウザ：内蔵ループ",
+            "ドラム・ベース・コード・メロディ・効果音のループを 48 個入れました。場所「内蔵ループ（…）」やタグで絞り込み、試聴してシーケンサーなどへ読み込めます。ファイル名にテンポ（例 120bpm）とキーが入っています。")),
+        new WhatsNewTourItem("0.15.0.synthPresets", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthPreset, "シンセサイザー：内蔵の音色が 25 種類に",
+            "ベース・リード・パッド・鍵盤・効果音の音色を 3 つずつ足しました（サブベース・エレピ・風の音など）。プリセットの一覧から選べます。")),
+        new WhatsNewTourItem("0.15.0.midiPedalRecording", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerPianoRoll, "MIDI 録音：ペダル・ピッチベンドも記録",
+            "MIDI キーボードで録音すると、サステインペダル・ピッチベンド・モジュレーションの動きも記録し、ピアノロールの下のオートメーションの欄にレーンとして出ます。レーンは描いて直せ、再生・音声の書き出し・MIDI ファイルの読み書きにも反映されます。")),
+        new WhatsNewTourItem("0.15.0.mixerMeters", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerMixer, "ミキサー：数値・音割れ・ラウドネス",
+            "フェーダーの下の数値をダブルクリックすると音量を dB で入力できます。メーターにはいちばん大きかった値と、0 dB を超えたときの赤い印（押すと消える）が出ます。マスターには再生中のラウドネス（LUFS）が出ます。")),
+        new WhatsNewTourItem("0.15.0.audioLoad", "0.15.0", new TourStep(null, TourTargets.StatusBar, "ステータスバー：音声処理の負荷",
+            "右下に音声処理の負荷（%）が出ます。処理が追いつかず音が途切れたときは「バッファを大きく…」が出て、押すと設定を開けます。")),
+        new WhatsNewTourItem("0.15.0.trackMenu", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerTracks, "シーケンサー：トラックの複製・並べ替え・色",
+            "トラックを右クリックすると、名前の変更・複製・上下への移動・色・設定・削除ができます（チャンネルラック・ミキサーでも同じメニューです）。左の番号の色帯を上下にドラッグすると並べ替え、F2 でその場で名前を変えられます。")),
+        new WhatsNewTourItem("0.15.0.audioEditCut", "0.15.0", new TourStep(AudioEditId, TourTargets.AudioEditOpen, "オーディオ編集：切り貼り",
+            "3つ目のページ「切り貼り」で、録音の前後を切る・一部を消して詰める・無音にする・フェード・音量をそろえるができます。「前後の無音を切る」で自動でも切れます。録音・エフェクトの録音一覧で「編集…」を押すと、このページで開きます。")),
         new WhatsNewTourItem("0.15.0.synthCapture", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthCapture, "シンセサイザー：演奏を残す・音を録る",
             "「演奏を残す」で、録音していなくても直前に弾いたフレーズを同じ音色の新しいトラックとしてシーケンサーへ送れます。「⏺ 音を録る」で音を WAV に録り、「送る ▾」でサンプラーのパッドや録音の一覧などへ送れます。")),
     };

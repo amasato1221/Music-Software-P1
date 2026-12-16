@@ -18,6 +18,11 @@ public sealed class FakeTimeProvider : TimeProvider
 
     public override DateTimeOffset GetUtcNow() => Now;
 
+    /// <summary>日付の表示に使う時間帯（既定は UTC。テストの結果が PC の時間帯で変わらないように）</summary>
+    public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Utc;
+
+    public override TimeZoneInfo LocalTimeZone => Zone;
+
     public void Advance(TimeSpan span) => Now += span;
 }
 
@@ -244,7 +249,7 @@ public sealed class FakeEngine : IPlaybackEngine
         if (FailingPaths.Contains(path))
         {
             LoadedPath = null;
-            throw new InvalidOperationException("壊れたファイル");
+            throw new InvalidOperationException("broken file");
         }
 
         LoadedPath = path;
@@ -355,6 +360,9 @@ public sealed class PlayerFixture
     public Dictionary<string, string[]> Folders { get; } = new();
     public Exception? FolderError { get; set; }
 
+    /// <summary>曲ごとの記録の保存先（null なら設定の "player.songs" 区画）</summary>
+    public ISettingsStore? SongStore { get; set; }
+
     public ModeContext Context => new()
     {
         Dispatcher = Dispatcher,
@@ -370,7 +378,11 @@ public sealed class PlayerFixture
         PlaylistSink = null!,
         ProblemReporter = Problems,
         AudioSend = AudioSend,
+        MediaSession = Media,
     };
+
+    /// <summary>OS のメディア操作の窓口（偽物）</summary>
+    public FakeMediaSession Media { get; } = new();
 
     public RecordingProblemReporter Problems { get; } = new();
 
@@ -384,6 +396,7 @@ public sealed class PlayerFixture
         WaveformLoader = Waveform,
         ChordAnalyzer = Chords,
         FileStore = Files,
+        SongStore = SongStore,
         Time = Time,
         Random = new Random(1234),
         FileExists = p => AllFilesExist || ExistingFiles.Contains(p),
@@ -491,4 +504,18 @@ public sealed class RecordingProblemReporter : MusicSoftware.Core.Diagnostics.IP
     public List<MusicSoftware.Core.Diagnostics.ProblemReport> Reports { get; } = new();
 
     public void Report(MusicSoftware.Core.Diagnostics.ProblemReport report) => Reports.Add(report);
+}
+
+/// <summary>OS のメディア操作の窓口の偽物。知らせた曲を記録し、OS で押された操作を起こせる。</summary>
+public sealed class FakeMediaSession : MusicSoftware.Audio.Platform.IMediaSession
+{
+    public event EventHandler<MusicSoftware.Audio.Platform.MediaCommand>? CommandReceived;
+
+    public List<MusicSoftware.Audio.Platform.NowPlayingInfo> Updates { get; } = new();
+
+    public bool HasSubscribers => CommandReceived is not null;
+
+    public void Raise(MusicSoftware.Audio.Platform.MediaCommand command) => CommandReceived?.Invoke(this, command);
+
+    public void Update(MusicSoftware.Audio.Platform.NowPlayingInfo info) => Updates.Add(info);
 }

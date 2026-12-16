@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Separation;
 using MusicSoftware.Core.Services;
+using MusicSoftware.Core.Settings;
 using MusicSoftware.Player.Download;
 using MusicSoftware.Player.Playback;
 using MusicSoftware.Player.Separation.Transcription;
@@ -27,6 +28,12 @@ public sealed class PlayerDependencies
 
     /// <summary>プレイリストファイルの読み書き</summary>
     public ITextFileStore FileStore { get; init; } = new TextFileStore();
+
+    /// <summary>
+    /// 曲ごとの練習の記録（区間・キー・速度・再生位置）の保存先。画面側は設定とは別のファイル（player-songs.json）を渡す。
+    /// null なら設定（settings.json）の "player.songs" 区画に保存する。
+    /// </summary>
+    public ISettingsStore? SongStore { get; init; }
 
     /// <summary>時刻（スリープタイマー用）</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;

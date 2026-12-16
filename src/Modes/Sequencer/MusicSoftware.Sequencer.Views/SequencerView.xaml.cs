@@ -56,6 +56,9 @@ public partial class SequencerView : UserControl
         };
         ApplyAudioLane(viewModel.IsAudioTrackSelected);
         ApplyRack();
+
+        // トラックの右クリックメニュー（チャンネルラック・ミキサーからも）の「設定…」
+        viewModel.TrackSettingsRequested += (_, track) => OpenTrackSettings(track);
     }
 
     /// <summary>画面の状態</summary>
@@ -170,6 +173,8 @@ public partial class SequencerView : UserControl
 
     private void OnPrintScore(object sender, RoutedEventArgs e) => ScorePrinter.Print(ViewModel);
 
+    private void OnExportScorePdf(object sender, RoutedEventArgs e) => ScorePdfExporter.Export(ViewModel);
+
     /// <summary>
     /// 「ファイル ▾」「編集 ▾」ボタン：押したボタンの真下に、そのボタンの項目の一覧（ContextMenu）を開く。
     /// </summary>
@@ -239,11 +244,18 @@ public partial class SequencerView : UserControl
 
     private void OnTrackDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (ViewModel.SelectedTrack is not { } track)
+        // 名前を変えている欄の中のダブルクリック（文字の選択）では開かない
+        if (ViewModel.SelectedTrack is not { } track || e.OriginalSource is DependencyObject source && FindParent<TextBox>(source) is not null)
         {
             return;
         }
 
+        OpenTrackSettings(track);
+    }
+
+    /// <summary>D-06 トラック設定を開き、OK なら反映する。</summary>
+    private void OpenTrackSettings(TrackViewModel track)
+    {
         // D-06 トラック設定
         var dialog = new TrackSettingsWindow(track.Name, track.Model.InstrumentPreset, track.IsDrum, ViewModel.GetPresetNames(track))
         {
@@ -253,5 +265,139 @@ public partial class SequencerView : UserControl
         {
             ViewModel.ApplyTrackSettings(track, dialog.TrackName, dialog.Preset, dialog.IsDrum);
         }
+    }
+    /// <summary>トラック一覧の行の右クリック：その行を選んでメニューを出す（Issue #168）。</summary>
+    private void OnTrackRightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: TrackViewModel track } element)
+        {
+            e.Handled = true;
+            ViewModel.SelectedTrack = track;
+            TrackContextMenu.Open(element, TrackMenu.Build(ViewModel, track));
+        }
+    }
+
+    /// <summary>F2：選んでいるトラックの名前をその場で変える。</summary>
+    private void OnTrackListKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F2 && ViewModel.SelectedTrack is { IsRenaming: false } track)
+        {
+            e.Handled = true;
+            ViewModel.BeginRenameTrack(track);
+        }
+    }
+
+    /// <summary>名前の欄が出たら、文字を全部選んで入力できるようにする。</summary>
+    private void OnRenameBoxVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is TextBox { IsVisible: true } box)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                box.Focus();
+                box.SelectAll();
+            }, DispatcherPriority.Input);
+        }
+    }
+
+    /// <summary>名前の欄：Enter で決める、Esc でやめる。</summary>
+    private void OnRenameBoxKeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not TextBox { DataContext: TrackViewModel track })
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            ViewModel.CommitRenameTrack(track);
+            TrackList.Focus();
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            track.CancelRename();
+            TrackList.Focus();
+        }
+    }
+
+    /// <summary>名前の欄から離れたら決める。</summary>
+    private void OnRenameBoxLostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is TextBox { DataContext: TrackViewModel track })
+        {
+            ViewModel.CommitRenameTrack(track);
+        }
+    }
+
+    private TrackViewModel? _dragTrack;
+
+    /// <summary>番号の色帯を押した：並べ替えのドラッグを始める。</summary>
+    private void OnTrackHandleDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: TrackViewModel track } element && e.ClickCount == 1)
+        {
+            _dragTrack = track;
+            ViewModel.SelectedTrack = track;
+            element.CaptureMouse();
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>番号の色帯を離した：離した位置の行へ動かす。</summary>
+    private void OnTrackHandleUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement element)
+        {
+            element.ReleaseMouseCapture();
+        }
+
+        if (_dragTrack is not { } track)
+        {
+            return;
+        }
+
+        _dragTrack = null;
+        e.Handled = true;
+        int to = TrackIndexAt(e.GetPosition(TrackList));
+        if (to >= 0)
+        {
+            ViewModel.MoveTrackTo(track, to);
+        }
+    }
+
+    /// <summary>トラック一覧の位置にある行の番号（上より上は先頭、下より下は最後、一覧の外は -1）。</summary>
+    private int TrackIndexAt(Point point)
+    {
+        if (point.X < 0 || point.X > TrackList.ActualWidth)
+        {
+            return -1;
+        }
+
+        for (int i = 0; i < TrackList.Items.Count; i++)
+        {
+            if (TrackList.ItemContainerGenerator.ContainerFromIndex(i) is FrameworkElement item && item.IsVisible)
+            {
+                Point top = item.TranslatePoint(new Point(0, 0), TrackList);
+                if (point.Y < top.Y + item.ActualHeight)
+                {
+                    return i;
+                }
+            }
+        }
+
+        return TrackList.Items.Count - 1;
+    }
+
+    private static T? FindParent<T>(DependencyObject? element)
+        where T : DependencyObject
+    {
+        while (element is not null and not T)
+        {
+            element = element is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D ? System.Windows.Media.VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
+        }
+
+        return element as T;
     }
 }

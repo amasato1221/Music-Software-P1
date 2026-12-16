@@ -1,6 +1,7 @@
 using MusicSoftware.Sequencer.Export;
 using MusicSoftware.Sequencer.Tests.Fakes;
 using MusicSoftware.Sequencer.ViewModels;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Sequencer.Tests;
 
@@ -121,10 +122,10 @@ public sealed class MasteringPreviewViewModelTests : IDisposable
 
         _settings.MasteringPreviewEnabled = true;
         // 既定の進捗（Progress<T>）でも動く。失敗しても記録先がなければ落ちない
-        using var vm = new MasteringPreviewViewModel(_settings, () => "k", (_, _, _) => throw new InvalidOperationException("壊れた"), (_, o, _) => Task.FromResult(SettingsFor(o)), _ => { });
+        using var vm = new MasteringPreviewViewModel(_settings, () => "k", (_, _, _) => throw new InvalidOperationException("broken"), (_, o, _) => Task.FromResult(SettingsFor(o)), _ => { });
         vm.OnPlaybackStarting();
         await vm.RefreshAsync();
-        Assert.Equal("解析できませんでした：壊れた", vm.Status);
+        Assert.Equal("解析できませんでした", vm.Status);
     }
 
     // ───── オン／オフ ─────
@@ -304,7 +305,7 @@ public sealed class MasteringPreviewViewModelTests : IDisposable
         RenderOverride = (_, _, _) => Task.FromException<RenderedMix>(new IOException("ディスクがいっぱい"));
         Vm.IsEnabled = true;
         await Vm.WhenIdle;
-        Assert.Equal("解析できませんでした：ディスクがいっぱい", Vm.Status);
+        Assert.Equal("解析できませんでした", Vm.Status);   // 見分けられない失敗は元の文を出さない
         Assert.IsType<IOException>(Assert.Single(_errors.Distinct()));
         Assert.Empty(_applied);
 

@@ -36,6 +36,21 @@ public sealed class PlayerSettings
     /// <summary>コードを表示するか</summary>
     public bool ShowChords { get; set; } = true;
 
+    /// <summary>キーと速度を曲ごとに覚えるか（オフならアプリ全体で1つ）</summary>
+    public bool RememberPitchSpeedPerSong { get; set; }
+
+    /// <summary>長い曲（10分以上）は前回の続きから再生するか</summary>
+    public bool ResumeLongTracks { get; set; } = true;
+
+    /// <summary>A-B をくり返すたびに少しずつ速くするか</summary>
+    public bool SpeedRampEnabled { get; set; }
+
+    /// <summary>くり返すたびに上げる割合（%）</summary>
+    public int SpeedRampStepPercent { get; set; } = 5;
+
+    /// <summary>速くするときの上限（倍）</summary>
+    public double SpeedRampTarget { get; set; } = 1.0;
+
     /// <summary>プレイリストの曲（ファイルのパス）</summary>
     public List<string> Playlist { get; set; } = new();
 }

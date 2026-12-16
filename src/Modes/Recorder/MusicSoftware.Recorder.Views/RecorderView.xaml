@@ -280,6 +280,8 @@
                                 <CheckBox Content="エフェクトをかけて試聴" IsChecked="{Binding PreviewWithEffects}" VerticalAlignment="Center" Margin="4,0"
                                           ToolTip="試聴の音に今のエフェクトをかけます（録音ファイルは変わりません。VST3 プラグインは除きます）" />
                                 <Button Content="削除" Padding="6,2" Margin="4,0" Command="{Binding DeleteRecordingCommand}" ToolTip="ごみ箱へ移動" />
+                                <Button Content="編集…" Padding="6,2" Margin="0,0,4,0" Command="{Binding EditRecordingCommand}"
+                                        ToolTip="選んでいる録音をオーディオ編集の「切り貼り」で開き、前後を切る・一部を消す・音量をそろえる（元の録音は変えません）" />
                                 <Button Content="送る ▾" Padding="6,2" Click="OnSendMenu"
                                         ToolTip="選んでいる録音をプレイヤー・シーケンサー・サンプラー・オーディオ編集へ送ります（一覧からドラッグしても渡せます）" />
                                 <Button Content="MP3 に変換" Padding="6,2" Margin="4,0" Command="{Binding ConvertToMp3Command}"

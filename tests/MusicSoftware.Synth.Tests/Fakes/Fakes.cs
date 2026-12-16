@@ -79,6 +79,17 @@ internal sealed class FakeDialogs : IDialogService
     }
 
     public void ShowError(string title, string message) => Errors.Add(message);
+
+    /// <summary>「保存する／保存しない／キャンセル」の答え（空ならキャンセル）</summary>
+    public Queue<SaveChoice> SaveAnswers { get; } = new();
+
+    public List<string> SaveQuestions { get; } = new();
+
+    public SaveChoice AskSave(string title, string message)
+    {
+        SaveQuestions.Add(message);
+        return SaveAnswers.Count > 0 ? SaveAnswers.Dequeue() : SaveChoice.Cancel;
+    }
 }
 
 internal sealed class FakeSettings : ISettingsStore
@@ -115,10 +126,26 @@ internal sealed class FakeStatus : IStatusReporter
 
 internal sealed class FakeNavigator : IModeNavigator
 {
+    public List<string> SwitchedTo { get; } = new();
+
     public string CurrentModeId => "synth";
 
-    public void SwitchTo(string modeId)
+    public void SwitchTo(string modeId) => SwitchedTo.Add(modeId);
+}
+
+/// <summary>シーケンサーの代わりにトラックを受け取る。</summary>
+internal sealed class FakeTrackSink : ITrackImportSink
+{
+    public bool Accept { get; set; } = true;
+    public bool Succeed { get; set; } = true;
+    public List<TrackImportRequest> Requests { get; } = new();
+
+    public bool CanImport(TrackImportKind kind) => Accept && kind == TrackImportKind.Notes;
+
+    public TrackImportResult Import(TrackImportRequest request)
     {
+        Requests.Add(request);
+        return Succeed ? new TrackImportResult(1, 0, "追加しました") : new TrackImportResult(0, 1, "上限を超えました");
     }
 }
 

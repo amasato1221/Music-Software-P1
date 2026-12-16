@@ -249,7 +249,7 @@ public sealed class FakeEngine : IPlaybackEngine
         if (FailingPaths.Contains(path))
         {
             LoadedPath = null;
-            throw new InvalidOperationException("壊れたファイル");
+            throw new InvalidOperationException("broken file");
         }
 
         LoadedPath = path;
@@ -378,7 +378,11 @@ public sealed class PlayerFixture
         PlaylistSink = null!,
         ProblemReporter = Problems,
         AudioSend = AudioSend,
+        MediaSession = Media,
     };
+
+    /// <summary>OS のメディア操作の窓口（偽物）</summary>
+    public FakeMediaSession Media { get; } = new();
 
     public RecordingProblemReporter Problems { get; } = new();
 
@@ -500,4 +504,18 @@ public sealed class RecordingProblemReporter : MusicSoftware.Core.Diagnostics.IP
     public List<MusicSoftware.Core.Diagnostics.ProblemReport> Reports { get; } = new();
 
     public void Report(MusicSoftware.Core.Diagnostics.ProblemReport report) => Reports.Add(report);
+}
+
+/// <summary>OS のメディア操作の窓口の偽物。知らせた曲を記録し、OS で押された操作を起こせる。</summary>
+public sealed class FakeMediaSession : MusicSoftware.Audio.Platform.IMediaSession
+{
+    public event EventHandler<MusicSoftware.Audio.Platform.MediaCommand>? CommandReceived;
+
+    public List<MusicSoftware.Audio.Platform.NowPlayingInfo> Updates { get; } = new();
+
+    public bool HasSubscribers => CommandReceived is not null;
+
+    public void Raise(MusicSoftware.Audio.Platform.MediaCommand command) => CommandReceived?.Invoke(this, command);
+
+    public void Update(MusicSoftware.Audio.Platform.NowPlayingInfo info) => Updates.Add(info);
 }

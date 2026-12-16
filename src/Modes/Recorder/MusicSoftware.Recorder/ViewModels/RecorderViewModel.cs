@@ -137,6 +137,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         RenameRecordingCommand = new RelayCommand(RenameRecording, () => _selectedRecording is not null);
         DeleteRecordingCommand = new RelayCommand(DeleteRecording, () => _selectedRecording is not null);
         ConvertToMp3Command = new RelayCommand(() => RunSafe(ConvertToMp3Async), CanConvertToMp3);
+        EditRecordingCommand = new RelayCommand(EditRecording, () => _selectedRecording is not null && _context.AudioSend.CanSendTo(ModeIds.AudioEdit));
         ApplyEffectsToFileCommand = new RelayCommand(() => RunSafe(ApplyEffectsToFileAsync), () => !_isProcessing);
         CancelProcessingCommand = new RelayCommand(CancelProcessing, () => _isProcessing);
 
@@ -671,6 +672,9 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     /// <summary>MP3 に変換</summary>
     public RelayCommand ConvertToMp3Command { get; }
 
+    /// <summary>選んでいる録音をオーディオ編集の「切り貼り」ページで開く（Issue #170）</summary>
+    public RelayCommand EditRecordingCommand { get; }
+
     // ───────────── ファイルへのエフェクト適用・MP3 変換の進捗 ─────────────
 
     /// <summary>ファイルにエフェクトをかける（D-01 → D-01 → D-05）</summary>
@@ -1106,7 +1110,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             _context.Logger.Error("録音を開始できませんでした", ex);
-            _context.Dialogs.ShowError("録音", $"録音を開始できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("録音", "録音を開始できませんでした。", ex);
         }
     }
 
@@ -1167,7 +1171,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
 
         if (_session.Failure is Exception failure)
         {
-            _context.Dialogs.ShowError("録音", $"録音の保存中にエラーが起きました。途中までの内容を保存しました。\n{failure.Message}");
+            _context.Dialogs.ShowError("録音", "録音の保存中にエラーが起きました。途中までの内容を保存しました。", failure);
         }
         else
         {
@@ -1473,7 +1477,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         {
             // プラグインの画面はプラグイン側のコードなので、何が起きてもアプリは落とさない
             _context.Logger.Error("プラグインの画面を開けませんでした", ex);
-            _context.Dialogs.ShowError("VST3 プラグイン", $"「{plugin.Name}」の画面を開けませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("VST3 プラグイン", $"「{plugin.Name}」の画面を開けませんでした。", ex);
         }
         finally
         {
@@ -1553,7 +1557,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _context.Logger.Error("プリセットを保存できませんでした", ex);
-            _context.Dialogs.ShowError("プリセットの保存", $"保存できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("プリセットの保存", "保存できませんでした。", ex);
         }
     }
 
@@ -1622,7 +1626,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _context.Logger.Error("プリセットを削除できませんでした", ex);
-            _context.Dialogs.ShowError("プリセットの削除", $"削除できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("プリセットの削除", "削除できませんでした。", ex);
         }
 
         RefreshPresets();
@@ -1772,7 +1776,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             _previewFile?.Dispose();
             _previewFile = null;
             _context.Logger.Warn("録音を再生できませんでした", ex);
-            _context.Dialogs.ShowError("再生", $"再生できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("再生", "再生できませんでした。", ex);
         }
     }
 
@@ -1812,7 +1816,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _context.Logger.Error("名前を変えられませんでした", ex);
-            _context.Dialogs.ShowError("名前の変更", $"名前を変えられませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("名前の変更", "名前を変えられませんでした。", ex);
         }
     }
 
@@ -1834,7 +1838,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             _context.Logger.Error("ごみ箱へ移動できませんでした", ex);
-            _context.Dialogs.ShowError("削除", $"ごみ箱へ移動できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("削除", "ごみ箱へ移動できませんでした。", ex);
         }
 
         RefreshRecordings();
@@ -1845,6 +1849,21 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     /// </summary>
     public IReadOnlyList<AudioSendMenuItem> CreateSendMenu() =>
         _context.AudioSend.CreateMenu(ModeIds.Recorder, () => _selectedRecording?.FilePath, StopPreview);
+
+    /// <summary>選んでいる録音を、試聴を止めてからオーディオ編集の「切り貼り」ページで開く（元の録音ファイルは変えない）。</summary>
+    private void EditRecording()
+    {
+        if (_selectedRecording is not { } item)
+        {
+            return;
+        }
+
+        StopPreview();
+        if (!_context.AudioSend.SendTo(ModeIds.AudioEdit, item.FilePath, AudioSendService.AudioEditCutHint))
+        {
+            _context.Status.Report($"オーディオ編集で開けませんでした: {item.FileName}");
+        }
+    }
 
     private bool CanConvertToMp3() => !_isProcessing && _selectedRecording is not null && _selectedRecording.IsWav;
 
@@ -1878,7 +1897,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _context.Logger.Error("MP3 に変換できませんでした", ex);
-            _context.Dialogs.ShowError("MP3 に変換", $"MP3 に変換できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("MP3 に変換", "MP3 に変換できませんでした。", ex);
         }
         finally
         {
@@ -1929,7 +1948,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _context.Logger.Error("エフェクトをかけられませんでした", ex);
-            _context.Dialogs.ShowError("エフェクトの適用", $"エフェクトをかけられませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("エフェクトの適用", "エフェクトをかけられませんでした。", ex);
         }
         finally
         {
@@ -1953,7 +1972,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _context.Logger.Error("録音・エフェクトで想定外のエラーが起きました", ex);
-            _context.Dialogs.ShowError("エラー", $"想定外のエラーが起きました。\n{ex.Message}");
+            _context.Dialogs.ShowError("エラー", "想定外のエラーが起きました。", ex);
         }
     }
 
@@ -1967,6 +1986,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         RenameRecordingCommand.RaiseCanExecuteChanged();
         DeleteRecordingCommand.RaiseCanExecuteChanged();
         ConvertToMp3Command.RaiseCanExecuteChanged();
+        EditRecordingCommand.RaiseCanExecuteChanged();
         ApplyEffectsToFileCommand.RaiseCanExecuteChanged();
         CancelProcessingCommand.RaiseCanExecuteChanged();
         TakeComp.RaiseAllCanExecuteChanged();

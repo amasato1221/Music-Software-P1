@@ -160,6 +160,7 @@ internal sealed class AppHost : IDisposable
             AudioFiles = platform.AudioFiles,
             Mp3Encoder = platform.Mp3Encoder,
             DesktopShell = platform.DesktopShell,
+            MediaSession = platform.MediaSession,
             Vst3Host = options.Vst3Host,
         };
 

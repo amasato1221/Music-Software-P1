@@ -18,7 +18,7 @@ namespace MusicSoftware.Synth.ViewModels;
 /// シンセ画面の ViewModel。つまみ・選択肢の値を音色（<see cref="SynthPatch"/>）に反映し、音源へ送る。
 /// 画面の鍵盤・PC キーボード・MIDI キーボードからの演奏もここで受ける。
 /// </summary>
-public sealed class SynthViewModel : ObservableObject
+public sealed class SynthViewModel : ObservableObject, ISynthSoundInfo
 {
     /// <summary>画面の鍵盤・PC キーボードで鳴らすときのベロシティ</summary>
     public const float DefaultVelocity = 0.8f;
@@ -56,7 +56,8 @@ public sealed class SynthViewModel : ObservableObject
         IUiDispatcher dispatcher,
         IMidiInput midi,
         SynthSettings? settings,
-        SynthPluginViewModel? plugin = null)
+        SynthPluginViewModel? plugin = null,
+        SynthSendTargets? send = null)
     {
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _presets = presets ?? throw new ArgumentNullException(nameof(presets));
@@ -90,8 +91,24 @@ public sealed class SynthViewModel : ObservableObject
         OctaveDownCommand = new RelayCommand(() => Octave--, () => Octave > PcKeyboardMapper.MinOctave);
         SavePresetCommand = new RelayCommand(AskAndSavePreset);
         DeletePresetCommand = new RelayCommand(DeletePreset, () => CanDeletePreset);
+        Capture = new SynthCaptureViewModel(_engine, send ?? SynthSendTargets.None(), _dialogs, _status, this);
         UpdateMidiStatus();
     }
+
+    /// <summary>「いま弾いた演奏を残す」と WAV の録音</summary>
+    public SynthCaptureViewModel Capture { get; }
+
+    /// <inheritdoc />
+    string ISynthSoundInfo.PresetName => _selectedPreset;
+
+    /// <inheritdoc />
+    double ISynthSoundInfo.Tempo => _patch.ArpTempo;
+
+    /// <inheritdoc />
+    bool ISynthSoundInfo.IsUsingPlugin => Plugin?.IsUsing == true;
+
+    /// <inheritdoc />
+    bool ISynthSoundInfo.SaveAsPreset() => PresetNamePrompt?.Invoke(_selectedPreset) is string name && SavePreset(name);
 
     // ---- 選択肢 ----
 
@@ -858,6 +875,7 @@ public sealed class SynthViewModel : ObservableObject
         foreach (int n in notes)
         {
             target.NoteOn(n, velocity);
+            Capture.Phrases.NoteOn(n, velocity);
         }
 
         return notes;
@@ -871,6 +889,7 @@ public sealed class SynthViewModel : ObservableObject
         foreach (int n in notes)
         {
             target.NoteOff(n);
+            Capture.Phrases.NoteOff(n);
         }
 
         return notes;

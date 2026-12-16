@@ -1,5 +1,6 @@
 using System.Windows;
 using Microsoft.Win32;
+using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
 
@@ -9,12 +10,15 @@ namespace MusicSoftware.Shared.Wpf.Services;
 public sealed class WpfDialogService : IDialogService
 {
     private readonly Func<Window?> _owner;
+    private readonly IAppLogger _logger;
 
     /// <summary>作成する。</summary>
     /// <param name="owner">ダイアログの親ウィンドウを返す処理</param>
-    public WpfDialogService(Func<Window?> owner)
+    /// <param name="logger">失敗のエラーを出したときに残すログ（null なら残さない）</param>
+    public WpfDialogService(Func<Window?> owner, IAppLogger? logger = null)
     {
         _owner = owner ?? throw new ArgumentNullException(nameof(owner));
+        _logger = logger ?? NullLogger.Instance;
     }
 
     /// <inheritdoc />
@@ -71,6 +75,23 @@ public sealed class WpfDialogService : IDialogService
         {
             MessageBox.Show(owner, message, title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    /// <inheritdoc />
+    public void ShowError(string title, string message, Exception error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+
+        // 画面には日本語の原因と対処だけを出すので、元の失敗は必ずログに残す（呼ぶ側が残していなくても調べられるように）
+        _logger.Warn($"エラーを表示しました：{title}：{message}", error);
+        var window = new ErrorWindow(title, FailureExplainer.Compose(message, error), FailureExplainer.TechnicalDetail(error));
+        Window? owner = _owner();
+        if (owner is not null && owner.IsVisible)
+        {
+            window.Owner = owner;
+        }
+
+        window.ShowDialog();
     }
 
     private SaveChangesWindow ShowSaveChanges(string title, string message, IReadOnlyList<string>? items)

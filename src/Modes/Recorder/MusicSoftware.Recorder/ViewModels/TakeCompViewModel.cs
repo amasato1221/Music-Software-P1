@@ -7,6 +7,7 @@ using MusicSoftware.Recorder.Comping;
 using MusicSoftware.Recorder.Platform;
 using MusicSoftware.Recorder.Recording;
 using NAudio.Wave;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Recorder.ViewModels;
 
@@ -423,7 +424,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
                 RunSafe(async () =>
                 {
                     await StopLoopRecordingAsync();
-                    _context.Status.Report($"テイクが上限（{TakeRecorder.MaxTakes}）に達したので、ループ録音を止めました。");
+                    _context.Status.ReportWarning($"テイクが上限（{TakeRecorder.MaxTakes}）に達したので、ループ録音を止めました。");
                 });
                 return;
             }
@@ -497,7 +498,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
 
             if (result.Takes.Count == 0)
             {
-                _context.Status.Report("テイクがありませんでした（録音が短すぎます）。");
+                _context.Status.ReportWarning("テイクがありませんでした（録音が短すぎます）。");
                 return;
             }
 
@@ -792,7 +793,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _context.Logger.Warn("テイクの選択を保存できませんでした", ex);
-            _context.Status.Report("テイクの選択を保存できませんでした。");
+            _context.Status.ReportError("テイクの選択を保存できませんでした。");
         }
     }
 
@@ -818,7 +819,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         _previewHandle = TryAddSource(provider, "テイクの試聴");
         if (_previewHandle is null)
         {
-            _context.Status.Report("試聴できませんでした。");
+            _context.Status.ReportError("試聴できませんでした。");
             return;
         }
 

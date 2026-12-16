@@ -31,7 +31,7 @@ public sealed class AppSettings
     /// <summary>ASIO ドライバーの名前（出力の方式が ASIO のときに使う。null は最初のドライバー）</summary>
     public string? AsioDriverName { get; set; }
 
-    /// <summary>MIDI 入力デバイス名（null は最初のデバイス）</summary>
+    /// <summary>MIDI 入力デバイス名（null はつながっているすべての機器。名前はその機器だけ）</summary>
     public string? MidiInputDevice { get; set; }
 
     /// <summary>起動時に自動で更新を確認するか</summary>

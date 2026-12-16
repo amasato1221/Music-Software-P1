@@ -18,6 +18,8 @@ public sealed class RecordingSession : IDisposable
     private WaveFileWriter? _writer;
     private Stream? _stream;
     private long _frames;
+    private long _leadInFrames;
+    private long _leadInRemaining;
     private volatile RecordingState _state = RecordingState.Stopped;
     private volatile bool _failed;
 
@@ -45,6 +47,15 @@ public sealed class RecordingSession : IDisposable
     /// <summary>最後の書き込みエラー（なければ null）</summary>
     public Exception? Failure { get; private set; }
 
+    /// <summary>録音の頭で捨てるフレーム数（カウントインと遅れの分。Issue #178）</summary>
+    public long LeadInFrames => Interlocked.Read(ref _leadInFrames);
+
+    /// <summary>まだ捨てる残りのフレーム数（0 ならファイルに書いている）</summary>
+    public long LeadInRemainingFrames => Interlocked.Read(ref _leadInRemaining);
+
+    /// <summary>頭を捨てている途中（カウントイン中）か</summary>
+    public bool IsInLeadIn => _state != RecordingState.Stopped && LeadInRemainingFrames > 0;
+
     /// <summary>録音した長さ（一時停止中の分は含まない）</summary>
     public TimeSpan Elapsed => Format is null ? TimeSpan.Zero : TimeSpan.FromSeconds(Interlocked.Read(ref _frames) / (double)Format.SampleRate);
 
@@ -52,11 +63,13 @@ public sealed class RecordingSession : IDisposable
     /// <param name="path">保存先</param>
     /// <param name="format">ファイルの形式</param>
     /// <param name="inputChannels">入力のチャンネル数（ファイルと違う場合は変換する）</param>
-    public void Start(string path, RecordingFormat format, int inputChannels)
+    /// <param name="leadInFrames">頭で捨てる入力のフレーム数（カウントインと遅れの分。0 なら最初から書く）</param>
+    public void Start(string path, RecordingFormat format, int inputChannels, long leadInFrames = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(format);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(inputChannels, 0);
+        ArgumentOutOfRangeException.ThrowIfNegative(leadInFrames);
         lock (_lock)
         {
             if (_state != RecordingState.Stopped)
@@ -82,6 +95,8 @@ public sealed class RecordingSession : IDisposable
             Failure = null;
             _failed = false;
             Interlocked.Exchange(ref _frames, 0);
+            Interlocked.Exchange(ref _leadInFrames, leadInFrames);
+            Interlocked.Exchange(ref _leadInRemaining, leadInFrames);
             _queue = Channel.CreateUnbounded<(float[], int)>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
             _writerTask = Task.Run(() => WriteLoopAsync(_queue.Reader, _writer));
             _state = RecordingState.Recording;
@@ -132,6 +147,19 @@ public sealed class RecordingSession : IDisposable
             }
 
             int frames = samples.Length / InputChannels;
+            long skip = Math.Min(_leadInRemaining, frames);
+            if (skip > 0)
+            {
+                // カウントインと遅れの分は書かずに捨てる（途中で終われば残りから書く）
+                Interlocked.Add(ref _leadInRemaining, -skip);
+                frames -= (int)skip;
+                samples = samples[((int)skip * InputChannels)..];
+                if (frames == 0)
+                {
+                    return;
+                }
+            }
+
             int outChannels = Format!.Channels;
             float[] buffer = ArrayPool<float>.Shared.Rent(Math.Max(1, frames * outChannels));
             int count = ChannelMapper.Map(samples, InputChannels, buffer, outChannels);

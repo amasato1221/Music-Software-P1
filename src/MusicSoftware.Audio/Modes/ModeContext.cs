@@ -61,6 +61,9 @@ public sealed class ModeContext
     /// <summary>サンプラーのパッドへの音声ファイルの送り先（App がサンプラーにつなぐ。つながなければ送れない）</summary>
     public SamplerImportProxy SamplerImport { get; init; } = new();
 
+    /// <summary>シーケンサーの曲のテンポ・拍子の読み先（App がシーケンサーにつなぐ。つながなければ読めない）</summary>
+    public SongTempoProxy SongTempo { get; init; } = new();
+
     /// <summary>音声ファイルをほかのモードへ送る「送る ▾」の窓口（App の ModeCatalog が送り先の一覧につなぐ。つながなければ送り先なし）</summary>
     public AudioSendService AudioSend { get; init; } = new();
 

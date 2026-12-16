@@ -89,6 +89,8 @@ public static class WhatsNewTour
             "「演奏を残す」で、録音していなくても直前に弾いたフレーズを同じ音色の新しいトラックとしてシーケンサーへ送れます。「⏺ 音を録る」で音を WAV に録り、「送る ▾」でサンプラーのパッドや録音の一覧などへ送れます。")),
         new WhatsNewTourItem("0.15.0.stemsPractice", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerStems, "パート分離：速度・キー・A-B で練習",
             "分離の窓の「パートごとに聞く」で、プレイヤーと同じ速度・キーの変更と A-B リピートを使えます。ギターだけ消して遅くし、難しい所をくり返す、といった練習ができます。")),
+        new WhatsNewTourItem("0.15.0.recorderClick", "0.15.0", new TourStep(ModeIds.Recorder, TourTargets.RecorderRecord, "録音：メトロノームとカウントイン",
+            "通常の録音でも、録音ボタンの下の行でメトロノームとカウントイン（1・2小節）を使えます。カウントインのあと、聞こえた1拍目から録音が始まります（メトロノームの音は録音に入りません）。「曲のテンポに合わせる」でシーケンサーの曲のテンポと拍子を取り込めます。")),
         new WhatsNewTourItem("0.15.0.stemsBatch", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerStems, "パート分離：まとめて分離",
             "分離の窓の「曲を選ぶ…」で複数の曲を選ぶと、選んだ順に1曲ずつ分離します。分離済みの曲は飛ばし、うまくいかなかった曲があっても次の曲へ進むので、PC を使わない間にまとめて処理できます。")),
     };

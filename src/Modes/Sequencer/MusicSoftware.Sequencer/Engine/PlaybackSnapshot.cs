@@ -117,7 +117,17 @@ public sealed class PlaybackSnapshot
     /// <param name="ignoreLoop">ループを無視するか（WAV 書き出し用）</param>
     /// <param name="isTouched">つまみの動きを記録中のパラメーターか（そのレーンは使わず、つまみの値で鳴らす）</param>
     /// <param name="clipData">音声クリップのファイルの音を返す（読めなければ null。null を渡すと音声クリップは鳴らさない）</param>
-    public static PlaybackSnapshot Build(SequencerProject project, IReadOnlyList<ISynthesizer> synths, bool ignoreLoop = false, Func<SequencerTrack, string, bool>? isTouched = null, Func<string, AudioClipData?>? clipData = null)
+    /// <param name="stretched">
+    /// 曲のテンポに合わせるクリップの伸び縮みさせた音を返す（Issue #166。まだできていなければ null で、そのときは元の速さのまま鳴らす。
+    /// null を渡すと伸び縮みさせない）
+    /// </param>
+    public static PlaybackSnapshot Build(
+        SequencerProject project,
+        IReadOnlyList<ISynthesizer> synths,
+        bool ignoreLoop = false,
+        Func<SequencerTrack, string, bool>? isTouched = null,
+        Func<string, AudioClipData?>? clipData = null,
+        Func<AudioClipRegion, AudioClipData, StretchedClip?>? stretched = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(synths);
@@ -133,7 +143,7 @@ public sealed class PlaybackSnapshot
         for (int i = 0; i < tracks.Length; i++)
         {
             SequencerTrack track = project.Tracks[i];
-            tracks[i] = BuildTrack(track, synths[i], IsAudible(track.Mute, anySolo, track.Solo), isTouched) with { Clips = BuildClips(track, clipData) };
+            tracks[i] = BuildTrack(track, synths[i], IsAudible(track.Mute, anySolo, track.Solo), isTouched) with { Clips = BuildClips(track, clipData, stretched) };
             foreach (NoteEvent note in track.Notes)
             {
                 if (note.LengthTicks <= 0 || note.StartTick < 0 || note.Note < 0 || note.Note > 127)
@@ -160,8 +170,11 @@ public sealed class PlaybackSnapshot
         return new PlaybackSnapshot(tracks, events.ToArray(), endTick, loopActive, loop.StartTick, loop.EndTick, mixer);
     }
 
-    /// <summary>音声トラックのクリップのうち、読み込めたものを位置の順に並べる（MIDI トラック・読み込み手段がなければ空）。</summary>
-    private static PlaybackClip[] BuildClips(SequencerTrack track, Func<string, AudioClipData?>? clipData)
+    /// <summary>
+    /// 音声トラックのクリップのうち、読み込めたものを位置の順に並べる（MIDI トラック・読み込み手段がなければ空）。
+    /// 曲のテンポに合わせるクリップは、伸び縮みさせた音ができていればそれを使う（Issue #166）。
+    /// </summary>
+    private static PlaybackClip[] BuildClips(SequencerTrack track, Func<string, AudioClipData?>? clipData, Func<AudioClipRegion, AudioClipData, StretchedClip?>? stretched)
     {
         if (!track.IsAudio || clipData is null)
         {
@@ -171,10 +184,14 @@ public sealed class PlaybackSnapshot
         var clips = new List<PlaybackClip>();
         foreach (AudioClipRegion clip in track.Clips)
         {
-            if (clipData(clip.FilePath) is { } data)
+            if (clipData(clip.FilePath) is not { } data)
             {
-                clips.Add(new PlaybackClip(clip.StartTick, data) { Envelope = ClipEnvelope.From(clip) });
+                continue;
             }
+
+            clips.Add(clip.IsTempoSynced && stretched?.Invoke(clip, data) is { } synced
+                ? new PlaybackClip(clip.StartTick, synced.Data) { Envelope = synced.Envelope }
+                : new PlaybackClip(clip.StartTick, data) { Envelope = ClipEnvelope.From(clip) });
         }
 
         return clips.OrderBy(c => c.StartTick).ToArray();

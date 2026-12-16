@@ -159,7 +159,7 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
             return false;
         }
 
-        return ImportAudio(new[] { asset.FilePath });
+        return ImportAudio(new[] { asset.FilePath }, asset.Bpm);
     }
 
     /// <inheritdoc />
@@ -171,9 +171,10 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
 
     /// <summary>
     /// 音声ファイルを1つずつ音声トラックにして曲の頭へ置く（まとめて1つの操作として元に戻せる）。
-    /// 今のテンポのまま受け取る。1つでも追加できたら true（結果はシーケンサーがステータスバーに出す）。
+    /// 今のテンポのまま受け取る。元のテンポ（素材ブラウザの BPM）が分かっていれば、クリップを曲のテンポに合わせる（Issue #166）。
+    /// 1つでも追加できたら true（結果はシーケンサーがステータスバーに出す）。
     /// </summary>
-    private bool ImportAudio(IReadOnlyList<string> filePaths)
+    private bool ImportAudio(IReadOnlyList<string> filePaths, double? sourceTempo = null)
     {
         if (filePaths.Count == 0)
         {
@@ -181,7 +182,7 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
         }
 
         ImportedTrack[] tracks = filePaths
-            .Select(p => (ImportedTrack)new AudioTrackImport(Path.GetFileNameWithoutExtension(p), p))
+            .Select(p => (ImportedTrack)new AudioTrackImport(Path.GetFileNameWithoutExtension(p), p, SourceTempo: sourceTempo))
             .ToArray();
         string source = filePaths.Count == 1 ? Path.GetFileName(filePaths[0]) : $"{filePaths.Count} 個の音声ファイル";
         return Sequencer.ImportTracks(new TrackImportRequest(source, Sequencer.Tempo, tracks)).Succeeded;

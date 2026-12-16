@@ -1,8 +1,9 @@
-namespace MusicSoftware.AudioEdit.Timing;
+namespace MusicSoftware.Audio.Dsp;
 
 /// <summary>
 /// 元の音の位置（フレーム）と、編集後の位置を対応させる折れ線。
 /// 点と点の間は一定の割合で伸び縮みする。作成後は変更しない。
+/// オーディオ編集のタイミング補正とシーケンサーの音声クリップのテンポ合わせ（Issue #166）で共用する。
 /// </summary>
 public sealed class TimeMap
 {

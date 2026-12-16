@@ -25,7 +25,8 @@ public static class ProjectSerializer
     {
         ArgumentNullException.ThrowIfNull(project);
 
-        // テンポ・拍子の変化点がある曲だけ版 3 にする（版 2 までのアプリは変化点を知らないので、黙って捨てずに「更新してください」と出させる）
+        // テンポ・拍子の変化点か、曲のテンポに合わせる音声クリップ（Issue #166）がある曲だけ版 3 にする
+        // （版 2 までのアプリはどちらも知らないので、黙って違う速さで鳴らさずに「更新してください」と出させる）
         project.Version = project.RequiredVersion;
         return JsonSerializer.Serialize(project, Options);
     }
@@ -102,7 +103,6 @@ public static class ProjectSerializer
         }
 
         NormalizeTimeChanges(project);
-        project.Version = project.RequiredVersion;
 
         project.Loop ??= new LoopRange();
         project.KeyRoot = Scales.Mod12(project.KeyRoot);
@@ -159,6 +159,9 @@ public static class ProjectSerializer
         }
 
         MixerEditing.Normalize(project);
+
+        // 版はクリップを直したあとに決める（曲のテンポに合わせるクリップでも版 3 になる。Issue #166）
+        project.Version = project.RequiredVersion;
     }
 
     /// <summary>

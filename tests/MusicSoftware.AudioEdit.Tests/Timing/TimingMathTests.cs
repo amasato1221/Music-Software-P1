@@ -1,3 +1,4 @@
+using MusicSoftware.Audio.Dsp;
 using MusicSoftware.AudioEdit.Timing;
 
 namespace MusicSoftware.AudioEdit.Tests.Timing;

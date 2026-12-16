@@ -32,6 +32,10 @@ public partial class SynthView : UserControl
         Unloaded += (_, _) => _scopeTimer.Stop();
     }
 
+    /// <summary>「送る ▾」：最後に録った音の送り先のメニューを開く。</summary>
+    private void OnSendMenu(object sender, RoutedEventArgs e) =>
+        AudioSendUi.ShowSendMenu(SendButton, _viewModel.Capture.CreateSendMenu());
+
     private void OnNotePressed(object? sender, PianoKeyEventArgs e) => _viewModel.PressKey(e.Note, e.Velocity);
 
     private void OnNoteReleased(object? sender, PianoKeyEventArgs e) => _viewModel.ReleaseKey(e.Note);

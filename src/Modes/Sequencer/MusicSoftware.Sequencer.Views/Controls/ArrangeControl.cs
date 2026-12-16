@@ -232,11 +232,11 @@ public sealed class ArrangeControl : FrameworkElement
         return freezable;
     }
 
-    private static int ColorIndex(int trackIndex) => ((trackIndex % TrackColors.Count) + TrackColors.Count) % TrackColors.Count;
+    private static int ColorIndex(int colorIndex) => ((colorIndex % TrackColors.Count) + TrackColors.Count) % TrackColors.Count;
 
-    private static Brush RegionBrush(int trackIndex, bool dimmed)
+    private static Brush RegionBrush(int colorIndex, bool dimmed)
     {
-        int i = ColorIndex(trackIndex);
+        int i = ColorIndex(colorIndex);
         return dimmed
             ? DimRegionBrushes[i] ??= ThemeBrushes.Create(TrackColors.ForIndex(i).WithAlpha(0x50))
             : RegionBrushes[i] ??= ThemeBrushes.Create(TrackColors.ForIndex(i));
@@ -382,7 +382,7 @@ public sealed class ArrangeControl : FrameworkElement
             }
 
             // トラック番号の色帯（トラック一覧と同じ色）
-            dc.DrawRoundedRectangle(RegionBrush(row.TrackIndex, false), null, new Rect(4, top + 4, 22, RowHeight - 8), 2, 2);
+            dc.DrawRoundedRectangle(RegionBrush(row.ColorIndex, false), null, new Rect(4, top + 4, 22, RowHeight - 8), 2, 2);
             FormattedText number = Text((row.TrackIndex + 1).ToString(CultureInfo.InvariantCulture), 11, DarkTextBrush);
             dc.DrawText(number, new Point(15 - (number.Width / 2), top + ((RowHeight - number.Height) / 2)));
             string mark = row.IsAudio ? "♪ " : (row.IsDrum ? "🥁 " : string.Empty);
@@ -419,7 +419,7 @@ public sealed class ArrangeControl : FrameworkElement
 
                 var rect = new Rect(x1, top, x2 - x1, height);
                 AudioClipData? data = region.Clip is { } clip ? vm.AudioClips.Get(clip.FilePath) : null;
-                Brush fill = region.Clip is not null && data is null ? MissingBrush : RegionBrush(row.TrackIndex, row.IsDimmed);
+                Brush fill = region.Clip is not null && data is null ? MissingBrush : RegionBrush(row.ColorIndex, row.IsDimmed);
                 dc.DrawRoundedRectangle(fill, selected ? SelectedRegionPen : RegionPen, rect, 3, 3);
                 dc.PushClip(new RectangleGeometry(rect));
                 if (region.Clip is { } audio && data is not null)

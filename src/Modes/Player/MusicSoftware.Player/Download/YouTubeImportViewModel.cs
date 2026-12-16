@@ -2,6 +2,7 @@ using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Player.Download;
 
@@ -251,7 +252,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             _context.Logger.Error("YouTube の取り込みに失敗しました", ex);
-            StatusText = $"yt-dlp を動かせませんでした: {ex.Message}";
+            StatusText = FailureExplainer.Short("yt-dlp を動かせませんでした", ex);
             ReportFailure(videoId, url, format, ex.Message, null);
             _context.Dialogs.ShowError(DialogTitle, StatusText);
         }
@@ -284,7 +285,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             _context.Logger.Error("yt-dlp の更新に失敗しました", ex);
-            StatusText = $"yt-dlp を更新できませんでした: {ex.Message}";
+            StatusText = FailureExplainer.Short("yt-dlp を更新できませんでした", ex);
         }
         finally
         {
@@ -484,7 +485,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _context.Dialogs.ShowError(DialogTitle, $"保存先を開けませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError(DialogTitle, "保存先を開けませんでした。", ex);
         }
     }
 }

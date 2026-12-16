@@ -131,8 +131,19 @@ public sealed class AudioEditModeModule : IModeModule, IUndoableMode, IAssetLoad
     public bool LoadAsset(AssetReference asset)
     {
         ArgumentNullException.ThrowIfNull(asset);
-        return AssetKinds.IsAudio(asset.Kind) && !string.IsNullOrEmpty(asset.FilePath)
-            && AudioEditViewModel.BeginOpenFile(asset.FilePath);
+        if (!AssetKinds.IsAudio(asset.Kind) || string.IsNullOrEmpty(asset.FilePath) || !AudioEditViewModel.BeginOpenFile(asset.FilePath))
+        {
+            return false;
+        }
+
+        // 録音一覧の「編集…」からは「切り貼り」ページで開く（Issue #170）
+        if (asset.OpenHint == AudioEditMode.CutPageHint
+            && AudioEditViewModel.Pages.FirstOrDefault(p => p.Title == AudioEditMode.CutTitle) is { } cutPage)
+        {
+            AudioEditViewModel.SelectedPage = cutPage;
+        }
+
+        return true;
     }
 
     /// <summary>音声ファイルを開く（オーディオ編集は1つずつ扱うので先頭のファイルだけ）。</summary>

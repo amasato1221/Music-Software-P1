@@ -14,7 +14,7 @@ namespace MusicSoftware.AudioEdit;
 public static class AudioEditMode
 {
     /// <summary>モードID（設定の区画名にも使う）</summary>
-    public const string Id = "audioedit";
+    public const string Id = ModeIds.AudioEdit;
 
     /// <summary>タブに表示する名前</summary>
     public const string DisplayName = "オーディオ編集";
@@ -31,10 +31,16 @@ public static class AudioEditMode
     /// <summary>「音程」ページの名前</summary>
     public const string PitchTitle = "音程";
 
+    /// <summary>「切り貼り」ページの名前（Issue #170）</summary>
+    public const string CutTitle = "切り貼り";
+
+    /// <summary>ほかのモードから「切り貼り」ページで開くよう頼むときの印（<see cref="Core.Assets.AssetReference.OpenHint"/>）</summary>
+    public const string CutPageHint = Core.Assets.AudioSendService.AudioEditCutHint;
+
     /// <summary>モードを作る。</summary>
     /// <param name="context">共通サービス</param>
     /// <param name="decoder">音声ファイルの読み込み（null なら WAV だけ）</param>
-    /// <param name="pages">切替ページ（null なら標準の「タイミング」「音程」）</param>
+    /// <param name="pages">切替ページ（null なら標準の「タイミング」「音程」「切り貼り」）</param>
     public static IModeModule Create(ModeContext context, IAudioClipDecoder? decoder = null, IReadOnlyList<IAudioEditPage>? pages = null)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -47,5 +53,6 @@ public static class AudioEditMode
     {
         new TimingPageViewModel(status),
         new Pitch.PitchEditPage(),
+        new Cut.CutPageViewModel(status),
     };
 }

@@ -80,7 +80,7 @@ public sealed class AudioEditViewTests
     });
 
     [Fact]
-    public void 画面_ページの切り替え_タイミングと音程と準備中() => Ui.Run(() =>
+    public void 画面_ページの切り替え_タイミングと音程と切り貼りと準備中() => Ui.Run(() =>
     {
         var pages = new List<IAudioEditPage>(AudioEditMode.CreateDefaultPages(_s.Status))
         {
@@ -94,7 +94,7 @@ public sealed class AudioEditViewTests
 
         // タブの名前はページの名前
         TabControl tabs = Find<TabControl>(view, "PageTabs");
-        Assert.Equal(3, tabs.ItemCount);
+        Assert.Equal(4, tabs.ItemCount);
         Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "タイミング");
         Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "音程");
 
@@ -111,11 +111,18 @@ public sealed class AudioEditViewTests
         Assert.Same(vm.Pages[1], pitch.DataContext);
         Assert.Same(vm.Pages[1], view.GetVisualDescendants().OfType<PitchRollView>().Single().Page);
 
-        // 準備中のページ
-        tabs.SelectedIndex = 2;
+        // 切り貼りのページ（波形の部品と操作の説明、Issue #170）
+        vm.SelectedPage = vm.Pages[2];
         TestWindow.Flush();
         window.Render();
-        Assert.Same(vm.Pages[2], vm.SelectedPage);
+        Assert.Same(vm.Pages[2], view.GetVisualDescendants().OfType<MusicSoftware.AudioEdit.Avalonia.Cut.CutEditorView>().Single().Page);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == MusicSoftware.AudioEdit.Avalonia.Cut.CutEditorView.HelpText);
+
+        // 準備中のページ
+        tabs.SelectedIndex = 3;
+        TestWindow.Flush();
+        window.Render();
+        Assert.Same(vm.Pages[3], vm.SelectedPage);
         Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "準備中のページです");
     });
 

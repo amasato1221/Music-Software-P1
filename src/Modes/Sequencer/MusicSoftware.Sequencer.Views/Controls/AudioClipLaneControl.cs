@@ -306,7 +306,7 @@ public sealed class AudioClipLaneControl : FrameworkElement
         }
 
         int index = project.Tracks.IndexOf(track);
-        Brush fill = ThemeBrushes.Create(TrackColors.ForIndex(Math.Max(0, index)));
+        Brush fill = ThemeBrushes.Create(TrackColors.ForIndex(project.ColorIndexOf(Math.Max(0, index))));
         double secondsPerTick = 60.0 / (SequencerProject.ClampTempo(project.Tempo) * project.TicksPerQuarter);
         const double pad = AudioClipEditor.ClipTop;
         double clipTop = pad;

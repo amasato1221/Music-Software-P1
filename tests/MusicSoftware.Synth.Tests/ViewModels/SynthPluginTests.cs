@@ -5,6 +5,7 @@ using MusicSoftware.Synth.Engine;
 using MusicSoftware.Synth.Presets;
 using MusicSoftware.Synth.Tests.Fakes;
 using MusicSoftware.Synth.ViewModels;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Synth.Tests.ViewModels;
 
@@ -96,7 +97,7 @@ public sealed class SynthPluginTests : IDisposable
         plugin.RescanCommand.Execute(null);
         Assert.Empty(plugin.Plugins);
         Assert.Null(plugin.SelectedPlugin);
-        Assert.Contains(_s.Status.Messages, m => m.Contains("読めない"));
+        Assert.Contains(_s.Status.Messages, m => m.StartsWith("VST3 プラグインを探せませんでした", StringComparison.Ordinal));
         Assert.Equal("VST3 プラグインが見つかりませんでした。", _s.Status.Messages[^1]);
         Assert.False(plugin.UseCommand.CanExecute(null));
     }
@@ -195,7 +196,7 @@ public sealed class SynthPluginTests : IDisposable
 
         _host.EditorError = new InvalidOperationException("ウィンドウ失敗");
         plugin.OpenEditorCommand.Execute(null);
-        Assert.Contains(_s.Status.Messages, m => m.Contains("ウィンドウ失敗"));
+        Assert.Contains(_s.Status.Messages, m => m.StartsWith("画面を開けませんでした", StringComparison.Ordinal));
     }
 
     [Fact]

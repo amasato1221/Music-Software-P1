@@ -378,7 +378,7 @@ public sealed class SampleSlicerViewModelTests
 
         Assert.False(await vm.DetectAsync());
         Assert.Equal("音を検出できませんでした。", vm.StatusText);
-        Assert.Contains("だめ", Assert.Single(f.Dialogs.Errors));
+        Assert.Equal(FailureExplainer.Compose("パートの音を読めませんでした。", f.ReadThrows), Assert.Single(f.Dialogs.Errors));
         Assert.Single(f.Logger.Messages);
     }
 
@@ -634,7 +634,7 @@ public sealed class SampleSlicerViewModelTests
 
         vm.Preview();
 
-        Assert.StartsWith("試聴できませんでした。", vm.StatusText);
+        Assert.StartsWith("試聴できませんでした", vm.StatusText);
         Assert.Contains(f.Logger.Messages, m => m.StartsWith("ERROR"));
     }
 
@@ -761,7 +761,7 @@ public sealed class SampleSlicerViewModelTests
 
         Assert.False(await vm.SendToSamplerAsync());
         Assert.Equal("保存できませんでした。", vm.StatusText);
-        Assert.Contains("書けない", Assert.Single(f.Dialogs.Errors));
+        Assert.Equal(FailureExplainer.Compose("切り出した音を保存できませんでした。", f.WriteThrows), Assert.Single(f.Dialogs.Errors));
         Assert.Empty(f.Target.Imported);
     }
 

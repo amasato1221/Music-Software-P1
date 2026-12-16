@@ -224,6 +224,25 @@ public class WhatsNewTourTests
         Assert.Equal(ModeIds.Sequencer, item.Step.ModeId);
         Assert.Equal(TourTargets.SequencerArrange, item.Step.TargetId);
     }
+
+    [Fact]
+    public void 定義_0_15_0にミキサーと負荷がある()
+    {
+        WhatsNewTourItem mixer = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.mixerMeters");
+        Assert.Equal((ModeIds.Sequencer, TourTargets.SequencerMixer), (mixer.Step.ModeId, mixer.Step.TargetId));
+        WhatsNewTourItem load = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.audioLoad");
+        Assert.Equal(((string?)null, TourTargets.StatusBar), (load.Step.ModeId, load.Step.TargetId));
+    }
+
+    [Fact]
+    public void 定義_0_15_0にトラックの右クリックメニューがある()
+    {
+        WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.trackMenu");
+        Assert.Equal("0.15.0", item.Version);
+        Assert.Equal(ModeIds.Sequencer, item.Step.ModeId);
+        Assert.Equal(TourTargets.SequencerTracks, item.Step.TargetId);
+        Assert.Contains("複製", item.Step.Text, StringComparison.Ordinal);
+    }
 }
 
 /// <summary>シェルでの新機能ツアー（見た記録・ヘルプのメニュー）のテスト。</summary>

@@ -372,8 +372,10 @@ public class PlayerViewModelTests
         _f.Engine.FailingPaths.Add(Song(0));
         PlayerViewModel vm = _f.CreateWithTracks(2);
         vm.PlayPause();
-        Assert.Contains("再生できませんでした（a）：壊れたファイル", _f.Status.Messages);
-        Assert.Equal(StatusKind.Error, _f.Status.Notice("再生できませんでした（a）：壊れたファイル").Kind);
+        Assert.Contains("再生できませんでした（a）", _f.Status.Messages);
+        StatusNotice failed = _f.Status.Notice("再生できませんでした（a）");
+        Assert.Equal(StatusKind.Error, failed.Kind);
+        Assert.Contains("broken file", failed.Detail);   // 元の文は履歴の詳しい内容でだけ読める
         Assert.Contains(_f.Logger.Messages, m => m.StartsWith("WARN 再生できませんでした", StringComparison.Ordinal));
         Assert.Equal(PlaybackState.Stopped, vm.State);
         Assert.Same(vm.Tracks[0], vm.CurrentTrack);

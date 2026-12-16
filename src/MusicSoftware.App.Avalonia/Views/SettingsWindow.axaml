@@ -8,7 +8,7 @@
     <!-- WPF 版の設定画面と同じ項目 -->
     <StackPanel Margin="16">
         <GroupBox Header="音声出力">
-            <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+            <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
                 <TextBlock Text="出力デバイス" VerticalAlignment="Center" />
                 <ComboBox Grid.Column="1" ItemsSource="{Binding OutputDevices}" SelectedItem="{Binding SelectedOutput}" HorizontalAlignment="Stretch" Margin="0,2" />
                 <TextBlock Grid.Row="1" Text="バッファ（ミリ秒）" VerticalAlignment="Center" />
@@ -30,6 +30,9 @@
                            Text="ASIO では出力デバイスとバッファの欄は使いません。録音の入力も同じ装置の入力（ASIO 入力 1+2 など）から選びます。48kHz で開きます。" />
                 <TextBlock Grid.Row="8" Text="今の遅れ" VerticalAlignment="Top" Margin="0,6,0,0" IsVisible="{Binding HasLatencyText}" />
                 <TextBlock Grid.Row="8" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding LatencyText}" IsVisible="{Binding HasLatencyText}" />
+                <CheckBox Grid.Row="9" Grid.ColumnSpan="2" Margin="0,8,0,0" IsChecked="{Binding OutputLimiter}" Content="音割れを防ぐ（大きすぎる音を自動で下げる）" />
+                <TextBlock Grid.Row="10" Grid.Column="1" Classes="dim" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="音量の大きい曲などで、0dB を超える部分だけを自動で下げます。小さい音は変わりません。音を加工せずに聴き比べたいときだけ外してください。" />
             </Grid>
         </GroupBox>
         <GroupBox Header="表示" Margin="0,8,0,0">

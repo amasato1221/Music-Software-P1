@@ -59,6 +59,17 @@ public class AudioTests
     }
 
     [Fact]
+    public void Macの出力は_音割れ防止の設定をミキサーへ伝える()
+    {
+        using var output = new PortAudioOutput(NullLogger.Instance);
+        Assert.True(output.LimiterEnabled);
+        output.LimiterEnabled = false;
+        Assert.False(output.LimiterEnabled);
+        output.LimiterEnabled = true;
+        Assert.True(output.LimiterEnabled);
+    }
+
+    [Fact]
     public void Mac用の部品のまとめ()
     {
         PlatformServices platform = MacPlatform.Create(NullLogger.Instance, Path.GetTempPath());

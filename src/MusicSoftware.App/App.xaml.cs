@@ -129,6 +129,7 @@ public partial class App : Application
 
         // 音声・MIDI デバイス。開けなくてもアプリは起動する
         _audioOutput = platform.AudioOutput;
+        _audioOutput.LimiterEnabled = appSettings.OutputLimiter;   // 音割れを防ぐ（Issue #246）
         try
         {
             _audioOutput.Start(appSettings.OutputDeviceId, appSettings.BufferMs, appSettings.OutputMode, appSettings.AsioDriverName);

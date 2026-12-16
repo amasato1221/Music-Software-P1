@@ -4,6 +4,7 @@ using MusicSoftware.Browser.Preview;
 using MusicSoftware.Browser.Tests.Fakes;
 using MusicSoftware.Browser.ViewModels;
 using MusicSoftware.Core.Assets;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Browser.Tests;
 
@@ -343,10 +344,10 @@ public class BrowserViewModelTests : IDisposable
         vm.StopPreviewCommand.Execute(null);
         Assert.Empty(_fakes.AudioOutput.Sources);
 
-        _opener.Error = new InvalidDataException("壊れ");
+        _opener.Error = new InvalidDataException("broken data");
         vm.SelectedItem = Find(vm, "kick");
         vm.PreviewCommand.Execute(null);
-        Assert.Contains("「kick」を試聴できませんでした（壊れ）", _fakes.Status.Messages);
+        Assert.Contains("「kick」を試聴できませんでした（このファイルの形式に対応していないか、ファイルが壊れています）", _fakes.Status.Messages);
 
         vm.Deactivate();
     }

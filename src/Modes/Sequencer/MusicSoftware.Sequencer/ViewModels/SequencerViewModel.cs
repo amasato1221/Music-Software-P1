@@ -1442,7 +1442,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (IsFileError(ex))
         {
             _context.Logger.Warn($"書き出しに失敗：{target}", ex);
-            _context.Dialogs.ShowError(DialogTitle, $"書き出せませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError(DialogTitle, "書き出せませんでした。", ex);
             return false;
         }
         finally
@@ -2363,7 +2363,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             // 探せなくても内蔵の音色は選べるようにする
-            _context.Status.ReportError($"VST3 プラグインを探せませんでした：{ex.Message}");
+            _context.Status.ReportError(FailureExplainer.Short("VST3 プラグインを探せませんでした", ex), FailureExplainer.TechnicalDetail(ex));
         }
 
         return _vst3Instruments.Keys.ToArray();
@@ -2392,7 +2392,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            _context.Status.ReportError($"画面を開けませんでした：{ex.Message}");
+            _context.Status.ReportError(FailureExplainer.Short("画面を開けませんでした", ex), FailureExplainer.TechnicalDetail(ex));
         }
     }
 
@@ -2707,7 +2707,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (IsFileError(ex))
         {
             _context.Logger.Warn($"{message} {path}", ex);
-            _context.Dialogs.ShowError(DialogTitle, $"{message}\n{ex.Message}");
+            _context.Dialogs.ShowError(DialogTitle, $"{message}", ex);
             return false;
         }
     }

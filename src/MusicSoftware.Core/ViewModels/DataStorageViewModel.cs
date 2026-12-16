@@ -284,7 +284,7 @@ public sealed class DataStorageViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _services.Logger.Warn($"「{row.Name}」のフォルダを開けませんでした", ex);
-            _services.Dialogs.ShowError(DialogTitle, $"フォルダを開けませんでした。\n{row.Folder}");
+            _services.Dialogs.ShowError(DialogTitle, $"フォルダを開けませんでした。\n{row.Folder}", ex);
         }
     }
 
@@ -304,7 +304,7 @@ public sealed class DataStorageViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _services.Logger.Warn($"「{row.Name}」を削除できませんでした", ex);
-            _services.Dialogs.ShowError(DialogTitle, $"「{row.Name}」を削除できませんでした。");
+            _services.Dialogs.ShowError(DialogTitle, $"「{row.Name}」を削除できませんでした。", ex);
             return;
         }
 
@@ -342,7 +342,7 @@ public sealed class DataStorageViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _services.Logger.Warn("初期値に戻す予約ができませんでした", ex);
-            _services.Dialogs.ShowError(DialogTitle, "設定を初期値に戻す準備ができませんでした。");
+            _services.Dialogs.ShowError(DialogTitle, "設定を初期値に戻す準備ができませんでした。", ex);
         }
 
         OnPendingChanged();
@@ -364,7 +364,7 @@ public sealed class DataStorageViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _services.Logger.Warn("設定を書き出せませんでした", ex);
-            _services.Dialogs.ShowError(DialogTitle, "設定を書き出せませんでした。保存先を変えてもう一度お試しください。");
+            _services.Dialogs.ShowError(DialogTitle, "設定を書き出せませんでした。", ex);
         }
     }
 
@@ -395,7 +395,7 @@ public sealed class DataStorageViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _services.Logger.Warn("設定のまとめを読み込めませんでした", ex);
-            _services.Dialogs.ShowError(DialogTitle, "設定のまとめを読み込めませんでした。");
+            _services.Dialogs.ShowError(DialogTitle, "設定のまとめを読み込めませんでした。", ex);
         }
 
         OnPendingChanged();

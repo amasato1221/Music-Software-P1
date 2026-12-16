@@ -321,7 +321,7 @@ public class DataStorageViewModelTests
         vm.Rows[1].DeleteCommand.Execute(null);
 
         Assert.Equal(new Func<string, bool>?[] { null }, keeps);
-        Assert.Equal(new[] { "「AI モデル」を削除できませんでした。" }, s.Dialogs.Errors);
+        Assert.StartsWith("「AI モデル」を削除できませんでした。\n\n原因：", Assert.Single(s.Dialogs.Errors));   // 原因と対処を足す（Issue #162）
         Assert.Null(vm.StatusText);
     }
 
@@ -363,7 +363,7 @@ public class DataStorageViewModelTests
 
         vm.ResetCommand.Execute(null);
 
-        Assert.Equal(new[] { "設定を初期値に戻す準備ができませんでした。" }, s.Dialogs.Errors);
+        Assert.StartsWith("設定を初期値に戻す準備ができませんでした。\n\n原因：", Assert.Single(s.Dialogs.Errors));   // 原因と対処を足す（Issue #162）
         Assert.Null(vm.StatusText);
     }
 
@@ -407,7 +407,7 @@ public class DataStorageViewModelTests
 
         vm.ExportCommand.Execute(null);
 
-        Assert.Equal(new[] { "設定を書き出せませんでした。保存先を変えてもう一度お試しください。" }, s.Dialogs.Errors);
+        Assert.StartsWith("設定を書き出せませんでした。\n\n原因：", Assert.Single(s.Dialogs.Errors));   // 原因と対処を足す（Issue #162）
     }
 
     [Fact]
@@ -462,7 +462,7 @@ public class DataStorageViewModelTests
 
         vm.ImportCommand.Execute(null);
 
-        Assert.Equal(new[] { "設定のまとめを読み込めませんでした。" }, s.Dialogs.Errors);
+        Assert.StartsWith("設定のまとめを読み込めませんでした。\n\n原因：", Assert.Single(s.Dialogs.Errors));   // 原因と対処を足す（Issue #162）
         Assert.Equal(PendingSettingsKind.Reset, s.Pending.Pending);
     }
 

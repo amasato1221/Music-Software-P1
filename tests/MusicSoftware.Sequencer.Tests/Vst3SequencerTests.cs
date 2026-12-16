@@ -9,6 +9,7 @@ using MusicSoftware.Sequencer.Tests.Fakes;
 using MusicSoftware.Sequencer.Tests.Mixing;
 using MusicSoftware.Sequencer.ViewModels;
 using MusicSoftware.Sequencer.ViewModels.Mixer;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Sequencer.Tests;
 
@@ -286,7 +287,7 @@ public sealed class Vst3SequencerTests : IDisposable
 
         _host.ScanError = new IOException("フォルダが読めない");
         Assert.DoesNotContain(Vm.GetPresetNames(track), n => n.StartsWith("VST3: ", StringComparison.Ordinal));
-        Assert.Contains(_env.Status.Messages, m => m.Contains("フォルダが読めない"));
+        Assert.Contains(_env.Status.Messages, m => m.StartsWith("VST3 プラグインを探せませんでした", StringComparison.Ordinal));
 
         _host.ScanError = null;
         _host.IsAvailable = false;
@@ -448,7 +449,7 @@ public sealed class Vst3SequencerTests : IDisposable
 
         _host.EditorError = new InvalidOperationException("ウィンドウ失敗");
         Vm.OpenInstrumentEditorCommand.Execute(track);
-        Assert.Contains(_env.Status.Messages, m => m.Contains("ウィンドウ失敗"));
+        Assert.Contains(_env.Status.Messages, m => m.StartsWith("画面を開けませんでした", StringComparison.Ordinal));
 
         // 処理中のエラーで止まった楽器は読み込み直してから開く。読み込めなければ知らせる
         _host.Created[0].ProcessError = new InvalidOperationException("落ちた");
@@ -608,7 +609,7 @@ public sealed class Vst3SequencerTests : IDisposable
         Assert.Equal(2, Support().Scan().Count);
         _host.ScanError = new IOException("読めない");
         Assert.Empty(Support().Scan());
-        Assert.Contains(_env.Status.Messages, m => m.Contains("読めない"));
+        Assert.Contains(_env.Status.Messages, m => m.StartsWith("VST3 プラグインを探せませんでした", StringComparison.Ordinal));
         _host.IsAvailable = false;
         Assert.Empty(Support().Scan());
     }
@@ -668,6 +669,6 @@ public sealed class Vst3SequencerTests : IDisposable
 
         _host.EditorError = new InvalidOperationException("ウィンドウ失敗");
         Assert.False(Support(_ => ok).OpenEditor(slot, "t"));
-        Assert.Contains(_env.Status.Messages, m => m.Contains("ウィンドウ失敗"));
+        Assert.Contains(_env.Status.Messages, m => m.StartsWith("画面を開けませんでした", StringComparison.Ordinal));
     }
 }

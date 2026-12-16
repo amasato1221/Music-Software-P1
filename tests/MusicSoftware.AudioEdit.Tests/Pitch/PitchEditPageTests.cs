@@ -1,5 +1,6 @@
 using MusicSoftware.AudioEdit.Audio;
 using MusicSoftware.AudioEdit.Pitch;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.AudioEdit.Tests.Pitch;
 
@@ -103,7 +104,7 @@ public sealed class PitchEditPageTests
         var page = new PitchEditPage(_ => Task.FromException<PitchAnalysis>(new InvalidOperationException("壊れた")));
         await page.LoadAsync(TwoNotes());
         Assert.False(page.IsAnalyzing);
-        Assert.Equal("音程を調べられませんでした：壊れた", page.StatusText);
+        Assert.Equal("音程を調べられませんでした", page.StatusText);   // 見分けられない失敗は英語の元の文を出さない
 
         var tcs = new TaskCompletionSource<PitchAnalysis>();
         var calls = 0;

@@ -22,6 +22,7 @@ using MusicSoftware.Shared.Wpf.Controls;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Shared.Wpf.Services;
 using MusicSoftware.Shared.Wpf.Theme;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.App.Views;
 
@@ -747,7 +748,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _services.Logger.Warn("ASIO の設定画面を開けませんでした", ex);
-            MessageBox.Show(this, $"ASIO の設定画面を開けませんでした。\n{ex.Message}", "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, FailureExplainer.Compose("ASIO の設定画面を開けませんでした。", ex), "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -794,7 +795,7 @@ public partial class MainWindow : Window
             catch (Exception ex)
             {
                 _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
-                MessageBox.Show(this, $"出力デバイスを開けませんでした。\n{ex.Message}", "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, FailureExplainer.Compose("出力デバイスを開けませんでした。", ex), "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -926,7 +927,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
-            MessageBox.Show(this, $"出力デバイスを開けませんでした。\n{ex.Message}", "出力デバイス", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, FailureExplainer.Compose("出力デバイスを開けませんでした。", ex), "出力デバイス", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

@@ -314,6 +314,7 @@ public sealed class AudioClipLaneControl : Control
 
         // テンポ・拍子の変化の印（Issue #164）
         TimeMarkPainter.Draw(dc, project, roll.TickToX, (long)roll.ScrollTick, (long)roll.XToTick(w), RulerHeight);
+        TimeMarkPainter.DrawMarkers(dc, project, roll.TickToX, (long)roll.ScrollTick, (long)roll.XToTick(w));
     }
 
     /// <summary>クリップを描く（四角の中に波形と名前。読めないファイルは赤くして知らせる）。</summary>

@@ -33,6 +33,8 @@ public sealed class ArrangeControl : Control
     private static readonly IBrush HeaderBrush = new ImmutableSolidColorBrush(Color.FromRgb(0x30, 0x33, 0x3A));
     private static readonly IBrush RulerBrush = new ImmutableSolidColorBrush(Color.FromRgb(0x33, 0x36, 0x3D));
     private static readonly IBrush ChordBackground = new ImmutableSolidColorBrush(Color.FromRgb(0x2C, 0x2F, 0x36));
+    private static readonly IBrush MarkerBackground = new ImmutableSolidColorBrush(Color.FromRgb(0x2E, 0x30, 0x37));
+    private static readonly IBrush MarkerBrush = new ImmutableSolidColorBrush(Color.FromRgb(0xE0, 0xB0, 0x40));
     private static readonly IBrush ChordBrush = new ImmutableSolidColorBrush(Color.FromRgb(0x3E, 0x6B, 0x5A));
     private static readonly IBrush LoopBrush = ThemeBrushes.Create(DawPalette.Solo.WithAlpha(0x70));
     private static readonly IBrush LoopOffBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x30, 0x90, 0x90, 0x90));
@@ -66,6 +68,9 @@ public sealed class ArrangeControl : Control
 
     /// <summary>表示範囲が変わった（スクロールバーの更新用）</summary>
     public event EventHandler? ViewChanged;
+
+    /// <summary>最後に開いた右クリックメニュー（テスト用）</summary>
+    internal ContextMenu? LastContextMenu { get; private set; }
 
     /// <summary>Ctrl の判定に使う OS（Mac は ⌘ を Ctrl とみなす）。テストで切り替える。</summary>
     internal OsKind Os { get; set; } = OsInfo.Current;
@@ -117,11 +122,21 @@ public sealed class ArrangeControl : Control
             DrawPlayhead(dc, arrange, vm.PositionTick, RulerHeight);
         }
 
-        // ── コードトラック ──
-        dc.DrawRectangle(ChordBackground, null, new Rect(0, RulerHeight, size.Width, ChordLaneHeight));
-        dc.DrawText(Text("コード", 11, DimTextBrush), new Point(6, RulerHeight + 3));
-        using (dc.PushClip(new Rect(HeaderWidth, RulerHeight, w, ChordLaneHeight)))
+        // ── マーカー（Issue #163） ──
+        dc.DrawRectangle(MarkerBackground, null, new Rect(0, RulerHeight, size.Width, MarkerLaneHeight));
+        dc.DrawText(Text("マーカー", 11, DimTextBrush), new Point(6, RulerHeight + 2));
+        using (dc.PushClip(new Rect(HeaderWidth, RulerHeight, w, MarkerLaneHeight)))
         using (dc.PushTransform(Matrix.CreateTranslation(HeaderWidth, RulerHeight)))
+        {
+            DrawLoop(dc, arrange, project.Loop, MarkerLaneHeight, inRuler: false);
+            DrawMarkers(dc, arrange, project, w);
+        }
+
+        // ── コードトラック ──
+        dc.DrawRectangle(ChordBackground, null, new Rect(0, ChordLaneTop, size.Width, ChordLaneHeight));
+        dc.DrawText(Text("コード", 11, DimTextBrush), new Point(6, ChordLaneTop + 3));
+        using (dc.PushClip(new Rect(HeaderWidth, ChordLaneTop, w, ChordLaneHeight)))
+        using (dc.PushTransform(Matrix.CreateTranslation(HeaderWidth, ChordLaneTop)))
         {
             DrawChords(dc, vm, arrange, w);
         }
@@ -180,14 +195,16 @@ public sealed class ArrangeControl : Control
         ArrangeViewModel arrange = vm.Arrange;
         ArrangeHit hit = arrange.HitTest(p.X, p.Y, Bounds.Width, Bounds.Height);
 
-        // ルーラーの右クリック・ダブルクリックでテンポ・拍子の変化点を編集する（Issue #164）。ほかの場所の右クリックは今までどおり何もしない
-        if (hit.Area == ArrangeArea.Ruler && (props.IsRightButtonPressed || e.ClickCount >= 2))
+        // ルーラーの右クリック・ダブルクリックでテンポ・拍子の変化点を編集する（Issue #164）。マーカーの帯の右クリックも同じメニュー（Issue #163）。
+        // ほかの場所の右クリックは今までどおり何もしない
+        bool rulerMenu = hit.Area == ArrangeArea.MarkerLane && props.IsRightButtonPressed;
+        if (rulerMenu || (hit.Area == ArrangeArea.Ruler && (props.IsRightButtonPressed || e.ClickCount >= 2)))
         {
             long at = (long)arrange.XToTick(p.X - HeaderWidth);
             if (props.IsRightButtonPressed)
             {
-                var menu = new ContextMenu { ItemsSource = PianoRollControl.ToMenuItems(vm.RulerMenu(at)), Placement = PlacementMode.Pointer };
-                menu.Open(this);
+                LastContextMenu = new ContextMenu { ItemsSource = PianoRollControl.ToMenuItems(vm.RulerMenu(at)), Placement = PlacementMode.Pointer };
+                LastContextMenu.Open(this);
             }
             else
             {
@@ -214,6 +231,10 @@ public sealed class ArrangeControl : Control
                 }
 
                 e.Pointer.Capture(this);
+                break;
+            case ArrangeArea.MarkerLane:
+                // マーカーとマーカーの間をループ範囲（小節の操作の対象）にする
+                vm.SelectSectionAt((long)arrange.XToTick(p.X - HeaderWidth));
                 break;
             case ArrangeArea.ChordLane:
                 vm.Accompaniment.SelectChordAt((long)arrange.XToTick(p.X - HeaderWidth));
@@ -371,6 +392,23 @@ public sealed class ArrangeControl : Control
         else
         {
             dc.DrawRectangle(LoopOffBrush, null, new Rect(x1, 0, Math.Max(1, x2 - x1), h));
+        }
+    }
+
+    /// <summary>マーカーの印（縦の線と旗）と名前。</summary>
+    private static void DrawMarkers(DrawingContext dc, ArrangeViewModel arrange, SequencerProject project, double w)
+    {
+        foreach (SongMarker marker in project.Markers)
+        {
+            double x = Math.Round(arrange.TickToX(marker.Tick)) + 0.5;
+            if (x < -200 || x > w)
+            {
+                continue;
+            }
+
+            dc.DrawRectangle(MarkerBrush, null, new Rect(x, 2, 2, MarkerLaneHeight - 4));
+            FormattedText label = Text(marker.Name, 11, MarkerBrush);
+            dc.DrawText(label, new Point(x + 5, (MarkerLaneHeight - label.Height) / 2));
         }
     }
 

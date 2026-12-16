@@ -254,16 +254,21 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         return TimeChanges.Apply(dialog);
     }
 
-    /// <summary>ルーラーの右クリックメニュー（テンポ・拍子の変化点。Issue #164）。</summary>
+    /// <summary>ルーラーの右クリックメニュー（テンポ・拍子の変化点 Issue #164、マーカー・小節の操作 Issue #163）。</summary>
     /// <param name="tick">右クリックした位置（その位置を含む小節が対象）</param>
     public IReadOnlyList<PianoRollMenuItem> RulerMenu(long tick)
     {
         long at = Math.Max(0, tick);
-        return new[]
+        var items = new List<PianoRollMenuItem>
         {
-            new PianoRollMenuItem("この小節のテンポ・拍子を変える…", null, () => EditTimeChangesAt(at), Array.Empty<PianoRollMenuItem>(), TimeChangeDialogHandler is not null),
-            new PianoRollMenuItem("この小節の変化をなくす", null, () => TimeChanges.RemoveAt(at), Array.Empty<PianoRollMenuItem>(), TimeChanges.HasChangeAt(at)),
+            new("この小節のテンポ・拍子を変える…", null, () => EditTimeChangesAt(at), Array.Empty<PianoRollMenuItem>(), TimeChangeDialogHandler is not null),
+            new("この小節の変化をなくす", null, () => TimeChanges.RemoveAt(at), Array.Empty<PianoRollMenuItem>(), TimeChanges.HasChangeAt(at)),
+            PianoRollMenuItem.Separator,
         };
+        items.AddRange(MarkerMenuItems(at));
+        items.Add(PianoRollMenuItem.Separator);
+        items.Add(new PianoRollMenuItem("小節", null, null, BarMenu()));
+        return items;
     }
 
     /// <summary>テンポ・拍子の変化点が変わった（元に戻したときも）。テンポ欄・拍子欄と画面を直す。</summary>
@@ -2870,6 +2875,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         AddAudioTrackCommand.RaiseCanExecuteChanged();
         RemoveTrackCommand.RaiseCanExecuteChanged();
         OnPropertyChanged(nameof(IsAudioTrackSelected));
+        OnPropertyChanged(nameof(BarSectionText));
         AudioClipEditor.Invalidate();
     }
 

@@ -51,7 +51,7 @@ public sealed class SequencerToolbarTests
         w.Render();
 
         Assert.Equal(
-            new object?[] { vm.CutCommand, vm.CopyCommand, vm.DuplicateCommand, vm.PasteCommand, vm.SelectAllCommand, vm.DeleteCommand, vm.QuantizeCommand },
+            new object?[] { vm.CutCommand, vm.CopyCommand, vm.DuplicateCommand, vm.PasteCommand, vm.SelectAllCommand, vm.DeleteCommand, vm.QuantizeCommand, null }, // 最後は「小節」の子メニュー（Issue #163）
             OpenCommands(view.FindControl<Button>("EditMenuButton")!, w));
     });
 

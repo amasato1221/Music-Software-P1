@@ -32,6 +32,9 @@ public partial class SequencerView : UserControl
         viewModel.RelinkDialogHandler = dialog => new RelinkWindow(dialog) { Owner = Window.GetWindow(this) }.ShowDialog() == true;
         viewModel.TimeChangeDialogHandler = dialog => new TimeChangeWindow(dialog) { Owner = Window.GetWindow(this) }.ShowDialog() == true;
 
+        // D-14 マーカーの名前（Issue #163）
+        viewModel.MarkerNameHandler = name => MarkerNameWindow.Ask(Window.GetWindow(this), name);
+
         // 再生位置の表示を 1秒に30回更新する
         _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
         _timer.Tick += (_, _) => OnTick();
@@ -179,6 +182,18 @@ public partial class SequencerView : UserControl
     /// <summary>
     /// 「ファイル ▾」「編集 ▾」ボタン：押したボタンの真下に、そのボタンの項目の一覧（ContextMenu）を開く。
     /// </summary>
+    /// <summary>「マーカー ▾」：マーカーの一覧を開く（選ぶと再生位置をそこへ移す。Issue #163）。</summary>
+    private void OnMarkerMenuClick(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = MarkerMenuButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (object item in PianoRollControl.ToMenuItems(ViewModel.MarkerMenu()))
+        {
+            menu.Items.Add(item);
+        }
+
+        menu.IsOpen = true;
+    }
+
     private void OnDropDownClick(object sender, RoutedEventArgs e)
     {
         if (sender is Button { ContextMenu: { } menu } button)

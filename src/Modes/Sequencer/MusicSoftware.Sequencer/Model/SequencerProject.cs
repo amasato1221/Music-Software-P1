@@ -67,6 +67,9 @@ public sealed class SequencerProject
     /// <summary>コードトラック（曲のコード進行。位置順で重ならない）。旧ファイルでは空</summary>
     public List<ChordRegion> ChordTrack { get; set; } = new();
 
+    /// <summary>マーカー（位置の順。Issue #163。旧ファイルでは空）</summary>
+    public List<SongMarker> Markers { get; set; } = new();
+
     /// <summary>ミキサーの全体設定（バス・マスター）</summary>
     public MixerSettings Mixer { get; set; } = new();
 

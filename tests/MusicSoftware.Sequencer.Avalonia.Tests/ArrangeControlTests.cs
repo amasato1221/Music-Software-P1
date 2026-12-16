@@ -16,13 +16,13 @@ namespace MusicSoftware.Sequencer.Avalonia.Tests;
 
 /// <summary>
 /// アレンジ画面（Issue #160）の Mac 版の部品のテスト。部品は 600×400 で置く。
-/// 全体表示の拡大率は 450px ÷ 8 小節（15360 tick）、1 小節 = 56.25px。行は y=44 から 44px ずつ。
+/// 全体表示の拡大率は 450px ÷ 8 小節（15360 tick）、1 小節 = 56.25px。行は y=62 から 44px ずつ（ルーラー 24・マーカー 18・コード 20 の下）。
 /// </summary>
 public class ArrangeControlTests
 {
     private const long Bar = 1920;
     private const double BarPx = 450.0 / 8;
-    private const double Row0 = RulerHeight + ChordLaneHeight + 10;
+    private const double Row0 = RulerHeight + MarkerLaneHeight + ChordLaneHeight + 10;
 
     private static double X(double bars) => HeaderWidth + (bars * BarPx);
 
@@ -200,8 +200,8 @@ public class ArrangeControlTests
         (_, TestWindow w) = Show(vm);
         using (w)
         {
-            w.Down(X(1.5), RulerHeight + 5);
-            w.Up(X(1.5), RulerHeight + 5);
+            w.Down(X(1.5), ChordLaneTop + 5);
+            w.Up(X(1.5), ChordLaneTop + 5);
             Assert.Equal("F", vm.Accompaniment.SelectedRegion?.Name);
         }
     });

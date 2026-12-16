@@ -60,7 +60,7 @@
             <TextBlock Text="＊未保存" Foreground="{x:Static t:ThemeBrushes.Warning}" VerticalAlignment="Center" Margin="6,0,0,0"
                        Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibility}}" />
             <TextBlock Text="保存したキット" Style="{StaticResource Label}" Margin="24,0,6,0" />
-            <ComboBox ItemsSource="{Binding KitNames}" SelectedItem="{Binding SelectedKitName}" Width="160" />
+            <ComboBox ItemsSource="{Binding KitNames}" c:ShortcutHint.Text="キット（前・次を開く）" c:ShortcutHint.Commands="Sampler.PreviousKit,Sampler.NextKit" SelectedItem="{Binding SelectedKitName}" Width="160" />
             <Button Content="開く" Command="{Binding LoadKitCommand}" Margin="4,0,0,0" Padding="10,2" />
             <Button Content="削除" Command="{Binding DeleteKitCommand}" Margin="4,0,0,0" Padding="10,2" />
         </WrapPanel>

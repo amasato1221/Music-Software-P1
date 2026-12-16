@@ -52,7 +52,8 @@ public partial class PlayerView : UserControl
         // 右クリック：「送る」（開くたびにその時点の送り先で作り直す）・見つからない曲の「場所を探す…」・一覧から外す
         var sendMenu = new MenuItem { Header = "送る" };
         var locateMenu = new MenuItem { Header = "場所を探す…", Command = viewModel.LocateMissingCommand };
-        var removeMenu = new MenuItem { Header = "一覧から外す", Command = viewModel.RemoveSelectedCommand, InputGestureText = "Delete" };
+        var removeMenu = new MenuItem { Header = "一覧から外す", Command = viewModel.RemoveSelectedCommand };
+        ShortcutHint.SetGesture(removeMenu, "Player.Remove"); // 今のキー割り当てを右に出す（Issue #182）
         var removeMissingMenu = new MenuItem { Header = "見つからない曲をすべて外す", Command = viewModel.RemoveMissingCommand };
         TrackList.ContextMenu = new ContextMenu { Items = { sendMenu, new Separator(), locateMenu, removeMenu, removeMissingMenu } };
         TrackList.ContextMenuOpening += (_, _) =>

@@ -184,7 +184,7 @@
                     <ToggleButton Margin="12,0" Padding="8,2" IsChecked="{Binding IsMonitorOn, Mode=OneWay}"
                                   Content="{Binding MonitorText}" Command="{Binding ToggleMonitorCommand}"
                                   ToolTip="入力をエフェクトつきで聞く（ヘッドホンを使ってください）" />
-                    <CheckBox Content="チューナー" IsChecked="{Binding TunerEnabled}" VerticalAlignment="Center" />
+                    <CheckBox Content="チューナー" IsChecked="{Binding TunerEnabled}" c:ShortcutHint.Text="チューナーのオン／オフ" c:ShortcutHint.Commands="Recorder.Tuner" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding TunerText}" Margin="8,0,0,0" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"
                                Visibility="{Binding TunerEnabled, Converter={StaticResource BoolToVisibility}}" />
                 </WrapPanel>
@@ -211,9 +211,9 @@
                 <!-- 録音前の入力の大きさの判定（録音していないあいだだけ） -->
                 <TextBlock Margin="20,4,0,0" Text="{Binding InputCheckText}" TextWrapping="Wrap" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
                 <WrapPanel Margin="0,8,0,0" Style="{StaticResource NormalModeOnly}">
-                    <Button Content="⏺ 録音" Width="80" c:CoachMark.Id="recorder.record" Command="{Binding RecordCommand}" Foreground="{x:Static t:ThemeBrushes.Record}" FontWeight="Bold"
+                    <Button Content="⏺ 録音" Width="80" c:ShortcutHint.Text="録音開始／停止" c:ShortcutHint.Commands="Recorder.RecordStop" c:CoachMark.Id="recorder.record" Command="{Binding RecordCommand}" Foreground="{x:Static t:ThemeBrushes.Record}" FontWeight="Bold"
                             Style="{StaticResource Theme.TransportButton}" />
-                    <Button Content="⏸ 一時停止" Width="80" Margin="4,2" Command="{Binding PauseCommand}" Style="{StaticResource Theme.TransportButton}" />
+                    <Button Content="⏸ 一時停止" Width="80" c:ShortcutHint.Text="録音の一時停止／再開" c:ShortcutHint.Commands="Recorder.PauseResume" Margin="4,2" Command="{Binding PauseCommand}" Style="{StaticResource Theme.TransportButton}" />
                     <Button Content="⏹ 停止" Width="80" Command="{Binding StopCommand}" Style="{StaticResource Theme.TransportButton}" />
                     <!-- 録音時間（液晶風の表示） -->
                     <Border Style="{StaticResource Theme.Lcd}" Margin="16,2,8,2">

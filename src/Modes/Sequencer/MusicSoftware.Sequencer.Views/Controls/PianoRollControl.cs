@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using MusicSoftware.Audio.Music;
 using MusicSoftware.Core.Accessibility;
+using MusicSoftware.Core.Shortcuts;
 using MusicSoftware.Core.Theme;
 using MusicSoftware.Sequencer.Arrangement;
 using MusicSoftware.Sequencer.Model;
@@ -325,7 +326,7 @@ public sealed class PianoRollControl : FrameworkElement
         }
 
         long tick = vm.PianoRoll.PrepareContextMenu(p.X - KeyWidth, p.Y - RulerHeight);
-        OpenMenu(PianoRollMenu.Build(vm, tick));
+        OpenMenu(PianoRollMenu.Build(vm, tick, hints: ShortcutHints.Default));
     }
 
     /// <summary>メニューをマウスの位置に開く。</summary>

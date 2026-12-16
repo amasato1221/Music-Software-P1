@@ -113,6 +113,7 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
         ShowSoundingModeCommand = new RelayCommand(() => ShowSoundingMode(), () => HasSoundingMode);
         RefreshSounding();
         InitializeFileCommands();
+        InitializeShortcutHelpCommands();
         InitializeStatusCommands();
         InitializeTasks();
     }
@@ -284,6 +285,12 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
 
     /// <summary>割り当てられるコマンドの一覧</summary>
     public ShortcutCatalog ShortcutCatalog { get; }
+
+    /// <summary>
+    /// 画面のツールチップ等にキーを出すための表記元（Issue #182）。割り当てを読んだとき・変えたときに知らせる。
+    /// 既定はアプリ全体の <see cref="ShortcutHints.Default"/>（試験では別のものに差し替える）。
+    /// </summary>
+    public ShortcutHints ShortcutHints { get; init; } = ShortcutHints.Default;
 
     /// <summary>今のキー・MIDI の割り当て（変えるときは複製して <see cref="ApplyShortcuts"/> で戻す）</summary>
     public ShortcutBindings Shortcuts => _shortcuts;
@@ -630,6 +637,7 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
     {
         _shortcuts = bindings;
         _router = new ShortcutRouter(bindings);
+        ShortcutHints.Update(bindings);
         OnPropertyChanged(nameof(StopAllSoundToolTip));
         ShortcutsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -730,6 +738,9 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
                 return Redo();
             case "App.KeyAssign":
                 KeyAssignRequested?.Invoke(this, EventArgs.Empty);
+                return true;
+            case KeyListId:
+                KeyListRequested?.Invoke(this, EventArgs.Empty);
                 return true;
             case StopAllSoundId:
                 return StopAllSound();

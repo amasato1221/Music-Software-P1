@@ -30,8 +30,8 @@
             <Border x:Name="FullScreenBar" DockPanel.Dock="Top" Style="{StaticResource Theme.ToolbarBand}"
                     Visibility="{Binding IsFullScreen, Converter={StaticResource BoolToVisibility}}">
                 <WrapPanel Margin="0,2">
-                    <Button Style="{StaticResource Theme.TransportButton}" Content="⏮" AutomationProperties.Name="先頭へ" Command="{Binding RewindCommand}" ToolTip="先頭へ（Home）" />
-                    <Button Style="{StaticResource Theme.TransportButton}" Content="▶ / ⏸" AutomationProperties.Name="再生・停止" Command="{Binding PlayCommand}" ToolTip="再生・停止（Space）" />
+                    <Button Style="{StaticResource Theme.TransportButton}" Content="⏮" AutomationProperties.Name="先頭へ" Command="{Binding RewindCommand}" sc:ShortcutHint.Text="先頭へ" sc:ShortcutHint.Commands="Sequencer.Rewind" />
+                    <Button Style="{StaticResource Theme.TransportButton}" Content="▶ / ⏸" AutomationProperties.Name="再生・停止" Command="{Binding PlayCommand}" sc:ShortcutHint.Text="再生・停止" sc:ShortcutHint.Commands="Sequencer.PlayStop" />
                     <Button Style="{StaticResource Theme.TransportButton}" Content="⏹" AutomationProperties.Name="停止" Command="{Binding StopCommand}" ToolTip="停止" />
                     <Border Style="{StaticResource Theme.Lcd}">
                         <TextBlock Text="{Binding PositionText}" Style="{StaticResource Theme.LcdText}" />
@@ -40,13 +40,13 @@
                     <ComboBox ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}" DisplayMemberPath="Name" Width="140"
                               VerticalAlignment="Center" ToolTip="打ち込むトラック（全画面中はトラック一覧を隠すため、ここで選ぶ）" />
                     <TextBlock Text="ツール" Margin="10,0,4,0" />
-                    <RadioButton Content="選択" IsChecked="{Binding IsSelectTool}" GroupName="FullScreenTool" Style="{StaticResource Theme.SegmentRadio}" />
-                    <RadioButton Content="鉛筆" IsChecked="{Binding IsPencilTool}" GroupName="FullScreenTool" Style="{StaticResource Theme.SegmentRadio}" />
-                    <RadioButton Content="消しゴム" IsChecked="{Binding IsEraserTool}" GroupName="FullScreenTool" Style="{StaticResource Theme.SegmentRadio}" />
-                    <RadioButton Content="コード" IsChecked="{Binding IsChordTool}" GroupName="FullScreenTool" Style="{StaticResource Theme.SegmentRadio}" />
+                    <RadioButton Content="選択" IsChecked="{Binding IsSelectTool}" sc:ShortcutHint.Text="選択ツール" sc:ShortcutHint.Commands="Sequencer.ToolSelect" GroupName="FullScreenTool" Style="{StaticResource Theme.SegmentRadio}" />
+                    <RadioButton Content="鉛筆" IsChecked="{Binding IsPencilTool}" sc:ShortcutHint.Text="鉛筆ツール" sc:ShortcutHint.Commands="Sequencer.ToolPencil" GroupName="FullScreenTool" Style="{StaticResource Theme.SegmentRadio}" />
+                    <RadioButton Content="消しゴム" IsChecked="{Binding IsEraserTool}" sc:ShortcutHint.Text="消しゴムツール" sc:ShortcutHint.Commands="Sequencer.ToolEraser" GroupName="FullScreenTool" Style="{StaticResource Theme.SegmentRadio}" />
+                    <RadioButton Content="コード" IsChecked="{Binding IsChordTool}" sc:ShortcutHint.Text="コードツール" sc:ShortcutHint.Commands="Sequencer.ToolChord" GroupName="FullScreenTool" Style="{StaticResource Theme.SegmentRadio}" />
                     <TextBlock Text="グリッド" Margin="10,0,3,0" />
                     <ComboBox ItemsSource="{Binding Grids}" SelectedItem="{Binding SelectedGrid}" Width="86" VerticalAlignment="Center" />
-                    <Button Content="全画面を終了" Command="{Binding ExitFullScreenCommand}" Margin="12,2,2,2" ToolTip="元の表示に戻る（F11／Esc）" />
+                    <Button Content="全画面を終了" Command="{Binding ExitFullScreenCommand}" Margin="12,2,2,2" sc:ShortcutHint.Text="元の表示に戻る" sc:ShortcutHint.Commands="Sequencer.FullScreen,Sequencer.ClearSelection" />
                 </WrapPanel>
             </Border>
 
@@ -63,7 +63,7 @@
                         <ContextMenu>
                             <MenuItem Header="新規(_N)" Command="{Binding NewCommand}" ToolTip="新しいプロジェクト" />
                             <MenuItem Header="開く(_O)…" Command="{Binding OpenCommand}" ToolTip="プロジェクト（.msproj）を開く" />
-                            <MenuItem Header="保存(_S)" Command="{Binding SaveCommand}" InputGestureText="Ctrl+S" ToolTip="上書き保存" />
+                            <MenuItem Header="保存(_S)" Command="{Binding SaveCommand}" sc:ShortcutHint.Gesture="File.Save" ToolTip="上書き保存" />
                             <MenuItem Header="名前を付けて保存(_A)…" Command="{Binding SaveAsCommand}" />
                             <MenuItem Header="素材をまとめて保存(_K)…" Command="{Binding CollectAndSaveCommand}"
                                       ToolTip="音声トラックのファイルを曲ファイルの隣の「曲名_素材」フォルダへコピーして保存する（フォルダごと渡せば別の PC・Mac でも鳴る）" />
@@ -83,15 +83,15 @@
                 <Button x:Name="EditMenuButton" Content="編集 ▾" Click="OnDropDownClick" ToolTip="切り取り・コピー・複製・貼り付け・すべて選択・削除・クオンタイズ">
                     <Button.ContextMenu>
                         <ContextMenu>
-                            <MenuItem Header="切り取り(_T)" Command="{Binding CutCommand}" InputGestureText="Ctrl+X" />
-                            <MenuItem Header="コピー(_C)" Command="{Binding CopyCommand}" InputGestureText="Ctrl+C" />
-                            <MenuItem Header="複製(_U)" Command="{Binding DuplicateCommand}" InputGestureText="Ctrl+D" ToolTip="選んだ音をすぐ後ろへ複製" />
-                            <MenuItem Header="貼り付け(_P)" Command="{Binding PasteCommand}" InputGestureText="Ctrl+V" ToolTip="再生位置へ貼り付け" />
+                            <MenuItem Header="切り取り(_T)" Command="{Binding CutCommand}" sc:ShortcutHint.Gesture="Sequencer.Cut" />
+                            <MenuItem Header="コピー(_C)" Command="{Binding CopyCommand}" sc:ShortcutHint.Gesture="Sequencer.Copy" />
+                            <MenuItem Header="複製(_U)" Command="{Binding DuplicateCommand}" sc:ShortcutHint.Gesture="Sequencer.Duplicate" ToolTip="選んだ音をすぐ後ろへ複製" />
+                            <MenuItem Header="貼り付け(_P)" Command="{Binding PasteCommand}" sc:ShortcutHint.Gesture="Sequencer.Paste" ToolTip="再生位置へ貼り付け" />
                             <Separator />
-                            <MenuItem Header="すべて選択(_A)" Command="{Binding SelectAllCommand}" InputGestureText="Ctrl+A" />
-                            <MenuItem Header="削除(_D)" Command="{Binding DeleteCommand}" InputGestureText="Delete" />
+                            <MenuItem Header="すべて選択(_A)" Command="{Binding SelectAllCommand}" sc:ShortcutHint.Gesture="Sequencer.SelectAll" />
+                            <MenuItem Header="削除(_D)" Command="{Binding DeleteCommand}" sc:ShortcutHint.Gesture="Sequencer.Delete" />
                             <Separator />
-                            <MenuItem Header="クオンタイズ(_Q)" Command="{Binding QuantizeCommand}" InputGestureText="Q"
+                            <MenuItem Header="クオンタイズ(_Q)" Command="{Binding QuantizeCommand}" sc:ShortcutHint.Gesture="Sequencer.Quantize"
                                       ToolTip="選択中（なければすべて）のノートをグリッドに合わせる" />
                             <Separator />
                             <!-- 小節の操作（Issue #163）：ループ範囲を小節にそろえた区間に、全トラック・コード・テンポ・拍子・マーカーをまとめてかける -->
@@ -112,8 +112,8 @@
                 <Button Content="↶" AutomationProperties.Name="{Binding UndoText}" Command="{Binding UndoCommand}" ToolTip="{Binding UndoText}" />
                 <Button Content="↷" AutomationProperties.Name="{Binding RedoText}" Command="{Binding RedoCommand}" ToolTip="{Binding RedoText}" />
                 <Separator Style="{StaticResource Theme.VerticalSeparator}" />
-                <Button Style="{StaticResource Theme.TransportButton}" Content="⏮" AutomationProperties.Name="先頭へ" Command="{Binding RewindCommand}" ToolTip="先頭へ（Home）" />
-                <Button Style="{StaticResource Theme.TransportButton}" Content="▶ / ⏸" AutomationProperties.Name="再生・停止" Command="{Binding PlayCommand}" ToolTip="再生・停止（Space）" />
+                <Button Style="{StaticResource Theme.TransportButton}" Content="⏮" AutomationProperties.Name="先頭へ" Command="{Binding RewindCommand}" sc:ShortcutHint.Text="先頭へ" sc:ShortcutHint.Commands="Sequencer.Rewind" />
+                <Button Style="{StaticResource Theme.TransportButton}" Content="▶ / ⏸" AutomationProperties.Name="再生・停止" Command="{Binding PlayCommand}" sc:ShortcutHint.Text="再生・停止" sc:ShortcutHint.Commands="Sequencer.PlayStop" />
                 <Button Style="{StaticResource Theme.TransportButton}" Content="⏹" AutomationProperties.Name="停止" Command="{Binding StopCommand}" ToolTip="停止" />
                 <ToggleButton Style="{StaticResource Theme.RecordToggle}" Content="⏺ 録音" IsChecked="{Binding IsRecording, Mode=OneWay}"
                               Command="{Binding RecordCommand}" ToolTip="選択中のトラックへ録音（MIDI キーボード／PC キーボード）。録音待ち（⏺）の音声トラックがあれば、曲を再生しながら入力の音を録る（入力の設定は右の入力補助パネル）" />
@@ -160,14 +160,14 @@
                           SelectedValue="{Binding GhostTrackMode}" Width="90" VerticalAlignment="Center" Margin="0,0,6,0"
                           ToolTip="ピアノロールに、選んでいないトラックのノートを薄く重ねる範囲（ドラム以外：ドラムはチャンネルラックで見る）" />
                 <Button Content="⛶ 全画面" Command="{Binding ToggleFullScreenCommand}" Margin="0,2,6,2"
-                        ToolTip="打ち込み欄（ピアノロール・楽譜・ステップ入力）を画面いっぱいに表示する（F11。Esc でも戻る）" />
+                        sc:ShortcutHint.Text="打ち込み欄（ピアノロール・楽譜・ステップ入力）を画面いっぱいに表示する・元に戻す" sc:ShortcutHint.Commands="Sequencer.FullScreen" />
                 <Separator Style="{StaticResource Theme.VerticalSeparator}" />
-                <RadioButton Content="選択" IsChecked="{Binding IsSelectTool}" GroupName="Tool" Style="{StaticResource Theme.SegmentRadio}" />
+                <RadioButton Content="選択" IsChecked="{Binding IsSelectTool}" sc:ShortcutHint.Text="選択ツール" sc:ShortcutHint.Commands="Sequencer.ToolSelect" GroupName="Tool" Style="{StaticResource Theme.SegmentRadio}" />
                 <RadioButton Content="鉛筆" IsChecked="{Binding IsPencilTool}" GroupName="Tool" Style="{StaticResource Theme.SegmentRadio}"
-                             ToolTip="クリックで音を置く。PCキーボードでも弾ける：A～L＝白鍵、W/E/T/Y/U/O/P＝黒鍵、Z/X＝オクターブ" />
-                <RadioButton Content="消しゴム" IsChecked="{Binding IsEraserTool}" GroupName="Tool" Style="{StaticResource Theme.SegmentRadio}" />
+                             sc:ShortcutHint.Text="鉛筆ツール：クリックで音を置く。PCキーボードでも弾ける：A～L＝白鍵、W/E/T/Y/U/O/P＝黒鍵、Z/X＝オクターブ" sc:ShortcutHint.Commands="Sequencer.ToolPencil" />
+                <RadioButton Content="消しゴム" IsChecked="{Binding IsEraserTool}" sc:ShortcutHint.Text="消しゴムツール" sc:ShortcutHint.Commands="Sequencer.ToolEraser" GroupName="Tool" Style="{StaticResource Theme.SegmentRadio}" />
                 <RadioButton Content="コード" IsChecked="{Binding IsChordTool}" GroupName="Tool" Style="{StaticResource Theme.SegmentRadio}"
-                             ToolTip="空いた場所をクリックすると、入力補助パネルの「コード」の和音をまとめて置く" />
+                             sc:ShortcutHint.Text="コードツール：空いた場所をクリックすると、入力補助パネルの「コード」の和音をまとめて置く" sc:ShortcutHint.Commands="Sequencer.ToolChord" />
                 <ComboBox ItemsSource="{Binding Grids}" SelectedItem="{Binding SelectedGrid}" ToolTip="グリッド（音を置く・動かす細かさ）" Margin="6,0,0,0" Width="86" VerticalAlignment="Center" />
             </WrapPanel>
             </StackPanel>

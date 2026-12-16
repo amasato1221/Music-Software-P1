@@ -50,6 +50,9 @@ internal sealed class AppHostOptions
     /// <summary>更新履歴（CHANGELOG.md の中身。読めなければ null）</summary>
     public string? Changelog { get; init; }
 
+    /// <summary>起動したときにステータスバーへ出すお知らせ（設定を初期値に戻した、など。なければ null）</summary>
+    public StatusNotice? StartupMessage { get; init; }
+
     /// <summary>使い方の手引き（docs/使い方/*.md の中身、名前の順）</summary>
     public IReadOnlyList<string> UserGuide { get; init; } = Array.Empty<string>();
 
@@ -108,6 +111,10 @@ internal sealed class AppHost : IDisposable
         PlatformServices platform = options.Platform;
         AppSettings appSettings = settings.Load<AppSettings>(ModeIds.App);
         var bridge = new ShellBridge();
+        if (options.StartupMessage is StatusNotice startupMessage)
+        {
+            bridge.Report(startupMessage);
+        }
 
         // 音声・MIDI デバイス。開けなくてもアプリは起動する
         IAudioOutputDevice audioOutput = platform.AudioOutput;
@@ -200,6 +207,7 @@ internal sealed class AppHost : IDisposable
             Feedback = options.Feedback,
             ReadLog = options.ReadLog,
             Dialogs = options.Dialogs,
+            DesktopShell = platform.DesktopShell,
         };
         var fileOpener = new FileOpenRouter(factories.Select(f => f.Module).OfType<IFileOpenTarget>(), bridge, bridge);
         return new AppHost(shell, factories, services, modeMidiInput, fileOpener)

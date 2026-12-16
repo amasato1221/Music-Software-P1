@@ -33,6 +33,8 @@
   <ItemGroup>
     <!-- 生楽器の音源（GeneralUser GS、GM 音色）。アプリと同じフォルダの SoundFonts に置く（出どころは Assets/SoundFonts/CREDITS.md） -->
     <Content Include="Assets\SoundFonts\**\*" Link="SoundFonts\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- 素材ブラウザの内蔵ループ（自作の合成、CC0。tools/loops/make_loops.py で作る、Issue #176）。アプリと同じフォルダの Loops に置く -->
+    <Content Include="Assets\Loops\**\*" Link="Loops\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Velopack" />

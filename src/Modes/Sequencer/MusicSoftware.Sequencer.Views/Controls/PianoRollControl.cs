@@ -6,6 +6,7 @@ using System.Windows.Media;
 using MusicSoftware.Audio.Music;
 using MusicSoftware.Core.Accessibility;
 using MusicSoftware.Core.Theme;
+using MusicSoftware.Sequencer.Arrangement;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.ViewModels;
 using MusicSoftware.Shared.Wpf.Automation;
@@ -170,6 +171,23 @@ public sealed class PianoRollControl : FrameworkElement
         Point p = e.GetPosition(this);
         bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         PianoRollViewModel roll = vm.PianoRoll;
+        // ルーラーの右クリック・ダブルクリックでテンポ・拍子の変化点を編集する（Issue #164）
+        if (p.Y < RulerHeight && p.X >= KeyWidth && (e.ChangedButton == MouseButton.Right || e.ClickCount >= 2))
+        {
+            long at = (long)roll.XToTick(p.X - KeyWidth);
+            if (e.ChangedButton == MouseButton.Right)
+            {
+                OpenMenu(vm.RulerMenu(at));
+            }
+            else
+            {
+                vm.EditTimeChangesAt(at);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         if (p.Y < RulerHeight && p.X >= KeyWidth && e.ChangedButton == MouseButton.Left)
         {
             _dragArea = DragArea.Ruler;
@@ -307,12 +325,18 @@ public sealed class PianoRollControl : FrameworkElement
         }
 
         long tick = vm.PianoRoll.PrepareContextMenu(p.X - KeyWidth, p.Y - RulerHeight);
+        OpenMenu(PianoRollMenu.Build(vm, tick));
+    }
+
+    /// <summary>メニューをマウスの位置に開く。</summary>
+    private void OpenMenu(IEnumerable<PianoRollMenuItem> entries)
+    {
         var menu = new System.Windows.Controls.ContextMenu
         {
             PlacementTarget = this,
             Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint,
         };
-        foreach (object item in ToMenuItems(PianoRollMenu.Build(vm, tick)))
+        foreach (object item in ToMenuItems(entries))
         {
             menu.Items.Add(item);
         }
@@ -535,39 +559,34 @@ public sealed class PianoRollControl : FrameworkElement
 
     private void DrawVerticalLines(DrawingContext dc, PianoRollViewModel roll, SequencerProject project, double w, double h)
     {
+        // 線の間隔が狭すぎる場合は描かない。拍子の変化点（Issue #164）でもずれないよう、小節ごとの拍子で線を引く
         long grid = Math.Max(1, roll.GridTicks);
-        long beat = project.TicksPerBeat;
-        long bar = project.TicksPerBar;
-
-        // 線の間隔が狭すぎる場合は描かない
-        long step = grid * roll.PixelsPerTick >= 5 ? grid : (beat * roll.PixelsPerTick >= 5 ? beat : bar);
-        long first = (long)Math.Floor(roll.ScrollTick / step) * step;
-        long last = (long)roll.XToTick(w);
-        for (long t = first; t <= last; t += step)
+        foreach ((long t, GridLineKind kind) in project.BuildTimeline().GridLines((long)roll.ScrollTick, (long)roll.XToTick(w), grid, roll.PixelsPerTick))
         {
             double x = Math.Round(roll.TickToX(t)) + 0.5;
-            Pen pen = t % bar == 0 ? BarPen : (t % beat == 0 ? BeatPen : GridPen);
+            Pen pen = kind switch { GridLineKind.Bar => BarPen, GridLineKind.Beat => BeatPen, _ => GridPen };
             dc.DrawLine(pen, new Point(x, 0), new Point(x, h));
         }
     }
 
     private void DrawRuler(DrawingContext dc, PianoRollViewModel roll, SequencerProject project, double w)
     {
-        long bar = project.TicksPerBar;
-        long first = (long)Math.Floor(roll.ScrollTick / bar) * bar;
+        BarTimeline timeline = project.BuildTimeline();
         long last = (long)roll.XToTick(w);
         double minLabelGap = 30;
-        long labelEvery = Math.Max(1, (long)Math.Ceiling(minLabelGap / (bar * roll.PixelsPerTick)));
-        for (long t = first; t <= last; t += bar)
+        long labelEvery = Math.Max(1, (long)Math.Ceiling(minLabelGap / (timeline.TicksPerBar * roll.PixelsPerTick)));
+        foreach ((long index, long t) in timeline.BarsBetween((long)roll.ScrollTick, last))
         {
             double x = Math.Round(roll.TickToX(t)) + 0.5;
             dc.DrawLine(BarPen, new Point(x, RulerHeight / 2), new Point(x, RulerHeight));
-            long barNumber = (t / bar) + 1;
-            if ((barNumber - 1) % labelEvery == 0)
+            if (index % labelEvery == 0)
             {
-                dc.DrawText(Text(barNumber.ToString(CultureInfo.InvariantCulture), 11), new Point(x + 3, 2));
+                dc.DrawText(Text((index + 1).ToString(CultureInfo.InvariantCulture), 11), new Point(x + 3, 2));
             }
         }
+
+        // テンポ・拍子の変化の印（Issue #164）
+        TimeMarkPainter.Draw(dc, project, roll.TickToX, (long)roll.ScrollTick, last, RulerHeight, VisualTreeHelper.GetDpi(this).PixelsPerDip);
     }
 
     private void DrawLoop(DrawingContext dc, PianoRollViewModel roll, SequencerProject project, double h, bool inRuler)

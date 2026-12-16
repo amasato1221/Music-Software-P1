@@ -83,20 +83,23 @@ public sealed class StepSequencerViewModel : ObservableObject
     /// <summary>1ステップのティック数（16分音符）</summary>
     public long StepTicks => Math.Max(1, _document.Project.TicksPerQuarter / 4);
 
-    /// <summary>1小節のステップ数（拍子に合わせる。4/4 なら 16、3/4 なら 12）</summary>
-    public int StepsPerBar => (int)Math.Max(1, _document.Project.TicksPerBar / StepTicks);
+    /// <summary>1小節のステップ数（表示の最初の小節の拍子に合わせる。4/4 なら 16、3/4 なら 12）</summary>
+    public int StepsPerBar => (int)Math.Max(1, Timeline.BarLength(PageStartBar) / StepTicks);
 
-    /// <summary>1拍のステップ数（色分けに使う）</summary>
-    public int StepsPerBeat => (int)Math.Max(1, _document.Project.TicksPerBeat / StepTicks);
+    /// <summary>1拍のステップ数（色分けに使う。表示の最初の小節の拍子）</summary>
+    public int StepsPerBeat => (int)Math.Max(1, Timeline.BeatTicksAt(RangeStartTick) / StepTicks);
 
-    /// <summary>表示するステップ数</summary>
-    public int StepCount => StepsPerBar * BarsShown;
+    /// <summary>表示するステップ数（途中で拍子が変わる場合は表示範囲の長さから数える）</summary>
+    public int StepCount => (int)Math.Max(1, (RangeEndTick - RangeStartTick) / StepTicks);
 
     /// <summary>表示範囲の始まり（ティック）</summary>
-    public long RangeStartTick => PageStartBar * _document.Project.TicksPerBar;
+    public long RangeStartTick => Timeline.BarStart(PageStartBar);
 
     /// <summary>表示範囲の終わり（ティック）</summary>
-    public long RangeEndTick => RangeStartTick + (BarsShown * _document.Project.TicksPerBar);
+    public long RangeEndTick => Timeline.BarStart(PageStartBar + BarsShown);
+
+    /// <summary>拍子の変化点を含めた小節の換算</summary>
+    private Arrangement.BarTimeline Timeline => _document.Project.BuildTimeline();
 
     /// <summary>行</summary>
     public ObservableCollection<StepRowViewModel> Rows { get; } = new();

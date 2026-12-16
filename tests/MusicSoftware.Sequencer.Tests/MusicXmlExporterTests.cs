@@ -336,4 +336,38 @@ public class MusicXmlExporterTests
         Assert.All(Notes(measures[6]), n => Assert.Equal("yes", n.Element("rest")!.Attribute("measure")!.Value));
         Assert.Equal(2, Notes(measures[6]).Count);   // 五線と TAB の小節休符
     }
+
+    [Fact]
+    public void U_TC_57_MusicXMLは拍子の変化点で小節の長さと拍子を変え_途中のテンポも書く()
+    {
+        // Issue #164：2 小節目から 3/4、3 小節目から 4/4 に戻す。テンポは 2 小節目の頭で 90、その 1 拍後で 100
+        SequencerProject project = Project(new NoteEvent(0, 480, 60, 100), new NoteEvent(1920, 1440, 62, 100), new NoteEvent(5280, 480, 64, 100));
+        project.Tracks.Add(new SequencerTrack { Name = "2つ目", Notes = { new NoteEvent(0, 480, 48, 100) } });
+        project.MeterChanges.Add(new MeterChange(1, 3, 4));
+        project.MeterChanges.Add(new MeterChange(2, 4, 4));
+        project.TempoChanges.Add(new TempoChange(1920, 90));
+        project.TempoChanges.Add(new TempoChange(2400, 100));
+        project.TempoChanges.Add(new TempoChange(0, 60)); // 位置 0 の点（読み込み時の補正前）は最初のテンポと重ねて書かない
+        XDocument doc = Export(project);
+
+        List<XElement> first = Measures(doc);
+        Assert.Equal(4, first.Count); // 最後の音の終わり 5760 を小節に切り上げて 4 小節
+        static string? Time(XElement m) => m.Element("attributes")?.Element("time") is { } t ? $"{t.Element("beats")!.Value}/{t.Element("beat-type")!.Value}" : null;
+        Assert.Equal(new[] { "4/4", "3/4", "4/4", null }, first.Select(Time));
+        Assert.Null(first[1].Element("attributes")!.Element("divisions")); // 途中は拍子だけ
+
+        // 3/4 の小節の長さは 1440（付点 2 分音符 1 つ）
+        Assert.Equal(1440, Notes(first[1]).Sum(n => int.Parse(n.Element("duration")!.Value)));
+
+        static List<(string Tempo, string? Offset)> Tempos(XElement m) =>
+            m.Elements("direction").Select(d => (d.Element("sound")!.Attribute("tempo")!.Value, d.Element("offset")?.Value)).ToList();
+        Assert.Equal(new[] { ("120", (string?)null) }, Tempos(first[0]));
+        Assert.Equal(new[] { ("90", (string?)null), ("100", (string?)"480") }, Tempos(first[1]));
+        Assert.Empty(Tempos(first[2]));
+
+        // テンポは最初のパートだけ。拍子はすべてのパートに書く
+        List<XElement> second = Measures(doc, 1);
+        Assert.Equal(new[] { "4/4", "3/4", "4/4", null }, second.Select(Time));
+        Assert.All(second, m => Assert.Empty(m.Elements("direction")));
+    }
 }

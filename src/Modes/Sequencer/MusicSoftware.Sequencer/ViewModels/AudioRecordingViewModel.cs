@@ -264,7 +264,8 @@ public sealed class AudioRecordingViewModel : ObservableObject, IDisposable
         }
 
         WaveFormat actual = _context.AudioInput.CurrentFormat ?? requested;
-        double ticksPerFrame = _clock.SecondsToTicks(1.0 / actual.SampleRate);
+        // テンポの変化点がある曲では、録り始める位置のテンポで数える
+        double ticksPerFrame = _clock.TempoMap.TicksPerSecondAt(Math.Max(0, startTick)) / actual.SampleRate;
         string path = AudioRecordingPaths.Plan(_document.FilePath, _defaultFolder, _now(), File.Exists);
         try
         {

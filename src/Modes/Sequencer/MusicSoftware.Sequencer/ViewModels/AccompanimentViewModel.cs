@@ -122,14 +122,16 @@ public sealed class AccompanimentViewModel : ObservableObject
     public bool ProgressionToChordTrack()
     {
         SequencerProject project = _doc.Project;
-        ProgressionParseResult result = ChordProgression.Parse(_progressionText(), project.TicksPerBar);
+        // 拍子が途中で変わる曲では、入れ始める小節の長さで 1 小節を数える
+        Arrangement.BarTimeline timeline = project.BuildTimeline();
+        long start = timeline.FloorToBar(Math.Max(0, _position()));
+        ProgressionParseResult result = ChordProgression.Parse(_progressionText(), timeline.BarLength(timeline.BarIndexAt(start)));
         if (!result.IsValid)
         {
             _report(result.Errors.Count > 0 ? "読めないコード：" + string.Join("、", result.Errors) : "コードが入っていません。");
             return false;
         }
 
-        long start = Quantizer.Floor(_position(), (int)project.TicksPerBar);
         IReadOnlyList<ChordRegion> added = ChordTrack.FromProgression(result, start);
         _doc.History.Execute(new SetChordTrackCommand(project, ChordTrack.Overwrite(project.ChordTrack, added), "コードトラックへ入力"));
         _report($"コードトラックに {added.Count} 個のコードを入れました。");

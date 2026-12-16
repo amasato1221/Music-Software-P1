@@ -574,7 +574,7 @@ public sealed class PianoRollViewModel : ObservableObject
 
         List<NoteEvent> notes = _doc.SelectedNoteTrack?.Notes ?? new List<NoteEvent>();
         long bar = _doc.Project.TicksPerBar;
-        long start = notes.Count > 0 ? Quantizer.Floor(notes.Min(n => n.StartTick), (int)bar) : 0;
+        long start = notes.Count > 0 ? _doc.Project.BuildTimeline().FloorToBar(notes.Min(n => n.StartTick)) : 0;
         long end = notes.Count > 0 ? notes.Max(n => n.EndTick) : bar * 4;
         int low = notes.Count > 0 ? notes.Min(n => n.Note) : 48;
         int high = notes.Count > 0 ? notes.Max(n => n.Note) : 72;

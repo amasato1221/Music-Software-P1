@@ -4,6 +4,7 @@ using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Assets;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
@@ -53,6 +54,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private double _rightPeakLevel;
     private string _inputCheckText = "";
     private bool _clippedWhileRecording;
+    private RecordingSpaceMonitor? _spaceMonitor;
     private RecordingState _state = RecordingState.Stopped;
     private string _elapsedText = "00:00:00";
     private bool _isMonitorOn;
@@ -977,6 +979,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
                 if (_state != RecordingState.Stopped)
                 {
                     ElapsedText = FormatElapsed(elapsed);
+                    CheckSpace(elapsed);
                 }
             });
         }
@@ -1051,11 +1054,21 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // 長さは分からないので 10 分ぶんを目安に、足りないおそれがあれば始める前に尋ねる（Issue #183）
+        RecordingFormat format = CurrentFormat;
+        if (!FreeSpaceCheck.ConfirmEnough(_context.FreeSpace, _context.Dialogs, "録音", "録音（10 分）",
+                _library.Folder, format.BytesPerSecond * (long)FreeSpaceCheck.UnknownLengthSeconds))
+        {
+            StopInputIfIdle();
+            return;
+        }
+
         try
         {
             string path = _library.CreateNewFilePath(_platform.Clock());
             int inputChannels = _context.AudioInput.CurrentFormat?.Channels ?? _selectedChannels;
-            _session.Start(path, CurrentFormat, inputChannels);
+            _session.Start(path, format, inputChannels);
+            _spaceMonitor = new RecordingSpaceMonitor(_context.FreeSpace, path, format.BytesPerSecond);
             _clippedWhileRecording = false;
             ElapsedText = FormatElapsed(TimeSpan.Zero);
             State = RecordingState.Recording;
@@ -1086,6 +1099,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         }
 
         string? path = await _session.StopAsync();
+        _spaceMonitor = null;
         State = RecordingState.Stopped;
         ElapsedText = FormatElapsed(_session.Elapsed);
         bool clipped = _clippedWhileRecording && path is not null;
@@ -1114,6 +1128,31 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         }
 
         StopInputIfIdle();
+    }
+
+    /// <summary>録音中の空き容量を確かめる（UI スレッド）。少なくなったら知らせ、ほとんど無くなったら止めて保存する。</summary>
+    private void CheckSpace(TimeSpan elapsed)
+    {
+        if (_spaceMonitor is not { } monitor)
+        {
+            return;
+        }
+
+        switch (monitor.Check(elapsed))
+        {
+            case RecordingSpaceSignal.Low:
+                _context.Status.ReportWarning(monitor.LowMessage("録音"));
+                break;
+            case RecordingSpaceSignal.Critical:
+                RunSafe(StopForLowSpaceAsync);
+                break;
+        }
+    }
+
+    private async Task StopForLowSpaceAsync()
+    {
+        await StopRecordingAsync();
+        _context.Dialogs.ShowError("録音", RecordingSpaceMonitor.CriticalMessage("録音"));
     }
 
     private void OnWriteFailed(object? sender, Exception e) =>

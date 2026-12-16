@@ -69,6 +69,8 @@ public static class WhatsNewTour
             "「ファイル ▾」の「MusicXML 書き出し」で、ドラム以外のトラックを MuseScore などの楽譜ソフトで開ける形にできます（コード名・TAB の弦とフレットつき）。「MusicXML 読み込み」では、もらった譜面を新しいトラックとして追加します。Windows 版でも楽譜欄の「PDF に書き出す」で PDF にできます。")),
         new WhatsNewTourItem("0.15.0.dataStorage", "0.15.0", new TourStep(null, TourTargets.ToolsMenu, "設定：データと容量",
             "「ツール → 設定 → データと容量…」で、録音・パート分離・AI モデルなどの置き場所と使っている容量を確かめられます。AI モデルとログは消せます。設定を初期値に戻す、設定・キー割り当て・音色・キットを 1 つのファイルに書き出して別の PC で読み込む、もできます。")),
+        new WhatsNewTourItem("0.15.0.freeSpace", "0.15.0", new TourStep(ModeIds.Recorder, TourTargets.RecorderRecord, "録音：空き容量の確認",
+            "録音・書き出し・パート分離・YouTube 取り込みを始める前に、保存先の空き容量が足りないおそれがあればお知らせします。録音中に空きが少なくなるとステータスバーでお知らせし、ほとんど無くなったら録音を止めてそこまでを保存します。")),
     };
 
     /// <summary>

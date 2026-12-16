@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Recorder.Comping;
@@ -103,6 +104,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
     private int _recordingRate;
     private bool _isLoopRecording;
     private bool _isStopping;
+    private RecordingSpaceMonitor? _spaceMonitor;
     private string _statusText = IdleStatus;
     private TakeFolderEntry? _selectedFolder;
     private string? _currentFolder;
@@ -429,6 +431,11 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            if (CheckSpace(TimeSpan.FromSeconds(_recorder.InputFrames / (double)_recordingRate)))
+            {
+                return;
+            }
+
             LoopPosition p = LoopPosition.From(
                 _recorder.InputFrames,
                 settings.CountInFrames(_recordingRate),
@@ -443,6 +450,33 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         if (_preview is not null)
         {
             PlayheadRatio = _preview.LoopRatio;
+        }
+    }
+
+    /// <summary>
+    /// ループ録音中の空き容量を確かめる。少なくなったら知らせ、ほとんど無くなったら止めて保存する（止めたら true）。
+    /// </summary>
+    private bool CheckSpace(TimeSpan elapsed)
+    {
+        if (_spaceMonitor is not { } monitor)
+        {
+            return false;
+        }
+
+        switch (monitor.Check(elapsed))
+        {
+            case RecordingSpaceSignal.Low:
+                _context.Status.ReportWarning(monitor.LowMessage("ループ録音"));
+                return false;
+            case RecordingSpaceSignal.Critical:
+                RunSafe(async () =>
+                {
+                    await StopLoopRecordingAsync();
+                    _context.Dialogs.ShowError("テイク録音", RecordingSpaceMonitor.CriticalMessage("ループ録音"));
+                });
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -484,6 +518,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
             StopLoopSound();
             // ループ録音中なので、録音の結果は必ずある
             TakeRecordingResult result = (await _recorder.StopAsync())!;
+            _spaceMonitor = null;
             LoopSettings settings = _recordingSettings!;
             int rate = _recordingRate;
             _recordingSettings = null;
@@ -655,6 +690,17 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         RecordingFormat format = _host.Format;
         int rate = _context.AudioInput.CurrentFormat?.SampleRate ?? format.SampleRate;
         int inputChannels = _context.AudioInput.CurrentFormat?.Channels ?? format.Channels;
+        RecordingFormat fileFormat = format with { SampleRate = rate };
+
+        // テイクの上限まで録ったときの量を目安に、足りないおそれがあれば始める前に尋ねる（Issue #183）
+        double seconds = (settings.CountInFrames(rate) + (settings.LoopFrames(rate) * TakeRecorder.MaxTakes)) / (double)rate;
+        if (!FreeSpaceCheck.ConfirmEnough(_context.FreeSpace, _context.Dialogs, "テイク録音", $"ループ録音（テイク {TakeRecorder.MaxTakes} 本）",
+                TakeFolderStore.RootOf(_host.RecordingFolder), FreeSpaceCheck.PcmBytes(seconds, rate, fileFormat.Channels, Math.Max(1, fileFormat.BitDepth / 8))))
+        {
+            _host.StopInputIfIdle();
+            return;
+        }
+
         LoopingBufferProvider? backing = null;
         if (settings.BackingFile is string backingPath)
         {
@@ -669,7 +715,8 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         try
         {
             folder = _store.CreateNew(TakeFolderStore.RootOf(_host.RecordingFolder), _platform.Clock());
-            _recorder.Start(folder, settings, format with { SampleRate = rate }, inputChannels, AutoLatencyMs);
+            _recorder.Start(folder, settings, fileFormat, inputChannels, AutoLatencyMs);
+            _spaceMonitor = new RecordingSpaceMonitor(_context.FreeSpace, folder, fileFormat.BytesPerSecond);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

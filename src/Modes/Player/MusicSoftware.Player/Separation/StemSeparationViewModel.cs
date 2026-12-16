@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Separation;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Player.Models;
 
@@ -418,6 +420,30 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// 分離する前に空き容量を確かめる（Issue #183）。パートの数＋1（ボーカルをまとめるときなどの分）の
+    /// float・ステレオの WAV を見積もる。曲の長さが分からなければ確かめない。足りないおそれがあれば尋ね、「いいえ」なら false。
+    /// </summary>
+    internal bool ConfirmSeparationSpace(string source, StemLayout layout)
+    {
+        double seconds;
+        try
+        {
+            using IAudioDecoder decoder = _deps.OpenDecoder(source);
+            seconds = decoder.TotalTime.TotalSeconds;
+        }
+        catch (Exception ex)
+        {
+            // 長さは見積もりに使うだけなので、どんな理由で開けなくても確かめずに進む（開けない曲は分離のところで知らせる）
+            _context.Logger.Warn("空き容量の見積もりのために曲を開けませんでした", ex);
+            return true;
+        }
+
+        int files = StemLayouts.Spec(layout).StemCount + 1;
+        long required = FreeSpaceCheck.PcmBytes(seconds * files, StemModelInfo.SampleRate, 2, 4);
+        return FreeSpaceCheck.ConfirmEnough(_context.FreeSpace, _context.Dialogs, DialogTitle, "パート分離", _saveFolder, required);
+    }
+
+    /// <summary>
     /// 分離する。モデルが無ければ先に取得する（確認あり）。終わったらパートを読み込む。
     /// </summary>
     public async Task SeparateAsync()
@@ -440,6 +466,11 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         string source = _sourcePath!;
         StemVocalMode vocalMode = _vocalMode;
         StemLayout layout = _layout;
+        if (!ConfirmSeparationSpace(source, layout))
+        {
+            return;
+        }
+
         OnnxComputeOptions compute = ComputeOptions;
         string folder = _service.MakeOutputFolder(_saveFolder, source);
         UnloadStems();

@@ -3,6 +3,7 @@ using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Platform;
 using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Core.Assets;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Platform;
@@ -72,4 +73,7 @@ public sealed class ModeContext
 
     /// <summary>ファイルを見せる・ごみ箱へ移す（OS ごとの実装。既定は使えない）</summary>
     public IDesktopShell DesktopShell { get; init; } = UnsupportedDesktopShell.Instance;
+
+    /// <summary>保存先の空き容量の調べ方（録音・書き出しなどの前の確認に使う。既定は本物のドライブ）</summary>
+    public IFreeSpaceProbe FreeSpace { get; init; } = DriveFreeSpaceProbe.Instance;
 }

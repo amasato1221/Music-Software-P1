@@ -58,7 +58,7 @@
             <!-- 1段目：ファイル・編集と、再生・録音 -->
             <WrapPanel x:Name="TransportBar" Margin="0,2,0,0">
                 <Button x:Name="FileMenuButton" Content="ファイル ▾" sc:CoachMark.Id="sequencer.export" Click="OnDropDownClick"
-                        ToolTip="新規・開く・保存・MIDI の読み込み／書き出し・音声の書き出し">
+                        ToolTip="新規・開く・保存・MIDI と MusicXML の読み込み／書き出し・音声の書き出し">
                     <Button.ContextMenu>
                         <ContextMenu>
                             <MenuItem Header="新規(_N)" Command="{Binding NewCommand}" ToolTip="新しいプロジェクト" />
@@ -71,6 +71,10 @@
                             <Separator />
                             <MenuItem Header="MIDI 読み込み(_I)…" Command="{Binding ImportMidiCommand}" ToolTip="標準 MIDI ファイル（.mid）を読み込む" />
                             <MenuItem Header="MIDI 書き出し(_M)…" Command="{Binding ExportMidiCommand}" ToolTip="標準 MIDI ファイル（Type 1）に書き出す" />
+                            <MenuItem Header="MusicXML 読み込み(_X)…" Command="{Binding ImportMusicXmlCommand}"
+                                      ToolTip="楽譜ソフト（MuseScore など）の MusicXML（.musicxml／.mxl）の最初のパートを、新しいトラックとして追加する" />
+                            <MenuItem Header="MusicXML 書き出し(_L)…" Command="{Binding ExportMusicXmlCommand}"
+                                      ToolTip="ドラム以外の MIDI トラックを楽譜として MusicXML に書き出す（コード名・音部記号つき。TAB譜を表示中ならそのトラックに TAB も付ける）" />
                             <MenuItem Header="音声に書き出し(_E)…" Command="{Binding ExportAudioCommand}"
                                       ToolTip="WAV／AIFF／MP3 に書き出す（48kHz・ステレオ）。トラックごとのステム、マスタリング補助も選べる" />
                         </ContextMenu>
@@ -128,7 +132,7 @@
                           ToolTip="ピアノロールの欄を、楽譜（五線譜）・TAB譜で表示する" />
                 <RadioButton Content="チャンネルラック" sc:CoachMark.Id="sequencer.channelRack" IsChecked="{Binding IsStepView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}"
                              ToolTip="チャンネルラックを大きく表示する。ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
-                <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}"
+                <RadioButton Content="ミキサー" sc:CoachMark.Id="sequencer.mixer" IsChecked="{Binding IsMixerView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}" Margin="0,2,6,2"
                              ToolTip="全トラックの音量・パン・エフェクト・送り・グループをまとめて調整する" />
                 <RadioButton Content="アレンジ" sc:CoachMark.Id="sequencer.arrange" IsChecked="{Binding IsArrangeView}" GroupName="View" Style="{StaticResource Theme.SegmentRadio}" Margin="0,2,6,2"
                              ToolTip="全トラックを1行ずつ時間軸に並べて、曲全体を見渡す（帯をダブルクリックでそのトラックのピアノロールを開く）" />
@@ -479,7 +483,9 @@
                             <ComboBox ItemsSource="{Binding Score.InputDurations}" SelectedItem="{Binding Score.InputDuration}" Width="82" VerticalAlignment="Center"
                                       ToolTip="鉛筆ツールで五線を押したときに置く音符の長さ" />
                             <Button Content="選択中の音に適用" Command="{Binding ApplyLengthCommand}" ToolTip="選択中の音符の長さを、入力する長さにする" />
-                            <Button Content="印刷" Click="OnPrintScore" ToolTip="印刷する（「Microsoft Print to PDF」を選ぶと PDF に保存できる）" Margin="10,2,2,2" />
+                            <Button Content="印刷" Click="OnPrintScore" ToolTip="印刷する（プリンターと用紙を選ぶ）" Margin="10,2,2,2" />
+                            <Button x:Name="PdfButton" Content="PDF に書き出す…" Click="OnExportScorePdf"
+                                    ToolTip="A4 の PDF に書き出す（印刷の画面を通さない）" />
                         </WrapPanel>
                         <WrapPanel DockPanel.Dock="Top" Margin="2,0,2,2">
                             <TextBlock Text="チューニング" />

@@ -187,6 +187,16 @@ public class WhatsNewTourTests
     }
 
     [Fact]
+    public void 定義_0_15_0に内蔵ループとシンセの音色を案内する()
+    {
+        // Issue #176 の分だけを確かめる（ほかの Issue の PR も 0.15.0 に項目を足す）
+        WhatsNewTourItem loops = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.builtInLoops");
+        Assert.Equal(("0.15.0", "browser", TourTargets.BrowserSearch), (loops.Version, loops.Step.ModeId, loops.Step.TargetId));
+        WhatsNewTourItem presets = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.synthPresets");
+        Assert.Equal(("0.15.0", ModeIds.Synth, TourTargets.SynthPreset), (presets.Version, presets.Step.ModeId, presets.Step.TargetId));
+    }
+
+    [Fact]
     public void 定義_0_15_0にライセンス一覧をヘルプで案内する()
     {
         // ほかの Issue の PR も 0.15.0 に項目を足すので、ライセンス一覧（Issue #177）の分だけを確かめる
@@ -213,6 +223,15 @@ public class WhatsNewTourTests
         Assert.Equal("0.15.0", item.Version);
         Assert.Equal(ModeIds.Sequencer, item.Step.ModeId);
         Assert.Equal(TourTargets.SequencerArrange, item.Step.TargetId);
+    }
+
+    [Fact]
+    public void 定義_0_15_0にミキサーと負荷がある()
+    {
+        WhatsNewTourItem mixer = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.mixerMeters");
+        Assert.Equal((ModeIds.Sequencer, TourTargets.SequencerMixer), (mixer.Step.ModeId, mixer.Step.TargetId));
+        WhatsNewTourItem load = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.audioLoad");
+        Assert.Equal(((string?)null, TourTargets.StatusBar), (load.Step.ModeId, load.Step.TargetId));
     }
 
     [Fact]

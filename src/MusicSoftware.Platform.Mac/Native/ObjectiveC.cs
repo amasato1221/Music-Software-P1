@@ -20,6 +20,25 @@ internal static partial class ObjectiveC
     internal static partial IntPtr Send(IntPtr receiver, IntPtr selector, IntPtr arg1);
 
     [LibraryImport(LibObjC, EntryPoint = "objc_msgSend")]
+    internal static partial IntPtr Send(IntPtr receiver, IntPtr selector, IntPtr arg1, IntPtr arg2);
+
+    [LibraryImport(LibObjC, EntryPoint = "objc_msgSend")]
+    internal static partial IntPtr SendDouble(IntPtr receiver, IntPtr selector, double arg1);
+
+    [LibraryImport(LibObjC, EntryPoint = "objc_msgSend")]
+    internal static partial void SendFlag(IntPtr receiver, IntPtr selector, [MarshalAs(UnmanagedType.U1)] bool arg1);
+
+    [LibraryImport(LibObjC, EntryPoint = "objc_allocateClassPair", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial IntPtr AllocateClassPair(IntPtr superclass, string name, nint extraBytes);
+
+    [LibraryImport(LibObjC, EntryPoint = "objc_registerClassPair")]
+    internal static partial void RegisterClassPair(IntPtr cls);
+
+    [LibraryImport(LibObjC, EntryPoint = "class_addMethod", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    internal static partial bool AddMethod(IntPtr cls, IntPtr selector, IntPtr implementation, string types);
+
+    [LibraryImport(LibObjC, EntryPoint = "objc_msgSend")]
     [return: MarshalAs(UnmanagedType.U1)]
     internal static partial bool SendBool(IntPtr receiver, IntPtr selector, IntPtr arg1, IntPtr arg2, IntPtr arg3);
 

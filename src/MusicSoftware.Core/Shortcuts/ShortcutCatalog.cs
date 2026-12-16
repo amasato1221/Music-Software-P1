@@ -97,6 +97,12 @@ public sealed class ShortcutCatalog
         list.Add(Cmd(p, "Player.VolumeDown", "音量を下げる", K("Down")));
         list.Add(Cmd(p, "Player.Mute", "ミュート", K("M")));
         list.Add(Cmd(p, "Player.Remove", "選んだ曲を一覧から外す", K("Delete")));
+        list.Add(Cmd(p, "Player.PitchUp", "キーを半音上げる", new KeyChord("Up", Shift: true)));
+        list.Add(Cmd(p, "Player.PitchDown", "キーを半音下げる", new KeyChord("Down", Shift: true)));
+        list.Add(Cmd(p, "Player.PitchReset", "キーを元に戻す", new KeyChord("Home", Shift: true)));
+        list.Add(Cmd(p, "Player.SpeedUp", "速度を上げる（0.05 倍）", new KeyChord("Right", Shift: true)));
+        list.Add(Cmd(p, "Player.SpeedDown", "速度を下げる（0.05 倍）", new KeyChord("Left", Shift: true)));
+        list.Add(Cmd(p, "Player.SpeedReset", "速度を元に戻す", new KeyChord("End", Shift: true)));
 
         string s = ModeIds.Sequencer;
         list.Add(Cmd(s, "Sequencer.PlayStop", "再生／停止", K("Space")));

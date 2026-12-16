@@ -93,6 +93,19 @@
                             <Separator />
                             <MenuItem Header="クオンタイズ(_Q)" Command="{Binding QuantizeCommand}" InputGestureText="Q"
                                       ToolTip="選択中（なければすべて）のノートをグリッドに合わせる" />
+                            <Separator />
+                            <!-- 小節の操作（Issue #163）：ループ範囲を小節にそろえた区間に、全トラック・コード・テンポ・拍子・マーカーをまとめてかける -->
+                            <MenuItem Header="小節(_B)">
+                                <MenuItem Header="{Binding BarSectionText}" IsEnabled="False" />
+                                <Separator />
+                                <MenuItem Header="空の小節を入れる(_I)" Command="{Binding InsertBarsCommand}" ToolTip="区間と同じ長さの空の小節を区間の前に入れる（後ろはずれる）" />
+                                <MenuItem Header="区間を消して詰める(_D)" Command="{Binding DeleteBarsCommand}" ToolTip="区間を全トラック分消して、後ろを詰める" />
+                                <MenuItem Header="区間を後ろへくり返す(_R)" Command="{Binding RepeatBarsCommand}" ToolTip="区間をすぐ後ろにもう一度入れる" />
+                                <Separator />
+                                <MenuItem Header="区間を切り取り(_T)" Command="{Binding CutBarsCommand}" />
+                                <MenuItem Header="区間をコピー(_C)" Command="{Binding CopyBarsCommand}" />
+                                <MenuItem Header="区間を貼り付け（再生位置の小節へ）(_P)" Command="{Binding PasteBarsCommand}" />
+                            </MenuItem>
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
@@ -110,6 +123,8 @@
                 </Border>
                 <CheckBox Content="🔁 ループ" IsChecked="{Binding LoopEnabled}" VerticalAlignment="Center" Margin="6,0"
                           ToolTip="ループ範囲はルーラーを Shift+ドラッグで指定" />
+                <Button x:Name="MarkerMenuButton" Content="マーカー ▾" sc:CoachMark.Id="sequencer.markers" Click="OnMarkerMenuClick" Margin="0,0,6,0"
+                        ToolTip="マーカーへ再生位置を移す（マーカーはルーラーを右クリックして置く）" />
                 <TextBlock Text="テンポ" />
                 <TextBox Text="{Binding Tempo, UpdateSourceTrigger=LostFocus}" Width="52" VerticalAlignment="Center" ToolTip="20～300 BPM" />
                 <Button Content="タップ" Command="{Binding TapTempoCommand}" Padding="4,0" Margin="2,0,0,0" VerticalAlignment="Center"
@@ -292,7 +307,18 @@
                 <DockPanel x:Name="ArrangeArea" Visibility="{Binding IsArrangeView, Converter={StaticResource BoolToVisibility}}">
                     <WrapPanel DockPanel.Dock="Top" Margin="2,2,2,2">
                         <Button Content="全体を表示" Command="{Binding FitArrangeCommand}" ToolTip="曲全体が横幅に収まるように表示する" />
-                        <TextBlock Text="帯をダブルクリック：そのトラックのピアノロールを開く　Ctrl+ホイール：拡大・縮小　Shift+ホイール：横に動かす　ルーラー：クリックで再生位置、Shift+ドラッグでループ範囲"
+                        <!-- 小節の操作（Issue #163） -->
+                        <!-- 狭い窓（800x600）でもはみ出さないよう折り返す -->
+                        <WrapPanel Margin="8,0,0,0">
+                            <TextBlock Text="{Binding BarSectionText}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <Button Content="空の小節" Command="{Binding InsertBarsCommand}" ToolTip="区間と同じ長さの空の小節を区間の前に入れる（後ろはずれる）" />
+                            <Button Content="消して詰める" Command="{Binding DeleteBarsCommand}" ToolTip="区間を全トラック分消して、後ろを詰める" />
+                            <Button Content="くり返す" Command="{Binding RepeatBarsCommand}" ToolTip="区間をすぐ後ろにもう一度入れる" />
+                            <Button Content="切り取り" Command="{Binding CutBarsCommand}" ToolTip="区間を全トラック分切り取る（後ろを詰める）" />
+                            <Button Content="コピー" Command="{Binding CopyBarsCommand}" ToolTip="区間を全トラック分コピーする" />
+                            <Button Content="貼り付け" Command="{Binding PasteBarsCommand}" ToolTip="コピーした区間を再生位置の小節の前に入れる（後ろはずれる）" />
+                        </WrapPanel>
+                        <TextBlock Text="帯をダブルクリック：そのトラックのピアノロールを開く　Ctrl+ホイール：拡大・縮小　Shift+ホイール：横に動かす　ルーラー：クリックで再生位置、Shift+ドラッグでループ範囲、右クリックでマーカー・小節の操作　マーカーの帯：クリックでマーカーの間を区間にする"
                                    Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" />
                     </WrapPanel>
                     <Grid>

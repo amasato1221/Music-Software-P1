@@ -13,6 +13,9 @@ public enum ArrangeArea
     /// <summary>ルーラー（再生位置・ループ範囲）</summary>
     Ruler,
 
+    /// <summary>マーカーの帯（Issue #163）</summary>
+    MarkerLane,
+
     /// <summary>コードトラックの帯</summary>
     ChordLane,
 
@@ -44,6 +47,9 @@ public sealed class ArrangeViewModel : ObservableObject
 
     /// <summary>コードトラックの帯の高さ</summary>
     public const double ChordLaneHeight = 20;
+
+    /// <summary>マーカーの帯の高さ（ルーラーとコードトラックの間。Issue #163）</summary>
+    public const double MarkerLaneHeight = 18;
 
     /// <summary>1 行の高さ</summary>
     public const double RowHeight = 44;
@@ -99,7 +105,7 @@ public sealed class ArrangeViewModel : ObservableObject
     public IReadOnlyList<ArrangeRow> Rows => _rows ??= ArrangeRows.Build(Project);
 
     /// <summary>
-    /// 時間軸の長さ（ティック）。曲の終わり・ループの終わり・コードトラックの終わりのうち最も後ろに
+    /// 時間軸の長さ（ティック）。曲の終わり・ループの終わり・コードトラックの終わり・マーカーのうち最も後ろに
     /// <see cref="TailBars"/> 小節を足し、小節の頭に切り上げたもの（<see cref="MinContentBars"/> 小節より短くしない）。
     /// </summary>
     public long ContentTicks
@@ -109,7 +115,8 @@ public sealed class ArrangeViewModel : ObservableObject
             SequencerProject project = Project;
             BarTimeline timeline = Timeline;
             long chordEnd = project.ChordTrack.Select(c => c.EndTick).DefaultIfEmpty(0).Max();
-            long end = Math.Max(Math.Max(project.EndTick, project.Loop.EndTick), chordEnd);
+            long markerEnd = project.Markers.Select(m => m.Tick + 1).DefaultIfEmpty(0).Max();
+            long end = Math.Max(Math.Max(Math.Max(project.EndTick, project.Loop.EndTick), chordEnd), markerEnd);
             long withTail = timeline.CeilingToBar(end) + (TailBars * timeline.TicksPerBar);
             return Math.Max(withTail, MinContentBars * timeline.TicksPerBar);
         }
@@ -170,8 +177,11 @@ public sealed class ArrangeViewModel : ObservableObject
         }
     }
 
-    /// <summary>行の欄が始まる高さ（ルーラーとコードトラックの下）</summary>
-    public static double RowsTop => RulerHeight + ChordLaneHeight;
+    /// <summary>コードトラックの帯が始まる高さ（ルーラーとマーカーの帯の下）</summary>
+    public static double ChordLaneTop => RulerHeight + MarkerLaneHeight;
+
+    /// <summary>行の欄が始まる高さ（ルーラー・マーカーの帯・コードトラックの下）</summary>
+    public static double RowsTop => ChordLaneTop + ChordLaneHeight;
 
     /// <summary>部品全体の大きさから、どの欄かを決める（座標は部品の左上が原点）。</summary>
     public static ArrangeArea AreaAt(double x, double y, double width, double height)
@@ -185,6 +195,11 @@ public sealed class ArrangeViewModel : ObservableObject
         if (y < RulerHeight)
         {
             return inTimeline ? ArrangeArea.Ruler : ArrangeArea.None;
+        }
+
+        if (y < ChordLaneTop)
+        {
+            return inTimeline ? ArrangeArea.MarkerLane : ArrangeArea.None;
         }
 
         if (y < RowsTop)

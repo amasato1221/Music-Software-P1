@@ -80,7 +80,7 @@ public sealed class AudioSendService
 
     /// <summary>
     /// 「送る ▾」メニューの項目を作る。開くたびに呼んで、その時点の送り先を出す。
-    /// 選んだときに <paramref name="getPath"/> のファイルを送る（ファイルがなければ選べない）。
+    /// 選んだときに、<paramref name="beforeSend"/> のあとの <paramref name="getPath"/> のファイルを送る（ファイルがなければ選べない）。
     /// 送り先がないときは、選べない「送り先がありません」を1つだけ返す。
     /// </summary>
     /// <param name="excludeModeId">送る側のモードID（メニューに出さない）</param>
@@ -97,19 +97,28 @@ public sealed class AudioSendService
 
         return actions
             .Select(action => new AudioSendMenuItem(action.Label, new RelayCommand(
-                () => SendPath(action, getPath(), beforeSend),
+                () => SendPath(action, getPath, beforeSend),
                 () => !string.IsNullOrEmpty(getPath()))))
             .ToArray();
     }
 
-    private void SendPath(AssetLoadAction action, string? path, Action? beforeSend)
+    private void SendPath(AssetLoadAction action, Func<string?> getPath, Action? beforeSend)
     {
-        if (string.IsNullOrEmpty(path))
+        if (string.IsNullOrEmpty(getPath()))
         {
             return;
         }
 
         beforeSend?.Invoke();
+
+        // 直前の処理で送るファイルが変わることがあるので、そのあとで取り直す
+        // （シンセで録音中に送ると、録音を止めて保存したファイルを送る）
+        string? path = getPath();
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
         Send(action, path);
     }
 }

@@ -164,8 +164,8 @@ public class TimeChangeViewTests
             Assert.Equal(new[] { 0L }, opened);
 
             // 行の上の右クリックは何もしない
-            w.Down(x, RulerHeight + ChordLaneHeight + 20, MouseButton.Right);
-            w.Up(x, RulerHeight + ChordLaneHeight + 20, MouseButton.Right);
+            w.Down(x, RowsTop + 20, MouseButton.Right);
+            w.Up(x, RowsTop + 20, MouseButton.Right);
             Assert.Single(opened);
         }
 

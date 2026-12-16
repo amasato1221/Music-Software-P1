@@ -114,6 +114,7 @@ public static class ProjectSerializer
 
         // コードトラック（旧ファイルにはない）。読めないコードは除き、重なりを直す
         project.ChordTrack = ChordTrack.Normalize(project.ChordTrack);
+        NormalizeMarkers(project);
 
         project.Tracks = (project.Tracks ?? new List<SequencerTrack>()).Where(t => t is not null).Take(SequencerProject.MaxTracks).ToList();
         if (project.Tracks.Count == 0)
@@ -206,6 +207,25 @@ public static class ProjectSerializer
 
             previous = (num, den);
         }
+    }
+
+    /// <summary>
+    /// マーカーを直す（Issue #163。旧ファイルにはないので空になる）。位置が負・名前が空のものは捨て、名前は前後の空白を取って
+    /// <see cref="SongMarker.MaxNameLength"/> 文字までにし、位置の順に並べる（同じ位置に 2 つあれば後のものを使う）。
+    /// </summary>
+    internal static void NormalizeMarkers(SequencerProject project)
+    {
+        var markers = new SortedDictionary<long, SongMarker>();
+        foreach (SongMarker marker in (project.Markers ?? new List<SongMarker>()).Where(m => m is not null && m.Tick >= 0))
+        {
+            if (SongMarker.CleanName(marker.Name) is { } name)
+            {
+                marker.Name = name;
+                markers[marker.Tick] = marker;
+            }
+        }
+
+        project.Markers = markers.Values.ToList();
     }
 
     /// <summary>

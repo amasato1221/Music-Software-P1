@@ -29,6 +29,8 @@ public sealed class ArrangeControl : FrameworkElement
     private static readonly Brush HeaderBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x30, 0x33, 0x3A)));
     private static readonly Brush RulerBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x33, 0x36, 0x3D)));
     private static readonly Brush ChordBackground = Frozen(new SolidColorBrush(Color.FromRgb(0x2C, 0x2F, 0x36)));
+    private static readonly Brush MarkerBackground = Frozen(new SolidColorBrush(Color.FromRgb(0x2E, 0x30, 0x37)));
+    private static readonly Brush MarkerBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xE0, 0xB0, 0x40)));
     private static readonly Brush ChordBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x3E, 0x6B, 0x5A)));
     private static readonly Brush LoopBrush = ThemeBrushes.Create(DawPalette.Solo.WithAlpha(0x70));
     private static readonly Brush LoopOffBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x30, 0x90, 0x90, 0x90)));
@@ -112,11 +114,21 @@ public sealed class ArrangeControl : FrameworkElement
         dc.Pop();
         dc.Pop();
 
-        // ── コードトラック ──
-        dc.DrawRectangle(ChordBackground, null, new Rect(0, RulerHeight, width, ChordLaneHeight));
-        dc.DrawText(Text("コード", 11, DimTextBrush), new Point(6, RulerHeight + 3));
-        dc.PushClip(new RectangleGeometry(new Rect(HeaderWidth, RulerHeight, w, ChordLaneHeight)));
+        // ── マーカー（Issue #163） ──
+        dc.DrawRectangle(MarkerBackground, null, new Rect(0, RulerHeight, width, MarkerLaneHeight));
+        dc.DrawText(Text("マーカー", 11, DimTextBrush), new Point(6, RulerHeight + 2));
+        dc.PushClip(new RectangleGeometry(new Rect(HeaderWidth, RulerHeight, w, MarkerLaneHeight)));
         dc.PushTransform(new TranslateTransform(HeaderWidth, RulerHeight));
+        DrawLoop(dc, arrange, project.Loop, MarkerLaneHeight, inRuler: false);
+        DrawMarkers(dc, arrange, project, w);
+        dc.Pop();
+        dc.Pop();
+
+        // ── コードトラック ──
+        dc.DrawRectangle(ChordBackground, null, new Rect(0, ChordLaneTop, width, ChordLaneHeight));
+        dc.DrawText(Text("コード", 11, DimTextBrush), new Point(6, ChordLaneTop + 3));
+        dc.PushClip(new RectangleGeometry(new Rect(HeaderWidth, ChordLaneTop, w, ChordLaneHeight)));
+        dc.PushTransform(new TranslateTransform(HeaderWidth, ChordLaneTop));
         DrawChords(dc, vm, arrange, w);
         dc.Pop();
         dc.Pop();
@@ -145,8 +157,10 @@ public sealed class ArrangeControl : FrameworkElement
         ArrangeViewModel arrange = vm.Arrange;
         ArrangeHit hit = arrange.HitTest(p.X, p.Y, ActualWidth, ActualHeight);
 
-        // ルーラーの右クリック・ダブルクリックでテンポ・拍子の変化点を編集する（Issue #164）。ほかの場所の右クリックは今までどおり何もしない
-        if (hit.Area == ArrangeArea.Ruler && (e.ChangedButton == MouseButton.Right || e.ClickCount >= 2))
+        // ルーラーの右クリック・ダブルクリックでテンポ・拍子の変化点を編集する（Issue #164）。マーカーの帯の右クリックも同じメニュー（Issue #163）。
+        // ほかの場所の右クリックは今までどおり何もしない
+        bool rulerMenu = hit.Area == ArrangeArea.MarkerLane && e.ChangedButton == MouseButton.Right;
+        if (rulerMenu || (hit.Area == ArrangeArea.Ruler && (e.ChangedButton == MouseButton.Right || e.ClickCount >= 2)))
         {
             long at = (long)arrange.XToTick(p.X - HeaderWidth);
             if (e.ChangedButton == MouseButton.Right)
@@ -184,6 +198,10 @@ public sealed class ArrangeControl : FrameworkElement
                 }
 
                 CaptureMouse();
+                break;
+            case ArrangeArea.MarkerLane:
+                // マーカーとマーカーの間をループ範囲（小節の操作の対象）にする
+                vm.SelectSectionAt((long)arrange.XToTick(p.X - HeaderWidth));
                 break;
             case ArrangeArea.ChordLane:
                 vm.Accompaniment.SelectChordAt((long)arrange.XToTick(p.X - HeaderWidth));
@@ -367,6 +385,23 @@ public sealed class ArrangeControl : FrameworkElement
         else
         {
             dc.DrawRectangle(LoopOffBrush, null, new Rect(x1, 0, Math.Max(1, x2 - x1), h));
+        }
+    }
+
+    /// <summary>マーカーの印（縦の線と旗）と名前。</summary>
+    private void DrawMarkers(DrawingContext dc, ArrangeViewModel arrange, SequencerProject project, double w)
+    {
+        foreach (SongMarker marker in project.Markers)
+        {
+            double x = Math.Round(arrange.TickToX(marker.Tick)) + 0.5;
+            if (x < -200 || x > w)
+            {
+                continue;
+            }
+
+            dc.DrawRectangle(MarkerBrush, null, new Rect(x, 2, 2, MarkerLaneHeight - 4));
+            FormattedText label = Text(marker.Name, 11, MarkerBrush);
+            dc.DrawText(label, new Point(x + 5, (MarkerLaneHeight - label.Height) / 2));
         }
     }
 

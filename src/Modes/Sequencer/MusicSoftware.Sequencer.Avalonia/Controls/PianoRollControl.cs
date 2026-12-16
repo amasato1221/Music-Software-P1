@@ -530,6 +530,7 @@ public sealed class PianoRollControl : Control
 
         // テンポ・拍子の変化の印（Issue #164）
         TimeMarkPainter.Draw(dc, project, roll.TickToX, (long)roll.ScrollTick, last, RulerHeight);
+        TimeMarkPainter.DrawMarkers(dc, project, roll.TickToX, (long)roll.ScrollTick, last);
     }
 
     private static void DrawLoop(DrawingContext dc, PianoRollViewModel roll, SequencerProject project, double h, bool inRuler)

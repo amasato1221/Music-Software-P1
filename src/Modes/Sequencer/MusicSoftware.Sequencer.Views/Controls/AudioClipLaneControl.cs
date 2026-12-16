@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using MusicSoftware.Core.Theme;
+using MusicSoftware.Sequencer.Arrangement;
 using MusicSoftware.Sequencer.AudioTracks;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.ViewModels;
@@ -238,15 +239,11 @@ public sealed class AudioClipLaneControl : FrameworkElement
 
     private static void DrawLines(DrawingContext dc, PianoRollViewModel roll, SequencerProject project, double w, double h)
     {
-        long beat = project.TicksPerBeat;
-        long bar = project.TicksPerBar;
-        long step = beat * roll.PixelsPerTick >= 5 ? beat : bar;
-        long first = (long)Math.Floor(roll.ScrollTick / step) * step;
-        long last = (long)roll.XToTick(w);
-        for (long t = first; t <= last; t += step)
+        // 拍子の変化点（Issue #164）でもずれないよう、小節ごとの拍子で線を引く
+        foreach ((long t, GridLineKind kind) in project.BuildTimeline().GridLines((long)roll.ScrollTick, (long)roll.XToTick(w), 0, roll.PixelsPerTick))
         {
             double x = Math.Round(roll.TickToX(t)) + 0.5;
-            dc.DrawLine(t % bar == 0 ? BarPen : BeatPen, new Point(x, 0), new Point(x, h));
+            dc.DrawLine(kind == GridLineKind.Bar ? BarPen : BeatPen, new Point(x, 0), new Point(x, h));
         }
     }
 
@@ -280,20 +277,20 @@ public sealed class AudioClipLaneControl : FrameworkElement
 
     private void DrawRuler(DrawingContext dc, PianoRollViewModel roll, SequencerProject project, double w)
     {
-        long bar = project.TicksPerBar;
-        long first = (long)Math.Floor(roll.ScrollTick / bar) * bar;
-        long last = (long)roll.XToTick(w);
-        long labelEvery = Math.Max(1, (long)Math.Ceiling(30 / (bar * roll.PixelsPerTick)));
-        for (long t = first; t <= last; t += bar)
+        BarTimeline timeline = project.BuildTimeline();
+        long labelEvery = Math.Max(1, (long)Math.Ceiling(30 / (timeline.TicksPerBar * roll.PixelsPerTick)));
+        foreach ((long index, long t) in timeline.BarsBetween((long)roll.ScrollTick, (long)roll.XToTick(w)))
         {
             double x = Math.Round(roll.TickToX(t)) + 0.5;
             dc.DrawLine(BarPen, new Point(x, PianoRollControl.RulerHeight / 2), new Point(x, PianoRollControl.RulerHeight));
-            long barNumber = (t / bar) + 1;
-            if ((barNumber - 1) % labelEvery == 0)
+            if (index % labelEvery == 0)
             {
-                dc.DrawText(Text(barNumber.ToString(CultureInfo.InvariantCulture), 11), new Point(x + 3, 2));
+                dc.DrawText(Text((index + 1).ToString(CultureInfo.InvariantCulture), 11), new Point(x + 3, 2));
             }
         }
+
+        // テンポ・拍子の変化の印（Issue #164）
+        TimeMarkPainter.Draw(dc, project, roll.TickToX, (long)roll.ScrollTick, (long)roll.XToTick(w), PianoRollControl.RulerHeight, VisualTreeHelper.GetDpi(this).PixelsPerDip);
     }
 
     /// <summary>クリップを描く（四角の中に波形と名前。読めないファイルは赤くして知らせる）。</summary>
@@ -307,7 +304,6 @@ public sealed class AudioClipLaneControl : FrameworkElement
 
         int index = project.Tracks.IndexOf(track);
         Brush fill = ThemeBrushes.Create(TrackColors.ForIndex(Math.Max(0, index)));
-        double secondsPerTick = 60.0 / (SequencerProject.ClampTempo(project.Tempo) * project.TicksPerQuarter);
         const double pad = AudioClipEditor.ClipTop;
         double clipTop = pad;
         double clipHeight = Math.Max(10, h - (pad * 2));
@@ -324,6 +320,9 @@ public sealed class AudioClipLaneControl : FrameworkElement
             }
 
             AudioClipData? data = vm.AudioClips.Get(clip.FilePath);
+
+            // テンポの変化点（Issue #164）がクリップの中にあっても、クリップの四角に合わせて波形を描く
+            double secondsPerTick = project.SecondsPerTick(start, state.DurationSeconds);
             bool selected = ReferenceEquals(clip, editor.Selected);
             var rect = new Rect(x1, clipTop, x2 - x1, clipHeight);
             dc.DrawRoundedRectangle(data is null ? MissingBrush : fill, selected ? SelectedPen : ClipPen, rect, 3, 3);

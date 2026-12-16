@@ -124,6 +124,17 @@ public sealed class SequencerProject
     /// <summary>2 つの位置の間の秒数（テンポの変化点を含めて数える）。</summary>
     public double TicksToSeconds(long fromTick, double toTick) => BuildTempoMap().SecondsBetween(fromTick, toTick);
 
+    /// <summary>
+    /// 位置から秒数の間の、1 ティックあたりの平均の秒数（波形を描くため）。間でテンポが変わらなければその位置のテンポの値になる。
+    /// 秒数が 0 以下ならその位置のテンポの値。
+    /// </summary>
+    public double SecondsPerTick(long startTick, double durationSeconds)
+    {
+        TempoMap map = BuildTempoMap();
+        double ticks = map.TickAfter(startTick, Math.Max(0, durationSeconds)) - startTick;
+        return durationSeconds > 0 && ticks > 0 ? durationSeconds / ticks : 1 / map.TicksPerSecondAt(startTick);
+    }
+
     /// <summary>音声クリップの終わりのティック（切り上げ）。</summary>
     public long ClipEndTick(AudioClipRegion clip) => ClipEndTick(clip, BuildTempoMap());
 

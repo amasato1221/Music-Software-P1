@@ -168,6 +168,39 @@ public sealed class BarTimeline
     }
 
     /// <summary>
+    /// グリッドの縦線（小節・拍・グリッド）を範囲の分だけ返す。小節ごとにその拍子で数えるので、拍子の変化点でも線がずれない。
+    /// 線の間隔が <paramref name="minPixels"/> より狭くなるときは、グリッド → 拍 → 小節の順に粗くする（小節の線は必ず出す）。
+    /// </summary>
+    /// <param name="fromTick">範囲の始め（この位置を含む）</param>
+    /// <param name="toTick">範囲の終わり（この位置を含む）</param>
+    /// <param name="gridTicks">グリッドのティック数（0 以下ならグリッドの線は出さず、拍の線までにする）</param>
+    /// <param name="pixelsPerTick">1 ティックの幅（ピクセル）</param>
+    /// <param name="minPixels">線と線の最小の間隔（ピクセル）</param>
+    public IEnumerable<(long Tick, GridLineKind Kind)> GridLines(long fromTick, long toTick, long gridTicks, double pixelsPerTick, double minPixels = 5)
+    {
+        for (long bar = BarIndexAt(fromTick); BarStart(bar) <= toTick; bar++)
+        {
+            long start = BarStart(bar);
+            Segment s = SegmentAtBar(bar);
+            if (start >= fromTick)
+            {
+                yield return (start, GridLineKind.Bar);
+            }
+
+            long step = gridTicks > 0 && gridTicks * pixelsPerTick >= minPixels
+                ? gridTicks
+                : (s.BeatTicks * pixelsPerTick >= minPixels ? s.BeatTicks : s.BarTicks);
+            for (long t = start + step; t < start + s.BarTicks && t <= toTick; t += step)
+            {
+                if (t >= fromTick)
+                {
+                    yield return (t, (t - start) % s.BeatTicks == 0 ? GridLineKind.Beat : GridLineKind.Grid);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// 位置を「小節:拍:ティック」（小節と拍は 1 から）で表す。カウントイン中（負の値）は最初の拍子で数え、小節が 0 以下になる。
     /// </summary>
     public string FormatPosition(long tick)
@@ -218,4 +251,17 @@ public sealed class BarTimeline
     }
 
     private sealed record Segment(long BarIndex, long StartTick, int Numerator, int Denominator, long BeatTicks, long BarTicks);
+}
+
+/// <summary>グリッドの縦線の種類（<see cref="BarTimeline.GridLines"/>）。</summary>
+public enum GridLineKind
+{
+    /// <summary>小節の頭</summary>
+    Bar,
+
+    /// <summary>拍の頭</summary>
+    Beat,
+
+    /// <summary>グリッド</summary>
+    Grid,
 }

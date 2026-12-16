@@ -61,12 +61,16 @@ public partial class SequencerView : UserControl
         ShowTrackSettings = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
         ShowExport = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
         ShowRelink = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
+        ShowTimeChange = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
 
         // D-08 書き出し（ロジックは同期で結果を待つので、ダイアログが閉じるまで画面の処理を回して待つ）
         viewModel.ExportDialogHandler = dialog => ModalRunner.Run(() => ShowExport(new ExportWindow(dialog, viewModel.Mp3Encoder.IsAvailable)));
 
         // D-12 ファイルの探し直し（Issue #109。書き出しと同じく、閉じるまで画面の処理を回して待つ）
         viewModel.RelinkDialogHandler = dialog => ModalRunner.Run(() => ShowRelink(new RelinkWindow(dialog)));
+
+        // D-14 テンポ・拍子の変化（Issue #164。閉じるまで画面の処理を回して待つ）
+        viewModel.TimeChangeDialogHandler = dialog => ModalRunner.Run(() => ShowTimeChange(new TimeChangeWindow(dialog)));
 
         // 再生位置の表示を 1秒に30回更新する
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(33), DispatcherPriority.Render, (_, _) => OnTick());
@@ -112,6 +116,9 @@ public partial class SequencerView : UserControl
 
     /// <summary>ファイルの探し直しを出して反映かどうかを返す処理（テストでは画面を出さないものに替える）。</summary>
     internal Func<RelinkWindow, Task<bool>> ShowRelink { get; set; } = _ => Task.FromResult(false);
+
+    /// <summary>テンポ・拍子の変化を出して OK かどうかを返す処理（テストでは画面を出さないものに替える）。</summary>
+    internal Func<TimeChangeWindow, Task<bool>> ShowTimeChange { get; set; } = _ => Task.FromResult(false);
 
     /// <summary>ファイルの保存先を選ぶ・知らせを出すダイアログ（楽譜の PDF の書き出しで使う。モードの作成時に入れる）</summary>
     public IDialogService? Dialogs { get; set; }

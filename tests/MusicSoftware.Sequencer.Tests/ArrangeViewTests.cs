@@ -184,7 +184,7 @@ public class ArrangeViewModelTests
     }
 
     [Fact]
-    public void U_Q_AR_21_長さは曲_ループ_コードのいちばん後ろに4小節足して小節に切り上げ()
+    public void U_Q_AR_21_長さは曲_ループ_コード_マーカーのいちばん後ろに4小節足して小節に切り上げ()
     {
         (SequencerDocument doc, ArrangeViewModel vm) = Create();
         doc.Project.Loop.EndTick = 0;
@@ -194,6 +194,8 @@ public class ArrangeViewModelTests
         Assert.Equal(17 * Bar, vm.ContentTicks);
         doc.Project.ChordTrack.Add(new ChordRegion(19 * Bar, Bar, "C"));   // コードが後ろ
         Assert.Equal(24 * Bar, vm.ContentTicks);
+        doc.Project.Markers.Add(new SongMarker(30 * Bar, "終わり"));       // マーカーが後ろ（Issue #163）
+        Assert.Equal(35 * Bar, vm.ContentTicks);
     }
 
     [Theory]

@@ -243,6 +243,16 @@ public class WhatsNewTourTests
         Assert.Equal(TourTargets.SequencerTracks, item.Step.TargetId);
         Assert.Contains("複製", item.Step.Text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void 定義_0_15_0に小節の操作とマーカーがある()
+    {
+        WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.barsMarkers");
+        Assert.Equal("0.15.0", item.Version);
+        Assert.Equal((ModeIds.Sequencer, TourTargets.SequencerMarkers), (item.Step.ModeId, item.Step.TargetId));
+        Assert.Contains("マーカー", item.Step.Text, StringComparison.Ordinal);
+        Assert.Contains("小節", item.Step.Text, StringComparison.Ordinal);
+    }
 }
 
 /// <summary>シェルでの新機能ツアー（見た記録・ヘルプのメニュー）のテスト。</summary>

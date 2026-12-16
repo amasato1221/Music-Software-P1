@@ -196,6 +196,25 @@ public class ScoreRendererTests
     });
 
     [Fact]
+    public void 途中で拍子が変わる小節に拍子記号を描ける() => Ui.Run(() =>
+    {
+        // Issue #164：2 小節目から 3/4、3 小節目から 6/8。変わる小節の頭に拍子記号を描く（大譜表は段ごと）
+        var project = new SequencerProject();
+        project.MeterChanges.Add(new MeterChange(1, 3, 4));
+        project.MeterChanges.Add(new MeterChange(2, 6, 8));
+        var track = new SequencerTrack();
+        track.Notes.Add(new NoteEvent(0, 4800, 60, 100));
+        project.Tracks.Add(track);
+        ScoreDocument doc = ScoreBuilder.Build(project, track);
+        Assert.Equal(new[] { false, true, true }, doc.Measures.Take(3).Select(m => m.ShowsTimeSignature));
+        foreach (ScoreView view in new[] { ScoreView.Score, ScoreView.ScoreAndTab })
+        {
+            ScoreLayout layout = ScoreLayout.Compute(doc, new ScoreLayoutOptions(1600, view));
+            Render(dc => ScoreRenderer.Draw(dc, layout, 0, layout.Systems.Count, 0, Array.Empty<NoteEvent>(), null), 1600, layout.TotalHeight);
+        }
+    });
+
+    [Fact]
     public void 引数がないときは例外()
     {
         ScoreLayout layout = ScoreLayout.Compute(new ScoreDocument(), new ScoreLayoutOptions(600, ScoreView.Score));

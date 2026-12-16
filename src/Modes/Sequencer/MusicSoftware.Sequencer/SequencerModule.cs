@@ -14,8 +14,9 @@ namespace MusicSoftware.Sequencer;
 /// シーケンサーモードの窓口（IModeModule）。ITrackImportSink も実装しているので、シェルがほかのモードからのトラックの追加先につなぐ。
 /// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。IAutoSaveSource は、保存していない曲の自動保存と復元の窓口。IUnsavedChangesMode は終了時のまとめての保存確認に使う。IFileOpenTarget は、曲ファイル（.msproj）のダブルクリックの受け口。
 /// IAssetLoadTarget・IAudioImportTarget は、ほかのモードの「送る ▾」・ドラッグで音声ファイルを音声トラックとして受け取る口（Issue #114）。
+/// ISongTempoSource は、録音の「曲のテンポに合わせる」へ曲のテンポと拍子を教える口（Issue #178）。
 /// </summary>
-public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode, IAutoSaveSource, IUnsavedChangesMode, IFileOpenTarget, IFileCommandMode
+public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode, IAutoSaveSource, IUnsavedChangesMode, IFileOpenTarget, IFileCommandMode, ISongTempoSource
 {
     private readonly ModeContext _context;
     private bool _active;
@@ -72,6 +73,9 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
 
     /// <inheritdoc />
     public bool OpenRecentFile(string path) => Sequencer.OpenFile(path);
+
+    /// <inheritdoc />
+    public SongTempo? CurrentTempo => new(Sequencer.Tempo, Sequencer.Numerator, Sequencer.Denominator);
 
     /// <inheritdoc />
     public string Id => ModeIds.Sequencer;

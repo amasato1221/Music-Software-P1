@@ -460,7 +460,7 @@ public sealed class BrowserViewModel : ObservableObject
             or ArgumentException or NotSupportedException or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
             _services.Logger.Warn($"「{item.Name}」を試聴できませんでした", ex);
-            _services.Status.ReportError($"「{item.Name}」を試聴できませんでした（{ex.Message}）");
+            _services.Status.ReportError(FailureExplainer.Short($"「{item.Name}」を試聴できませんでした", ex), FailureExplainer.TechnicalDetail(ex));
         }
     }
 

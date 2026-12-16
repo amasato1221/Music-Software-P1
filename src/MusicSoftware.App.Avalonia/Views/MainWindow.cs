@@ -1265,7 +1265,7 @@ public sealed class MainWindow : Window
         catch (Exception ex)
         {
             _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
-            await MessageWindow.ShowAsync(this, "出力デバイス", $"出力デバイスを開けませんでした。\n{ex.Message}", MessageKind.Warning);
+            await MessageWindow.ShowAsync(this, "出力デバイス", FailureExplainer.Compose("出力デバイスを開けませんでした。", ex), MessageKind.Warning, FailureExplainer.TechnicalDetail(ex));
         }
     }
 
@@ -1357,7 +1357,7 @@ public sealed class MainWindow : Window
             catch (Exception ex)
             {
                 _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
-                await MessageWindow.ShowAsync(this, "設定", $"出力デバイスを開けませんでした。\n{ex.Message}", MessageKind.Warning);
+                await MessageWindow.ShowAsync(this, "設定", FailureExplainer.Compose("出力デバイスを開けませんでした。", ex), MessageKind.Warning, FailureExplainer.TechnicalDetail(ex));
             }
         }
 

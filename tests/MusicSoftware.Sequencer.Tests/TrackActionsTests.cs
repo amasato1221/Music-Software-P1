@@ -39,7 +39,7 @@ public class TrackColorModelTests
         project.Tracks[0].Color = color;
         SequencerProject loaded = ProjectSerializer.Deserialize(ProjectSerializer.Serialize(project));
         Assert.Equal(expected, loaded.Tracks[0].Color);
-        Assert.Equal(SequencerProject.CurrentVersion, loaded.Version);
+        Assert.Equal(SequencerProject.VersionWithoutTimeChanges, loaded.Version); // テンポ・拍子の変化点がない曲は版2（Issue #164）
     }
 
     [Fact]

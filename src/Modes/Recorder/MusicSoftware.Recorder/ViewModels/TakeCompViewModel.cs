@@ -528,7 +528,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
             if (result.Failure is Exception failure)
             {
                 _context.Logger.Error("テイクの書き込みに失敗しました", failure);
-                _context.Dialogs.ShowError("テイク録音", $"テイクの保存中にエラーが起きました。保存できたテイクだけ残します。\n{failure.Message}");
+                _context.Dialogs.ShowError("テイク録音", "テイクの保存中にエラーが起きました。保存できたテイクだけ残します。", failure);
             }
 
             if (result.Takes.Count == 0)
@@ -560,7 +560,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _context.Logger.Error("テイクフォルダを保存できませんでした", ex);
-            _context.Dialogs.ShowError("テイク録音", $"テイクフォルダを保存できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("テイク録音", "テイクフォルダを保存できませんでした。", ex);
         }
         finally
         {
@@ -592,7 +592,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or InvalidOperationException or ArgumentException)
         {
             _context.Logger.Warn("テイクを読み込めませんでした", ex);
-            _context.Dialogs.ShowError("テイクフォルダ", $"テイクを読み込めませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("テイクフォルダ", "テイクを読み込めませんでした。", ex);
             return false;
         }
 
@@ -721,7 +721,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             _context.Logger.Error("ループ録音を開始できませんでした", ex);
-            _context.Dialogs.ShowError("テイク録音", $"ループ録音を開始できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("テイク録音", "ループ録音を開始できませんでした。", ex);
             _host.StopInputIfIdle();
             return;
         }
@@ -757,7 +757,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or InvalidOperationException or ArgumentException or NotSupportedException)
         {
             _context.Logger.Warn("伴奏ファイルを読み込めませんでした", ex);
-            _context.Dialogs.ShowError("テイク録音", $"伴奏ファイルを読み込めませんでした。伴奏を選び直すか「なし」にしてください。\n{ex.Message}");
+            _context.Dialogs.ShowError("テイク録音", "伴奏ファイルを読み込めませんでした。伴奏を選び直すか「なし」にしてください。", ex);
             return null;
         }
     }
@@ -917,7 +917,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _context.Logger.Error("完成版を書き出せませんでした", ex);
-            _context.Dialogs.ShowError("テイク録音", $"完成版を書き出せませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("テイク録音", "完成版を書き出せませんでした。", ex);
         }
     }
 
@@ -949,7 +949,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _context.Logger.Error("テイク録音で想定外のエラーが起きました", ex);
-            _context.Dialogs.ShowError("エラー", $"想定外のエラーが起きました。\n{ex.Message}");
+            _context.Dialogs.ShowError("エラー", "想定外のエラーが起きました。", ex);
         }
     }
 

@@ -25,7 +25,7 @@ public sealed class DriveFreeSpaceProbe : IFreeSpaceProbe
 }
 
 /// <summary>
-/// 録音・書き出し・パート分離・取り込みを始める前の空き容量の確認（詳細設計書 2.30）。
+/// 録音・書き出し・パート分離・取り込みを始める前の空き容量の確認（詳細設計書 2.31）。
 /// 足りない「おそれ」があるときだけ尋ね、続けるかどうかは使う人が決める（見積もりは目安のため止めはしない）。
 /// </summary>
 public static class FreeSpaceCheck

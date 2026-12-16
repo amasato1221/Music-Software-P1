@@ -1,6 +1,7 @@
 using MusicSoftware.Core.Platform;
 using MusicSoftware.Player.Download;
 using MusicSoftware.Player.Tests.Fakes;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Player.Tests.Download;
 
@@ -355,17 +356,17 @@ public class YouTubeImportViewModelTests
     public async Task 取り込み_起動できない_知らせる()
     {
         YouTubeImportViewModel vm = _f.CreateReady();
-        _f.Runner.DownloadThrows = new InvalidOperationException("起動失敗");
+        _f.Runner.DownloadThrows = new InvalidOperationException("start failed");
 
         await vm.DownloadAsync();
 
-        Assert.Equal("yt-dlp を動かせませんでした: 起動失敗", vm.StatusText);
+        Assert.Equal("yt-dlp を動かせませんでした", vm.StatusText);
         Assert.Single(Dialogs.Errors);
         Assert.Contains(_f.Player.Logger.Messages, m => m.StartsWith("ERROR", StringComparison.Ordinal));
         Assert.False(vm.IsBusy);
         MusicSoftware.Core.Diagnostics.ProblemReport report = Assert.Single(_f.Player.Problems.Reports);
-        Assert.Equal("起動失敗", report.Details["error"]);
-        Assert.Equal("YouTube取り込みの失敗: 起動失敗", report.Summary);
+        Assert.Equal("start failed", report.Details["error"]);
+        Assert.Equal("YouTube取り込みの失敗: start failed", report.Summary);
         Assert.Equal(string.Empty, vm.Url);
     }
 
@@ -499,11 +500,11 @@ public class YouTubeImportViewModelTests
 
     [Theory]
     [InlineData(true, "中止しました。")]
-    [InlineData(false, "yt-dlp を更新できませんでした: 壊れている")]
+    [InlineData(false, "yt-dlp を更新できませんでした")]
     public async Task 今すぐ更新_例外(bool canceled, string status)
     {
         YouTubeImportViewModel vm = _f.CreateReady();
-        _f.Runner.UpdateThrows = canceled ? new OperationCanceledException() : new InvalidOperationException("壊れている");
+        _f.Runner.UpdateThrows = canceled ? new OperationCanceledException() : new InvalidOperationException("broken");
 
         await vm.UpdateNowAsync();
 
@@ -574,7 +575,7 @@ public class YouTubeImportViewModelTests
 
         vm.OpenFolderCommand.Execute(null);
 
-        Assert.Equal(["保存先を開けませんでした。\n拒否"], Dialogs.Errors);
+        Assert.Equal([FailureExplainer.Compose("保存先を開けませんでした。", _f.CreateFolderThrows)], Dialogs.Errors);
         Assert.Empty(_f.Opened);
     }
 

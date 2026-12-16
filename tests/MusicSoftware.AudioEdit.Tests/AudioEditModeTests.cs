@@ -21,7 +21,7 @@ public sealed class AudioEditModeTests
         Assert.Equal(60, m.Order);
         Assert.True(m.IsAvailable);
         Assert.Same(m.AudioEditViewModel, m.ViewModel);
-        Assert.Equal(new[] { "タイミング", "音程" }, m.AudioEditViewModel.Pages.Select(p => p.Title));
+        Assert.Equal(new[] { "タイミング", "音程", "切り貼り" }, m.AudioEditViewModel.Pages.Select(p => p.Title));
         Assert.Throws<ArgumentNullException>(() => AudioEditMode.Create(null!));
     }
 

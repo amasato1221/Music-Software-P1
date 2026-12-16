@@ -13,6 +13,12 @@ namespace MusicSoftware.Sequencer.IO;
 /// <param name="SkippedTracks">トラック数の上限（<see cref="SequencerProject.MaxTracks"/>）を超えたため読み込まなかったトラックの数</param>
 public sealed record MidiImportResult(SequencerProject Project, int SkippedTracks)
 {
+    /// <summary>
+    /// テンポ・拍子の変化点のうち、そのままでは使えず直したもの（範囲外のテンポを丸めた、小節の途中の拍子を次の小節へずらした等）の説明。
+    /// 位置の順。お知らせに件数と位置を出す（Issue #164）
+    /// </summary>
+    public IReadOnlyList<string> AdjustedTimeChanges { get; init; } = Array.Empty<string>();
+
     /// <summary>読み込まなかった情報の種類（「音色の切り替え（プログラムチェンジ）」など。なければ空。Issue #165）</summary>
     public IReadOnlyList<string> DroppedKinds { get; init; } = Array.Empty<string>();
 }
@@ -84,20 +90,11 @@ public static class MidiFileConverter
         long Scale(long t) => (long)Math.Round(t * scale);
 
         var project = new SequencerProject();
-        IEnumerable<MidiEvent> all = Enumerable.Range(0, file.Tracks).SelectMany(i => file.Events[i]);
-        TempoEvent? tempo = all.OfType<TempoEvent>().OrderBy(e => e.AbsoluteTime).FirstOrDefault();
-        if (tempo is not null)
-        {
-            project.Tempo = SequencerProject.ClampTempo(Math.Round(60_000_000.0 / tempo.MicrosecondsPerQuarterNote, 2));
-        }
-
-        TimeSignatureEvent? sig = all.OfType<TimeSignatureEvent>().OrderBy(e => e.AbsoluteTime).FirstOrDefault();
-        if (sig is not null)
-        {
-            int denominator = 1 << Math.Clamp(sig.Denominator, 0, 6);
-            project.Numerator = Math.Clamp(sig.Numerator, 1, 32);
-            project.Denominator = SequencerProject.IsValidDenominator(denominator) ? denominator : 4;
-        }
+        IEnumerable<MidiEvent> all = Enumerable.Range(0, file.Tracks).SelectMany(i => file.Events[i]).ToList();
+        var adjusted = new List<(long Tick, string Text)>();
+        ReadMeters(project, all.OfType<TimeSignatureEvent>().OrderBy(e => e.AbsoluteTime), Scale, adjusted);
+        ReadTempos(project, all.OfType<TempoEvent>().OrderBy(e => e.AbsoluteTime), Scale, adjusted);
+        ProjectSerializer.NormalizeTimeChanges(project);
 
         // トラックとチャンネルの組ごとにまとめる（出てきた順）
         var groups = new List<SequencerTrack>();
@@ -162,7 +159,78 @@ public static class MidiFileConverter
             project.Tracks.Add(new SequencerTrack { Name = "トラック 1" });
         }
 
-        return new MidiImportResult(project, skipped) { DroppedKinds = dropped.ToList() };
+        return new MidiImportResult(project, skipped)
+        {
+            DroppedKinds = dropped.ToList(),
+            AdjustedTimeChanges = adjusted.OrderBy(a => a.Tick).Select(a => a.Text).ToList(),
+        };
+    }
+
+    /// <summary>
+    /// 拍子の変化を読む（Issue #164）。最初の位置（0）の拍子は曲の最初の拍子にし、それより後は小節の頭の変化点にする。
+    /// 小節の途中にある変化は次の小節の頭へずらし、使えない分母（2,4,8,16 以外）は 4 にして、直したことを <paramref name="adjusted"/> に残す。
+    /// </summary>
+    private static void ReadMeters(SequencerProject project, IEnumerable<TimeSignatureEvent> events, Func<long, long> scale, List<(long, string)> adjusted)
+    {
+        foreach (TimeSignatureEvent sig in events)
+        {
+            long tick = scale(sig.AbsoluteTime);
+            int denominator = 1 << Math.Clamp(sig.Denominator, 0, 6);
+            int numerator = Math.Clamp(sig.Numerator, 1, 32);
+            bool validDenominator = SequencerProject.IsValidDenominator(denominator);
+            int den = validDenominator ? denominator : 4;
+            Arrangement.BarTimeline timeline = project.BuildTimeline();
+            long bar = timeline.BarIndexAt(timeline.CeilingToBar(tick));
+            string label = $"{bar + 1}小節目の拍子 {sig.Numerator}/{denominator}";
+            if (!validDenominator || numerator != sig.Numerator)
+            {
+                adjusted.Add((tick, $"{label} → {numerator}/{den}（使えない拍子のため）"));
+            }
+
+            if (timeline.BarStart(bar) != tick)
+            {
+                adjusted.Add((tick, $"{label}（小節の途中にあったため {bar + 1}小節目の頭へずらしました）"));
+            }
+
+            if (bar <= 0)
+            {
+                project.Numerator = numerator;
+                project.Denominator = den;
+            }
+            else
+            {
+                project.MeterChanges.RemoveAll(m => m.BarIndex >= bar);
+                project.MeterChanges.Add(new MeterChange((int)Math.Min(bar, int.MaxValue), numerator, den));
+            }
+        }
+    }
+
+    /// <summary>
+    /// テンポの変化を読む（Issue #164）。最初の位置（0）のテンポは曲の最初のテンポにし、それより後は元の位置のまま変化点にする（小節の頭でなくてもよい）。
+    /// 範囲外（20～300 BPM 以外）は丸め、直したことを <paramref name="adjusted"/> に残す。
+    /// </summary>
+    private static void ReadTempos(SequencerProject project, IEnumerable<TempoEvent> events, Func<long, long> scale, List<(long, string)> adjusted)
+    {
+        Arrangement.BarTimeline timeline = project.BuildTimeline();
+        foreach (TempoEvent tempo in events)
+        {
+            long tick = scale(tempo.AbsoluteTime);
+            double raw = tempo.MicrosecondsPerQuarterNote > 0 ? Math.Round(60_000_000.0 / tempo.MicrosecondsPerQuarterNote, 2) : SequencerProject.MaxTempo;
+            double bpm = SequencerProject.ClampTempo(raw);
+            if (Math.Abs(bpm - raw) > 1e-9)
+            {
+                adjusted.Add((tick, $"{timeline.BarIndexAt(tick) + 1}小節目のテンポ {raw:0.##} → {bpm:0.##}（{SequencerProject.MinTempo:0}～{SequencerProject.MaxTempo:0} に丸めました）"));
+            }
+
+            if (tick <= 0)
+            {
+                project.Tempo = bpm;
+            }
+            else
+            {
+                project.TempoChanges.Add(new TempoChange(tick, bpm));
+            }
+        }
     }
 
     /// <summary>
@@ -177,11 +245,20 @@ public static class MidiFileConverter
         long end = project.EndTick;
         List<SequencerTrack> midiTracks = project.Tracks.Where(t => !t.IsAudio).ToList();
 
-        // トラック0：テンポと拍子
+        // トラック0：テンポと拍子（途中の変化点も書く。Issue #164）
         collection.AddTrack();
-        collection.AddEvent(new TempoEvent((int)Math.Round(60_000_000.0 / project.Tempo), 0), 0);
-        collection.AddEvent(new TimeSignatureEvent(0, project.Numerator, (int)Math.Log2(project.Denominator), 24, 8), 0);
-        collection.AddEvent(new MetaEvent(MetaEventType.EndTrack, 0, end), 0);
+        foreach ((long tick, double bpm) in project.BuildTempoMap().Points)
+        {
+            collection.AddEvent(new TempoEvent((int)Math.Round(60_000_000.0 / bpm), tick), 0);
+        }
+
+        foreach ((_, long tick, int numerator, int denominator) in project.BuildTimeline().Meters)
+        {
+            collection.AddEvent(new TimeSignatureEvent(tick, numerator, (int)Math.Log2(denominator), 24, 8), 0);
+        }
+
+        long lastChange = Math.Max(project.TempoChanges.Select(t => t.Tick).DefaultIfEmpty(0).Max(), project.BuildTimeline().Meters.Max(m => m.Tick));
+        collection.AddEvent(new MetaEvent(MetaEventType.EndTrack, 0, Math.Max(end, lastChange)), 0);
 
         int melodic = 0;
         for (int i = 0; i < midiTracks.Count; i++)

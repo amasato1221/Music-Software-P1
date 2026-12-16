@@ -43,9 +43,9 @@ public sealed record ExportSongInfo(bool HasLoop, string LoopLabel, int SongBars
 
     private static string Position(Model.SequencerProject project, long tick)
     {
-        long bar = Math.Max(1, project.TicksPerBar);
-        long beat = Math.Max(1, project.TicksPerBeat);
-        return $"{(tick / bar) + 1}.{(tick % bar / beat) + 1}";
+        // 「小節:拍:ティック」の小節と拍だけを使う（拍子の変化点も数える）
+        string[] parts = project.BuildTimeline().FormatPosition(Math.Max(0, tick)).Split(':');
+        return $"{parts[0]}.{parts[1]}";
     }
 }
 

@@ -106,6 +106,15 @@ public sealed class ScoreMeasure
     /// <summary>終わり（ティック）</summary>
     public long EndTick { get; init; }
 
+    /// <summary>この小節の拍子の分子（Issue #164 で拍子が途中で変わるようになった）</summary>
+    public int Numerator { get; init; } = 4;
+
+    /// <summary>この小節の拍子の分母</summary>
+    public int Denominator { get; init; } = 4;
+
+    /// <summary>前の小節と拍子が違い、小節の頭に拍子記号を書くか（最初の小節は段の頭に書くので false）</summary>
+    public bool ShowsTimeSignature { get; init; }
+
     /// <summary>五線ごとの音符・休符（<see cref="ScoreDocument.Staves"/> と同じ順）</summary>
     public required IReadOnlyList<IReadOnlyList<ScoreElement>> Staves { get; init; }
 
@@ -125,10 +134,10 @@ public sealed class ScoreDocument
     /// <summary>調号（＋はシャープ、－はフラットの数）</summary>
     public int Fifths { get; init; }
 
-    /// <summary>拍子の分子</summary>
+    /// <summary>曲の最初の拍子の分子（途中の変化は <see cref="ScoreMeasure.Numerator"/>）</summary>
     public int Numerator { get; init; } = 4;
 
-    /// <summary>拍子の分母</summary>
+    /// <summary>曲の最初の拍子の分母</summary>
     public int Denominator { get; init; } = 4;
 
     /// <summary>五線（上から順）</summary>

@@ -99,6 +99,8 @@ public class StemBatchTests
         using var vm = f.CreateViewModel();
         vm.SetSources([A, B, C]);
         f.Dispatcher.Immediate = true;
+        var texts = new List<string>();
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.StatusText)) texts.Add(vm.StatusText); };
 
         await vm.SeparateAsync();
 
@@ -107,7 +109,7 @@ public class StemBatchTests
         Assert.StartsWith("3 曲を分離しました（", vm.StatusText);
         Assert.DoesNotContain("飛ばしました", vm.StatusText);
         Assert.DoesNotContain("できませんでした", vm.StatusText);
-        Assert.Contains(f.Status.Messages, m => m.StartsWith("パート分離：分離しています… 2/3 曲目「B.mp3」", StringComparison.Ordinal));
+        Assert.Contains(texts, t => t.StartsWith("分離しています… 2/3 曲目「B.mp3」", StringComparison.Ordinal));   // 窓の中の文（ステータスバーは全体の割合だけ）
         Assert.Contains(f.Status.Messages, m => m.StartsWith("パート分離が終わりました（3 曲、", StringComparison.Ordinal));
         Assert.Single(f.OpenedModels);   // モデルは1回だけ開いて使い回す
         Assert.Empty(f.Dialogs.Errors);
@@ -205,7 +207,8 @@ public class StemBatchTests
         var f = Ready(A, B, C);
         using var vm = f.CreateViewModel(windowOpen: false);
         vm.SetSources([A, B, C]);
-        f.ModelFactory = _ => new FakeStemModel { OnRun = _ => { if (f.Decoders.Count == 2) vm.CancelCommand.Execute(null); } };
+        // 2曲目の途中で中止（曲を開くのは、空き容量の見積もりで3曲＋分離で A・B の5回目）
+        f.ModelFactory = _ => new FakeStemModel { OnRun = _ => { if (f.Decoders.Count == 5) vm.CancelCommand.Execute(null); } };
 
         await vm.SeparateAsync();
 
@@ -262,5 +265,97 @@ public class StemBatchTests
         Assert.Equal(AiDevice.CpuOnly, f.OpenedModelCompute[1].Device);
         Assert.Contains("次からは「CPU だけ」で計算します", vm.StatusText);
         Assert.StartsWith("2 曲を分離しました", vm.StatusText);
+    }
+
+    // ───────────── 空き容量・ステータスバーの進み具合（main の #183・#181 と合わせる） ─────────────
+
+    [Fact]
+    public async Task 空き容量は選んだ曲の長さを足して1回だけ確かめる_いいえなら分離しない()
+    {
+        var f = Ready();
+        f.AddSong(A, 300, TimeSpan.FromSeconds(60));
+        f.AddSong(B, 300, TimeSpan.FromSeconds(60));
+        f.FreeSpace.Free = 10 * MusicSoftware.Core.DataStorage.FreeSpaceCheck.MB;
+        f.Dialogs.ConfirmResult = false;
+        using var vm = f.CreateViewModel();
+        vm.SetSources([A, B]);
+
+        await vm.SeparateAsync();
+
+        // 120 秒 × 5 ファイル × 44100 × 2ch × 4 バイト
+        Assert.Contains("パート分離に使う量（目安）：201.9 MB", Assert.Single(f.Dialogs.ConfirmMessages));
+        Assert.Empty(f.OpenedModels);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public void 空き容量_長さが分からない曲は見積もりに入れない()
+    {
+        var f = Ready();
+        f.AddSong(A, 300, TimeSpan.FromSeconds(60));   // C は登録しない（開けない）
+        f.FreeSpace.Free = 10 * MusicSoftware.Core.DataStorage.FreeSpaceCheck.MB;
+        f.Dialogs.ConfirmResult = false;
+        using var vm = f.CreateViewModel();
+
+        Assert.False(vm.ConfirmSeparationSpace([A, C], StemLayout.Four));
+
+        Assert.Contains("パート分離に使う量（目安）：100.9 MB", Assert.Single(f.Dialogs.ConfirmMessages));
+        Assert.Contains(f.Logger.Messages, m => m.Contains("空き容量の見積もりのために曲を開けませんでした"));
+    }
+
+    [Fact]
+    public void 空き容量_どの曲も長さが分からなければ確かめずに進む()
+    {
+        var f = Ready();
+        f.FreeSpace.Free = 1;
+        using var vm = f.CreateViewModel();
+
+        Assert.True(vm.ConfirmSeparationSpace([A, C], StemLayout.Four));
+
+        Assert.Empty(f.FreeSpace.Paths);
+        Assert.Equal(0, f.Dialogs.ConfirmCount);
+    }
+
+    [Fact]
+    public async Task ステータスバーには全体の進み具合を出し_全部できたら終わったと知らせる()
+    {
+        var f = Ready(A, B);
+        using var vm = f.CreateViewModel();
+        vm.SetSources([A, B]);
+        var fractions = new List<double>();
+        var completed = new List<string>();
+        f.Tasks.Changed += (_, _) =>
+        {
+            if (f.Tasks.Running.Count == 1 && f.Tasks.Running[0].Fraction is double v)
+            {
+                fractions.Add(v);
+            }
+        };
+        f.Tasks.Completed += (_, t) => completed.Add(t.Name);
+
+        await vm.SeparateAsync();
+
+        Assert.NotEmpty(fractions);
+        Assert.All(fractions, v => Assert.InRange(v, 0, 1));
+        Assert.Contains(fractions, v => v <= 0.5);   // 1曲目の間は半分まで
+        Assert.Contains(fractions, v => v > 0.5);    // 2曲目に入ると半分より先
+        Assert.Equal(new[] { "パート分離" }, completed);
+        Assert.Empty(f.Tasks.Running);
+    }
+
+    [Fact]
+    public async Task 分離できない曲があればタスクバーでは終わったと知らせない()
+    {
+        var f = Ready(A);   // B は開けない
+        using var vm = f.CreateViewModel();
+        vm.SetSources([A, B]);
+        var completed = new List<string>();
+        f.Tasks.Completed += (_, t) => completed.Add(t.Name);
+
+        await vm.SeparateAsync();
+
+        Assert.StartsWith("1 曲を分離しました", vm.StatusText);
+        Assert.Empty(completed);
+        Assert.Empty(f.Tasks.Running);
     }
 }

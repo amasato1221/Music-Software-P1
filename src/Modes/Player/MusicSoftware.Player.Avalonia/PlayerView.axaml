@@ -31,6 +31,10 @@
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.Accent}" />
         </Style>
+        <!-- ファイルが見つからない曲の行は灰色（再生中の強調より後に置き、灰色を優先する） -->
+        <Style Selector="Grid.missing TextBlock">
+            <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.TextDisabled}" />
+        </Style>
     </UserControl.Styles>
 
     <Grid Margin="8" ColumnDefinitions="3*,6,2*">
@@ -230,12 +234,23 @@
 
         <!-- 右側：プレイリスト（列幅は一覧の横幅に合わせ、横スクロールは出さない） -->
         <DockPanel Grid.Column="2" MinWidth="280">
+            <!-- プレイリストの切り替え（名前を付けて複数持てる） -->
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4" sc:CoachMark.Id="player.playlists">
+                <TextBlock Text="プレイリスト：" Classes="label" />
+                <ComboBox Width="150" ItemsSource="{Binding PlaylistNames}" SelectedItem="{Binding CurrentPlaylistName}"
+                          AutomationProperties.Name="プレイリストの切り替え" ToolTip.Tip="選ぶとそのプレイリストに切り替えます（再生中の曲は止まりません）" />
+                <Button Content="＋" AutomationProperties.Name="新しいプレイリスト" Command="{Binding NewPlaylistCommand}" ToolTip.Tip="新しいプレイリスト" />
+                <TextBox Width="110" Text="{Binding PlaylistNameEdit}" VerticalAlignment="Center" Margin="4,0,0,0"
+                         AutomationProperties.Name="プレイリストの名前" ToolTip.Tip="新しい名前を入れて「名前を変える」" />
+                <Button Content="名前を変える" Command="{Binding RenamePlaylistCommand}" />
+                <Button Content="消す" Command="{Binding DeletePlaylistCommand}" ToolTip.Tip="今のプレイリストを消す（曲のファイルは消えません）" />
+            </WrapPanel>
             <WrapPanel DockPanel.Dock="Top">
                 <Button Content="＋ 曲" Command="{Binding AddFilesCommand}" ToolTip.Tip="ファイルを追加（Ctrl+O）" sc:CoachMark.Id="player.add" />
                 <Button Content="＋ フォルダ" Command="{Binding AddFolderCommand}" />
                 <Button x:Name="YouTubeButton" Content="＋ URL" Click="OnOpenYouTubeImport" ToolTip.Tip="YouTube のリンクから音声・動画を取り込む" />
                 <Button x:Name="StemSeparationButton" sc:CoachMark.Id="player.stems" Content="パート分離" Click="OnOpenStemSeparation" ToolTip.Tip="選んだ曲をボーカル・ドラム・ベース・その他に分ける" />
-                <Button Content="削除" Command="{Binding RemoveSelectedCommand}" ToolTip.Tip="選択中の曲を削除（Delete）" />
+                <Button Content="削除" Command="{Binding RemoveSelectedCommand}" ToolTip.Tip="選択中の曲を削除（Delete）。Shift・Command で何曲も選べます" />
                 <Button Content="全削除" Command="{Binding ClearCommand}" />
                 <Button Content="↑" AutomationProperties.Name="上へ" Command="{Binding MoveUpCommand}" ToolTip.Tip="上へ" />
                 <Button Content="↓" AutomationProperties.Name="下へ" Command="{Binding MoveDownCommand}" ToolTip.Tip="下へ" />
@@ -253,18 +268,24 @@
                 <Button Content="長さ" Command="{Binding SortCommand}" CommandParameter="Duration" />
             </WrapPanel>
             <TextBlock DockPanel.Dock="Bottom" Classes="dim" Margin="2,4" TextWrapping="Wrap"
-                       Text="ファイルやフォルダ、M3U をここへドラッグ＆ドロップで追加できます。曲はドラッグで並べ替えできます。" />
+                       Text="ファイルやフォルダ、M3U をここへドラッグ＆ドロップで追加できます。曲はドラッグで並べ替えできます。Shift・Command で何曲も選べます。" />
+            <DockPanel DockPanel.Dock="Bottom" Margin="2,4,2,0" IsVisible="{Binding HasMissingTracks}">
+                <Button DockPanel.Dock="Right" Content="見つからない曲を外す" Command="{Binding RemoveMissingCommand}" />
+                <TextBlock Foreground="{x:Static t:ThemeBrushes.Warning}" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Text="灰色の曲はファイルが見つかりません。右クリックの「場所を探す…」で選び直せます。" />
+            </DockPanel>
             <!-- 一覧の見出し（行と同じ列幅） -->
             <Grid DockPanel.Dock="Top" ColumnDefinitions="24,3*,2*,56" Margin="4,0">
                 <TextBlock Grid.Column="1" Text="タイトル" Classes="dim" />
                 <TextBlock Grid.Column="2" Text="アーティスト" Classes="dim" />
                 <TextBlock Grid.Column="3" Text="長さ" Classes="dim" />
             </Grid>
-            <ListBox x:Name="TrackList" SelectedItem="{Binding SelectedTrack}" SelectionMode="Single"
+            <ListBox x:Name="TrackList" SelectedItem="{Binding SelectedTrack}" SelectionMode="Multiple"
                      DragDrop.AllowDrop="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="models:Track">
-                        <Grid ColumnDefinitions="24,3*,2*,56" Classes.current="{Binding IsCurrent}" Background="Transparent">
+                        <Grid ColumnDefinitions="24,3*,2*,56" Classes.current="{Binding IsCurrent}" Classes.missing="{Binding IsMissing}"
+                              Background="Transparent" ToolTip.Tip="{Binding MissingText}">
                             <TextBlock Text="♪" IsVisible="{Binding IsCurrent}" />
                             <!-- パート分離済みの曲はタイトルの前に「済」の印（WPF 版と同じ） -->
                             <DockPanel Grid.Column="1">

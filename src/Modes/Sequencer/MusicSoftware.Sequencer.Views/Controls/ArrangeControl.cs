@@ -135,7 +135,7 @@ public sealed class ArrangeControl : FrameworkElement
     protected override void OnMouseDown(MouseButtonEventArgs e)
     {
         base.OnMouseDown(e);
-        if (_vm is not { } vm || e.ChangedButton != MouseButton.Left)
+        if (_vm is not { } vm || (e.ChangedButton != MouseButton.Left && e.ChangedButton != MouseButton.Right))
         {
             return;
         }
@@ -144,6 +144,35 @@ public sealed class ArrangeControl : FrameworkElement
         Point p = e.GetPosition(this);
         ArrangeViewModel arrange = vm.Arrange;
         ArrangeHit hit = arrange.HitTest(p.X, p.Y, ActualWidth, ActualHeight);
+
+        // ルーラーの右クリック・ダブルクリックでテンポ・拍子の変化点を編集する（Issue #164）。ほかの場所の右クリックは今までどおり何もしない
+        if (hit.Area == ArrangeArea.Ruler && (e.ChangedButton == MouseButton.Right || e.ClickCount >= 2))
+        {
+            long at = (long)arrange.XToTick(p.X - HeaderWidth);
+            if (e.ChangedButton == MouseButton.Right)
+            {
+                var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = this, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
+                foreach (object item in PianoRollControl.ToMenuItems(vm.RulerMenu(at)))
+                {
+                    menu.Items.Add(item);
+                }
+
+                menu.IsOpen = true;
+            }
+            else
+            {
+                vm.EditTimeChangesAt(at);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (e.ChangedButton != MouseButton.Left)
+        {
+            return;
+        }
+
         switch (hit.Area)
         {
             case ArrangeArea.Ruler:
@@ -317,6 +346,9 @@ public sealed class ArrangeControl : FrameworkElement
             dc.DrawLine(RulerBarPen, new Point(x, RulerHeight / 2), new Point(x, RulerHeight));
             dc.DrawText(Text((index + 1).ToString(CultureInfo.InvariantCulture), 11, TextBrush), new Point(x + 3, 2));
         }
+
+        // テンポ・拍子の変化の印（Issue #164）
+        TimeMarkPainter.Draw(dc, arrange.Project, arrange.TickToX, (long)arrange.ScrollTick, (long)arrange.XToTick(w), RulerHeight, VisualTreeHelper.GetDpi(this).PixelsPerDip);
     }
 
     private static void DrawLoop(DrawingContext dc, ArrangeViewModel arrange, LoopRange loop, double h, bool inRuler)
@@ -397,7 +429,6 @@ public sealed class ArrangeControl : FrameworkElement
 
     private void DrawRegions(DrawingContext dc, SequencerViewModel vm, ArrangeViewModel arrange, SequencerProject project, double w, double h)
     {
-        double secondsPerTick = 60.0 / (SequencerProject.ClampTempo(project.Tempo) * project.TicksPerQuarter);
         foreach (ArrangeRow row in arrange.Rows)
         {
             double top = arrange.RowTop(row.TrackIndex) + 3;
@@ -425,7 +456,7 @@ public sealed class ArrangeControl : FrameworkElement
                 if (region.Clip is { } audio && data is not null)
                 {
                     double half = (height / 2) - 2;
-                    DrawWave(dc, arrange, data, audio, secondsPerTick, Math.Max(0, x1), Math.Min(w, x2), top + (height / 2), half);
+                    DrawWave(dc, arrange, data, audio, project.SecondsPerTick(audio.StartTick, audio.DurationSeconds), Math.Max(0, x1), Math.Min(w, x2), top + (height / 2), half);
                 }
                 else
                 {

@@ -112,6 +112,8 @@
                           ToolTip="ループ範囲はルーラーを Shift+ドラッグで指定" />
                 <TextBlock Text="テンポ" />
                 <TextBox Text="{Binding Tempo, UpdateSourceTrigger=LostFocus}" Width="52" VerticalAlignment="Center" ToolTip="20～300 BPM" />
+                <Button Content="タップ" Command="{Binding TapTempoCommand}" Padding="4,0" Margin="2,0,0,0" VerticalAlignment="Center"
+                        ToolTip="拍に合わせて4回以上押すと、その間隔でテンポを決めます" />
                 <TextBlock Text="拍子" />
                 <TextBox Text="{Binding Numerator, UpdateSourceTrigger=LostFocus}" Width="28" VerticalAlignment="Center" />
                 <TextBlock Text="/" Margin="2,0" />
@@ -525,6 +527,8 @@
                 <StackPanel>
                     <TextBlock Text="書き出しています…" Margin="0,0,0,10" />
                     <ProgressBar Minimum="0" Maximum="1" Value="{Binding ExportProgress, Mode=OneWay}" Height="18" />
+                    <!-- 覆うのはこのモードの画面だけ（Issue #181） -->
+                    <TextBlock Text="処理中も、ほかのモード（プレイヤーなど）は使えます。進み具合は下のステータスバーとタスクバーにも出ます。" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
                     <Button Content="中止" Command="{Binding CancelExportCommand}" HorizontalAlignment="Right" Margin="0,10,0,0" />
                 </StackPanel>
             </Border>

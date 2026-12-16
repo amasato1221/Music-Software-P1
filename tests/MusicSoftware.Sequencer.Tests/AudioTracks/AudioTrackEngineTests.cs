@@ -292,7 +292,7 @@ public sealed class AudioTrackEngineTests : IDisposable
 
         // 範囲外のテンポは丸め、負の長さは 0、半端は切り上げ
         p.Tempo = 1000;
-        Assert.Equal(1 * SequencerProject.MaxTempo / 60 * 480, p.SecondsToTicks(1), 9);
+        Assert.Equal(1 * SequencerProject.MaxTempo / 60 * 480, p.SecondsToTicks(0, 1), 9);
         audio.Clips[0].DurationSeconds = -1;
         Assert.Equal(480, p.ClipEndTick(audio.Clips[0]));
         p.Tempo = 120;
@@ -333,7 +333,7 @@ public sealed class AudioTrackEngineTests : IDisposable
         { "version": 1, "tempo": 100, "tracks": [ { "name": "旧", "notes": [ { "startTick": 0, "lengthTicks": 480, "note": 60, "velocity": 100 } ] } ] }
         """;
         SequencerProject p = ProjectSerializer.Deserialize(json);
-        Assert.Equal(SequencerProject.CurrentVersion, p.Version);
+        Assert.Equal(SequencerProject.VersionWithoutTimeChanges, p.Version);
         Assert.Equal(TrackKind.Midi, p.Tracks[0].Kind);
         Assert.Empty(p.Tracks[0].Clips);
         Assert.Single(p.Tracks[0].Notes);

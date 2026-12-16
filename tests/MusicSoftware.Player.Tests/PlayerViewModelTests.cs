@@ -49,7 +49,7 @@ public class PlayerViewModelTests
     }
 
     [Fact]
-    public void 作成_保存した設定を復元_存在しない曲と非対応は除く()
+    public void 作成_保存した設定を復元_非対応は除き存在しない曲は見つからない曲として残す()
     {
         _f.AllFilesExist = false;
         _f.ExistingFiles.UnionWith([Song(0), Song(1), "/x/readme.txt"]);
@@ -77,7 +77,8 @@ public class PlayerViewModelTests
         Assert.Equal("ロック", vm.EqualizerPreset);
         Assert.Equal(10f, vm.EqualizerBands[9].Gain);
         Assert.Equal(10f, _f.Engine.Gains[9]);
-        Assert.Equal([Song(0), Song(1)], vm.Tracks.Select(t => t.Path));
+        Assert.Equal([Song(0), Song(5), Song(1)], vm.Tracks.Select(t => t.Path));
+        Assert.Equal([false, true, false], vm.Tracks.Select(t => t.IsMissing));
         Assert.Equal(TimeSpan.FromSeconds(60), vm.Tracks[0].Info.Duration);   // タグも読む
     }
 
@@ -144,15 +145,18 @@ public class PlayerViewModelTests
 
         int added = vm.AddFiles([Song(0), "/a/memo.txt", list, "/a/b.doc"], playNow: false);
 
-        Assert.Equal(2, added);
+        Assert.Equal(3, added);   // 見つからない曲も灰色で残す（Issue #180）
         Assert.Equal("題名X", vm.Tracks[1].Title);
+        Assert.False(vm.Tracks[1].IsMissing);
+        Assert.True(vm.Tracks[2].IsMissing);
+        Assert.True(vm.HasMissingTracks);
         Assert.Contains("対応していない形式のファイルを 2 件読み飛ばしました", _f.Status.Messages);
-        Assert.Contains("見つからない曲を 1 件読み飛ばしました", _f.Status.Messages);
+        Assert.Contains("見つからない曲が 1 件あります（灰色で残しています。右クリックの「場所を探す…」で選び直せます）", _f.Status.Messages);
         // 読み飛ばしは「注意」で、どのファイルかを履歴の詳しい内容で読める
         StatusNotice unsupported = _f.Status.Notice("対応していない形式のファイルを 2 件読み飛ばしました");
         Assert.Equal(StatusKind.Warning, unsupported.Kind);
         Assert.Equal("・memo.txt\n・b.doc", unsupported.Detail);
-        StatusNotice missing = _f.Status.Notice("見つからない曲を 1 件読み飛ばしました");
+        StatusNotice missing = _f.Status.Notice("見つからない曲が 1 件あります（灰色で残しています。右クリックの「場所を探す…」で選び直せます）");
         Assert.Equal(StatusKind.Warning, missing.Kind);
         Assert.Equal("・" + Path.Combine(TestPaths.Root, "missing.mp3"), missing.Detail);
         Assert.Contains(_f.Logger.Messages, m => m.StartsWith("WARN タグを読めませんでした", StringComparison.Ordinal));

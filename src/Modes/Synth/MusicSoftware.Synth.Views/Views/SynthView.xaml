@@ -61,6 +61,15 @@
             <Button Content="−" AutomationProperties.Name="オクターブを下げる" Command="{Binding OctaveDownCommand}" Width="24" ToolTip="オクターブを下げる（Z）" />
             <TextBlock Text="{Binding Octave}" VerticalAlignment="Center" Width="20" TextAlignment="Center" />
             <Button Content="+" AutomationProperties.Name="オクターブを上げる" Command="{Binding OctaveUpCommand}" Width="24" ToolTip="オクターブを上げる（X）" />
+            <!-- いま弾いた演奏を残す・音を録る（Issue #187） -->
+            <StackPanel x:Name="CapturePanel" Orientation="Horizontal" Margin="24,0,0,0" DataContext="{Binding Capture}" c:CoachMark.Id="synth.capture">
+                <Button Content="演奏を残す" Command="{Binding KeepPhraseCommand}" Padding="8,2"
+                        ToolTip="いま弾いた演奏（4秒以上あけるまでのひと続き、最大5分）を、同じ音色の新しいトラックとしてシーケンサーへ送ります" />
+                <Button Content="{Binding RecordButtonText}" Command="{Binding RecordCommand}" Margin="4,0,0,0" Padding="8,2"
+                        ToolTip="シンセの音（エフェクト込み）を WAV に録ります。弾き始めたところから録ります" />
+                <Button x:Name="SendButton" Content="送る ▾" Click="OnSendMenu" IsEnabled="{Binding HasRecording}" Margin="4,0,0,0" Padding="8,2"
+                        ToolTip="最後に録った音をサンプラーのパッドや録音の一覧などへ送ります" />
+            </StackPanel>
             <CheckBox Content="コード演奏" IsChecked="{Binding ChordEnabled}" VerticalAlignment="Center" Margin="24,0,6,0"
                       ToolTip="オンにすると、押した鍵盤をルートにして選んだコードが鳴ります" />
             <ComboBox ItemsSource="{x:Static vm:SynthViewModel.ChordTypeChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"

@@ -115,7 +115,7 @@ public sealed class SynthPluginViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             // 探せなくても内蔵シンセは使えるので、知らせるだけにする
-            _status.Report($"VST3 プラグインを探せませんでした：{ex.Message}");
+            _status.ReportError(FailureExplainer.Short("VST3 プラグインを探せませんでした", ex), FailureExplainer.TechnicalDetail(ex));
             found = Array.Empty<Vst3PluginInfo>();
         }
 
@@ -152,7 +152,7 @@ public sealed class SynthPluginViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             // 出力デバイスがないなど。楽器は閉じて今のまま
-            _status.Report($"{instrument.Name} の音を出力へつなげませんでした：{ex.Message}");
+            _status.ReportError(FailureExplainer.Short($"{instrument.Name} の音を出力へつなげませんでした", ex), FailureExplainer.TechnicalDetail(ex));
             instrument.Dispose();
             return;
         }
@@ -186,7 +186,7 @@ public sealed class SynthPluginViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            _status.Report($"画面を開けませんでした：{ex.Message}");
+            _status.ReportError(FailureExplainer.Short("画面を開けませんでした", ex), FailureExplainer.TechnicalDetail(ex));
         }
     }
 

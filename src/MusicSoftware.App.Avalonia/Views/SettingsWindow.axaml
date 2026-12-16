@@ -72,9 +72,14 @@
                            Text="ユーザー名、PC 名、IP アドレス、ファイルの名前と場所は送りません。YouTube の取り込みに失敗したときは、そのリンクと取り込みの記録も送ります。" />
             </StackPanel>
         </GroupBox>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
-            <Button x:Name="OkButton" Content="OK" IsDefault="True" MinWidth="80" Click="OnOk" />
-            <Button x:Name="CancelButton" Content="キャンセル" IsCancel="True" MinWidth="80" Click="OnCancel" />
-        </StackPanel>
+        <DockPanel Margin="0,16,0,0">
+            <!-- 置き場所・容量・設定の初期化と持ち出しは別の画面（Issue #183） -->
+            <Button x:Name="DataStorageButton" DockPanel.Dock="Left" Content="データと容量…" Command="{Binding OpenDataStorageCommand}"
+                    ToolTip.Tip="録音や AI モデルなどの置き場所と容量の確認、設定を初期値に戻す、設定の書き出し・読み込み" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button x:Name="OkButton" Content="OK" IsDefault="True" MinWidth="80" Click="OnOk" />
+                <Button x:Name="CancelButton" Content="キャンセル" IsCancel="True" MinWidth="80" Click="OnCancel" />
+            </StackPanel>
+        </DockPanel>
     </StackPanel>
 </v:DialogWindow>

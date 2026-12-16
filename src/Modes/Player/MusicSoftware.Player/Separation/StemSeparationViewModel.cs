@@ -544,7 +544,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         {
             _context.Logger.Error("パート分離に失敗しました", ex);
             End("分離できませんでした。");
-            _context.Dialogs.ShowError(DialogTitle, "分離できませんでした。\n" + ex.Message);
+            _context.Dialogs.ShowError(DialogTitle, "分離できませんでした。", ex);
             return;
         }
 
@@ -639,7 +639,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         {
             _context.Logger.Error("パート分離のモデルを取得できませんでした", ex);
             End("モデルを取得できませんでした。");
-            _context.Dialogs.ShowError(DialogTitle, "AI モデルを取得できませんでした。インターネットの接続を確かめて、もう一度試してください。\n" + ex.Message);
+            _context.Dialogs.ShowError(DialogTitle, "AI モデルを取得できませんでした。インターネットの接続を確かめて、もう一度試してください。", ex);
             return false;
         }
 
@@ -741,7 +741,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         {
             _context.Logger.Error("パートの書き出しに失敗しました", ex);
             End("書き出せませんでした。");
-            _context.Dialogs.ShowError(DialogTitle, "書き出せませんでした。\n" + ex.Message);
+            _context.Dialogs.ShowError(DialogTitle, "書き出せませんでした。", ex);
             return;
         }
 
@@ -910,7 +910,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _context.Logger.Error("分離したファイルを読み込めませんでした", ex);
-            _context.Dialogs.ShowError(DialogTitle, "分離したファイルを読み込めませんでした。\n" + ex.Message);
+            _context.Dialogs.ShowError(DialogTitle, "分離したファイルを読み込めませんでした。", ex);
             return;
         }
 

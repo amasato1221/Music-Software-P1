@@ -425,10 +425,10 @@ public sealed class SamplerViewModelTests : IDisposable
         SamplerViewModel vm = Create();
         vm.RecordCommand.Execute(null);
         _s.AudioInput.Feed(new float[960]);
-        _s.AudioInput.StopError = new InvalidOperationException("止まらない");
+        _s.AudioInput.StopError = new InvalidOperationException("cannot stop");
         vm.RecordCommand.Execute(null);
         Assert.True(vm.Pads[0].HasSample);
-        Assert.Contains(_s.Status.Messages, m => m.Contains("止まらない", StringComparison.Ordinal));
+        Assert.Contains("録音デバイスを止めるときにエラーが起きました", _s.Status.Messages);   // 元の文（cannot stop）は出さない
     }
 
     [Fact]

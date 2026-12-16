@@ -19,6 +19,8 @@ public static class WhatsNewTour
 {
     /// <summary>オーディオ編集モードの ID（Core からはモードのプロジェクトを参照できないため文字で持つ。FeatureTour と同じ）</summary>
     private const string AudioEditId = "audioedit";
+    /// <summary>素材ブラウザのモードID（FeatureTour と同じ。素材ブラウザは Core の ModeIds に定数がない）</summary>
+    private const string BrowserModeId = "browser";
 
     /// <summary>最初の案内（吹き出しを中央に出す）の見出し</summary>
     public const string IntroTitle = "新しい機能・変更点";
@@ -69,6 +71,10 @@ public static class WhatsNewTour
             "「ファイル ▾」の「MusicXML 書き出し」で、ドラム以外のトラックを MuseScore などの楽譜ソフトで開ける形にできます（コード名・TAB の弦とフレットつき）。「MusicXML 読み込み」では、もらった譜面を新しいトラックとして追加します。Windows 版でも楽譜欄の「PDF に書き出す」で PDF にできます。")),
         new WhatsNewTourItem("0.15.0.dataStorage", "0.15.0", new TourStep(null, TourTargets.ToolsMenu, "設定：データと容量",
             "「ツール → 設定 → データと容量…」で、録音・パート分離・AI モデルなどの置き場所と使っている容量を確かめられます。AI モデルとログは消せます。設定を初期値に戻す、設定・キー割り当て・音色・キットを 1 つのファイルに書き出して別の PC で読み込む、もできます。")),
+        new WhatsNewTourItem("0.15.0.builtInLoops", "0.15.0", new TourStep(BrowserModeId, TourTargets.BrowserSearch, "素材ブラウザ：内蔵ループ",
+            "ドラム・ベース・コード・メロディ・効果音のループを 48 個入れました。場所「内蔵ループ（…）」やタグで絞り込み、試聴してシーケンサーなどへ読み込めます。ファイル名にテンポ（例 120bpm）とキーが入っています。")),
+        new WhatsNewTourItem("0.15.0.synthPresets", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthPreset, "シンセサイザー：内蔵の音色が 25 種類に",
+            "ベース・リード・パッド・鍵盤・効果音の音色を 3 つずつ足しました（サブベース・エレピ・風の音など）。プリセットの一覧から選べます。")),
         new WhatsNewTourItem("0.15.0.recorderClick", "0.15.0", new TourStep(ModeIds.Recorder, TourTargets.RecorderRecord, "録音：メトロノームとカウントイン",
             "通常の録音でも、録音ボタンの下の行でメトロノームとカウントイン（1・2小節）を使えます。カウントインのあと、聞こえた1拍目から録音が始まります（メトロノームの音は録音に入りません）。「曲のテンポに合わせる」でシーケンサーの曲のテンポと拍子を取り込めます。")),
     };

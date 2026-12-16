@@ -4,6 +4,7 @@ using MusicSoftware.Browser.Preview;
 using MusicSoftware.Browser.Tests.Fakes;
 using MusicSoftware.Browser.ViewModels;
 using MusicSoftware.Core.Assets;
+using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Browser.Tests;
@@ -217,6 +218,82 @@ public class BrowserViewModelTests : IDisposable
         Assert.True(vm.TagFilters[0].IsChecked);
 
         static (string, AssetKind?, bool) AssetQuery(BrowserViewModel v) => (v.SearchText, v.KindFilter.Kind, v.FavoritesOnly);
+    }
+
+    /// <summary>
+    /// 一覧が空のときの案内（Issue #190）：まだ探していない・探している最中・素材なし（フォルダを追加）・絞り込みで 0 件（絞り込みを外す）・表示中あり。
+    /// 判定の網羅は Core の EmptyListHintsTests、ここは画面の値とボタンのつなぎを確かめる。
+    /// </summary>
+    [Fact]
+    public async Task EmptyHint_FollowsScanAndFilters()
+    {
+        var gate = new TaskCompletionSource<AudioCatalog>();
+        var vm = new BrowserViewModel(Services(work => gate.Task.ContinueWith(_ => work(), TaskScheduler.Default)));
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        // まだ一度も探していない・探している最中は「探しています」
+        Assert.Same(EmptyListHints.AssetsScanning, vm.EmptyHint);
+        Task scan = vm.RescanAsync();
+        Assert.Same(EmptyListHints.AssetsScanning, vm.EmptyHint);
+        gate.SetResult(null!);
+        await scan;
+        Assert.Null(vm.EmptyHint);
+        Assert.Contains(nameof(BrowserViewModel.EmptyHint), changed);
+        Assert.False(vm.IsFiltered);
+
+        // 絞り込みで 0 件 → 「絞り込みを外す」。ボタンで絞り込みが外れて一覧が戻る
+        vm.SearchText = "zzz";
+        Assert.True(vm.IsFiltered);
+        Assert.Empty(vm.Items);
+        Assert.Same(EmptyListHints.AssetsFilteredOut, vm.EmptyHint);
+        vm.EmptyHintCommand.Execute(null);
+        Assert.Equal("", vm.SearchText);
+        Assert.Equal(4, vm.Items.Count);
+        Assert.Null(vm.EmptyHint);
+
+        // 種類・お気に入り・タグでも絞り込み中になる
+        vm.KindFilter = BrowserViewModel.KindFilters.Single(c => c.Kind == AssetKind.SynthPreset);
+        Assert.True(vm.IsFiltered);
+        vm.KindFilter = BrowserViewModel.KindFilters[0];
+        vm.FavoritesOnly = true;
+        Assert.True(vm.IsFiltered);
+        Assert.Same(EmptyListHints.AssetsFilteredOut, vm.EmptyHint);
+        vm.FavoritesOnly = false;
+        Assert.False(vm.IsFiltered);
+    }
+
+    [Fact]
+    public async Task EmptyHint_NoAssets_ButtonAddsFolder()
+    {
+        var services = new BrowserServices
+        {
+            Router = new AssetLoadRouter(_fakes.Navigator),
+            Library = _library,
+            Builder = new AudioCatalogBuilder(_reader),
+            Previewer = new AssetPreviewer(_fakes.AudioOutput, _fakes.Instruments, _opener),
+            BuiltInFolders = Array.Empty<AssetFolder>(),
+            Dialogs = _fakes.Dialogs,
+            Status = _fakes.Status,
+            Logger = _fakes.Logger,
+            RunInBackground = work => Task.FromResult(work()),
+        };
+        var vm = new BrowserViewModel(services);
+        await vm.ActivateAsync();
+        Assert.Empty(vm.Items);
+        Assert.Same(EmptyListHints.AssetsNone, vm.EmptyHint);
+
+        // 素材がないときは、絞り込み中でも「フォルダを追加」
+        vm.SearchText = "x";
+        Assert.Same(EmptyListHints.AssetsNone, vm.EmptyHint);
+        vm.SearchText = "";
+
+        // ボタンでフォルダを選ぶ → 追加して探し直し、素材が出れば案内は消える
+        _fakes.Dialogs.FolderResult = Path.Combine(_dir.Path, "rec");
+        vm.EmptyHintCommand.Execute(null);
+        Assert.Contains(Path.Combine(_dir.Path, "rec"), vm.Folders);
+        Assert.Equal(2, vm.Items.Count);
+        Assert.Null(vm.EmptyHint);
     }
 
     [Fact]

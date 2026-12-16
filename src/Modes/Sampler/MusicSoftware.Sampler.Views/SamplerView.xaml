@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
              xmlns:c="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf"
+             xmlns:h="clr-namespace:MusicSoftware.Core.Help;assembly=MusicSoftware.Core"
              xmlns:sc="clr-namespace:MusicSoftware.Sampler.Views.Controls"
              Focusable="True">
     <!-- サンプラー画面（画面遷移図 M-05） -->
@@ -60,7 +61,12 @@
             <TextBlock Text="＊未保存" Foreground="{x:Static t:ThemeBrushes.Warning}" VerticalAlignment="Center" Margin="6,0,0,0"
                        Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibility}}" />
             <TextBlock Text="保存したキット" Style="{StaticResource Label}" Margin="24,0,6,0" />
-            <ComboBox ItemsSource="{Binding KitNames}" SelectedItem="{Binding SelectedKitName}" Width="160" />
+            <!-- 保存したキットがないときは、欄の中に薄く「まだありません」を出す（くわしくはツールチップ、Issue #190） -->
+            <Grid Width="160">
+                <ComboBox ItemsSource="{Binding KitNames}" SelectedItem="{Binding SelectedKitName}" ToolTip="{x:Static h:EmptyListHints.KitsDetail}" />
+                <c:EmptyListHintView Items="{Binding KitNames}" Hint="{x:Static h:EmptyListHints.Kits}" Margin="6,0,20,0" HorizontalAlignment="Left"
+                                     IsHitTestVisible="False" />
+            </Grid>
             <Button Content="開く" Command="{Binding LoadKitCommand}" Margin="4,0,0,0" Padding="10,2" />
             <Button Content="削除" Command="{Binding DeleteKitCommand}" Margin="4,0,0,0" Padding="10,2" />
         </WrapPanel>

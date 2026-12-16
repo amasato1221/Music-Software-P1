@@ -66,12 +66,16 @@
         <!-- 素材の一覧（見出しと行の列はコードビハインドで幅に合わせて作る） -->
         <DockPanel Grid.Row="2" Margin="0,6,0,0" MinHeight="120">
             <ContentControl x:Name="HeaderHost" DockPanel.Dock="Top" Margin="4,0" />
-            <ListBox x:Name="ItemList" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}"
-                     SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                <ListBox.KeyBindings>
-                    <KeyBinding Gesture="Space" Command="{Binding PreviewCommand}" />
-                </ListBox.KeyBindings>
-            </ListBox>
+            <Grid>
+                <ListBox x:Name="ItemList" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}"
+                         SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.KeyBindings>
+                        <KeyBinding Gesture="Space" Command="{Binding PreviewCommand}" />
+                    </ListBox.KeyBindings>
+                </ListBox>
+                <!-- 一覧が空のときの案内（素材が 0 件・絞り込みで 0 件・探している最中、Issue #190） -->
+                <sc:EmptyListHintView Hint="{Binding EmptyHint}" Command="{Binding EmptyHintCommand}" />
+            </Grid>
         </DockPanel>
 
         <!-- 選んだ素材 -->

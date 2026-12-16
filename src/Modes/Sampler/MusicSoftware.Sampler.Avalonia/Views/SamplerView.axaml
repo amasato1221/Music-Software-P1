@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
              xmlns:c="using:MusicSoftware.Shared.Avalonia.Controls"
+             xmlns:h="using:MusicSoftware.Core.Help"
              xmlns:sc="using:MusicSoftware.Sampler.Avalonia.Controls"
              xmlns:vm="using:MusicSoftware.Sampler.ViewModels"
              x:Class="MusicSoftware.Sampler.Avalonia.Views.SamplerView"
@@ -59,7 +60,13 @@
                 <TextBlock x:Name="DirtyMark" Text="＊未保存" Foreground="{x:Static t:ThemeBrushes.Warning}" VerticalAlignment="Center" Margin="6,0,0,0"
                            IsVisible="{Binding IsDirty}" />
                 <TextBlock Text="保存したキット" Classes="label" Margin="24,0,6,0" />
-                <ComboBox x:Name="KitBox" ItemsSource="{Binding KitNames}" SelectedItem="{Binding SelectedKitName}" Width="160" />
+                <!-- 保存したキットがないときは、欄の中に薄く「まだありません」を出す（くわしくはツールチップ、Issue #190） -->
+                <Grid Width="160">
+                    <ComboBox x:Name="KitBox" ItemsSource="{Binding KitNames}" SelectedItem="{Binding SelectedKitName}" HorizontalAlignment="Stretch"
+                              ToolTip.Tip="{x:Static h:EmptyListHints.KitsDetail}" />
+                    <c:EmptyListHintView Items="{Binding KitNames}" Hint="{x:Static h:EmptyListHints.Kits}" Margin="6,0,20,0" HorizontalAlignment="Left"
+                                         IsHitTestVisible="False" />
+                </Grid>
                 <Button x:Name="LoadKitButton" Content="開く" Command="{Binding LoadKitCommand}" Margin="4,0,0,0" Padding="10,2" />
                 <Button x:Name="DeleteKitButton" Content="削除" Command="{Binding DeleteKitCommand}" Margin="4,0,0,0" Padding="10,2" />
             </WrapPanel>

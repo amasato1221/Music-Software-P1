@@ -190,8 +190,21 @@ public sealed class MainWindow : Window
             {
                 ActivateDocument(_shell.CurrentModeId);
             }
+            else if (e.PropertyName == nameof(ShellViewModel.TaskProgress))
+            {
+                _services.AppIcon.Show(_shell.TaskProgress);
+            }
 
             RefreshStatus();
+        };
+
+        // 時間のかかる処理が終わったら、アプリが手前になければ Dock のアイコンを跳ねさせる（設定でオフにできる、Issue #181）
+        shell.AttentionRequested += (_, _) =>
+        {
+            if (!IsActive)
+            {
+                _services.AppIcon.RequestAttention();
+            }
         };
         UpdateMenuGestures();
         RefreshStatus();
@@ -236,6 +249,15 @@ public sealed class MainWindow : Window
 
     /// <summary>ステータスメッセージ</summary>
     internal TextBlock StatusText { get; private set; } = null!;
+
+    /// <summary>時間のかかる処理の進み具合（棒と文、処理がなければ隠す。Issue #181）</summary>
+    internal StackPanel TaskProgressPanel { get; private set; } = null!;
+
+    /// <summary>進み具合の棒</summary>
+    internal ProgressBar TaskProgressBar { get; private set; } = null!;
+
+    /// <summary>進み具合の文（「書き出し 45%」）</summary>
+    internal TextBlock TaskProgressText { get; private set; } = null!;
 
     /// <summary>お知らせの種類の記号（注意 ⚠・失敗 ✖。情報は空）</summary>
     internal TextBlock StatusIconText { get; private set; } = null!;
@@ -1047,6 +1069,14 @@ public sealed class MainWindow : Window
         load.Children.Add(BufferAdviceButton);
         load.Children.Add(AudioLoadText);
 
+        // 時間のかかる処理の進み具合（詳細設計書 2.32、Issue #181）。どのモードにいても見られ、Dock のアイコンにも出す
+        TaskProgressBar = new ProgressBar { Width = 80, Height = 8, MinHeight = 8, Minimum = 0, Maximum = 100, VerticalAlignment = VerticalAlignment.Center };
+        TaskProgressText = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        TaskProgressPanel = new StackPanel { Orientation = global::Avalonia.Layout.Orientation.Horizontal, Spacing = 6, Margin = new Thickness(8, 0), IsVisible = false };
+        TaskProgressPanel.Children.Add(TaskProgressBar);
+        TaskProgressPanel.Children.Add(TaskProgressText);
+        ToolTip.SetTip(TaskProgressPanel, "時間のかかる処理の進み具合（処理中もほかのモードは使えます）");
+
         // お知らせ（詳細設計書 2.26）。情報は5秒で消え、注意・失敗は色と記号を変えて × で閉じるまで残す。
         // 文を押すとお知らせの履歴を開く。履歴をまだ開いていない注意・失敗の件数を「⚠ 2」で出す
         StatusIconText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
@@ -1105,11 +1135,13 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(load, global::Avalonia.Controls.Dock.Right);
         DockPanel.SetDock(MidiDeviceButton, global::Avalonia.Controls.Dock.Right);
         DockPanel.SetDock(SoundingPanel, global::Avalonia.Controls.Dock.Right);
+        DockPanel.SetDock(TaskProgressPanel, global::Avalonia.Controls.Dock.Right);
         panel.Children.Add(update);
         panel.Children.Add(OutputDeviceButton);
         panel.Children.Add(MidiDeviceButton);
         panel.Children.Add(load);
         panel.Children.Add(SoundingPanel);
+        panel.Children.Add(TaskProgressPanel);
         panel.Children.Add(notice);
         return new Border
         {
@@ -1169,6 +1201,11 @@ public sealed class MainWindow : Window
         AudioLoadText.Text = _shell.AudioLoadText;
         AudioLoadText.Foreground = _shell.IsAudioLoadHigh ? ThemeBrushes.Warning : ThemeBrushes.TextDim;
         BufferAdviceButton.IsVisible = _shell.ShowBufferAdvice;
+        TaskProgressPanel.IsVisible = _shell.HasTaskProgress;
+        TaskProgressText.Text = _shell.TaskProgressText;
+        TaskProgressBar.IsIndeterminate = _shell.IsTaskProgressIndeterminate;
+        TaskProgressBar.Value = _shell.TaskProgressPercent;
+        AutomationProperties.SetName(TaskProgressBar, _shell.TaskProgressText);
         MidiDeviceText.Text = $"{_shell.MidiStatusText} ▾";
         ToolTip.SetTip(MidiDeviceButton, _shell.MidiToolTip);
         AutomationProperties.SetName(MidiDeviceButton, _shell.MidiStatusText);

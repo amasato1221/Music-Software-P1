@@ -114,6 +114,7 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
         RefreshSounding();
         InitializeFileCommands();
         InitializeStatusCommands();
+        InitializeTasks();
     }
 
     /// <summary>パネル（素材ブラウザなど）を表示して前に出す要求。引数はモードID。</summary>

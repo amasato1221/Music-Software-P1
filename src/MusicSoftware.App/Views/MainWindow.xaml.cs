@@ -97,6 +97,8 @@ public partial class MainWindow : Window
         shell.TourRequested += (_, _) => _ = RunTourAsync();
         shell.WhatsNewTourRequested += (_, _) => _ = RunTourAsync(shell.LatestWhatsNewTourSteps);
         shell.StatusHistoryRequested += (_, _) => new StatusHistoryWindow(shell.StatusHistory) { Owner = this }.ShowDialog();
+        // 時間のかかる処理の進み具合をタスクバーに出し、終わったら点滅で知らせる（Issue #181）
+        TaskbarTaskProgress.Attach(this, shell);
         shell.ExitRequested += (_, _) => Close();
         shell.PropertyChanged += (_, e) =>
         {

@@ -221,6 +221,8 @@ public sealed class SeparationFixture
     public MemorySettingsStore Settings { get; } = new();
     public RecordingLogger Logger { get; } = new();
     public RecordingStatus Status { get; } = new();
+    /// <summary>時間のかかる処理の一覧（Issue #181）</summary>
+    public MusicSoftware.Core.Services.BackgroundTaskList Tasks { get; } = new();
     public FakeAudioOutput Output { get; } = new();
     public FakeTimeProvider Time { get; } = new();
 
@@ -279,6 +281,7 @@ public sealed class SeparationFixture
         Settings = Settings,
         Logger = Logger,
         Status = Status,
+        Tasks = Tasks,
         Navigator = null!,
         AudioOutput = Output,
         AudioInput = null!,

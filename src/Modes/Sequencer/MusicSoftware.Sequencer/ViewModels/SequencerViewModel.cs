@@ -1520,7 +1520,13 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         _exportCancel = cts;
         ExportProgress = 0;
         IsExporting = true;
-        var progress = new DispatcherProgress(_context, p => ExportProgress = p);
+        // ステータスバー・タスクバーにも出す（ほかのモードで作業しながら待てる、Issue #181）
+        using IBackgroundTask task = _context.Tasks.Start("書き出し");
+        var progress = new DispatcherProgress(_context, p =>
+        {
+            ExportProgress = p;
+            task.Report(p);
+        });
         try
         {
             if (options.Scope == ExportScope.Stems)
@@ -1528,6 +1534,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
                 IReadOnlyList<string> files = await Task.Run(() => exporter.ExportStems(copy, target, baseName, options, progress, cts.Token)).ConfigureAwait(true);
                 ExportProgress = 1;
                 _context.Status.Report($"ステムを {files.Count} 個書き出しました：{target}");
+                task.Complete();
                 return true;
             }
 
@@ -1535,6 +1542,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
             ExportProgress = 1;
             LastExportReport = BuildReport(result, options.Tags is not null);
             _context.Status.Report($"書き出しました：{Path.GetFileName(target)}");
+            task.Complete();
             if (_context.Dialogs.Confirm(DialogTitle, $"書き出しが終わりました。\n\n{LastExportReport}\n\nプレイヤーで開きますか？"))
             {
                 _context.PlaylistSink.Enqueue(new[] { target }, true);

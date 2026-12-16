@@ -283,18 +283,30 @@ public class StemSeparationComputeTests
     // ───────────── ステータスバー・窓を閉じている間の完了 ─────────────
 
     [Fact]
-    public async Task 進み具合をステータスバーにも出す()
+    public async Task 進み具合をステータスバーの共通の場所に出す_お知らせの履歴には残さない()
     {
         var f = Ready(frames: 44100 * 2);
         f.ModelFactory = _ => new FakeStemModel(segmentLength: 44100) { OnRun = _ => f.Time.Advance(TimeSpan.FromSeconds(10)) };
         using var vm = f.CreateViewModel(windowOpen: false);
         f.Dialogs.ConfirmResult = false;
         vm.SetSource(SeparationFixture.Song);
+        var seen = new List<string>();
+        var completed = new List<string>();
+        f.Tasks.Changed += (_, _) => seen.Add(f.Tasks.Summary.Text);
+        f.Tasks.Completed += (_, t) => completed.Add(t.Name);
+        var windowTexts = new List<string>();
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.StatusText)) windowTexts.Add(vm.StatusText); };
 
         await vm.SeparateAsync();
 
-        Assert.Contains(f.Status.Messages, m => m.StartsWith("パート分離：分離しています…", StringComparison.Ordinal) && m.Contains("残り", StringComparison.Ordinal));
+        // 進み具合はステータスバーの共通の場所（Issue #181）。お知らせには終わったときの1件だけ
+        Assert.Contains("パート分離…", seen);
+        Assert.Contains(seen, t => t.StartsWith("パート分離 ", StringComparison.Ordinal) && t.EndsWith('%'));
+        Assert.Equal(new[] { "パート分離" }, completed);
+        Assert.Empty(f.Tasks.Running);
+        Assert.DoesNotContain(f.Status.Messages, m => m.StartsWith("パート分離：", StringComparison.Ordinal));
         Assert.Contains(f.Status.Messages, m => m.StartsWith("パート分離が終わりました（", StringComparison.Ordinal));
+        Assert.Contains(windowTexts, t => t.Contains("残り", StringComparison.Ordinal));   // 窓の中の文は今までどおり残り時間つき
     }
 
     /// <summary>複数条件網羅：窓が閉じているか × 「開く」を選んだか（窓が開いていれば尋ねない）。</summary>

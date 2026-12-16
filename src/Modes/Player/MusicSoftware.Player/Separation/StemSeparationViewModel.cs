@@ -1,8 +1,12 @@
 using System.Collections.ObjectModel;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Separation;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Player.Features;
 using MusicSoftware.Player.Models;
+using MusicSoftware.Player.Playback;
 
 namespace MusicSoftware.Player.Separation;
 
@@ -21,6 +25,9 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
 
     private const string DialogTitle = "パート分離";
 
+    /// <summary>速度の刻み（プレイヤーと同じ 0.05 倍）</summary>
+    private const double SpeedStep = 0.05;
+
     /// <summary>残り時間を出し始める進み具合（はじめは見積もりがぶれるため）</summary>
     private const double MinProgressForEstimate = 0.05;
 
@@ -34,6 +41,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     private readonly StemResultCatalog _catalog;
     private readonly Dictionary<StemLayout, StemModelDownloader> _downloaders;
     private readonly StemMixPlayer _player;
+    private readonly ABRepeat _abRepeat = new();
     private CancellationTokenSource? _cancel;
     private string? _sourcePath;
     private string _saveFolder;
@@ -93,6 +101,9 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         StopCommand = new RelayCommand(Stop, () => HasStems);
         ExportMixCommand = new RelayCommand(() => _ = ExportMixAsync(), () => HasStems && !_isBusy);
         OpenSelectedResultCommand = new RelayCommand(OpenSelectedResult, () => !_isBusy && _selectedResult is not null);
+        ResetPitchCommand = new RelayCommand(() => PitchSemitones = 0);
+        ResetSpeedCommand = new RelayCommand(() => Speed = 1.0);
+        ABRepeatCommand = new RelayCommand(PressABRepeat, () => HasStems);
         RefreshResults();
     }
 
@@ -349,7 +360,66 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     /// <summary>「位置 / 長さ」の表示</summary>
     public string PositionText => $"{TimeFormat.Format(_player.Position)} / {TimeFormat.Format(_player.Duration)}";
 
+    /// <summary>キー（半音、-12～+12）。テンポは変わらない。パートを読み込み直しても引き継ぐ（設定には保存しない）。</summary>
+    public int PitchSemitones
+    {
+        get => _player.Semitones;
+        set
+        {
+            int clamped = Math.Clamp(value, SpeedPitchSampleProvider.MinSemitones, SpeedPitchSampleProvider.MaxSemitones);
+            if (clamped != _player.Semitones)
+            {
+                _player.Semitones = clamped;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(PitchText));
+            }
+        }
+    }
+
+    /// <summary>キーの表示（"+3"、"0"、"-2" など。プレイヤーと同じ）</summary>
+    public string PitchText => PitchSemitones > 0 ? $"+{PitchSemitones}" : $"{PitchSemitones}";
+
+    /// <summary>再生速度（0.50～2.00倍、0.05刻みに丸める）。キーは変わらない。パートを読み込み直しても引き継ぐ。</summary>
+    public double Speed
+    {
+        get => _player.Speed;
+        set
+        {
+            double rounded = Math.Round(Math.Clamp(value, SpeedPitchSampleProvider.MinSpeed, SpeedPitchSampleProvider.MaxSpeed) / SpeedStep) * SpeedStep;
+            rounded = Math.Round(rounded, 2);
+            if (rounded != _player.Speed)
+            {
+                _player.Speed = rounded;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(SpeedText));
+            }
+        }
+    }
+
+    /// <summary>速度の表示（"0.75倍" など）</summary>
+    public string SpeedText => $"{Speed:0.00}倍";
+
+    /// <summary>A-B リピートの状態</summary>
+    public ABRepeatState ABRepeatState => _abRepeat.State;
+
+    /// <summary>A-B リピートの表示（プレイヤーと同じ）</summary>
+    public string ABRepeatText => _abRepeat.State switch
+    {
+        ABRepeatState.PointASet => $"A={TimeFormat.Format(_abRepeat.PointA)}（B を待っています）",
+        ABRepeatState.Active => $"A={TimeFormat.Format(_abRepeat.PointA)} ～ B={TimeFormat.Format(_abRepeat.PointB)}",
+        _ => "A-B リピート：なし",
+    };
+
     // ───────────── 操作 ─────────────
+
+    /// <summary>キーを元に戻す</summary>
+    public RelayCommand ResetPitchCommand { get; }
+
+    /// <summary>速度を元に戻す</summary>
+    public RelayCommand ResetSpeedCommand { get; }
+
+    /// <summary>A-B リピート（1回目：A 地点、2回目：B 地点、3回目：解除）</summary>
+    public RelayCommand ABRepeatCommand { get; }
 
     /// <summary>曲を選ぶ</summary>
     public RelayCommand ChooseFileCommand { get; }
@@ -418,6 +488,30 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// 分離する前に空き容量を確かめる（Issue #183）。パートの数＋1（ボーカルをまとめるときなどの分）の
+    /// float・ステレオの WAV を見積もる。曲の長さが分からなければ確かめない。足りないおそれがあれば尋ね、「いいえ」なら false。
+    /// </summary>
+    internal bool ConfirmSeparationSpace(string source, StemLayout layout)
+    {
+        double seconds;
+        try
+        {
+            using IAudioDecoder decoder = _deps.OpenDecoder(source);
+            seconds = decoder.TotalTime.TotalSeconds;
+        }
+        catch (Exception ex)
+        {
+            // 長さは見積もりに使うだけなので、どんな理由で開けなくても確かめずに進む（開けない曲は分離のところで知らせる）
+            _context.Logger.Warn("空き容量の見積もりのために曲を開けませんでした", ex);
+            return true;
+        }
+
+        int files = StemLayouts.Spec(layout).StemCount + 1;
+        long required = FreeSpaceCheck.PcmBytes(seconds * files, StemModelInfo.SampleRate, 2, 4);
+        return FreeSpaceCheck.ConfirmEnough(_context.FreeSpace, _context.Dialogs, DialogTitle, "パート分離", _saveFolder, required);
+    }
+
+    /// <summary>
     /// 分離する。モデルが無ければ先に取得する（確認あり）。終わったらパートを読み込む。
     /// </summary>
     public async Task SeparateAsync()
@@ -440,6 +534,11 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         string source = _sourcePath!;
         StemVocalMode vocalMode = _vocalMode;
         StemLayout layout = _layout;
+        if (!ConfirmSeparationSpace(source, layout))
+        {
+            return;
+        }
+
         OnnxComputeOptions compute = ComputeOptions;
         string folder = _service.MakeOutputFolder(_saveFolder, source);
         UnloadStems();
@@ -706,6 +805,12 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     {
         if (HasStems)
         {
+            // A-B リピート中に B を過ぎたら A へ戻す（プレイヤーと同じく画面の定期処理で確かめる）
+            if (_abRepeat.CheckJump(_player.Position) is TimeSpan pointA)
+            {
+                _player.Position = pointA;
+            }
+
             OnPropertyChanged(nameof(PositionSeconds));
             OnPropertyChanged(nameof(PositionText));
         }
@@ -852,10 +957,29 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
 
     private void UnloadStems()
     {
+        _abRepeat.Clear();   // A・B は曲ごと（速度・キーは引き継ぐ）
+        NotifyABRepeat();
         _player.Unload();
         Stems.Clear();
         ResultFolder = null;
         NotifyStems();
+    }
+
+    /// <summary>A-B リピートのボタン（パートを読み込んでいるときだけ押せる）。B が A より前なら知らせて変えない。</summary>
+    private void PressABRepeat()
+    {
+        if (!_abRepeat.Press(_player.Position))
+        {
+            StatusText = "B は A より後ろの位置で設定してください。";
+        }
+
+        NotifyABRepeat();
+    }
+
+    private void NotifyABRepeat()
+    {
+        OnPropertyChanged(nameof(ABRepeatState));
+        OnPropertyChanged(nameof(ABRepeatText));
     }
 
     /// <summary>ミュート・ソロ・音量を再生に反映する。</summary>
@@ -971,6 +1095,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         PlayPauseCommand.RaiseCanExecuteChanged();
         StopCommand.RaiseCanExecuteChanged();
         ExportMixCommand.RaiseCanExecuteChanged();
+        ABRepeatCommand.RaiseCanExecuteChanged();
     }
 
     private void RaiseCommands()

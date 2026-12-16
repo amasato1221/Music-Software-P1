@@ -52,8 +52,10 @@ public sealed record ExportRange(ExportRangeKind Kind, int StartBar = 1, int End
     public static int SongBars(SequencerProject project)
     {
         ArgumentNullException.ThrowIfNull(project);
-        long bar = Math.Max(1, project.TicksPerBar);
-        long bars = (project.EndTick + bar - 1) / bar;
+        // 拍子が途中で変わる曲でも数えられるよう、小節の換算を使う
+        Arrangement.BarTimeline timeline = project.BuildTimeline();
+        long end = project.EndTick;
+        long bars = end <= 0 ? 0 : timeline.BarIndexAt(timeline.CeilingToBar(end) - 1) + 1;
         return (int)Math.Clamp(bars, 1, MaxBar);
     }
 
@@ -70,7 +72,7 @@ public sealed record ExportRange(ExportRangeKind Kind, int StartBar = 1, int End
                 return HasLoop(project) ? new TickRange(project.Loop.StartTick, project.Loop.EndTick) : null;
             case ExportRangeKind.Bars:
                 return AreValidBars(StartBar, EndBar)
-                    ? new TickRange((StartBar - 1) * project.TicksPerBar, EndBar * project.TicksPerBar)
+                    ? new TickRange(project.BuildTimeline().BarStart(StartBar - 1), project.BuildTimeline().BarStart(EndBar))
                     : null;
             default:
                 return new TickRange(0, project.EndTick);
@@ -99,7 +101,7 @@ public sealed record ExportRange(ExportRangeKind Kind, int StartBar = 1, int End
             track.Clips.RemoveAll(c => c.StartTick >= end);
             foreach (AudioClipRegion clip in track.Clips.Where(c => copy.ClipEndTick(c) > end))
             {
-                clip.DurationSeconds = (end - clip.StartTick) / copy.SecondsToTicks(1);
+                clip.DurationSeconds = copy.TicksToSeconds(clip.StartTick, end);
                 clip.FadeOutSeconds = Math.Max(clip.FadeOutSeconds, CutFadeSeconds);
                 clip.ClampFades();
             }

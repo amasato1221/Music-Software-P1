@@ -285,7 +285,11 @@ public sealed class SeparationFixture
         MidiInput = null!,
         SynthesizerFactory = null!,
         PlaylistSink = null!,
+        FreeSpace = FreeSpace,
     };
+
+    /// <summary>空き容量（既定は「分からない」＝確かめない）</summary>
+    public FakeFreeSpace FreeSpace { get; } = new();
 
     public StemSeparationDependencies Deps => new()
     {

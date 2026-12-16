@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Xml;
+using MusicSoftware.Sequencer.Arrangement;
 using MusicSoftware.Sequencer.Editing;
 using MusicSoftware.Sequencer.Harmony;
 using MusicSoftware.Sequencer.Model;
@@ -56,8 +57,8 @@ public static class MusicXmlExporter
         }
 
         var parts = tracks.Select(t => new PartData(t, ScoreBuilder.Build(project, t, options.GridTicks), BuildTab(project, t, options))).ToList();
-        long bar = Math.Max(1, project.TicksPerBar);
-        int measureCount = MeasureCount(project, parts, bar);
+        BarTimeline timeline = project.BuildTimeline();
+        int measureCount = MeasureCount(project, parts, timeline);
         ScaleTypeInfo key = KeyOf(project);
 
         var settings = new XmlWriterSettings { Indent = true, Encoding = new UTF8Encoding(false), CloseOutput = false };
@@ -96,7 +97,7 @@ public static class MusicXmlExporter
             w.WriteAttributeString("id", PartId(p));
             for (int m = 0; m < measureCount; m++)
             {
-                WriteMeasure(w, project, parts[p], m, bar, key, p == 0);
+                WriteMeasure(w, project, parts[p], m, timeline, key, p == 0);
             }
 
             w.WriteEndElement();
@@ -108,9 +109,9 @@ public static class MusicXmlExporter
     }
 
     /// <summary>
-    /// 書き出す小節の数（いちばん後ろの音・コードの終わりまで。最低1小節）。
+    /// 書き出す小節の数（いちばん後ろの音・コードの終わりまで。最低1小節）。拍子の変化点（Issue #164）は小節の換算で数える。
     /// </summary>
-    internal static int MeasureCount(SequencerProject project, IReadOnlyList<PartData> parts, long bar)
+    internal static int MeasureCount(SequencerProject project, IReadOnlyList<PartData> parts, BarTimeline timeline)
     {
         int grid = parts[0].Score.GridTicks;
         long last = parts
@@ -120,7 +121,7 @@ public static class MusicXmlExporter
             .Concat(project.ChordTrack.Select(r => r.EndTick))
             .DefaultIfEmpty(0)
             .Max();
-        return (int)Math.Max(1, (last + bar - 1) / bar);
+        return (int)Math.Max(1, timeline.BarIndexAt(timeline.CeilingToBar(last)));
     }
 
     /// <summary>TAB譜を付けるトラックなら、全部の音を1つの五線に書いた譜面（TAB の譜表のリズム用）を作る。</summary>
@@ -153,9 +154,10 @@ public static class MusicXmlExporter
         return new ScaleTypeInfo(KeySignature.FifthsFor(project.KeyRoot, scale), KeySignature.IsMinor(scale));
     }
 
-    private static void WriteMeasure(XmlWriter w, SequencerProject project, PartData part, int m, long bar, ScaleTypeInfo key, bool isFirstPart)
+    private static void WriteMeasure(XmlWriter w, SequencerProject project, PartData part, int m, BarTimeline timeline, ScaleTypeInfo key, bool isFirstPart)
     {
-        long start = m * bar;
+        long start = timeline.BarStart(m);
+        long bar = timeline.BarLength(m);
         w.WriteStartElement("measure");
         w.WriteAttributeString("number", (m + 1).ToString(CultureInfo.InvariantCulture));
         IReadOnlyList<StaffKind> staves = part.Score.Staves;
@@ -165,7 +167,27 @@ public static class MusicXmlExporter
             WriteAttributes(w, project, part, key, staffCount);
             if (isFirstPart)
             {
-                WriteTempo(w, project.Tempo);
+                WriteTempo(w, project.Tempo, 0);
+            }
+        }
+        else if (timeline.MeterOfBar(m) != timeline.MeterOfBar(m - 1))
+        {
+            // 途中で拍子が変わる小節（Issue #164）は、その小節の頭に拍子だけを書く
+            (int num, int den) = timeline.MeterOfBar(m);
+            w.WriteStartElement("attributes");
+            WriteTime(w, num, den);
+            w.WriteEndElement();
+        }
+
+        if (isFirstPart)
+        {
+            // 途中のテンポの変化（Issue #164）。小節の頭でなければ offset でずらす
+            foreach (TempoChange change in project.TempoChanges.OrderBy(c => c.Tick).ToList())
+            {
+                if (change.Tick > 0 && change.Tick >= start && change.Tick < start + bar)
+                {
+                    WriteTempo(w, change.Bpm, change.Tick - start);
+                }
             }
         }
 
@@ -205,10 +227,7 @@ public static class MusicXmlExporter
         w.WriteElementString("fifths", key.Fifths.ToString(CultureInfo.InvariantCulture));
         w.WriteElementString("mode", key.IsMinor ? "minor" : "major");
         w.WriteEndElement();
-        w.WriteStartElement("time");
-        w.WriteElementString("beats", project.Numerator.ToString(CultureInfo.InvariantCulture));
-        w.WriteElementString("beat-type", project.Denominator.ToString(CultureInfo.InvariantCulture));
-        w.WriteEndElement();
+        WriteTime(w, project.Numerator, project.Denominator);
         if (staffCount > 1)
         {
             w.WriteElementString("staves", staffCount.ToString(CultureInfo.InvariantCulture));
@@ -275,7 +294,15 @@ public static class MusicXmlExporter
         w.WriteEndElement();
     }
 
-    private static void WriteTempo(XmlWriter w, double tempo)
+    private static void WriteTime(XmlWriter w, int numerator, int denominator)
+    {
+        w.WriteStartElement("time");
+        w.WriteElementString("beats", numerator.ToString(CultureInfo.InvariantCulture));
+        w.WriteElementString("beat-type", denominator.ToString(CultureInfo.InvariantCulture));
+        w.WriteEndElement();
+    }
+
+    private static void WriteTempo(XmlWriter w, double tempo, long offset)
     {
         string bpm = SequencerProject.ClampTempo(tempo).ToString("0.##", CultureInfo.InvariantCulture);
         w.WriteStartElement("direction");
@@ -286,6 +313,11 @@ public static class MusicXmlExporter
         w.WriteElementString("per-minute", bpm);
         w.WriteEndElement();
         w.WriteEndElement();
+        if (offset > 0)
+        {
+            w.WriteElementString("offset", offset.ToString(CultureInfo.InvariantCulture));
+        }
+
         w.WriteStartElement("sound");
         w.WriteAttributeString("tempo", bpm);
         w.WriteEndElement();

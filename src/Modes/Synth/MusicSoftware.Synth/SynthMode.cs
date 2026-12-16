@@ -31,4 +31,7 @@ public static class SynthMode
     /// <summary>利用者のプリセットの置き場所（%APPDATA%\MusicSoftwareP1\presets\synth）</summary>
     public static string PresetDirectory => Path.Combine(
         AppPaths.Current.RoamingData, "presets", "synth");
+
+    /// <summary>シンセの音を録った WAV の置き場所（ミュージック\MusicSoftwareP1\シンセ録音）</summary>
+    public static string RecordingDirectory => Path.Combine(AppPaths.Current.Music, "シンセ録音");
 }

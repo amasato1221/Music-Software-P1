@@ -105,6 +105,9 @@ public static class TourTargets
     /// <summary>シンセの音作りの欄（ユニゾン・エフェクトを含む。新機能ツアー 0.15.0）</summary>
     public const string SynthSections = "synth.sections";
 
+    /// <summary>シンセの「演奏を残す」「音を録る」「送る ▾」（新機能ツアー 0.15.0）</summary>
+    public const string SynthCapture = "synth.capture";
+
     /// <summary>シーケンサーの「入力補助」の開閉つまみ（新機能ツアー 0.14.0）</summary>
     public const string SequencerAssist = "sequencer.assist";
 

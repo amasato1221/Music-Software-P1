@@ -2,6 +2,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Audio.Effects;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Music;
@@ -184,6 +185,9 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         AddSoundFileRowsCommand = new RelayCommand(() => AddSoundFileRows());
         Accompaniment = new AccompanimentViewModel(Document, m => _context.Status.Report(m), () => PositionTick, () => ProgressionText);
         AudioRecording = new AudioRecordingViewModel(context, _settings, Document, Clock, () => Player.PositionTick, () => AudioClips, StopTransport);
+        TimeChanges = new TimeChangesViewModel(Document);
+        TimeChanges.Changed += (_, _) => OnTimeChangesChanged();
+        TapTempoCommand = new RelayCommand(() => TapTempoNow());
 
         _sourceHandle = context.AudioOutput.AddSource(Player, "シーケンサー");
         OnProjectReplaced();
@@ -192,6 +196,87 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>編集中のデータ</summary>
     public SequencerDocument Document { get; } = new();
+
+    /// <summary>テンポ・拍子の変化点の編集（Issue #164）</summary>
+    public TimeChangesViewModel TimeChanges { get; }
+
+    /// <summary>「タップ」ボタン（押した間隔からテンポを決める。Issue #164）</summary>
+    public RelayCommand TapTempoCommand { get; }
+
+    /// <summary>「テンポ・拍子の変化」ダイアログ（D-13）を開く処理（画面側が入れる）。OK なら true。null なら画面を出さない</summary>
+    public Func<TimeChangeDialogViewModel, bool>? TimeChangeDialogHandler { get; set; }
+
+    /// <summary>タップテンポの時計（テスト用に差し替える）</summary>
+    internal Func<TimeSpan> TapClock { get; set; } = () => TimeSpan.FromTicks(System.Diagnostics.Stopwatch.GetTimestamp() * TimeSpan.TicksPerSecond / System.Diagnostics.Stopwatch.Frequency);
+
+    private readonly TapTempo _tapTempo = new();
+
+    /// <summary>
+    /// タップテンポ。<see cref="TapTempo.MinTaps"/> 回目から、押した間隔のテンポを曲の最初のテンポ（テンポ欄）に入れる（小数第1位まで。続けて押した分は 1 つの操作として元に戻せる）。
+    /// </summary>
+    /// <returns>テンポを決めたら true</returns>
+    public bool TapTempoNow()
+    {
+        double? bpm = _tapTempo.Tap(TapClock());
+        if (bpm is not double value)
+        {
+            _context.Status.Report($"タップ：あと {TapTempo.MinTaps - _tapTempo.Count} 回押すとテンポが決まります。");
+            return false;
+        }
+
+        Tempo = Math.Round(value, 1);
+        _context.Status.Report($"タップでテンポを {Tempo:0.#} にしました。");
+        return true;
+    }
+
+    /// <summary>
+    /// 位置を含む小節の「テンポ・拍子の変化」ダイアログを開き、OK なら反映する（ルーラーのダブルクリック・右クリックから呼ぶ）。
+    /// </summary>
+    /// <returns>曲が変わったら true</returns>
+    public bool EditTimeChangesAt(long tick)
+    {
+        if (TimeChangeDialogHandler is null)
+        {
+            return false;
+        }
+
+        TimeChangeDialogViewModel dialog = TimeChanges.CreateDialog(tick);
+        if (!TimeChangeDialogHandler(dialog))
+        {
+            return false;
+        }
+
+        if (dialog.Error is { } error)
+        {
+            _context.Status.ReportWarning(error);
+            return false;
+        }
+
+        return TimeChanges.Apply(dialog);
+    }
+
+    /// <summary>ルーラーの右クリックメニュー（テンポ・拍子の変化点。Issue #164）。</summary>
+    /// <param name="tick">右クリックした位置（その位置を含む小節が対象）</param>
+    public IReadOnlyList<PianoRollMenuItem> RulerMenu(long tick)
+    {
+        long at = Math.Max(0, tick);
+        return new[]
+        {
+            new PianoRollMenuItem("この小節のテンポ・拍子を変える…", null, () => EditTimeChangesAt(at), Array.Empty<PianoRollMenuItem>(), TimeChangeDialogHandler is not null),
+            new PianoRollMenuItem("この小節の変化をなくす", null, () => TimeChanges.RemoveAt(at), Array.Empty<PianoRollMenuItem>(), TimeChanges.HasChangeAt(at)),
+        };
+    }
+
+    /// <summary>テンポ・拍子の変化点が変わった（元に戻したときも）。テンポ欄・拍子欄と画面を直す。</summary>
+    private void OnTimeChangesChanged()
+    {
+        OnPropertyChanged(nameof(Tempo));
+        OnPropertyChanged(nameof(Numerator));
+        OnPropertyChanged(nameof(Denominator));
+        PianoRoll.Invalidate();
+        Arrange.Invalidate();
+        AudioClipEditor.Invalidate();
+    }
 
     /// <summary>音声トラックの打ち込み欄（クリップの選択・移動・削除）</summary>
     public AudioClipEditor AudioClipEditor { get; }
@@ -1332,9 +1417,15 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
             }
 
             Document.Load(result.Project, null);
-            string skipped = result.SkippedTracks > 0 ? $"（上限{SequencerProject.MaxTracks}を超えた {result.SkippedTracks} トラックは読み込んでいません）" : string.Empty;
-            string dropped = result.DroppedKinds.Count > 0 ? $"（読み込まなかった情報：{string.Join("、", result.DroppedKinds)}）" : string.Empty;
-            _context.Status.Report($"MIDI を読み込みました：{Path.GetFileName(path)}{skipped}{dropped}");
+            (string message, bool warning) = MidiImportMessage(result, Path.GetFileName(path));
+            if (warning)
+            {
+                _context.Status.ReportWarning(message);
+            }
+            else
+            {
+                _context.Status.Report(message);
+            }
 
             // ペダル・ピッチベンドなどを読み込んだら、オートメーションの欄を開いて見えるようにする（Issue #165）
             if (result.Project.Tracks.Any(t => t.Automation.Count > 0))
@@ -1342,6 +1433,24 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
                 Automation.IsPanelVisible = true;
             }
         });
+    }
+
+    /// <summary>
+    /// MIDI 読み込みのお知らせの文。テンポ・拍子の変化点を直したとき（Issue #164）は件数と位置（最初の 3 件）を足し、注意として出す。
+    /// </summary>
+    internal static (string Message, bool IsWarning) MidiImportMessage(MidiImportResult result, string fileName)
+    {
+        string skipped = result.SkippedTracks > 0 ? $"（上限{SequencerProject.MaxTracks}を超えた {result.SkippedTracks} トラックは読み込んでいません）" : string.Empty;
+        string dropped = result.DroppedKinds.Count > 0 ? $"（読み込まなかった情報：{string.Join("、", result.DroppedKinds)}）" : string.Empty;
+        string message = $"MIDI を読み込みました：{fileName}{skipped}{dropped}";
+        IReadOnlyList<string> adjusted = result.AdjustedTimeChanges;
+        if (adjusted.Count == 0)
+        {
+            return (message, false);
+        }
+
+        string more = adjusted.Count > 3 ? $" ほか {adjusted.Count - 3} 件" : string.Empty;
+        return ($"{message}。テンポ・拍子の変化を {adjusted.Count} か所直しました：{string.Join("、", adjusted.Take(3))}{more}", true);
     }
 
     /// <summary>MIDI ファイルに書き出す。</summary>
@@ -1397,7 +1506,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         string? target = options.Scope == ExportScope.Mix
             ? _context.Dialogs.SaveFile("音声ファイルに書き出す", ExportOptions.FilterOf(options.Format), DefaultFileName(ExportOptions.ExtensionOf(options.Format)))
             : _context.Dialogs.PickFolder("ステムを書き出すフォルダ");
-        if (target is null)
+        if (target is null || !ConfirmExportSpace(options, target))
         {
             return false;
         }
@@ -1450,6 +1559,19 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
             _exportCancel = null;
             IsExporting = false;
         }
+    }
+
+    /// <summary>
+    /// 書き出す前に空き容量を確かめる（Issue #183）。書き出すファイルの数と、中で使う一時ファイル 1 つ分を、
+    /// いちばん大きくなる形（32bit float・ステレオ）で見積もる。足りないおそれがあれば尋ね、「いいえ」なら false。
+    /// </summary>
+    internal bool ConfirmExportSpace(ExportOptions options, string target)
+    {
+        double seconds = AudioExporter.CalculateFrames(Document.Project, options.Range, options.TailSeconds) / (double)AudioExporter.SampleRate;
+        int files = options.Scope == ExportScope.Stems ? AudioExporter.StemTracks(Document.Project).Count : 1;
+        long required = FreeSpaceCheck.PcmBytes(seconds * (files + 1), Math.Max(options.SampleRate, ExportOptions.InternalSampleRate), 2, 4);
+        string folder = options.Scope == ExportScope.Stems ? target : Path.GetDirectoryName(Path.GetFullPath(target)) ?? target;
+        return FreeSpaceCheck.ConfirmEnough(_context.FreeSpace, _context.Dialogs, DialogTitle, "書き出し", folder, required);
     }
 
     /// <summary>最後に書き出したミックスの解析と調整の内容（画面・確認に出す文）</summary>
@@ -1552,7 +1674,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
             return 0;
         }
 
-        long start = Quantizer.Floor(Math.Max(0, PositionTick), (int)Document.Project.TicksPerBar);
+        long start = Document.Project.BuildTimeline().FloorToBar(Math.Max(0, PositionTick));
         AudioTrackAddResult result = AddAudioTracks(files.Select(f => new AudioTrackSource(string.Empty, f, start)).ToList());
         return result.Added;
     }
@@ -1780,7 +1902,10 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        ProgressionParseResult result = ChordProgression.Parse(ProgressionText, Document.Project.TicksPerBar);
+        // 拍子が途中で変わる曲では、入れ始める小節の長さで 1 小節を数える
+        Arrangement.BarTimeline timeline = Document.Project.BuildTimeline();
+        long start = timeline.FloorToBar(Math.Max(0, PositionTick));
+        ProgressionParseResult result = ChordProgression.Parse(ProgressionText, timeline.BarLength(timeline.BarIndexAt(start)));
         if (!result.IsValid)
         {
             ProgressionError = result.Errors.Count > 0
@@ -1791,7 +1916,6 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         }
 
         ProgressionError = null;
-        long start = Quantizer.Floor(PositionTick, (int)Document.Project.TicksPerBar);
         IReadOnlyList<NoteEvent> notes = ChordProgression.CreateNotes(result, start, Inversion);
         Document.History.Execute(new AddNotesCommand(track, notes, "コード進行の入力"));
         int count = result.Items.Count(i => i.Chord is not null);
@@ -2149,7 +2273,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         MasteringPreview.OnPlaybackStarting();
         Recorder.Start(PositionTick);
         Player.StopAtEnd = false;
-        Player.Start(PositionTick, CountInEnabled ? Clock.TicksPerBar : 0);
+        Player.Start(PositionTick, CountInEnabled ? CountInTicks(PositionTick) : 0);
         IsRecording = true;
         RefreshPosition();
     }
@@ -2176,7 +2300,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
 
         MasteringPreview.OnPlaybackStarting();
         Player.StopAtEnd = false;
-        Player.Start(start, CountInEnabled ? Clock.TicksPerBar : 0);
+        Player.Start(start, CountInEnabled ? CountInTicks(start) : 0);
         IsRecording = true;
         RefreshPosition();
     }
@@ -2791,6 +2915,16 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         }
 
         return missing;
+    }
+
+    /// <summary>
+    /// カウントインの長さ（1 小節）。拍子が途中で変わる曲では、始める位置の直前の小節の長さにする（その小節の拍でクリックが鳴る）。
+    /// 曲の頭から始めるときは最初の小節の長さ。
+    /// </summary>
+    internal long CountInTicks(long start)
+    {
+        Arrangement.BarTimeline timeline = Clock.Timeline;
+        return timeline.BarLength(start > 0 ? timeline.BarIndexAt(start - 1) : 0);
     }
 
     /// <summary>楽器をトラックに合わせ、再生エンジンのデータを作り直す。</summary>

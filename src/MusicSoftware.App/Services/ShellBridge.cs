@@ -9,7 +9,7 @@ namespace MusicSoftware.App.Services;
 /// </summary>
 public sealed class ShellBridge : IStatusReporter, IModeNavigator
 {
-    private string? _pendingStatus;
+    private StatusNotice? _pendingStatus;
     private ShellViewModel? _shell;
 
     /// <summary>転送先のシェル</summary>
@@ -31,8 +31,12 @@ public sealed class ShellBridge : IStatusReporter, IModeNavigator
     public string CurrentModeId => Shell?.CurrentModeId ?? string.Empty;
 
     /// <inheritdoc />
-    public void Report(string message)
+    public void Report(string message) => Report(new StatusNotice(message ?? string.Empty));
+
+    /// <inheritdoc />
+    public void Report(StatusNotice message)
     {
+        ArgumentNullException.ThrowIfNull(message);
         if (Shell is null)
         {
             _pendingStatus = message;

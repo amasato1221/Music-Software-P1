@@ -14,10 +14,11 @@ public class DrawingControlTests
     [Fact]
     public void メーターの区間は横は左から縦は下から伸びる()
     {
-        var size = new Size(100, 50);
+        var size = new Size(107, 57);
         var seg = new MeterSegment(0.2, 0.6, MeterZone.Low);
-        Assert.Equal(new Rect(20, 0, 40, 50), LevelMeterView.SegmentRect(size, seg, Orientation.Horizontal));
-        Assert.Equal(new Rect(0, 20, 100, 20), LevelMeterView.SegmentRect(size, seg, Orientation.Vertical));
+        // 帯は音割れの印（6）とすき間（1）を除いた範囲（横 100、縦 50）
+        Assert.Equal(new Rect(20, 0, 40, 57), LevelMeterView.SegmentRect(size, seg, Orientation.Horizontal));
+        Assert.Equal(new Rect(0, 27, 107, 20), LevelMeterView.SegmentRect(size, seg, Orientation.Vertical));
     }
 
     [Theory]
@@ -32,6 +33,62 @@ public class DrawingControlTests
         using var w = new TestWindow(meter);
         w.Render();
     });
+
+    [Theory]
+    [InlineData(0.8, true, Orientation.Horizontal)]
+    [InlineData(0.8, false, Orientation.Vertical)]
+    public void ピークの線と音割れの印を描ける(double peak, bool clipped, Orientation orientation) => Ui.Run(() =>
+    {
+        var meter = new LevelMeterView { Level = 0.5, PeakLevel = peak, IsClipped = clipped, Orientation = orientation };
+        Assert.Equal(peak, meter.PeakLevel);
+        Assert.Equal(clipped, meter.IsClipped);
+        using var w = new TestWindow(meter);
+        w.Render();
+    });
+
+    [Fact]
+    public void 印が点いていれば押して消え_点いていなければ何もしない() => Ui.Run(() =>
+    {
+        var meter = new LevelMeterView();
+        Assert.False(meter.ClearClip());
+        meter.IsClipped = true;
+        Assert.True(meter.ClearClip());
+        Assert.False(meter.IsClipped);
+    });
+
+    [Fact]
+    public void 印は双方向にバインドされる() => Ui.Run(() =>
+    {
+        var source = new ClipSource { Clipped = true };
+        var meter = new LevelMeterView { DataContext = source };
+        meter.Bind(LevelMeterView.IsClippedProperty, new global::Avalonia.Data.Binding(nameof(ClipSource.Clipped)));
+        Assert.True(meter.IsClipped);
+        meter.ClearClip();
+        Assert.False(source.Clipped);
+    });
+
+    [Fact]
+    public void メーターを右クリックしても消えず_左クリックすると印が消える() => Ui.Run(() =>
+    {
+        var meter = new LevelMeterView
+        {
+            IsClipped = true, Width = 100, Height = 20,
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+        };
+        using var w = new TestWindow(meter);
+        w.Render();
+        w.Down(50, 10, MouseButton.Right);   // 右ボタンでは消えない（MP-3 No.3）
+        w.Up(50, 10, MouseButton.Right);
+        Assert.True(meter.IsClipped);
+        w.Down(50, 10);
+        w.Up(50, 10);
+        Assert.False(meter.IsClipped);
+    });
+
+    private sealed class ClipSource
+    {
+        public bool Clipped { get; set; }
+    }
 
     [Fact]
     public void スペクトラムの棒は範囲に収めすき間を空ける()

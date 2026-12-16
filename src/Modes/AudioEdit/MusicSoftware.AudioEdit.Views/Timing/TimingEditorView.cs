@@ -34,6 +34,7 @@ public sealed class TimingEditorView : FrameworkElement
     private static readonly Typeface LabelFace = new("Segoe UI");
 
     private int _dragIndex = -1;
+    private TimingPageViewModel? _dragPage;
 
     /// <summary>作成する。</summary>
     public TimingEditorView()
@@ -127,6 +128,8 @@ public sealed class TimingEditorView : FrameworkElement
             if (!additive)
             {
                 _dragIndex = hit;
+                _dragPage = page;
+                page.BeginMarkerDrag();   // 離すまでを1手として元に戻せるようにする
                 CaptureMouse();
             }
         }
@@ -161,8 +164,24 @@ public sealed class TimingEditorView : FrameworkElement
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
-        _dragIndex = -1;
+        EndDrag();
         ReleaseMouseCapture();
+    }
+
+    /// <inheritdoc />
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        EndDrag();
+    }
+
+    /// <summary>ドラッグを終える（動かしていれば1手として履歴に積む）。</summary>
+    private void EndDrag()
+    {
+        _dragIndex = -1;
+        TimingPageViewModel? page = _dragPage;
+        _dragPage = null;
+        page?.EndMarkerDrag();
     }
 
     /// <inheritdoc />

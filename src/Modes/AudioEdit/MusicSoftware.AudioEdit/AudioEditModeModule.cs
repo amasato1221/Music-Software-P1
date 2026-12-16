@@ -3,6 +3,7 @@ using MusicSoftware.AudioEdit.Audio;
 using MusicSoftware.AudioEdit.Pages;
 using MusicSoftware.AudioEdit.ViewModels;
 using MusicSoftware.Core.Assets;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
 
@@ -11,8 +12,9 @@ namespace MusicSoftware.AudioEdit;
 /// <summary>
 /// オーディオ編集モード本体。試聴用の再生器を共通ミキサーへつなぐ。
 /// IAssetLoadTarget・IAudioImportTarget は、ほかのモードの「送る ▾」・ドラッグで音声ファイルを開く口（Issue #114）。
+/// IUndoableMode で Ctrl+Z／Ctrl+Y と「編集」メニューを画面の履歴へつなぐ（Issue #171）。
 /// </summary>
-public sealed class AudioEditModeModule : IModeModule, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode, IUnsavedChangesMode, IFileCommandMode
+public sealed class AudioEditModeModule : IModeModule, IUndoableMode, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode, IUnsavedChangesMode, IFileCommandMode
 {
     private readonly IDisposable? _output;
     private bool _disposed;
@@ -37,7 +39,7 @@ public sealed class AudioEditModeModule : IModeModule, IAssetLoadTarget, IAudioI
         {
             // 出力デバイスがなくても編集と保存はできるようにする
             context.Logger.Error("オーディオ編集の音を出力へつなげませんでした", ex);
-            context.Status.Report("オーディオ編集の音を出力へつなげませんでした");
+            context.Status.ReportError("オーディオ編集の音を出力へつなげませんでした");
         }
     }
 
@@ -64,6 +66,9 @@ public sealed class AudioEditModeModule : IModeModule, IAssetLoadTarget, IAudioI
 
     /// <summary>画面の ViewModel</summary>
     public AudioEditViewModel AudioEditViewModel { get; }
+
+    /// <inheritdoc />
+    public UndoHistory History => AudioEditViewModel.History;
 
     /// <summary>試聴用の再生器</summary>
     internal ClipPlayer Player { get; }

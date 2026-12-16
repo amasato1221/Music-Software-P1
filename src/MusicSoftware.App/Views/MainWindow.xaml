@@ -156,6 +156,18 @@
                         </TextBlock>
                     </Button>
                 </StatusBarItem>
+                <!-- 時間のかかる処理の進み具合（詳細設計書 2.32、Issue #181）。書き出し・パート分離などを、どのモードにいても見られる。
+                     タスクバーのアイコンにも同じ進み具合を出す（MainWindow.xaml.cs） -->
+                <StatusBarItem x:Name="TaskProgressItem" DockPanel.Dock="Right"
+                               Visibility="{Binding HasTaskProgress, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal" Margin="8,0" ToolTip="時間のかかる処理の進み具合（処理中もほかのモードは使えます）">
+                        <ProgressBar x:Name="TaskProgressBar" Width="80" Height="8" Minimum="0" Maximum="100" VerticalAlignment="Center"
+                                     Value="{Binding TaskProgressPercent, Mode=OneWay}"
+                                     IsIndeterminate="{Binding IsTaskProgressIndeterminate, Mode=OneWay}"
+                                     AutomationProperties.Name="{Binding TaskProgressText}" />
+                        <TextBlock x:Name="TaskProgressText" Text="{Binding TaskProgressText}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </StatusBarItem>
                 <!-- お知らせ（詳細設計書 2.26）。情報は5秒で消え、注意・失敗は色と記号を変えて × で閉じるまで残す。
                      文を押すとお知らせの履歴を開く。履歴をまだ開いていない注意・失敗の件数を「⚠ 2」で出す -->
                 <StatusBarItem x:Name="StatusNoticeItem">

@@ -1927,11 +1927,14 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         IsProcessing = true;
         ProcessingProgress = 0;
         ProcessingText = $"MP3 に変換しています: {item.FileName}";
+        // ステータスバー・タスクバーにも出す（変換は進み具合が分からない、Issue #181）
+        using IBackgroundTask task = _context.Tasks.Start("MP3 に変換");
         try
         {
             await Task.Run(() => _platform.Mp3Encoder.Encode(item.FilePath, mp3Path, bitrate));
             RefreshRecordings();
             _context.Status.Report($"MP3 に変換しました: {Path.GetFileName(mp3Path)}");
+            task.Complete();
         }
         catch (Exception ex)
         {
@@ -1973,12 +1976,18 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         IsProcessing = true;
         ProcessingProgress = 0;
         ProcessingText = $"エフェクトをかけています: {Path.GetFileName(source)}";
-        var progress = new DispatcherProgress(_context, v => ProcessingProgress = Math.Round(v * 100, 1));
+        using IBackgroundTask task = _context.Tasks.Start("エフェクトの適用");
+        var progress = new DispatcherProgress(_context, v =>
+        {
+            ProcessingProgress = Math.Round(v * 100, 1);
+            task.Report(v);
+        });
         try
         {
             await _processor.ProcessAsync(source, destination, EffectChainSerializer.ToStates(_chain), _selectedBitDepth, progress, cts.Token);
             _context.Status.Report($"エフェクトをかけて保存しました: {Path.GetFileName(destination)}");
             RefreshRecordings();
+            task.Complete();
         }
         catch (OperationCanceledException)
         {

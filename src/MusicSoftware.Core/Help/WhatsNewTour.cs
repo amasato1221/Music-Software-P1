@@ -67,6 +67,8 @@ public static class WhatsNewTour
             "波形の上をドラッグすると A-B の区間を決められ、区間の端をドラッグで直せます。「練習」を開くと、区間に名前を付けて曲ごとに保存したり、くり返すたびに少しずつ速くしたり、キーと速度を曲ごとに覚えたりできます。10分以上の曲は前回の続きから再生します。")),
         new WhatsNewTourItem("0.15.0.musicXml", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerExport, "シーケンサー：楽譜を MusicXML でやり取り",
             "「ファイル ▾」の「MusicXML 書き出し」で、ドラム以外のトラックを MuseScore などの楽譜ソフトで開ける形にできます（コード名・TAB の弦とフレットつき）。「MusicXML 読み込み」では、もらった譜面を新しいトラックとして追加します。Windows 版でも楽譜欄の「PDF に書き出す」で PDF にできます。")),
+        new WhatsNewTourItem("0.15.0.dataStorage", "0.15.0", new TourStep(null, TourTargets.ToolsMenu, "設定：データと容量",
+            "「ツール → 設定 → データと容量…」で、録音・パート分離・AI モデルなどの置き場所と使っている容量を確かめられます。AI モデルとログは消せます。設定を初期値に戻す、設定・キー割り当て・音色・キットを 1 つのファイルに書き出して別の PC で読み込む、もできます。")),
     };
 
     /// <summary>

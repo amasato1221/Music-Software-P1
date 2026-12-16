@@ -1094,6 +1094,28 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
     }
 
     /// <summary>
+    /// 各モードの設定とアプリ全体の設定を、今の状態で settings.json へ書き出す（設定のまとめを書き出す前に呼ぶ。Issue #183）。
+    /// 終了処理（<see cref="Shutdown"/>）と違い、ウィンドウの位置・画面の配置は書き換えず、モードも閉じない。
+    /// </summary>
+    public void SaveSettingsNow()
+    {
+        foreach (IModeModule mode in Modes)
+        {
+            try
+            {
+                mode.SaveState();
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"モード「{mode.DisplayName}」の設定を保存できませんでした", ex);
+            }
+        }
+
+        _settings.Save(ModeIds.App, _appSettings);
+        _settings.Flush();
+    }
+
+    /// <summary>
     /// 終了処理。各モードの設定とウィンドウ位置を保存し、更新があれば終了後の適用を予約する。
     /// </summary>
     /// <param name="window">ウィンドウの位置（null なら前回の値のまま）</param>

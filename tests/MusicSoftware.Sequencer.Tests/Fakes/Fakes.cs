@@ -358,6 +358,9 @@ public sealed class TestEnvironment
 
     public FakeStatus Status { get; } = new();
 
+    /// <summary>時間のかかる処理の一覧（Issue #181）</summary>
+    public MusicSoftware.Core.Services.BackgroundTaskList Tasks { get; } = new();
+
     public FakeLogger Logger { get; } = new();
 
     public FakeNavigator Navigator { get; } = new();
@@ -380,6 +383,7 @@ public sealed class TestEnvironment
         Settings = Settings,
         Logger = Logger,
         Status = Status,
+        Tasks = Tasks,
         Navigator = Navigator,
         AudioOutput = Output,
         AudioInput = Input,

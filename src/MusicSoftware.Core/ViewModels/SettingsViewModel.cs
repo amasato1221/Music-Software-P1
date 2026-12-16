@@ -26,6 +26,7 @@ public sealed class SettingsViewModel : ObservableObject
     private bool _autoUpdate;
     private UpdateChannelChoice _updateChannel;
     private bool _sendCrashReports;
+    private bool _notifyWhenTaskFinished;
     private PhoneImportDestinationChoice _phoneImportDestination;
     private bool _phoneImportAlwaysOn;
     private AutoSaveIntervalChoice _autoSaveInterval;
@@ -67,6 +68,7 @@ public sealed class SettingsViewModel : ObservableObject
         _autoUpdate = current.AutoUpdate;
         _updateChannel = UpdateChannelChoice.Find(current.UpdateChannel);
         _sendCrashReports = current.SendCrashReports == true;
+        _notifyWhenTaskFinished = current.NotifyWhenTaskFinished;
         _phoneImportDestination = PhoneImportDestinationChoice.Find(current.PhoneImportDestination);
         _phoneImportAlwaysOn = current.PhoneImportAlwaysOn;
         _autoSaveInterval = AutoSaveIntervalChoice.Find(current.AutoSaveMinutes);
@@ -186,6 +188,13 @@ public sealed class SettingsViewModel : ObservableObject
         set => SetProperty(ref _sendCrashReports, value);
     }
 
+    /// <summary>時間のかかる処理が終わったとき、アプリが手前になければタスクバー（Mac は Dock）で知らせるか</summary>
+    public bool NotifyWhenTaskFinished
+    {
+        get => _notifyWhenTaskFinished;
+        set => SetProperty(ref _notifyWhenTaskFinished, value);
+    }
+
     /// <summary>スマホからの取り込み先の選択肢</summary>
     public IReadOnlyList<PhoneImportDestinationChoice> PhoneImportDestinations => PhoneImportDestinationChoice.All;
 
@@ -254,6 +263,7 @@ public sealed class SettingsViewModel : ObservableObject
         SeenWhatsNewTourIds = _original.SeenWhatsNewTourIds,
         WelcomeShown = _original.WelcomeShown,
         SendCrashReports = SendCrashReports,
+        NotifyWhenTaskFinished = NotifyWhenTaskFinished,
         KeyBindings = _original.KeyBindings,
         MidiBindings = _original.MidiBindings,
         PhoneImportDestination = PhoneImportDestination.Value,

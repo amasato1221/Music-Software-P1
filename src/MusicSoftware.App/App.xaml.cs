@@ -171,6 +171,8 @@ public partial class App : Application
         var playlistSink = new PlaylistSinkProxy(bridge);
         var trackImportSink = new TrackImportSinkProxy();
         var synthFactory = new SynthesizerFactoryProxy();
+        // 時間のかかる処理の進み具合（モードが知らせ、シェルがステータスバー・タスクバーに出す、Issue #181）
+        var backgroundTasks = new BackgroundTaskList();
         MainWindow? mainWindow = null;
         var context = new ModeContext
         {
@@ -179,6 +181,7 @@ public partial class App : Application
             Settings = settings,
             Logger = _logger,
             Status = bridge,
+            Tasks = backgroundTasks,
             Navigator = bridge,
             AudioOutput = _audioOutput,
             AudioInput = _audioInput,
@@ -258,6 +261,7 @@ public partial class App : Application
             OutputDeviceName = _audioOutput.DeviceName,
         };
         bridge.Shell = shell;
+        shell.UseTasks(backgroundTasks);
         shellForUpdate = shell;
         _modeMidiInput.Filter = shell.MidiShortcuts;
         _audioOutput.DeviceChanged += (_, _) => dispatcher.Post(() => shell.OutputDeviceName = _audioOutput.DeviceName);

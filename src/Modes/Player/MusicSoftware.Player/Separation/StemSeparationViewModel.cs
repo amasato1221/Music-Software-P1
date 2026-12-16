@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Audio.Separation;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Player.Models;
 
@@ -35,6 +36,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     private readonly Dictionary<StemLayout, StemModelDownloader> _downloaders;
     private readonly StemMixPlayer _player;
     private CancellationTokenSource? _cancel;
+    private IBackgroundTask? _task;
     private string? _sourcePath;
     private string _saveFolder;
     private StemVocalMode _vocalMode;
@@ -443,7 +445,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         OnnxComputeOptions compute = ComputeOptions;
         string folder = _service.MakeOutputFolder(_saveFolder, source);
         UnloadStems();
-        CancellationToken token = Begin("分離の準備をしています…（AI モデルの読み込みに少し時間がかかります）");
+        CancellationToken token = Begin("分離の準備をしています…（AI モデルの読み込みに少し時間がかかります）", "パート分離");
         DateTimeOffset started = _deps.Time.GetUtcNow();
         StemSeparationResult? result = null;
         try
@@ -493,7 +495,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
 
         TimeSpan elapsed = _deps.Time.GetUtcNow() - started;
         string device = OnnxCompute.DisplayName(result.Accelerator);
-        End($"分離しました（{TimeFormat.Format(elapsed)} かかりました、計算：{device}）。" + fallbackNote + MergedNote(vocalMode, result.VocalsMerged, layout));
+        End($"分離しました（{TimeFormat.Format(elapsed)} かかりました、計算：{device}）。" + fallbackNote + MergedNote(vocalMode, result.VocalsMerged, layout), completed: true);
         _context.Status.Report($"パート分離が終わりました（{TimeFormat.Format(elapsed)}）");
         WriteRecord(result.Folder, source, layout, vocalMode);
         LoadStems(result.Folder, result.Files);
@@ -554,7 +556,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        CancellationToken token = Begin("AI モデルを取得しています…");
+        CancellationToken token = Begin("AI モデルを取得しています…", "AI モデルの取得");
         try
         {
             await downloader.DownloadAsync(
@@ -576,7 +578,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         }
 
         NotifyModelState();
-        End("AI モデルを取得しました。");
+        End("AI モデルを取得しました。", completed: true);
         return true;
     }
 
@@ -659,7 +661,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
             return;
         }
 
-        CancellationToken token = Begin("書き出しています…");
+        CancellationToken token = Begin("書き出しています…", "パートの書き出し");
         try
         {
             await _deps.RunInBackground(() => _service.ExportMix(files, gains, path, token)).ConfigureAwait(true);
@@ -677,7 +679,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
             return;
         }
 
-        End($"書き出しました：{Path.GetFileName(path)}（プレイリストに追加しました）");
+        End($"書き出しました：{Path.GetFileName(path)}（プレイリストに追加しました）", completed: true);
         _addToPlaylist([path]);
     }
 
@@ -893,10 +895,12 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
     private void OnPlaybackEnded(object? sender, EventArgs e) =>
         _context.Dispatcher.Post(() => OnPropertyChanged(nameof(IsPlaying)));
 
-    private CancellationToken Begin(string status)
+    // taskName はステータスバー・タスクバーに出す処理の名前（Issue #181）
+    private CancellationToken Begin(string status, string taskName)
     {
         _cancel?.Dispose();
         _cancel = new CancellationTokenSource();
+        _task = _context.Tasks.Start(taskName);
         ProgressPercent = 0;
         IsIndeterminate = true;
         StatusText = status;
@@ -904,8 +908,16 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         return _cancel.Token;
     }
 
-    private void End(string status)
+    // completed：最後まで終わったか（タスクバーで知らせる。中止・失敗は false）
+    private void End(string status, bool completed = false)
     {
+        if (completed)
+        {
+            _task!.Complete();
+        }
+
+        _task!.Dispose();
+        _task = null;
         IsIndeterminate = false;
         StatusText = status;
         IsBusy = false;
@@ -929,7 +941,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         }
 
         StatusText = text;
-        _context.Status.Report("パート分離：" + text);   // 窓を閉じていても、ステータスバーで進み具合が分かる
+        _task!.Report(progress);   // 窓を閉じていても、ステータスバー・タスクバーで進み具合が分かる（お知らせの履歴には残さない）
     }
 
     private void ReportDownload(long received, long? total)
@@ -944,6 +956,7 @@ public sealed class StemSeparationViewModel : ObservableObject, IDisposable
         {
             IsIndeterminate = false;
             ProgressPercent = Math.Min(100, received * 100.0 / total.Value);
+            _task!.Report(received / (double)total.Value);
             StatusText = $"AI モデルを取得しています… {received / MegaByte:0} / {total.Value / MegaByte:0} MB";
         }
         else

@@ -476,6 +476,7 @@ public sealed class TestEnvironment : IDisposable
             Settings = Settings,
             Logger = Logger,
             Status = Status,
+            Tasks = Tasks,
             Navigator = Navigator,
             AudioOutput = Output,
             AudioInput = Input,
@@ -500,6 +501,8 @@ public sealed class TestEnvironment : IDisposable
     public FakeSettings Settings { get; } = new();
     public FakeLogger Logger { get; } = new();
     public FakeStatus Status { get; } = new();
+    /// <summary>時間のかかる処理の一覧（Issue #181）</summary>
+    public MusicSoftware.Core.Services.BackgroundTaskList Tasks { get; } = new();
     public FakeNavigator Navigator { get; } = new();
     public FakeAudioOutput Output { get; } = new();
     public FakeAudioInput Input { get; } = new();

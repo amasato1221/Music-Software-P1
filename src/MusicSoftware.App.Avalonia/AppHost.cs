@@ -142,6 +142,8 @@ internal sealed class AppHost : IDisposable
         var playlistSink = new PlaylistSinkProxy(bridge);
         var trackImportSink = new TrackImportSinkProxy();
         var synthFactory = new SynthesizerFactoryProxy();
+        // 時間のかかる処理の進み具合（モードが知らせ、シェルがステータスバー・タスクバーに出す、Issue #181）
+        var backgroundTasks = new BackgroundTaskList();
         var context = new ModeContext
         {
             Dispatcher = options.Dispatcher,
@@ -149,6 +151,7 @@ internal sealed class AppHost : IDisposable
             Settings = settings,
             Logger = logger,
             Status = bridge,
+            Tasks = backgroundTasks,
             Navigator = bridge,
             AudioOutput = audioOutput,
             AudioInput = platform.AudioInput,
@@ -178,6 +181,7 @@ internal sealed class AppHost : IDisposable
             OutputDeviceName = audioOutput.DeviceName,
         };
         bridge.Shell = shell;
+        shell.UseTasks(backgroundTasks);
         shellForUpdate = shell;
         modeMidiInput.Filter = shell.MidiShortcuts;
         audioOutput.DeviceChanged += OnDeviceChanged;
@@ -208,6 +212,7 @@ internal sealed class AppHost : IDisposable
             ReadLog = options.ReadLog,
             Dialogs = options.Dialogs,
             DesktopShell = platform.DesktopShell,
+            AppIcon = platform.AppIcon,
         };
         var fileOpener = new FileOpenRouter(factories.Select(f => f.Module).OfType<IFileOpenTarget>(), bridge, bridge);
         return new AppHost(shell, factories, services, modeMidiInput, fileOpener)

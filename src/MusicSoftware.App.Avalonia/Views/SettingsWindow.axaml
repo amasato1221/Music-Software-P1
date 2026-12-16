@@ -65,6 +65,14 @@
                            Text="開発者版は、安定版より先に新しい機能を試せる版です。不具合が残っていることがあります。開発者版から安定版に戻した場合は、版を戻さず、次の安定版が出たときに安定版へ切り替わります。" />
             </Grid>
         </GroupBox>
+        <GroupBox Header="時間のかかる処理" Margin="0,8,0,0">
+            <StackPanel>
+                <CheckBox x:Name="NotifyWhenTaskFinishedCheck" Content="終わったとき、アプリが手前になければ Dock のアイコンを跳ねさせて知らせる"
+                          IsChecked="{Binding NotifyWhenTaskFinished}" />
+                <TextBlock Classes="dim" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Text="書き出し・パート分離・URL 取り込みなどの進み具合は、ステータスバーと Dock のアイコンに出ます。終わったことはお知らせの履歴にも残ります。" />
+            </StackPanel>
+        </GroupBox>
         <GroupBox Header="不具合の情報" Margin="0,8,0,0">
             <StackPanel>
                 <CheckBox Content="不具合やクラッシュの情報を作成者に送る" IsChecked="{Binding SendCrashReports}" />

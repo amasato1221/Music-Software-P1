@@ -397,6 +397,7 @@ public class ViewModelLibraryTests : ViewModelTestBase
         string wav = MakeWav("a.wav");
         File.WriteAllText(Path.Combine(Env.RecordingFolder, "a.mp3"), "既存");
         using RecorderViewModel vm = Create();
+        var log = new TaskLog(Env.Tasks);
         vm.Activate();
         Select(vm, "a.wav");
         await vm.ConvertToMp3Async();
@@ -405,6 +406,9 @@ public class ViewModelLibraryTests : ViewModelTestBase
         Assert.False(vm.IsProcessing);
         Assert.Equal(100, vm.ProcessingProgress);
         Assert.Contains("MP3 に変換しました", Env.Status.Messages[^1]);
+        Assert.Equal(new[] { "MP3 に変換…" }, log.Texts.Take(1));   // 変換は進み具合が分からない（Issue #181）
+        Assert.Equal(new[] { "MP3 に変換" }, log.Completed);
+        Assert.Empty(Env.Tasks.Running);
     }
 
     [Fact]
@@ -432,11 +436,13 @@ public class ViewModelLibraryTests : ViewModelTestBase
         Env.Mp3.IsAvailable = false;
         MakeWav("a.wav");
         using RecorderViewModel vm = Create();
+        var log = new TaskLog(Env.Tasks);
         vm.Activate();
         Select(vm, "a.wav");
         Assert.False(vm.IsMp3Available);
         await vm.ConvertToMp3Async();
         Assert.Contains("この環境では MP3", Env.Dialogs.Errors[0].Message);
+        Assert.Empty(log.Texts);   // 始めないので出さない
     }
 
     [Fact]
@@ -445,11 +451,15 @@ public class ViewModelLibraryTests : ViewModelTestBase
         Env.Mp3.Error = new InvalidOperationException("エンコーダーなし");
         MakeWav("a.wav");
         using RecorderViewModel vm = Create();
+        var log = new TaskLog(Env.Tasks);
         vm.Activate();
         Select(vm, "a.wav");
         await vm.ConvertToMp3Async();
         Assert.Contains("MP3 に変換できませんでした", Env.Dialogs.Errors[0].Message);
         Assert.False(vm.IsProcessing);
+        Assert.True(log.Showed("MP3 に変換"));
+        Assert.Empty(log.Completed);
+        Assert.Empty(Env.Tasks.Running);
     }
 
     [Fact]
@@ -486,6 +496,7 @@ public class ViewModelLibraryTests : ViewModelTestBase
         string src = MakeWav("元.wav", 4800);
         string dest = Path.Combine(Env.RecordingFolder, "元_エフェクト.wav");
         using RecorderViewModel vm = Create();
+        var log = new TaskLog(Env.Tasks);
         Env.Dialogs.OpenResult = new[] { src };
         Env.Dialogs.SaveResult = dest;
         await vm.ApplyEffectsToFileAsync();
@@ -496,6 +507,9 @@ public class ViewModelLibraryTests : ViewModelTestBase
         Assert.False(vm.IsProcessing);
         Assert.True(vm.ApplyEffectsToFileCommand.CanExecute(null));
         Assert.False(vm.CancelProcessingCommand.CanExecute(null));
+        Assert.Contains(log.Texts, t => t.StartsWith("エフェクトの適用 ", StringComparison.Ordinal) && t.EndsWith('%'));
+        Assert.Equal(new[] { "エフェクトの適用" }, log.Completed);
+        Assert.Empty(Env.Tasks.Running);
     }
 
     [Fact]
@@ -503,6 +517,7 @@ public class ViewModelLibraryTests : ViewModelTestBase
     {
         string src = MakeWav("元.wav", 48000 * 3);
         using RecorderViewModel vm = Create();
+        var log = new TaskLog(Env.Tasks);
         Env.Dialogs.OpenResult = new[] { src };
         Env.Dialogs.SaveResult = Env.Temp.File("out.wav");
         Env.Dispatcher.Hold = true;   // 進捗を止めておく
@@ -515,6 +530,8 @@ public class ViewModelLibraryTests : ViewModelTestBase
         Assert.Equal("エフェクトの適用を中止しました。", Env.Status.Messages[^1]);
         Assert.False(File.Exists(Env.Temp.File("out.wav")));
         vm.CancelProcessingCommand.Execute(null);   // 処理していないときは何もしない（押せない）
+        Assert.Empty(log.Completed);
+        Assert.Empty(Env.Tasks.Running);
     }
 
     [Fact]
@@ -522,10 +539,14 @@ public class ViewModelLibraryTests : ViewModelTestBase
     {
         File.WriteAllText(Env.Temp.File("壊れ.wav"), "壊れ");
         using RecorderViewModel vm = Create();
+        var log = new TaskLog(Env.Tasks);
         Env.Dialogs.OpenResult = new[] { Env.Temp.File("壊れ.wav") };
         Env.Dialogs.SaveResult = Env.Temp.File("out.wav");
         await vm.ApplyEffectsToFileAsync();
         Assert.Contains("エフェクトをかけられませんでした", Env.Dialogs.Errors[0].Message);
+        Assert.True(log.Showed("エフェクトの適用"));
+        Assert.Empty(log.Completed);
+        Assert.Empty(Env.Tasks.Running);
     }
 
     [Fact]

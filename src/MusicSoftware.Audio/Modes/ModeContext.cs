@@ -32,6 +32,9 @@ public sealed class ModeContext
     /// <summary>ステータスバー</summary>
     public required IStatusReporter Status { get; init; }
 
+    /// <summary>時間のかかる処理の進み具合（ステータスバー・タスクバーに出す。指定しなければ出さない、Issue #181）</summary>
+    public IBackgroundTasks Tasks { get; init; } = NullBackgroundTasks.Instance;
+
     /// <summary>モードの切替</summary>
     public required IModeNavigator Navigator { get; init; }
 

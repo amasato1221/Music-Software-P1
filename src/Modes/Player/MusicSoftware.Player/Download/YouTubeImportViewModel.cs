@@ -42,6 +42,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
     private readonly Action<IReadOnlyList<string>> _addToPlaylist;
     private readonly YouTubeImportSettings _settings;
     private CancellationTokenSource? _cancel;
+    private IBackgroundTask? _task;
     private string _url = string.Empty;
     private string _urlError = string.Empty;
     private DownloadFormat _format;
@@ -242,7 +243,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
             return;
         }
 
-        CancellationToken token = Begin("準備しています…");
+        CancellationToken token = Begin("準備しています…", "URL 取り込み");
         try
         {
             if (!await PrepareAsync(token))
@@ -288,7 +289,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
             return;
         }
 
-        CancellationToken token = Begin("yt-dlp を更新しています…");
+        CancellationToken token = Begin("yt-dlp を更新しています…", "yt-dlp の更新");
         try
         {
             if (await PrepareAsync(token))
@@ -336,9 +337,11 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
 
     // ───────────── 内部処理 ─────────────
 
-    private CancellationToken Begin(string status)
+    // taskName はステータスバー・タスクバーに出す処理の名前（Issue #181）
+    private CancellationToken Begin(string status, string taskName)
     {
         _cancel = new CancellationTokenSource();
+        _task = _context.Tasks.Start(taskName);
         ProgressPercent = 0;
         IsIndeterminate = true;
         StatusText = status;
@@ -348,6 +351,8 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
 
     private void End()
     {
+        _task!.Dispose();   // 最後まで終わったときは Complete 済み（Dispose は何もしない）
+        _task = null;
         IsBusy = false;
         IsIndeterminate = false;
         _cancel!.Dispose();   // Begin で必ず作っている
@@ -409,14 +414,17 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
                 IsIndeterminate = false;
                 ProgressPercent = fraction * 100;
                 StatusText = $"ダウンロードしています… {fraction * 100:0}%";
+                _task!.Report(fraction);
                 break;
             case YtDlpProgressLine:
                 IsIndeterminate = true;
                 StatusText = "ダウンロードしています…";
+                _task!.Report(double.NaN);
                 break;
             case YtDlpPostProcessLine:
                 IsIndeterminate = true;
                 StatusText = "変換しています…";
+                _task!.Report(double.NaN);
                 break;
         }
     }
@@ -463,6 +471,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
         Url = string.Empty;
         ProgressPercent = 100;
         LastSavedPath = result.SavedPath;
+        _task!.Complete();
         if (result.SavedPath is null)
         {
             StatusText = "終わりましたが、保存したファイルを確かめられませんでした。保存先を開いて確かめてください。";

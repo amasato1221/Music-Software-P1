@@ -77,6 +77,7 @@ public sealed class PlayerModeViewFactory : IModeViewFactory, IDisposable
             YouTube = CreateYouTubeDependencies(context, os),
             StemSeparation = CreateStemSeparationDependencies(context, decoders, os == OsKind.Windows),
             StemTrackConversion = CreateTrackConversion(context),
+            SongStore = Features.SongMemory.OpenFileStore(AppPaths.Current.RoamingData, context.Logger),
         };
     }
 

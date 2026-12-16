@@ -132,7 +132,7 @@ public sealed class SequencerProject
     {
         TempoMap map = BuildTempoMap();
         double ticks = map.TickAfter(startTick, Math.Max(0, durationSeconds)) - startTick;
-        return durationSeconds > 0 && ticks > 0 ? durationSeconds / ticks : 1 / map.TicksPerSecondAt(startTick);
+        return durationSeconds > 0 ? durationSeconds / ticks : 1 / map.TicksPerSecondAt(startTick);
     }
 
     /// <summary>音声クリップの終わりのティック（切り上げ）。</summary>

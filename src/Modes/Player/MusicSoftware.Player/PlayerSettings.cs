@@ -51,6 +51,22 @@ public sealed class PlayerSettings
     /// <summary>速くするときの上限（倍）</summary>
     public double SpeedRampTarget { get; set; } = 1.0;
 
-    /// <summary>プレイリストの曲（ファイルのパス）</summary>
+    /// <summary>今のプレイリストの曲（ファイルのパス）。複数のプレイリストを持つ前の版との互換のため、今のプレイリストの曲も書く</summary>
     public List<string> Playlist { get; set; } = new();
+
+    /// <summary>名前を付けたプレイリスト（空なら <see cref="Playlist"/> を「プレイリスト 1」として読む）</summary>
+    public List<NamedPlaylist> Playlists { get; set; } = new();
+
+    /// <summary>今のプレイリストの名前</summary>
+    public string? CurrentPlaylist { get; set; }
+}
+
+/// <summary>名前を付けたプレイリスト</summary>
+public sealed class NamedPlaylist
+{
+    /// <summary>名前</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>曲（ファイルのパス）</summary>
+    public List<string> Paths { get; set; } = new();
 }

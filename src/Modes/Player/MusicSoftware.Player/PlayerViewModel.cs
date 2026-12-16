@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Assets;
+using MusicSoftware.Core.Controls;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
@@ -54,10 +55,14 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     private const string SettingsSection = ModeIds.Player;
 
+    /// <summary>曲ごとの記録を設定（settings.json）へ保存するときの区画</summary>
+    private const string SongSettingsSection = ModeIds.Player + ".songs";
+
     private readonly ModeContext _context;
     private readonly PlayerDependencies _deps;
     private readonly IPlaybackEngine _engine;
     private readonly ABRepeat _abRepeat = new();
+    private readonly SongMemory _songMemory;
     private readonly SleepTimer _sleepTimer;
     private readonly SpectrumAnalyzer _analyzer = new(PlaybackEngine.SpectrumBlockSize, SpectrumBarCount);
     private CancellationTokenSource? _waveformCancel;
@@ -86,6 +91,13 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     private IReadOnlyList<ChordLaneItem> _chordLane = Array.Empty<ChordLaneItem>();
     private double _speed = 1.0;
     private bool _applyingPreset;
+    private bool _rememberPitchSpeed;
+    private bool _resumeLongTracks = true;
+    private bool _speedRampEnabled;
+    private int _speedRampStep = 5;
+    private double _speedRampTarget = 1.0;
+    private string _newSectionName = string.Empty;
+    private SongSection? _selectedSection;
     private bool _disposed;
 
     /// <summary>作成する。前回の設定（音量・プレイリストなど）を読み込む。</summary>
@@ -96,6 +108,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         _engine = deps.Engine;
         _sleepTimer = new SleepTimer(deps.Time);
         Playlist = new PlaylistManager(deps.Random);
+        _songMemory = deps.SongStore is null
+            ? new SongMemory(context.Settings, deps.Time, SongSettingsSection)
+            : new SongMemory(deps.SongStore, deps.Time);
 
         EqualizerBands = new ObservableCollection<EqualizerBandViewModel>(
             Enumerable.Range(0, EqualizerSampleProvider.BandCount).Select(i => new EqualizerBandViewModel(i, OnBandChanged)));
@@ -122,6 +137,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         CancelSleepTimerCommand = new RelayCommand(CancelSleepTimer);
         ResetPitchCommand = new RelayCommand(() => PitchSemitones = 0);
         ResetSpeedCommand = new RelayCommand(() => Speed = 1.0);
+        SetLoopRangeCommand = new RelayCommand(p => SetLoopRange(p is LoopRange r ? r : default), _ => _engine.IsLoaded);
+        SaveSectionCommand = new RelayCommand(SaveSection, () => _loadedPath is not null && _abRepeat.State == ABRepeatState.Active);
+        DeleteSectionCommand = new RelayCommand(DeleteSection, () => _selectedSection is not null);
 
         _engine.PlaybackEnded += OnEngineEnded;
         _engine.SpectrumSamples += OnEngineSamples;
@@ -140,9 +158,37 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
                 paths => AddFiles(paths, playNow: false),
                 PauseIfPlaying,
                 deps.StemTrackConversion);
+
+            // プレイリストの曲に「分離済み」の印を付ける（分離済みの一覧が変わったとき・曲を足したとき）
+            StemSeparation.ResultsChanged += (_, _) => MarkSeparated(Tracks);
+            Tracks.CollectionChanged += OnTracksChangedForStems;
         }
 
         RestoreSettings();
+        MarkSeparated(Tracks);
+    }
+
+    /// <summary>曲を足したら「分離済み」の印を付ける（パート分離を使えるときだけ呼ばれる）。</summary>
+    private void OnTracksChangedForStems(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (e.NewItems is not null)
+        {
+            MarkSeparated(e.NewItems.Cast<Track>());
+        }
+    }
+
+    /// <summary>曲に「分離済み」の印を付け直す（パート分離を使えないときは何もしない）。</summary>
+    private void MarkSeparated(IEnumerable<Track> tracks)
+    {
+        if (StemSeparation is null)
+        {
+            return;
+        }
+
+        foreach (Track track in tracks)
+        {
+            track.IsSeparated = StemSeparation.IsSeparated(track.Path);
+        }
     }
 
     // ───────────── 表示する値 ─────────────
@@ -458,6 +504,87 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         _ => "A-B リピート：なし",
     };
 
+    /// <summary>波形に描く A 地点（曲の割合 0～1、決めていなければ NaN）</summary>
+    public double LoopStartRatio => _abRepeat.State != ABRepeatState.Off ? ToRatio(_abRepeat.PointA) : double.NaN;
+
+    /// <summary>波形に描く B 地点（曲の割合 0～1、決めていなければ NaN）</summary>
+    public double LoopEndRatio => _abRepeat.State == ABRepeatState.Active ? ToRatio(_abRepeat.PointB) : double.NaN;
+
+    /// <summary>今の曲に保存した区間</summary>
+    public ObservableCollection<SongSection> Sections { get; } = new();
+
+    /// <summary>一覧で選んだ区間。選ぶとその区間をくり返し、A 地点へ移動する。</summary>
+    public SongSection? SelectedSection
+    {
+        get => _selectedSection;
+        set
+        {
+            if (SetProperty(ref _selectedSection, value))
+            {
+                DeleteSectionCommand.RaiseCanExecuteChanged();
+                if (value is not null && _engine.IsLoaded)
+                {
+                    ApplySection(value);
+                }
+            }
+        }
+    }
+
+    /// <summary>保存する区間の名前（空なら「区間 1」などにする）</summary>
+    public string NewSectionName
+    {
+        get => _newSectionName;
+        set => SetProperty(ref _newSectionName, value ?? string.Empty);
+    }
+
+    /// <summary>キーと速度を曲ごとに覚えるか（オフならアプリ全体で1つ）</summary>
+    public bool RememberPitchSpeedPerSong
+    {
+        get => _rememberPitchSpeed;
+        set
+        {
+            if (SetProperty(ref _rememberPitchSpeed, value) && value)
+            {
+                // オンにしたときは、今の曲の今のキーと速度を覚える
+                RememberCurrentSong();
+            }
+        }
+    }
+
+    /// <summary>長い曲（10分以上）は前回の続きから再生するか</summary>
+    public bool ResumeLongTracks
+    {
+        get => _resumeLongTracks;
+        set => SetProperty(ref _resumeLongTracks, value);
+    }
+
+    /// <summary>A-B をくり返すたびに少しずつ速くするか</summary>
+    public bool SpeedRampEnabled
+    {
+        get => _speedRampEnabled;
+        set => SetProperty(ref _speedRampEnabled, value);
+    }
+
+    /// <summary>くり返すたびに上げる割合（%）</summary>
+    public int SpeedRampStepPercent
+    {
+        get => _speedRampStep;
+        set => SetProperty(ref _speedRampStep, PracticeRules.RampStepChoices.Contains(value) ? value : PracticeRules.RampStepChoices[0]);
+    }
+
+    /// <summary>速くするときの上限（倍）</summary>
+    public double SpeedRampTarget
+    {
+        get => _speedRampTarget;
+        set => SetProperty(ref _speedRampTarget, Math.Clamp(value, Playback.SpeedPitchSampleProvider.MinSpeed, Playback.SpeedPitchSampleProvider.MaxSpeed));
+    }
+
+    /// <summary>くり返すたびに上げる割合の選択肢（%）</summary>
+    public IReadOnlyList<int> SpeedRampStepChoices => PracticeRules.RampStepChoices;
+
+    /// <summary>速くするときの上限の選択肢（倍）</summary>
+    public IReadOnlyList<double> SpeedRampTargetChoices => PracticeRules.RampTargetChoices;
+
     /// <summary>スリープタイマーの選択肢（分）</summary>
     public IReadOnlyList<int> SleepTimerChoices => SleepTimer.Choices;
 
@@ -530,6 +657,15 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     /// <summary>A-B リピート</summary>
     public RelayCommand ABRepeatCommand { get; }
+
+    /// <summary>波形のドラッグで区間を決める（引数は LoopRange）</summary>
+    public RelayCommand SetLoopRangeCommand { get; }
+
+    /// <summary>今の A-B を名前を付けて曲ごとに保存する</summary>
+    public RelayCommand SaveSectionCommand { get; }
+
+    /// <summary>選んだ区間を消す</summary>
+    public RelayCommand DeleteSectionCommand { get; }
 
     /// <summary>スリープタイマー開始（引数は分）</summary>
     public RelayCommand StartSleepTimerCommand { get; }
@@ -768,6 +904,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             if (jump is TimeSpan pointA)
             {
                 _engine.Position = pointA;
+                RampSpeedAfterLoop();
             }
 
             UpdatePosition();
@@ -826,6 +963,70 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
 
         NotifyABRepeat();
+    }
+
+    /// <summary>波形のドラッグで区間（曲の割合）を決める。短すぎる区間は受け付けない（今の区間のまま）。</summary>
+    public void SetLoopRange(LoopRange range)
+    {
+        if (!_engine.IsLoaded)
+        {
+            return;
+        }
+
+        if (_abRepeat.Set(_engine.Duration * Math.Clamp(range.Start, 0, 1), _engine.Duration * Math.Clamp(range.End, 0, 1)))
+        {
+            NotifyABRepeat();
+        }
+    }
+
+    /// <summary>今の A-B を名前を付けて今の曲に保存する。同じ名前があれば置き換える。</summary>
+    public void SaveSection()
+    {
+        if (_loadedPath is null || _abRepeat.State != ABRepeatState.Active)
+        {
+            _context.Status.Report("A-B の区間を決めてから保存してください");
+            return;
+        }
+
+        SongRecord record = _songMemory.Touch(_loadedPath);
+        string name = _newSectionName.Trim();
+        if (name.Length == 0)
+        {
+            name = NextSectionName(record);
+        }
+
+        record.Sections.RemoveAll(x => string.Equals(x.Name, name, StringComparison.CurrentCultureIgnoreCase));
+        var section = new SongSection
+        {
+            Name = name,
+            StartSeconds = _abRepeat.PointA.TotalSeconds,
+            EndSeconds = _abRepeat.PointB.TotalSeconds,
+        };
+        record.Sections.Add(section);
+        record.Sections.Sort((x, y) => x.StartSeconds.CompareTo(y.StartSeconds));
+        _songMemory.Save();
+        ShowSections(record);
+        _selectedSection = section;
+        OnPropertyChanged(nameof(SelectedSection));
+        DeleteSectionCommand.RaiseCanExecuteChanged();
+        NewSectionName = string.Empty;
+        _context.Status.Report($"区間「{name}」を保存しました");
+    }
+
+    /// <summary>選んだ区間を今の曲から消す（今の A-B はそのまま）。</summary>
+    public void DeleteSection()
+    {
+        SongSection? section = _selectedSection;
+        if (section is null || _loadedPath is null)
+        {
+            return;
+        }
+
+        SongRecord record = _songMemory.Touch(_loadedPath);
+        record.Sections.Remove(section);
+        _songMemory.Save();
+        ShowSections(record);
+        _context.Status.Report($"区間「{section.Name}」を消しました");
     }
 
     /// <summary>スリープタイマーを開始する。</summary>
@@ -921,9 +1122,15 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             PitchSemitones = _pitchSemitones,
             ShowChords = _showChords,
             Speed = _speed,
+            RememberPitchSpeedPerSong = _rememberPitchSpeed,
+            ResumeLongTracks = _resumeLongTracks,
+            SpeedRampEnabled = _speedRampEnabled,
+            SpeedRampStepPercent = _speedRampStep,
+            SpeedRampTarget = _speedRampTarget,
             Playlist = Tracks.Select(t => t.Path).ToList(),
         };
         _context.Settings.Save(SettingsSection, settings);
+        RememberCurrentSong();
         YouTubeImport?.SaveState();
         StemSeparation?.SaveState();
     }
@@ -961,6 +1168,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     /// <summary>曲を読み込んで再生する。読み込めなければ停止し、自動で次へは進まない。</summary>
     private void LoadAndPlay(Track track)
     {
+        RememberCurrentSong();
         _abRepeat.Clear();
         NotifyABRepeat();
         try
@@ -975,8 +1183,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _engine.Play();
         _loadedPath = track.Path;
+        ApplySongMemory(track.Path);
+        _engine.Play();
         State = PlaybackState.Playing;
         NowPlaying = track.Info;
         UpdatePosition();
@@ -993,6 +1202,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         _waveformCancel?.Cancel();
         _engine.Unload();
         _loadedPath = null;
+        _abRepeat.Clear();
+        NotifyABRepeat();
+        ShowSections(null);
         State = PlaybackState.Stopped;
         NowPlaying = null;
         WaveformPeaks = Array.Empty<float>();
@@ -1492,6 +1704,104 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(ABRepeatState));
         OnPropertyChanged(nameof(ABRepeatText));
+        OnPropertyChanged(nameof(LoopStartRatio));
+        OnPropertyChanged(nameof(LoopEndRatio));
+        SaveSectionCommand.RaiseCanExecuteChanged();
+    }
+
+    private double ToRatio(TimeSpan time) =>
+        _engine.Duration > TimeSpan.Zero ? Math.Clamp(time / _engine.Duration, 0, 1) : 0;
+
+    /// <summary>
+    /// 今の曲の再生位置（と、曲ごとに覚える設定ならキー・速度）を記録して保存する。曲を読み込んでいなければ何もしない。
+    /// 最後まで再生した曲は、次は最初から再生するよう位置を 0 にする。
+    /// </summary>
+    private void RememberCurrentSong()
+    {
+        if (_loadedPath is null || !_engine.IsLoaded)
+        {
+            return;
+        }
+
+        SongRecord record = _songMemory.Touch(_loadedPath);
+        record.PositionSeconds = _engine.HasEnded ? 0 : _engine.Position.TotalSeconds;
+        if (_rememberPitchSpeed)
+        {
+            record.PitchSemitones = _pitchSemitones;
+            record.Speed = _speed;
+        }
+
+        _songMemory.Save();
+    }
+
+    /// <summary>読み込んだ曲の記録を反映する（区間の一覧・キーと速度・続きから再生）。</summary>
+    private void ApplySongMemory(string path)
+    {
+        SongRecord? record = _songMemory.Find(path);
+        ShowSections(record);
+        if (_rememberPitchSpeed)
+        {
+            // 覚えていない曲は元のキー・等速から
+            PitchSemitones = record?.PitchSemitones ?? 0;
+            Speed = record?.Speed ?? 1.0;
+        }
+
+        TimeSpan saved = TimeSpan.FromSeconds(record?.PositionSeconds ?? 0);
+        if (PracticeRules.ShouldResume(_resumeLongTracks, saved, _engine.Duration))
+        {
+            _engine.Position = saved;
+            _context.Status.Report($"前回の続き（{TimeFormat.Format(saved)}）から再生します");
+        }
+    }
+
+    private void ShowSections(SongRecord? record)
+    {
+        Sections.Clear();
+        foreach (SongSection section in record?.Sections ?? Enumerable.Empty<SongSection>())
+        {
+            Sections.Add(section);
+        }
+
+        _selectedSection = null;
+        OnPropertyChanged(nameof(SelectedSection));
+        DeleteSectionCommand.RaiseCanExecuteChanged();
+    }
+
+    private void ApplySection(SongSection section)
+    {
+        if (_abRepeat.Set(TimeSpan.FromSeconds(section.StartSeconds), TimeSpan.FromSeconds(section.EndSeconds)))
+        {
+            Seek(_abRepeat.PointA);
+            NotifyABRepeat();
+        }
+    }
+
+    private static string NextSectionName(SongRecord record)
+    {
+        for (int i = record.Sections.Count + 1; ; i++)
+        {
+            string name = $"区間 {i}";
+            if (!record.Sections.Exists(x => x.Name == name))
+            {
+                return name;
+            }
+        }
+    }
+
+    /// <summary>A-B で戻ったとき、「くり返すたびに速くする」がオンなら速度を上げる。</summary>
+    private void RampSpeedAfterLoop()
+    {
+        if (!_speedRampEnabled)
+        {
+            return;
+        }
+
+        double next = PracticeRules.NextRampSpeed(_speed, _speedRampStep, _speedRampTarget);
+        if (next != _speed)
+        {
+            Speed = next;
+            _context.Status.Report($"速度を {SpeedText} にしました");
+        }
     }
 
     private bool Contains(string text) => text.Contains(_searchText, StringComparison.CurrentCultureIgnoreCase);
@@ -1510,6 +1820,11 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         Speed = settings.Speed;
         _engine.PitchSemitones = _pitchSemitones;
         _engine.Speed = _speed;
+        _rememberPitchSpeed = settings.RememberPitchSpeedPerSong;
+        _resumeLongTracks = settings.ResumeLongTracks;
+        _speedRampEnabled = settings.SpeedRampEnabled;
+        SpeedRampStepPercent = settings.SpeedRampStepPercent;
+        SpeedRampTarget = settings.SpeedRampTarget;
 
         float[] gains = settings.EqualizerGains ?? Array.Empty<float>();
         _applyingPreset = true;

@@ -53,7 +53,8 @@ public class AssetItemViewModelTests
         Assert.Equal("0:00.5", vm.DurationText);
         Assert.Equal("内蔵ドラム", vm.SourceName);
         Assert.True(vm.IsAudio);
-        Assert.Equal(new AssetReference(AssetKind.OneShot, "kick", "/k.wav", null), vm.ToReference());
+        // BPM も渡す（シーケンサーが曲のテンポに合わせるのに使う。Issue #166）
+        Assert.Equal(new AssetReference(AssetKind.OneShot, "kick", "/k.wav", null, Bpm: 120), vm.ToReference());
 
         library.SetFavorite("k", false);
         vm.Refresh(library);

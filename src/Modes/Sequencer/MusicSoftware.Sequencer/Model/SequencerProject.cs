@@ -86,9 +86,16 @@ public sealed class SequencerProject
     [System.Text.Json.Serialization.JsonIgnore]
     public bool HasTimeChanges => TempoChanges.Count > 0 || MeterChanges.Count > 0;
 
-    /// <summary>保存するときの版数（変化点があれば <see cref="CurrentVersion"/>、なければ <see cref="VersionWithoutTimeChanges"/>）</summary>
+    /// <summary>曲のテンポに合わせて伸び縮みさせる音声クリップがあるか（あれば版 3 で保存する。Issue #166）</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public int RequiredVersion => HasTimeChanges ? CurrentVersion : VersionWithoutTimeChanges;
+    public bool HasTempoSyncedClips => Tracks.Any(t => t.Clips.Any(c => c.IsTempoSynced));
+
+    /// <summary>
+    /// 保存するときの版数（変化点か曲のテンポに合わせるクリップがあれば <see cref="CurrentVersion"/>、なければ <see cref="VersionWithoutTimeChanges"/>）。
+    /// 古い版のアプリが違う速さで鳴らさないよう、どちらかがあれば開けない版にする
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int RequiredVersion => HasTimeChanges || HasTempoSyncedClips ? CurrentVersion : VersionWithoutTimeChanges;
 
     /// <summary>最後のノート・音声クリップの終わりのティック（どちらもなければ 0）</summary>
     public long EndTick
@@ -135,16 +142,24 @@ public sealed class SequencerProject
         return durationSeconds > 0 ? durationSeconds / ticks : 1 / map.TicksPerSecondAt(startTick);
     }
 
+    /// <summary>
+    /// クリップのファイルの 1 ティックあたりの平均の秒数（波形を描くため）。曲のテンポに合わせるクリップは元のテンポから求める（Issue #166）。
+    /// </summary>
+    /// <param name="clip">クリップ</param>
+    /// <param name="startTick">描くときの頭の位置（ドラッグ中は動かした先）</param>
+    /// <param name="durationSeconds">描くときの長さ（秒）</param>
+    public double SecondsPerTick(AudioClipRegion clip, long startTick, double durationSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(clip);
+        return clip.IsTempoSynced ? 60.0 / (clip.SourceTempo!.Value * Ppq) : SecondsPerTick(startTick, durationSeconds);
+    }
+
     /// <summary>音声クリップの終わりのティック（切り上げ）。</summary>
     public long ClipEndTick(AudioClipRegion clip) => ClipEndTick(clip, BuildTempoMap());
 
-    /// <summary>音声クリップの終わりのティック（切り上げ、作っておいた換算を使う）。</summary>
-    public static long ClipEndTick(AudioClipRegion clip, TempoMap map)
-    {
-        ArgumentNullException.ThrowIfNull(clip);
-        ArgumentNullException.ThrowIfNull(map);
-        return (long)Math.Ceiling(map.TickAfter(clip.StartTick, Math.Max(0, clip.DurationSeconds)) - 1e-6);
-    }
+    /// <summary>音声クリップの終わりのティック（切り上げ、作っておいた換算を使う）。曲のテンポに合わせるクリップは元のテンポの拍で数える（Issue #166）。</summary>
+    public static long ClipEndTick(AudioClipRegion clip, TempoMap map) =>
+        (long)Math.Ceiling(ClipClock.For(clip, map).TickAfter(clip.StartTick, Math.Max(0, clip.DurationSeconds)) - 1e-6);
 
     /// <summary>トラック1つの新しいプロジェクトを作る。</summary>
     public static SequencerProject CreateDefault()

@@ -456,7 +456,7 @@ public sealed class ArrangeControl : FrameworkElement
                 if (region.Clip is { } audio && data is not null)
                 {
                     double half = (height / 2) - 2;
-                    DrawWave(dc, arrange, data, audio, project.SecondsPerTick(audio.StartTick, audio.DurationSeconds), Math.Max(0, x1), Math.Min(w, x2), top + (height / 2), half);
+                    DrawWave(dc, arrange, data, audio, project.SecondsPerTick(audio, audio.StartTick, audio.DurationSeconds), Math.Max(0, x1), Math.Min(w, x2), top + (height / 2), half);
                 }
                 else
                 {

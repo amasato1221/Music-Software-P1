@@ -164,6 +164,16 @@ public static class ScoreRenderer
         double sp = c.Sp;
         var barPen = c.Pen(Ink, Math.Max(1, sp * 0.16));
         double right = m.X + m.Width;
+
+        // 途中で拍子が変わる小節（Issue #164）は、小節の頭に拍子記号を書く
+        if (m.Measure.ShowsTimeSignature)
+        {
+            foreach (double top in system.StaffTops)
+            {
+                c.Glyph(TimeDigits(m.Measure.Numerator), m.X + (sp * 0.5), top + sp, Ink);
+                c.Glyph(TimeDigits(m.Measure.Denominator), m.X + (sp * 0.5), top + (sp * 3), Ink);
+            }
+        }
         bool lastMeasure = m.Measure.Index == c.Layout.Document.Measures.Count - 1;
 
         for (int s = 0; s < system.StaffTops.Count; s++)

@@ -24,6 +24,9 @@ public static class ProjectSerializer
     public static string Serialize(SequencerProject project)
     {
         ArgumentNullException.ThrowIfNull(project);
+
+        // テンポ・拍子の変化点がある曲だけ版 3 にする（版 2 までのアプリは変化点を知らないので、黙って捨てずに「更新してください」と出させる）
+        project.Version = project.RequiredVersion;
         return JsonSerializer.Serialize(project, Options);
     }
 
@@ -75,13 +78,15 @@ public static class ProjectSerializer
     /// <summary>範囲外の値を直す。</summary>
     internal static void Normalize(SequencerProject project)
     {
-        project.Version = SequencerProject.CurrentVersion;
         project.Tempo = SequencerProject.ClampTempo(project.Tempo);
         project.Numerator = Math.Clamp(project.Numerator, 1, 32);
         if (!SequencerProject.IsValidDenominator(project.Denominator))
         {
             project.Denominator = 4;
         }
+
+        NormalizeTimeChanges(project);
+        project.Version = project.RequiredVersion;
 
         project.Loop ??= new LoopRange();
         project.KeyRoot = Scales.Mod12(project.KeyRoot);
@@ -133,6 +138,50 @@ public static class ProjectSerializer
         }
 
         MixerEditing.Normalize(project);
+    }
+
+    /// <summary>
+    /// テンポ・拍子の変化点を直す（Issue #164。版 2 までのファイルにはないので空になる）。
+    /// テンポは位置 1 以上・20～300 BPM、拍子は小節 1 以上・分子 1～32・分母 2/4/8/16（それ以外は 4）にし、位置の順に並べる。
+    /// 同じ位置に 2 つあれば後のものを使い、前と同じ値の変化点（変わらない点）は捨てる。
+    /// </summary>
+    internal static void NormalizeTimeChanges(SequencerProject project)
+    {
+        var tempos = new SortedDictionary<long, double>();
+        foreach (TempoChange change in (project.TempoChanges ?? new List<TempoChange>()).Where(c => c is not null && c.Tick > 0 && double.IsFinite(c.Bpm)))
+        {
+            tempos[change.Tick] = SequencerProject.ClampTempo(Math.Round(change.Bpm, 2));
+        }
+
+        project.TempoChanges = new List<TempoChange>();
+        double previousBpm = project.Tempo;
+        foreach ((long tick, double bpm) in tempos)
+        {
+            if (Math.Abs(bpm - previousBpm) > 1e-9)
+            {
+                project.TempoChanges.Add(new TempoChange(tick, bpm));
+            }
+
+            previousBpm = bpm;
+        }
+
+        var meters = new SortedDictionary<int, (int Num, int Den)>();
+        foreach (MeterChange change in (project.MeterChanges ?? new List<MeterChange>()).Where(c => c is not null && c.BarIndex > 0))
+        {
+            meters[change.BarIndex] = (Math.Clamp(change.Numerator, 1, 32), SequencerProject.IsValidDenominator(change.Denominator) ? change.Denominator : 4);
+        }
+
+        project.MeterChanges = new List<MeterChange>();
+        (int Num, int Den) previous = (project.Numerator, project.Denominator);
+        foreach ((int bar, (int num, int den)) in meters)
+        {
+            if ((num, den) != previous)
+            {
+                project.MeterChanges.Add(new MeterChange(bar, num, den));
+            }
+
+            previous = (num, den);
+        }
     }
 
     /// <summary>

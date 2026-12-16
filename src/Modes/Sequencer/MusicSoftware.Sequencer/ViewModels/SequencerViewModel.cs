@@ -1543,7 +1543,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             return 0;
         }
 
-        long start = Quantizer.Floor(Math.Max(0, PositionTick), (int)Document.Project.TicksPerBar);
+        long start = Document.Project.BuildTimeline().FloorToBar(Math.Max(0, PositionTick));
         AudioTrackAddResult result = AddAudioTracks(files.Select(f => new AudioTrackSource(string.Empty, f, start)).ToList());
         return result.Added;
     }
@@ -1771,7 +1771,10 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        ProgressionParseResult result = ChordProgression.Parse(ProgressionText, Document.Project.TicksPerBar);
+        // 拍子が途中で変わる曲では、入れ始める小節の長さで 1 小節を数える
+        Arrangement.BarTimeline timeline = Document.Project.BuildTimeline();
+        long start = timeline.FloorToBar(Math.Max(0, PositionTick));
+        ProgressionParseResult result = ChordProgression.Parse(ProgressionText, timeline.BarLength(timeline.BarIndexAt(start)));
         if (!result.IsValid)
         {
             ProgressionError = result.Errors.Count > 0
@@ -1782,7 +1785,6 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
 
         ProgressionError = null;
-        long start = Quantizer.Floor(PositionTick, (int)Document.Project.TicksPerBar);
         IReadOnlyList<NoteEvent> notes = ChordProgression.CreateNotes(result, start, Inversion);
         Document.History.Execute(new AddNotesCommand(track, notes, "コード進行の入力"));
         int count = result.Items.Count(i => i.Chord is not null);
@@ -2100,7 +2102,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         MasteringPreview.OnPlaybackStarting();
         Recorder.Start();
         Player.StopAtEnd = false;
-        Player.Start(PositionTick, CountInEnabled ? Clock.TicksPerBar : 0);
+        Player.Start(PositionTick, CountInEnabled ? CountInTicks(PositionTick) : 0);
         IsRecording = true;
         RefreshPosition();
     }
@@ -2127,7 +2129,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
         MasteringPreview.OnPlaybackStarting();
         Player.StopAtEnd = false;
-        Player.Start(start, CountInEnabled ? Clock.TicksPerBar : 0);
+        Player.Start(start, CountInEnabled ? CountInTicks(start) : 0);
         IsRecording = true;
         RefreshPosition();
     }
@@ -2738,6 +2740,16 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
 
         return missing;
+    }
+
+    /// <summary>
+    /// カウントインの長さ（1 小節）。拍子が途中で変わる曲では、始める位置の直前の小節の長さにする（その小節の拍でクリックが鳴る）。
+    /// 曲の頭から始めるときは最初の小節の長さ。
+    /// </summary>
+    internal long CountInTicks(long start)
+    {
+        Arrangement.BarTimeline timeline = Clock.Timeline;
+        return timeline.BarLength(start > 0 ? timeline.BarIndexAt(start - 1) : 0);
     }
 
     /// <summary>楽器をトラックに合わせ、再生エンジンのデータを作り直す。</summary>

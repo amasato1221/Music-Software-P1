@@ -75,6 +75,8 @@ public static class WhatsNewTour
             "ドラム・ベース・コード・メロディ・効果音のループを 48 個入れました。場所「内蔵ループ（…）」やタグで絞り込み、試聴してシーケンサーなどへ読み込めます。ファイル名にテンポ（例 120bpm）とキーが入っています。")),
         new WhatsNewTourItem("0.15.0.synthPresets", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthPreset, "シンセサイザー：内蔵の音色が 25 種類に",
             "ベース・リード・パッド・鍵盤・効果音の音色を 3 つずつ足しました（サブベース・エレピ・風の音など）。プリセットの一覧から選べます。")),
+        new WhatsNewTourItem("0.15.0.midiPedalRecording", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerPianoRoll, "MIDI 録音：ペダル・ピッチベンドも記録",
+            "MIDI キーボードで録音すると、サステインペダル・ピッチベンド・モジュレーションの動きも記録し、ピアノロールの下のオートメーションの欄にレーンとして出ます。レーンは描いて直せ、再生・音声の書き出し・MIDI ファイルの読み書きにも反映されます。")),
     };
 
     /// <summary>

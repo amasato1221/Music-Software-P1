@@ -1,6 +1,8 @@
+using MusicSoftware.Audio.Analysis;
 using MusicSoftware.AudioEdit.Audio;
 using MusicSoftware.AudioEdit.Tests.Fakes;
 using MusicSoftware.AudioEdit.Timing;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.AudioEdit.Tests.Timing;
 
@@ -112,7 +114,7 @@ public sealed class TimingPageViewModelTests
         TimingPageViewModel vm = Create(_ => Task.FromException<TimingAnalysis>(new InvalidOperationException("壊れた")));
         vm.Load(Beats120);
         await vm.AnalysisTask!;
-        Assert.Contains("タイミングの解析に失敗しました：壊れた", _status.Messages);
+        Assert.Contains("タイミングを解析できませんでした", _status.Messages);   // 見分けられない失敗は元の文を出さない
         Assert.False(vm.IsAnalyzing);
         Assert.Empty(vm.Markers);
         Assert.Equal("－", vm.DetectedText);

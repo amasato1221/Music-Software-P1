@@ -46,7 +46,7 @@ public static class ScoreBuilder
         int grid = Grids.Any(g => g.Ticks == gridTicks) ? gridTicks : DefaultGridTicks;
         TrackNotation notation = track.Notation ?? new TrackNotation();
         int fifths = KeySignature.FifthsFor(project.KeyRoot, Scales.Find(project.ScaleName) ?? Scales.Major);
-        long bar = Math.Max(1, project.TicksPerBar);
+        Arrangement.BarTimeline timeline = project.BuildTimeline();
 
         var items = track.Notes.Select(n =>
         {
@@ -56,7 +56,8 @@ public static class ScoreBuilder
         }).ToList();
 
         long lastTick = items.Select(i => i.End).Concat(notation.ChordDiagrams.Select(d => d.Tick + 1)).DefaultIfEmpty(0).Max();
-        int measureCount = (int)Math.Max(MinMeasures, ((lastTick + bar - 1) / bar) + 1);
+        long usedBars = lastTick <= 0 ? 0 : timeline.BarIndexAt(timeline.CeilingToBar(lastTick) - 1) + 1;
+        int measureCount = (int)Math.Max(MinMeasures, usedBars + 1);
 
         IReadOnlyList<StaffKind> staves = DecideStaves(notation.Clef, items);
         var perStaff = new List<ScoreElement>[staves.Count][];
@@ -64,7 +65,7 @@ public static class ScoreBuilder
         {
             int staffIndex = s;
             var staffItems = items.Where(i => StaffOf(notation.Clef, i.Note.Note) == staffIndex).ToList();
-            perStaff[s] = BuildStaff(staves[s], staffItems, fifths, bar, measureCount);
+            perStaff[s] = BuildStaff(staves[s], staffItems, fifths, timeline, measureCount);
         }
 
         IReadOnlyList<int> tuning = TabTunings.IsValid(notation.TuningNotes) ? notation.TuningNotes : TabTunings.GuitarStandard.OpenNotes;
@@ -77,8 +78,9 @@ public static class ScoreBuilder
         var measures = new List<ScoreMeasure>(measureCount);
         for (int m = 0; m < measureCount; m++)
         {
-            long mStart = m * bar;
-            long mEnd = mStart + bar;
+            long mStart = timeline.BarStart(m);
+            long mEnd = timeline.BarStart(m + 1);
+            (int num, int den) = timeline.MeterOfBar(m);
             var staffElements = perStaff.Select(p => (IReadOnlyList<ScoreElement>)p[m]).ToList();
             var tabs = tabNotes.Where(t => t.StartTick >= mStart && t.StartTick < mEnd).OrderBy(t => t.StartTick).ToList();
             var diagrams = notation.ChordDiagrams.Where(d => d.Tick >= mStart && d.Tick < mEnd).OrderBy(d => d.Tick).ToList();
@@ -94,6 +96,9 @@ public static class ScoreBuilder
                 Index = m,
                 StartTick = mStart,
                 EndTick = mEnd,
+                Numerator = num,
+                Denominator = den,
+                ShowsTimeSignature = m > 0 && timeline.MeterOfBar(m - 1) != (num, den),
                 Staves = staffElements,
                 TabNotes = tabs,
                 Diagrams = diagrams,
@@ -140,9 +145,9 @@ public static class ScoreBuilder
     private static int StaffOf(ClefMode clef, int note) =>
         clef == ClefMode.Grand && note < GrandSplitNote ? 1 : 0;
 
-    private static List<ScoreElement>[] BuildStaff(StaffKind kind, List<Item> items, int fifths, long bar, int measureCount)
+    private static List<ScoreElement>[] BuildStaff(StaffKind kind, List<Item> items, int fifths, Arrangement.BarTimeline timeline, int measureCount)
     {
-        long total = bar * measureCount;
+        long total = timeline.BarStart(measureCount);
 
         // 開始位置ごとにまとめ、次の開始で区切る
         var starts = items.GroupBy(i => i.Start).OrderBy(g => g.Key).ToList();
@@ -176,7 +181,8 @@ public static class ScoreBuilder
             long s = seg.Start;
             while (s < seg.End)
             {
-                long barEnd = ((s / bar) + 1) * bar;
+                int measure = (int)timeline.BarIndexAt(s);
+                long barEnd = timeline.BarStart(measure + 1);
                 long e = Math.Min(seg.End, barEnd);
                 long t = s;
                 foreach (NoteDuration d in NoteDurations.Split(e - s))
@@ -187,7 +193,7 @@ public static class ScoreBuilder
                         SpelledPitch p = PitchSpeller.Spell(WrittenNote(kind, n.Note), fifths);
                         return new ScoreHead { Source = n, Pitch = p, Position = p.Diatonic - bottom, TiedFromPrevious = tiedFrom };
                     }).ToList() ?? new List<ScoreHead>();
-                    measures[s / bar].Add(new ScoreElement
+                    measures[measure].Add(new ScoreElement
                     {
                         StartTick = t,
                         Duration = d,
@@ -208,7 +214,7 @@ public static class ScoreBuilder
             {
                 measures[m] = new List<ScoreElement>
                 {
-                    new() { StartTick = m * bar, Duration = NoteDurations.All[0], IsMeasureRest = true, StemUp = true },
+                    new() { StartTick = timeline.BarStart(m), Duration = NoteDurations.All[0], IsMeasureRest = true, StemUp = true },
                 };
             }
             else

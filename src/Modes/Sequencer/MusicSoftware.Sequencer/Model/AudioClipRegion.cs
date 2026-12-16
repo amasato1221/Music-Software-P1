@@ -13,8 +13,10 @@ public enum TrackKind
 }
 
 /// <summary>
-/// 音声トラックに置いた音声ファイル1つ（クリップ）。音声はテンポを変えても伸び縮みしない。
+/// 音声トラックに置いた音声ファイル1つ（クリップ）。音声は初期ではテンポを変えても伸び縮みしない。
 /// 置く位置はティックで持つので、テンポを変えると小節に対する位置は保たれ、終わりの位置（ティック）が変わる。
+/// 「曲のテンポに合わせる」（<see cref="FollowTempo"/>、Issue #166）をオンにすると、元のテンポ（<see cref="SourceTempo"/>）から
+/// 曲のテンポへ伸び縮みさせて鳴らす（長さは拍で決まり、曲のテンポを変えても同じ小節・拍に収まる）。
 /// ファイルのうち使う範囲（<see cref="OffsetSeconds"/> から <see cref="DurationSeconds"/> 秒）だけを鳴らし、
 /// ファイルそのものは書き換えない。編集の対象を参照で区別するためクラスにしている。
 /// </summary>
@@ -25,6 +27,12 @@ public sealed class AudioClipRegion
 
     /// <summary>クリップの音量の上限（dB）</summary>
     public const double MaxGainDb = 12;
+
+    /// <summary>元のテンポの下限（BPM。曲のテンポと同じ範囲）</summary>
+    public const double MinSourceTempo = SequencerProject.MinTempo;
+
+    /// <summary>元のテンポの上限（BPM）</summary>
+    public const double MaxSourceTempo = SequencerProject.MaxTempo;
 
     /// <summary>空のクリップを作る（JSON 読み込み用）。</summary>
     public AudioClipRegion()
@@ -78,6 +86,19 @@ public sealed class AudioClipRegion
     /// <summary>クリップの音量（dB、<see cref="MinGainDb"/>～<see cref="MaxGainDb"/>。0 で元の音量）</summary>
     public double GainDb { get; set; }
 
+    /// <summary>
+    /// 元のテンポ（BPM、<see cref="MinSourceTempo"/>～<see cref="MaxSourceTempo"/>。分からなければ null）。
+    /// 素材ブラウザの BPM・自動のテンポ検出・メニューで決める（Issue #166）
+    /// </summary>
+    public double? SourceTempo { get; set; }
+
+    /// <summary>曲のテンポに合わせて伸び縮みさせるか（元のテンポが分かるときだけ効く。Issue #166）</summary>
+    public bool FollowTempo { get; set; }
+
+    /// <summary>曲のテンポに合わせて鳴らすか（<see cref="FollowTempo"/> がオンで元のテンポが分かる）</summary>
+    [JsonIgnore]
+    public bool IsTempoSynced => FollowTempo && SourceTempo is not null;
+
     /// <summary>今の値（元に戻す操作で使う。保存しない）</summary>
     [JsonIgnore]
     public AudioClipState State
@@ -98,10 +119,23 @@ public sealed class AudioClipRegion
     public static double DbToLinear(double db) => Math.Pow(10, db / 20);
 
     /// <summary>複製する。</summary>
-    public AudioClipRegion Clone() => new(FilePath, StartTick, DurationSeconds, Name) { State = State, RelativePath = RelativePath };
+    public AudioClipRegion Clone() => new(FilePath, StartTick, DurationSeconds, Name)
+    {
+        State = State,
+        RelativePath = RelativePath,
+        SourceTempo = SourceTempo,
+        FollowTempo = FollowTempo,
+    };
+
+    /// <summary>元のテンポを範囲に収めて小数 2 桁に丸める（数でなければ null）。</summary>
+    public static double? CleanTempo(double? bpm) =>
+        bpm is double value && double.IsFinite(value) && value > 0
+            ? Math.Round(Math.Clamp(value, MinSourceTempo, MaxSourceTempo), 2)
+            : null;
 
     /// <summary>
     /// 読み込んだ値を直す。数でない・負の値は 0、音量は範囲に収め、フェードは長さに収める（長さが 0＝分からないときはフェードを直さない）。
+    /// 元のテンポは範囲に収め（数でなければ null）、元のテンポがなければ「合わせる」を外す。
     /// </summary>
     public void Normalize()
     {
@@ -110,6 +144,8 @@ public sealed class AudioClipRegion
         FadeInSeconds = NonNegative(FadeInSeconds);
         FadeOutSeconds = NonNegative(FadeOutSeconds);
         GainDb = double.IsFinite(GainDb) ? Math.Clamp(GainDb, MinGainDb, MaxGainDb) : 0;
+        SourceTempo = CleanTempo(SourceTempo);
+        FollowTempo = FollowTempo && SourceTempo is not null;
         if (DurationSeconds > 0)
         {
             ClampFades();

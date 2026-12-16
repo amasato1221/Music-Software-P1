@@ -47,6 +47,11 @@ public sealed class MixerViewModel : ObservableObject
     /// </summary>
     public event EventHandler<MixerKnobChangedEventArgs>? KnobChanged;
 
+    /// <summary>
+    /// トラックの帯の右クリックメニューを作る処理（トラックの番号を渡す。シーケンサーがつなぐ。Issue #168 でトラック一覧と同じ並びにした）
+    /// </summary>
+    public Func<int, IReadOnlyList<PianoRollMenuItem>>? TrackMenuProvider { get; set; }
+
     /// <summary>トラックとバスの帯（トラック、バスの順）</summary>
     public ObservableCollection<MixerStripViewModel> Strips { get; } = new();
 
@@ -189,15 +194,38 @@ public sealed class MixerViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(meters);
         int tracks = Project.Tracks.Count;
+        bool clipped = false;
         for (int i = 0; i < Strips.Count; i++)
         {
             MixerStripViewModel strip = Strips[i];
             float[] source = strip.Kind == MixerStripKind.Track ? meters.Channels : meters.Buses;
             int index = strip.Kind == MixerStripKind.Track ? i : i - tracks;
-            strip.SetMeter(index < source.Length ? source[index] : 0f);
+            clipped |= strip.SetMeter(index < source.Length ? source[index] : 0f, meters.Seconds);
         }
 
-        Master.SetMeter(meters.Master);
+        clipped |= Master.SetMeter(meters.Master, meters.Seconds);
+        Master.SetLufs(meters.MasterLufs);
+        if (clipped)
+        {
+            Clipped?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>音割れの印が新しく点いたときにステータスバーへ出す文</summary>
+    public const string ClipWarningText = "ミキサーで 0 dB を超えました（音割れ）。赤い印の帯のフェーダーかエフェクトの音量を下げてください。";
+
+    /// <summary>どれかの帯で音割れの印が新しく点いた（ステータスバーで知らせるため）</summary>
+    public event EventHandler? Clipped;
+
+    /// <summary>すべての帯の音割れの印とピークの数値を消す</summary>
+    public void ClearAllPeaks()
+    {
+        foreach (MixerStripViewModel strip in Strips)
+        {
+            strip.ClearPeak();
+        }
+
+        Master.ClearPeak();
     }
 
     /// <summary>メーターの表示値（0～1）を求める。新しい値が低いときは前の値から少しずつ下げる。</summary>

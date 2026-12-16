@@ -1,3 +1,5 @@
+using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Input;
 using MusicSoftware.Core.Platform;
 using MusicSoftware.Sequencer.AudioTracks;
@@ -343,6 +345,55 @@ public class AudioClipLaneControlTests
             ppt = roll.PixelsPerTick;
             mac.Wheel(300, ClipY, 0, -1, RawInputModifiers.Control);
             Assert.Equal(ppt, roll.PixelsPerTick, 6);
+        }
+    });
+
+    [Fact]
+    public void クリップを右クリックすると曲のテンポに合わせるメニューを出す() => Ui.Run(() =>
+    {
+        using var files = new TestAudioFiles();
+        SequencerViewModel vm = CreateVm(files);
+        AudioClipRegion clip = vm.Document.SelectedTrack!.Clips[0];
+        clip.SourceTempo = 120;
+        clip.FollowTempo = true;
+        var (lane, w) = Show(vm);
+        using (w)
+        {
+            w.Render(); // 合わせるクリップは名前に印を付けて描く
+
+            // 左の欄・ルーラー・クリップの外では出さない
+            w.Down(10, ClipY, MouseButton.Right);
+            w.Up(10, ClipY, MouseButton.Right);
+            w.Down(100, 10, MouseButton.Right);
+            w.Up(100, 10, MouseButton.Right);
+            w.Down(500, ClipY, MouseButton.Right);
+            w.Up(500, ClipY, MouseButton.Right);
+            Assert.Null(lane.LastContextMenu);
+
+            w.Down(100, ClipY, MouseButton.Right);
+            w.Up(100, ClipY, MouseButton.Right);
+            ContextMenu menu = Assert.IsType<ContextMenu>(lane.LastContextMenu);
+            var items = Assert.IsAssignableFrom<IReadOnlyList<Control>>(menu.ItemsSource);
+            Assert.Equal(ClipMenu.CheckMark + "曲のテンポに合わせる", Assert.IsType<MenuItem>(items[0]).Header);
+            Assert.Same(clip, vm.AudioClipEditor.Selected);
+            menu.Close();
+
+            // ドラッグ中（クリップ・ルーラー）は出さない
+            w.Down(100, ClipY);
+            Assert.False(lane.OpenClipMenu(vm, new Point(100, ClipY)));
+            w.Up(100, ClipY);
+            w.Down(100, 10);
+            Assert.False(lane.OpenClipMenu(vm, new Point(100, ClipY)));
+            w.Up(100, 10);
+        }
+
+        // ViewModel がなければ右クリックしても何もしない
+        var (empty, w2) = Show(null);
+        using (w2)
+        {
+            w2.Down(100, ClipY, MouseButton.Right);
+            w2.Up(100, ClipY, MouseButton.Right);
+            Assert.Null(empty.LastContextMenu);
         }
     });
 }

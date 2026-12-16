@@ -62,19 +62,36 @@ public static class BrowserMode
     /// <summary>
     /// アプリが決めた音声フォルダ。録音・YouTube 取り込みは既定の場所（設定で変えた場合は「フォルダを追加」で足す）。
     /// ドラムはシーケンサーの内蔵キット（アプリのフォルダの Drums）と取り込み先。
+    /// 内蔵ループ（アプリのフォルダの Loops、Issue #176）は区分のフォルダごとに場所を分け、区分の名前をタグにする。
     /// </summary>
     public static IReadOnlyList<AssetFolder> DefaultFolders()
     {
         string music = AppPaths.Current.Music;
         string appData = AppPaths.Current.RoamingData;
-        return new[]
+        var folders = new List<AssetFolder>
         {
             new AssetFolder("録音", Path.Combine(music, "録音"), IsBuiltIn: true),
             new AssetFolder("YouTube取り込み", Path.Combine(music, "ダウンロード"), IsBuiltIn: true),
             new AssetFolder("内蔵ドラム", Path.Combine(AppContext.BaseDirectory, "Drums"), IsBuiltIn: true, AssetKind.OneShot, "ドラム"),
             new AssetFolder("取り込んだドラム", Path.Combine(appData, "drums"), IsBuiltIn: true, AssetKind.OneShot, "ドラム"),
         };
+        foreach ((string folder, string tag) in BuiltInLoopGroups)
+        {
+            folders.Add(new AssetFolder($"内蔵ループ（{tag}）", Path.Combine(AppContext.BaseDirectory, "Loops", folder), IsBuiltIn: true, AssetKind.Loop, tag));
+        }
+
+        return folders;
     }
+
+    /// <summary>内蔵ループの区分（アプリのフォルダの Loops の下のフォルダ名と、付けるタグ。tools/loops/make_loops.py と同じ）</summary>
+    public static IReadOnlyList<(string Folder, string Tag)> BuiltInLoopGroups { get; } = new[]
+    {
+        ("drums", "ドラム"),
+        ("bass", "ベース"),
+        ("chords", "コード"),
+        ("melody", "メロディ"),
+        ("fx", "効果音"),
+    };
 }
 
 /// <summary>OS ごとの部品（null の項目は既定のもの）。</summary>

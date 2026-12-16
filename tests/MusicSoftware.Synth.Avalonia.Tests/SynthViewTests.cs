@@ -1,9 +1,12 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Platform;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Shared.Avalonia.Controls;
 using MusicSoftware.Shared.Avalonia.Modes;
 using MusicSoftware.Synth.Avalonia.Controls;
@@ -80,8 +83,9 @@ public sealed class SynthViewTests : IDisposable
         SynthViewModel vm = CreateViewModel();
         var view = new SynthView(vm);
         using var w = new TestWindow(view);
-        Assert.Equal(6, view.Pager.Sections.Count);
-        Assert.Equal(22, Knobs(view).Count);
+        // ユニゾン・エフェクトの欄を足して8欄、つまみは 22＋ユニゾン3＋エフェクト9（Issue #187）
+        Assert.Equal(8, view.Pager.Sections.Count);
+        Assert.Equal(34, Knobs(view).Count);
         Assert.Equal(BuiltInPresets.DefaultName, view.PresetBox.SelectedItem);
         Assert.Equal(vm.Octave.ToString(), view.OctaveText.Text);
         Assert.Equal(vm.KeyboardLowestNote, view.PianoKeys.LowestNote);
@@ -196,10 +200,85 @@ public sealed class SynthViewTests : IDisposable
         Assert.Equal(SynthViewModel.OscWaveforms[1].Value, vm.Osc1Waveform);
 
         // アルペジエーターのチェック
-        CheckBox arp = view.Pager.GetLogicalDescendants().OfType<CheckBox>().Single();
+        CheckBox arp = view.Pager.GetLogicalDescendants().OfType<CheckBox>().Single(c => Equals(c.Content, "アルペジエーターを使う"));
         arp.IsChecked = true;
         TestWindow.Flush();
         Assert.True(vm.ArpEnabled);
+    });
+
+    [Fact]
+    public void SA25_操作_ユニゾンとエフェクトのつまみ_使うのチェックでつまみが押せるようになる() => Ui.Run(() =>
+    {
+        SynthViewModel vm = CreateViewModel();
+        var view = new SynthView(vm);
+        using var w = new TestWindow(view);
+        List<KnobControl> knobs = Knobs(view);
+        KnobControl Knob(string name) => knobs.Single(k => AutomationProperties.GetName(k) == name);
+
+        Knob("ユニゾンの重ねる数").Value = 4;
+        Knob("ユニゾンのデチューン").Value = 35;
+        Knob("ユニゾンの広がり").Value = 0.75;
+        TestWindow.Flush();
+        Assert.Equal((4, 35.0, 0.75), (vm.UnisonVoices, vm.UnisonDetune, vm.UnisonSpread));
+
+        List<CheckBox> checks = view.Pager.GetLogicalDescendants().OfType<CheckBox>().ToList();
+        CheckBox Check(string text) => checks.Single(c => Equals(c.Content, text));
+        foreach ((string text, string knob) in new[] { ("コーラス", "コーラスのミックス"), ("ディレイ", "ディレイの時間"), ("リバーブ", "リバーブの残響時間") })
+        {
+            // 使わないあいだはつまみを押せない
+            Assert.False(Knob(knob).IsEffectivelyEnabled);
+            Check(text).IsChecked = true;
+            TestWindow.Flush();
+            Assert.True(Knob(knob).IsEffectivelyEnabled);
+        }
+
+        Assert.True(vm.ChorusEnabled && vm.DelayEnabled && vm.ReverbEnabled);
+        Knob("コーラスのミックス").Value = 70;
+        Knob("ディレイの時間").Value = 500;
+        Knob("リバーブの残響時間").Value = 3;
+        TestWindow.Flush();
+        Assert.Equal((70.0, 500.0, 3.0), (vm.ChorusMix, vm.DelayTime, vm.ReverbDecay));
+
+        vm.ReverbMix = 40;
+        TestWindow.Flush();
+        Assert.Equal(40, Knob("リバーブのミックス").Value, 3);
+        w.Render();
+    });
+
+    [Fact]
+    public void SA26_操作_演奏を残す_音を録る_送るのボタン() => Ui.Run(() =>
+    {
+        string folder = System.IO.Path.Combine(_dir.Path, "rec");
+        var send = new SynthSendTargets(new TrackImportSinkProxy(), SynthSendTargets.None().Navigator, new AudioSendService(), folder);
+        var vm = new SynthViewModel(_engine, new PresetRepository(_dir.Path), _s.Dialogs, _s.Status, _s.Dispatcher, _s.MidiInput, null, null, send);
+        var view = new SynthView(vm);
+        using var w = new TestWindow(view);
+        Button keep = view.KeepPhraseButton;
+        Button record = view.RecordButton;
+        Button sendButton = view.SendButton;
+
+        // シーケンサーがないので「演奏を残す」は押せない。まだ録っていないので「送る ▾」も押せない
+        Assert.False(keep.IsEffectivelyEnabled);
+        Assert.False(sendButton.IsEffectivelyEnabled);
+        Assert.Equal("⏺ 音を録る", record.Content);
+
+        record.Command!.Execute(null);
+        TestWindow.Flush();
+        Assert.Equal("■ 録音を止める", record.Content);
+        _engine.SetPatch(new SynthPatch { AmpAttack = 0.001 });
+        vm.PressKey(60);
+        _engine.Read(new float[9600]);
+        record.Command.Execute(null);
+        TestWindow.Flush();
+        Assert.Equal("⏺ 音を録る", record.Content);
+        Assert.True(sendButton.IsEffectivelyEnabled);
+
+        // 送り先がないときは選べない項目を1つ出す
+        ContextMenu menu = view.OpenSendMenu();
+        MenuItem item = Assert.Single(menu.Items.OfType<MenuItem>());
+        Assert.Equal(AudioSendService.NoTargetLabel, item.Header);
+        menu.Close();
+        w.Render();
     });
 
     [Fact]

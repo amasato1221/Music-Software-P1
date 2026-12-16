@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Audio.Effects;
 using MusicSoftware.Audio.Music;
 using NAudio.Wave;
 
@@ -33,6 +34,7 @@ public sealed class SynthEngine : ISynthesizer, IArpTarget
     private readonly List<int> _monoStack = new(16);
     private readonly float[] _scope = new float[ScopeLength];
     private readonly IPresetSource? _presets;
+    private readonly SynthEffects _effects = new(SampleRate);
     private SynthPatch _patch = new();
     private long _order;
     private bool _sustain;
@@ -44,6 +46,7 @@ public sealed class SynthEngine : ISynthesizer, IArpTarget
     private float _lastArpVelocity = 0.8f;
     private volatile string _presetName = string.Empty;
     private volatile bool _disposed;
+    private volatile ISampleTap? _tap;
 
     /// <summary>作成する。</summary>
     /// <param name="presets">プリセットの取り出し元（null ならプリセットなし）</param>
@@ -90,6 +93,16 @@ public sealed class SynthEngine : ISynthesizer, IArpTarget
 
     /// <summary>アルペジエーター（確認用）</summary>
     internal Arpeggiator Arpeggiator => _arp;
+
+    /// <summary>出力の写しを渡す先（WAV の録音。null なら渡さない）。音声スレッドから呼ばれる。</summary>
+    public ISampleTap? Tap
+    {
+        get => _tap;
+        set => _tap = value;
+    }
+
+    /// <summary>エフェクト（確認用）</summary>
+    internal SynthEffects Effects => _effects;
 
     /// <inheritdoc />
     public void NoteOn(int note, float velocity)
@@ -180,17 +193,31 @@ public sealed class SynthEngine : ISynthesizer, IArpTarget
                 patch.LfoTarget == LfoTarget.Filter ? lfo * LfoFilterOctaves : 0,
                 patch.LfoTarget == LfoTarget.Volume ? (float)(1 - depth * 0.5 + lfo * 0.5) : 1f);
 
-            float sum = 0;
+            float sumLeft = 0;
+            float sumRight = 0;
             for (int i = 0; i < MaxVoices; i++)
             {
-                sum += _voices[i].Render(patch, mod, SampleRate);
+                (float l, float r) = _voices[i].Render(patch, mod, SampleRate);
+                sumLeft += l;
+                sumRight += r;
             }
 
             // 大きすぎる音はやわらかく抑える
-            sum = SoftClip(sum);
-            buffer[frame * 2] = sum * left;
-            buffer[frame * 2 + 1] = sum * right;
-            _scope[_scopeWrite] = sum * master;
+            buffer[frame * 2] = SoftClip(sumLeft);
+            buffer[frame * 2 + 1] = SoftClip(sumRight);
+        }
+
+        // コーラス → ディレイ → リバーブ（使わないものは素通し）
+        Span<float> stereo = buffer[..(frames * 2)];
+        _effects.Process(stereo);
+
+        for (int frame = 0; frame < frames; frame++)
+        {
+            float l = buffer[frame * 2];
+            float r = buffer[frame * 2 + 1];
+            buffer[frame * 2] = l * left;
+            buffer[frame * 2 + 1] = r * right;
+            _scope[_scopeWrite] = (l + r) * 0.5f * master;
             _scopeWrite = (_scopeWrite + 1) % ScopeLength;
         }
 
@@ -199,6 +226,8 @@ public sealed class SynthEngine : ISynthesizer, IArpTarget
         {
             buffer[i] = 0;
         }
+
+        _tap?.Write(buffer[..(frames * 2)]);
 
         return buffer.Length;
     }
@@ -431,6 +460,7 @@ public sealed class SynthEngine : ISynthesizer, IArpTarget
 
         _patch = patch;
         _lfo.Waveform = patch.LfoWaveform;
+        _effects.Apply(patch);
         foreach (Voice v in _voices)
         {
             v.ApplyPatch(patch, SampleRate);
@@ -439,6 +469,8 @@ public sealed class SynthEngine : ISynthesizer, IArpTarget
 
     private void KillAll()
     {
+        // 残響・やまびこも消す（すべての音を止める・停止で余韻が残らないように）
+        _effects.Reset();
         _arp.Clear(this);
         _monoStack.Clear();
         foreach (Voice v in _voices)

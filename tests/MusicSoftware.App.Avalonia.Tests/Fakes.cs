@@ -49,6 +49,9 @@ public sealed class FakeOutput : IAudioOutputDevice
     /// <inheritdoc />
     public TimeSpan Latency => TimeSpan.FromMilliseconds(10);
 
+    /// <summary>音声処理の負荷（null は測らない出力）</summary>
+    public MusicSoftware.Audio.Mixing.AudioLoadMeter? Load { get; set; }
+
     /// <inheritdoc />
     public IDisposable AddSource(ISampleProvider source, string name) => new Nothing();
 
@@ -327,7 +330,11 @@ internal sealed class TestRig
         Mp3Encoder = UnsupportedMp3FileEncoder.Instance,
         DesktopShell = UnsupportedDesktopShell.Instance,
         WavConverter = new FakeConverter(),
+        AppIcon = AppIcon,
     };
+
+    /// <summary>Dock のアイコン（Issue #181）</summary>
+    public FakeAppIcon AppIcon { get; } = new();
 
     /// <summary>組み立ての材料（モードは「準備中」のもの）。</summary>
     public AppHostOptions Options(IUiDispatcher? dispatcher = null, Func<ModeContext, IAppLogger, IReadOnlyList<MusicSoftware.Shared.Avalonia.Modes.IModeViewFactory>>? modes = null, IFeedbackSender? feedback = null) => new()
@@ -347,4 +354,16 @@ internal sealed class TestRig
         Feedback = feedback,
         ReadLog = () => "ログ",
     };
+}
+
+/// <summary>Dock のアイコンの偽物（出したまとめと、知らせた回数を残す）。</summary>
+internal sealed class FakeAppIcon : MusicSoftware.Core.Services.IAppIconProgress
+{
+    public List<MusicSoftware.Core.Services.TaskProgressSummary> Shown { get; } = new();
+
+    public int Attention { get; private set; }
+
+    public void Show(MusicSoftware.Core.Services.TaskProgressSummary summary) => Shown.Add(summary);
+
+    public void RequestAttention() => Attention++;
 }

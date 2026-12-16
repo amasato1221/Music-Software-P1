@@ -2,6 +2,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Audio.Effects;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Music;
@@ -31,7 +32,7 @@ namespace MusicSoftware.Sequencer.ViewModels;
 /// シーケンサー画面の状態と操作（ファイル、再生、録音、トラック、テンポ、グリッド）。
 /// ピアノロールの編集は <see cref="PianoRoll"/> が受け持つ。
 /// </summary>
-public sealed class SequencerViewModel : ObservableObject, IDisposable
+public sealed partial class SequencerViewModel : ObservableObject, IDisposable
 {
     /// <summary>プロジェクトのファイルの種類</summary>
     public const string ProjectFilter = "シーケンサーのプロジェクト (*.msproj)|*.msproj";
@@ -85,6 +86,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     private bool _disposed;
     private SequencerDisplay _display = SequencerDisplay.PianoRoll;
     private AudioClipLibrary _audioClips = new();
+    private bool _unsyncedClipsWarned;
 
     /// <summary>作成する。</summary>
     /// <param name="context">共通サービス</param>
@@ -116,6 +118,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             report => new DispatcherProgress(context, report),
             ex => context.Logger.Warn("マスタリング試聴の解析に失敗", ex));
         Mixer.MasteringPreview = MasteringPreview;
+        Mixer.TrackMenuProvider = index => index >= 0 && index < Tracks.Count ? TrackMenu.Build(this, Tracks[index]) : Array.Empty<PianoRollMenuItem>();
         PianoRoll = new PianoRollViewModel(Document);
         PianoRoll.PreviewRequested += (_, e) => PreviewNote(e);
         PianoRoll.PlacementRejected += (_, message) => _context.Status.Report(message);
@@ -123,14 +126,19 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         PianoRoll.Chord = ChordSymbol.Parse(_chordText);
         AudioClipEditor = new AudioClipEditor(Document, PianoRoll);
         AudioClipEditor.SourceSeconds = clip => AudioClips.Get(clip.FilePath)?.DurationSeconds;
+
+        // 曲のテンポに合わせるクリップの音ができたら、再生のデータを作り直す（Issue #166。閉じたあとにできたときは何もしない）
+        ClipStretches.Rendered += (_, _) => _context.Dispatcher.Post(OnClipStretched);
         Automation = new AutomationViewModel(Document, () => PianoRoll.GridTicks, () => Player.IsPlaying, () => Player.PositionTick)
         {
             ExtraParameters = MixerAutomationParameters,
         };
         Mixer.KnobChanged += (_, e) => Automation.OnKnobChanged(e.Track, e.ParameterId, e.Normalized);
+        Mixer.Clipped += (_, _) => _context.Status.Report(MixerViewModel.ClipWarningText);
         _selectedGrid = Quantizer.Grids[Math.Clamp(_settings.GridIndex, 0, Quantizer.Grids.Count - 1)];
         PianoRoll.GridTicks = _selectedGrid.Ticks;
         Score = new ScoreViewModel(Document, PianoRoll) { IsNoteAllowed = IsNoteAllowed };
+        Arrange = new ArrangeViewModel(Document);
         Score.PreviewRequested += (_, e) => PreviewNote(e);
         Score.StatusMessage += (_, message) => _context.Status.Report(message);
         Document.Changed += (_, _) => OnDocumentChanged();
@@ -151,12 +159,14 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         UndoCommand = new RelayCommand(() => Undo(), () => Document.History.CanUndo);
         RedoCommand = new RelayCommand(() => Redo(), () => Document.History.CanRedo);
         CutCommand = new RelayCommand(() => PianoRoll.Cut());
+        DuplicateCommand = new RelayCommand(() => PianoRoll.Duplicate());
         CopyCommand = new RelayCommand(() => PianoRoll.Copy());
         PasteCommand = new RelayCommand(() => PianoRoll.Paste(PositionTick));
         DeleteCommand = new RelayCommand(() => DeleteSelection());
         SelectAllCommand = new RelayCommand(PianoRoll.SelectAll);
         QuantizeCommand = new RelayCommand(() => PianoRoll.Quantize());
-        ToggleFullScreenCommand = new RelayCommand(() => ToggleFullScreen(), () => IsFullScreen || !IsMixerView);
+        ToggleFullScreenCommand = new RelayCommand(() => ToggleFullScreen(), () => IsFullScreen || CanUseFullScreen);
+        FitArrangeCommand = new RelayCommand(Arrange.FitToWidth);
         ExitFullScreenCommand = new RelayCommand(ExitFullScreen);
         ToggleAssistPanelCommand = new RelayCommand(() => IsAssistPanelOpen = !IsAssistPanelOpen);
         PlayCommand = new RelayCommand(TogglePlay);
@@ -179,6 +189,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         AddSoundFileRowsCommand = new RelayCommand(() => AddSoundFileRows());
         Accompaniment = new AccompanimentViewModel(Document, m => _context.Status.Report(m), () => PositionTick, () => ProgressionText);
         AudioRecording = new AudioRecordingViewModel(context, _settings, Document, Clock, () => Player.PositionTick, () => AudioClips, StopTransport);
+        TimeChanges = new TimeChangesViewModel(Document);
+        TimeChanges.Changed += (_, _) => OnTimeChangesChanged();
+        TapTempoCommand = new RelayCommand(() => TapTempoNow());
 
         _sourceHandle = context.AudioOutput.AddSource(Player, "シーケンサー");
         OnProjectReplaced();
@@ -188,8 +201,123 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>編集中のデータ</summary>
     public SequencerDocument Document { get; } = new();
 
+    /// <summary>テンポ・拍子の変化点の編集（Issue #164）</summary>
+    public TimeChangesViewModel TimeChanges { get; }
+
+    /// <summary>「タップ」ボタン（押した間隔からテンポを決める。Issue #164）</summary>
+    public RelayCommand TapTempoCommand { get; }
+
+    /// <summary>「テンポ・拍子の変化」ダイアログ（D-13）を開く処理（画面側が入れる）。OK なら true。null なら画面を出さない</summary>
+    public Func<TimeChangeDialogViewModel, bool>? TimeChangeDialogHandler { get; set; }
+
+    /// <summary>タップテンポの時計（テスト用に差し替える）</summary>
+    internal Func<TimeSpan> TapClock { get; set; } = () => TimeSpan.FromTicks(System.Diagnostics.Stopwatch.GetTimestamp() * TimeSpan.TicksPerSecond / System.Diagnostics.Stopwatch.Frequency);
+
+    private readonly TapTempo _tapTempo = new();
+
+    /// <summary>
+    /// タップテンポ。<see cref="TapTempo.MinTaps"/> 回目から、押した間隔のテンポを曲の最初のテンポ（テンポ欄）に入れる（小数第1位まで。続けて押した分は 1 つの操作として元に戻せる）。
+    /// </summary>
+    /// <returns>テンポを決めたら true</returns>
+    public bool TapTempoNow()
+    {
+        double? bpm = _tapTempo.Tap(TapClock());
+        if (bpm is not double value)
+        {
+            _context.Status.Report($"タップ：あと {TapTempo.MinTaps - _tapTempo.Count} 回押すとテンポが決まります。");
+            return false;
+        }
+
+        Tempo = Math.Round(value, 1);
+        _context.Status.Report($"タップでテンポを {Tempo:0.#} にしました。");
+        return true;
+    }
+
+    /// <summary>
+    /// 位置を含む小節の「テンポ・拍子の変化」ダイアログを開き、OK なら反映する（ルーラーのダブルクリック・右クリックから呼ぶ）。
+    /// </summary>
+    /// <returns>曲が変わったら true</returns>
+    public bool EditTimeChangesAt(long tick)
+    {
+        if (TimeChangeDialogHandler is null)
+        {
+            return false;
+        }
+
+        TimeChangeDialogViewModel dialog = TimeChanges.CreateDialog(tick);
+        if (!TimeChangeDialogHandler(dialog))
+        {
+            return false;
+        }
+
+        if (dialog.Error is { } error)
+        {
+            _context.Status.ReportWarning(error);
+            return false;
+        }
+
+        return TimeChanges.Apply(dialog);
+    }
+
+    /// <summary>ルーラーの右クリックメニュー（テンポ・拍子の変化点 Issue #164、マーカー・小節の操作 Issue #163）。</summary>
+    /// <param name="tick">右クリックした位置（その位置を含む小節が対象）</param>
+    public IReadOnlyList<PianoRollMenuItem> RulerMenu(long tick)
+    {
+        long at = Math.Max(0, tick);
+        var items = new List<PianoRollMenuItem>
+        {
+            new("この小節のテンポ・拍子を変える…", null, () => EditTimeChangesAt(at), Array.Empty<PianoRollMenuItem>(), TimeChangeDialogHandler is not null),
+            new("この小節の変化をなくす", null, () => TimeChanges.RemoveAt(at), Array.Empty<PianoRollMenuItem>(), TimeChanges.HasChangeAt(at)),
+            PianoRollMenuItem.Separator,
+        };
+        items.AddRange(MarkerMenuItems(at));
+        items.Add(PianoRollMenuItem.Separator);
+        items.Add(new PianoRollMenuItem("小節", null, null, BarMenu()));
+        return items;
+    }
+
+    /// <summary>テンポ・拍子の変化点が変わった（元に戻したときも）。テンポ欄・拍子欄と画面を直す。</summary>
+    private void OnTimeChangesChanged()
+    {
+        WarnUnsyncedClips();
+        OnPropertyChanged(nameof(Tempo));
+        OnPropertyChanged(nameof(Numerator));
+        OnPropertyChanged(nameof(Denominator));
+        PianoRoll.Invalidate();
+        Arrange.Invalidate();
+        AudioClipEditor.Invalidate();
+    }
+
     /// <summary>音声トラックの打ち込み欄（クリップの選択・移動・削除）</summary>
     public AudioClipEditor AudioClipEditor { get; }
+
+    /// <summary>曲のテンポに合わせるクリップの伸び縮みの結果（再生と書き出しで共用。Issue #166）</summary>
+    public ClipStretchCache ClipStretches { get; } = new();
+
+    /// <summary>裏で伸び縮みさせた音ができた（閉じたあとなら何もしない）。</summary>
+    private void OnClipStretched()
+    {
+        if (!_disposed)
+        {
+            RebuildPlayback();
+        }
+    }
+
+    /// <summary>
+    /// テンポを変えたとき、曲のテンポに合わせていない音声クリップがあれば「ずれます」と知らせる（Issue #166）。
+    /// 曲を開き直すまでは 1 回だけ知らせる。
+    /// </summary>
+    private void WarnUnsyncedClips()
+    {
+        int unsynced = Document.Project.Tracks.Sum(t => t.Clips.Count(c => !c.IsTempoSynced));
+        if (unsynced == 0 || _unsyncedClipsWarned)
+        {
+            return;
+        }
+
+        _unsyncedClipsWarned = true;
+        _context.Status.ReportWarning($"曲のテンポに合わせていない音声クリップが {unsynced} 個あり、元の速さのまま鳴るため曲とずれます（クリップを右クリック →「曲のテンポに合わせる」）。");
+    }
 
     /// <summary>音声トラックへの直接録音（録音待ち・入力デバイス・遅れの補正。Issue #115）</summary>
     public AudioRecordingViewModel AudioRecording { get; }
@@ -270,6 +398,12 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>ピアノロール</summary>
     public PianoRollViewModel PianoRoll { get; }
 
+    /// <summary>アレンジ画面（全トラックを時間軸に並べた表示。Issue #160）</summary>
+    public ArrangeViewModel Arrange { get; }
+
+    /// <summary>アレンジ画面で、曲全体が幅に収まるように表示する</summary>
+    public RelayCommand FitArrangeCommand { get; }
+
     /// <summary>オートメーション（選択中のトラックのレーン）</summary>
     public AutomationViewModel Automation { get; }
 
@@ -285,7 +419,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>マスタリングの試聴（ミキサー画面の上の行に出す）</summary>
     public MasteringPreviewViewModel MasteringPreview { get; }
 
-    /// <summary>表示中の画面（ピアノロール・ステップ入力・ミキサー）</summary>
+    /// <summary>表示中の画面（ピアノロール・ステップ入力・ミキサー・アレンジ）</summary>
     public SequencerViewKind View
     {
         get => _view;
@@ -296,9 +430,10 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsPianoRollView));
                 OnPropertyChanged(nameof(IsStepView));
                 OnPropertyChanged(nameof(IsMixerView));
+                OnPropertyChanged(nameof(IsArrangeView));
 
-                // ミキサーは全画面の対象外のため、ミキサーへ切り替えたら全画面を終える
-                if (value == SequencerViewKind.Mixer)
+                // ミキサーとアレンジは全画面の対象外のため、切り替えたら全画面を終える
+                if (!CanUseFullScreen)
                 {
                     ExitFullScreen();
                 }
@@ -337,6 +472,35 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     {
         get => _view == SequencerViewKind.Mixer;
         set => SetView(SequencerViewKind.Mixer, value);
+    }
+
+    /// <summary>アレンジ画面を表示しているか。false を入れるとアレンジのときだけピアノロールに戻す</summary>
+    public bool IsArrangeView
+    {
+        get => _view == SequencerViewKind.Arrange;
+        set => SetView(SequencerViewKind.Arrange, value);
+    }
+
+    /// <summary>今の表示で全画面にできるか（ピアノロールとチャンネルラックだけ。ミキサーとアレンジは対象外）</summary>
+    public bool CanUseFullScreen => _view is SequencerViewKind.PianoRoll or SequencerViewKind.Steps;
+
+    /// <summary>
+    /// アレンジ画面の帯をダブルクリックした：そのトラックを選んでピアノロールを開き、帯の始まりが左端に来るようにする。
+    /// トラックの番号が範囲外なら何もせず false。
+    /// </summary>
+    /// <param name="trackIndex">トラックの番号（0 始まり）</param>
+    /// <param name="tick">左端に出す位置（帯の始まり）</param>
+    public bool OpenInPianoRoll(int trackIndex, long tick)
+    {
+        if (trackIndex < 0 || trackIndex >= Document.Project.Tracks.Count)
+        {
+            return false;
+        }
+
+        Document.SelectedTrackIndex = trackIndex;
+        View = SequencerViewKind.PianoRoll;
+        PianoRoll.ScrollTick = Math.Max(0, tick);
+        return true;
     }
 
     /// <summary>ミキサーのメーターを更新する（画面のタイマーから呼ぶ。ミキサー表示中でなければ何もしない）。</summary>
@@ -427,6 +591,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             {
                 Document.Project.Tempo = tempo;
                 RecordSetting("テンポの変更", before, tempo, v => Document.Project.Tempo = v, nameof(Tempo));
+                WarnUnsyncedClips();
             }
 
             // 範囲外の値を入力された場合も、丸めた値を表示し直す
@@ -934,6 +1099,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>切り取り</summary>
     public RelayCommand CutCommand { get; }
 
+    /// <summary>選んだ音をすぐ後ろへ複製（Ctrl+D、Issue #167）</summary>
+    public RelayCommand DuplicateCommand { get; }
+
     /// <summary>コピー</summary>
     public RelayCommand CopyCommand { get; }
 
@@ -1011,7 +1179,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             return true;
         }
 
-        if (IsMixerView)
+        if (!CanUseFullScreen)
         {
             return false;
         }
@@ -1096,7 +1264,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             return AddAudioTrackFiles(set.Audio) > 0;
         }
 
-        _context.Status.Report(Core.FileOpen.DroppedFileSet.UnsupportedMessage(set));
+        _context.Status.ReportWarning(Core.FileOpen.DroppedFileSet.UnsupportedMessage(set));
         return false;
     }
 
@@ -1288,9 +1456,40 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             }
 
             Document.Load(result.Project, null);
-            string skipped = result.SkippedTracks > 0 ? $"（上限{SequencerProject.MaxTracks}を超えた {result.SkippedTracks} トラックは読み込んでいません）" : string.Empty;
-            _context.Status.Report($"MIDI を読み込みました：{Path.GetFileName(path)}{skipped}");
+            (string message, bool warning) = MidiImportMessage(result, Path.GetFileName(path));
+            if (warning)
+            {
+                _context.Status.ReportWarning(message);
+            }
+            else
+            {
+                _context.Status.Report(message);
+            }
+
+            // ペダル・ピッチベンドなどを読み込んだら、オートメーションの欄を開いて見えるようにする（Issue #165）
+            if (result.Project.Tracks.Any(t => t.Automation.Count > 0))
+            {
+                Automation.IsPanelVisible = true;
+            }
         });
+    }
+
+    /// <summary>
+    /// MIDI 読み込みのお知らせの文。テンポ・拍子の変化点を直したとき（Issue #164）は件数と位置（最初の 3 件）を足し、注意として出す。
+    /// </summary>
+    internal static (string Message, bool IsWarning) MidiImportMessage(MidiImportResult result, string fileName)
+    {
+        string skipped = result.SkippedTracks > 0 ? $"（上限{SequencerProject.MaxTracks}を超えた {result.SkippedTracks} トラックは読み込んでいません）" : string.Empty;
+        string dropped = result.DroppedKinds.Count > 0 ? $"（読み込まなかった情報：{string.Join("、", result.DroppedKinds)}）" : string.Empty;
+        string message = $"MIDI を読み込みました：{fileName}{skipped}{dropped}";
+        IReadOnlyList<string> adjusted = result.AdjustedTimeChanges;
+        if (adjusted.Count == 0)
+        {
+            return (message, false);
+        }
+
+        string more = adjusted.Count > 3 ? $" ほか {adjusted.Count - 3} 件" : string.Empty;
+        return ($"{message}。テンポ・拍子の変化を {adjusted.Count} か所直しました：{string.Join("、", adjusted.Take(3))}{more}", true);
     }
 
     /// <summary>MIDI ファイルに書き出す。</summary>
@@ -1329,7 +1528,12 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        var dialog = new ExportDialogViewModel(_settings, Mp3Encoder.IsAvailable, AudioExporter.StemTracks(Document.Project).Count);
+        var dialog = new ExportDialogViewModel(
+            _settings,
+            Mp3Encoder.IsAvailable,
+            AudioExporter.StemTracks(Document.Project).Count,
+            // 曲名の初期値は曲のファイル名（まだ保存していない曲は空にして「無題」を書き込まない）
+            ExportSongInfo.From(Document.Project, Document.FilePath is null ? string.Empty : Path.GetFileNameWithoutExtension(Document.FilePath)));
         if (!ExportDialogHandler(dialog) || !dialog.CanExport)
         {
             return false;
@@ -1341,7 +1545,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         string? target = options.Scope == ExportScope.Mix
             ? _context.Dialogs.SaveFile("音声ファイルに書き出す", ExportOptions.FilterOf(options.Format), DefaultFileName(ExportOptions.ExtensionOf(options.Format)))
             : _context.Dialogs.PickFolder("ステムを書き出すフォルダ");
-        if (target is null)
+        if (target is null || !ConfirmExportSpace(options, target))
         {
             return false;
         }
@@ -1350,12 +1554,18 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         CapturePluginStates();
         SequencerProject copy = ProjectSerializer.Deserialize(ProjectSerializer.Serialize(Document.Project));
         string baseName = DefaultFileName(string.Empty);
-        var exporter = new AudioExporter(_instruments, Mp3Encoder) { DitherSeed = DitherSeed, Clips = AudioClips };
+        var exporter = new AudioExporter(_instruments, Mp3Encoder) { DitherSeed = DitherSeed, Clips = AudioClips, Stretch = ClipStretches };
         using var cts = new CancellationTokenSource();
         _exportCancel = cts;
         ExportProgress = 0;
         IsExporting = true;
-        var progress = new DispatcherProgress(_context, p => ExportProgress = p);
+        // ステータスバー・タスクバーにも出す（ほかのモードで作業しながら待てる、Issue #181）
+        using IBackgroundTask task = _context.Tasks.Start("書き出し");
+        var progress = new DispatcherProgress(_context, p =>
+        {
+            ExportProgress = p;
+            task.Report(p);
+        });
         try
         {
             if (options.Scope == ExportScope.Stems)
@@ -1363,13 +1573,15 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 IReadOnlyList<string> files = await Task.Run(() => exporter.ExportStems(copy, target, baseName, options, progress, cts.Token)).ConfigureAwait(true);
                 ExportProgress = 1;
                 _context.Status.Report($"ステムを {files.Count} 個書き出しました：{target}");
+                task.Complete();
                 return true;
             }
 
             MixExportResult result = await Task.Run(() => exporter.ExportMix(copy, target, options, progress, cts.Token)).ConfigureAwait(true);
             ExportProgress = 1;
-            LastExportReport = BuildReport(result);
+            LastExportReport = BuildReport(result, options.Tags is not null);
             _context.Status.Report($"書き出しました：{Path.GetFileName(target)}");
+            task.Complete();
             if (_context.Dialogs.Confirm(DialogTitle, $"書き出しが終わりました。\n\n{LastExportReport}\n\nプレイヤーで開きますか？"))
             {
                 _context.PlaylistSink.Enqueue(new[] { target }, true);
@@ -1386,7 +1598,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (IsFileError(ex))
         {
             _context.Logger.Warn($"書き出しに失敗：{target}", ex);
-            _context.Dialogs.ShowError(DialogTitle, $"書き出せませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError(DialogTitle, "書き出せませんでした。", ex);
             return false;
         }
         finally
@@ -1396,23 +1608,39 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// 書き出す前に空き容量を確かめる（Issue #183）。書き出すファイルの数と、中で使う一時ファイル 1 つ分を、
+    /// いちばん大きくなる形（32bit float・ステレオ）で見積もる。足りないおそれがあれば尋ね、「いいえ」なら false。
+    /// </summary>
+    internal bool ConfirmExportSpace(ExportOptions options, string target)
+    {
+        double seconds = AudioExporter.CalculateFrames(Document.Project, options.Range, options.TailSeconds) / (double)AudioExporter.SampleRate;
+        int files = options.Scope == ExportScope.Stems ? AudioExporter.StemTracks(Document.Project).Count : 1;
+        long required = FreeSpaceCheck.PcmBytes(seconds * (files + 1), Math.Max(options.SampleRate, ExportOptions.InternalSampleRate), 2, 4);
+        string folder = options.Scope == ExportScope.Stems ? target : Path.GetDirectoryName(Path.GetFullPath(target)) ?? target;
+        return FreeSpaceCheck.ConfirmEnough(_context.FreeSpace, _context.Dialogs, DialogTitle, "書き出し", folder, required);
+    }
+
     /// <summary>最後に書き出したミックスの解析と調整の内容（画面・確認に出す文）</summary>
     public string LastExportReport { get; private set; } = string.Empty;
 
     /// <summary>書き出しの結果を文にする。</summary>
-    internal static string BuildReport(MixExportResult result)
+    /// <param name="result">書き出しの結果</param>
+    /// <param name="tagsRequested">曲の情報を書き込むよう頼んだか（書き込めなかったときに知らせる）</param>
+    internal static string BuildReport(MixExportResult result, bool tagsRequested = false)
     {
         string before = Describe(result.Before);
+        string tagNote = tagsRequested && !result.TagsWritten ? "\n曲名・作者名は書き込めませんでした（音は書き出せています）。" : string.Empty;
         if (result.Plan is null || result.After is null)
         {
-            return $"音量：{before}";
+            return $"音量：{before}{tagNote}";
         }
 
         MasteringPlan plan = result.Plan;
         return $"マスタリング補助：{before} → {Describe(result.After)}\n"
             + $"低域 {Signed(plan.LowShelfDb)}dB、高域 {Signed(plan.HighShelfDb)}dB、"
             + $"コンプ 最大 {result.CompReductionDb:0.0}dB、音量 {Signed(result.MakeupGainDb)}dB、"
-            + $"リミッター 最大 {result.LimiterReductionDb:0.0}dB";
+            + $"リミッター 最大 {result.LimiterReductionDb:0.0}dB{tagNote}";
     }
 
     private static string Describe(AudioAnalysis analysis) =>
@@ -1493,7 +1721,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             return 0;
         }
 
-        long start = Quantizer.Floor(Math.Max(0, PositionTick), (int)Document.Project.TicksPerBar);
+        long start = Document.Project.BuildTimeline().FloorToBar(Math.Max(0, PositionTick));
         AudioTrackAddResult result = AddAudioTracks(files.Select(f => new AudioTrackSource(string.Empty, f, start)).ToList());
         return result.Added;
     }
@@ -1539,18 +1767,27 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
 
         string message = DescribeAudioTrackAdd(added, skipped, problems);
-        _context.Status.Report(message);
+        _context.Status.Report(new StatusNotice(
+            message, skipped > 0 || problems.Count > 0 ? StatusKind.Warning : StatusKind.Info, StatusNotice.ListDetail(problems)));
         return new AudioTrackAddResult(added, skipped, message);
     }
 
-    /// <summary>音声トラックを1つ作る（クリップ1つ）。名前が空ならファイル名にする。</summary>
+    /// <summary>
+    /// 音声トラックを1つ作る（クリップ1つ）。名前が空ならファイル名にする。
+    /// 元のテンポが分かっていれば（素材ブラウザの BPM など）、クリップを曲のテンポに合わせる（Issue #166）。
+    /// </summary>
     internal static SequencerTrack CreateAudioTrack(AudioTrackSource source, double durationSeconds)
     {
         ArgumentNullException.ThrowIfNull(source);
         string fileName = Path.GetFileNameWithoutExtension(source.FilePath);
         string name = string.IsNullOrWhiteSpace(source.Name) ? fileName : source.Name.Trim();
         var track = new SequencerTrack { Name = name, Kind = TrackKind.Audio };
-        track.Clips.Add(new AudioClipRegion(source.FilePath, Math.Max(0, source.StartTick), durationSeconds, fileName));
+        double? tempo = AudioClipRegion.CleanTempo(source.SourceTempo);
+        track.Clips.Add(new AudioClipRegion(source.FilePath, Math.Max(0, source.StartTick), durationSeconds, fileName)
+        {
+            SourceTempo = tempo,
+            FollowTempo = tempo is not null,
+        });
         return track;
     }
 
@@ -1624,7 +1861,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 : problems.Count > 0
                     ? problems[0]
                     : "シーケンサーが受け取れる種類のトラックがありません。";
-            _context.Status.Report(reason);
+            _context.Status.ReportWarning(reason, StatusNotice.ListDetail(problems));
             return new Core.Services.TrackImportResult(0, request.Tracks.Count, reason);
         }
 
@@ -1666,7 +1903,8 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
 
         string text = message.ToString();
-        _context.Status.Report(text);
+        bool partly = overLimit + unsupported + problems.Count > 0;
+        _context.Status.Report(new StatusNotice(text, partly ? StatusKind.Warning : StatusKind.Info, StatusNotice.ListDetail(problems)));
         return new Core.Services.TrackImportResult(tracks.Count, overLimit + unsupported + problems.Count, text);
     }
 
@@ -1719,7 +1957,10 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        ProgressionParseResult result = ChordProgression.Parse(ProgressionText, Document.Project.TicksPerBar);
+        // 拍子が途中で変わる曲では、入れ始める小節の長さで 1 小節を数える
+        Arrangement.BarTimeline timeline = Document.Project.BuildTimeline();
+        long start = timeline.FloorToBar(Math.Max(0, PositionTick));
+        ProgressionParseResult result = ChordProgression.Parse(ProgressionText, timeline.BarLength(timeline.BarIndexAt(start)));
         if (!result.IsValid)
         {
             ProgressionError = result.Errors.Count > 0
@@ -1730,7 +1971,6 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
 
         ProgressionError = null;
-        long start = Quantizer.Floor(PositionTick, (int)Document.Project.TicksPerBar);
         IReadOnlyList<NoteEvent> notes = ChordProgression.CreateNotes(result, start, Inversion);
         Document.History.Execute(new AddNotesCommand(track, notes, "コード進行の入力"));
         int count = result.Items.Count(i => i.Chord is not null);
@@ -1762,7 +2002,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         Vst3PluginReference? plugin = ResolveInstrumentPlugin(model, preset);
         if (plugin is null && IsVst3Label(preset))
         {
-            _context.Status.Report($"「{preset}」が見つからないため、既定の音色にしました。");
+            _context.Status.ReportWarning($"「{preset}」が見つからないため、既定の音色にしました。");
             preset = null;
         }
 
@@ -1853,7 +2093,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
         if (failed.Count > 0)
         {
-            _context.Status.Report("WAV ファイルとして読めませんでした：" + string.Join("、", failed));
+            _context.Status.ReportError("WAV ファイルとして読めませんでした：" + string.Join("、", failed), StatusNotice.ListDetail(failed));
         }
 
         return added;
@@ -1996,18 +2236,58 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
         else if (IsRecording)
         {
-            IReadOnlyList<NoteEvent> notes = Recorder.Stop(Player.PositionTick);
+            MidiRecording recording = Recorder.Finish(Player.PositionTick);
             IsRecording = false;
             Player.StopAtEnd = true;
-            if (notes.Count > 0 && Document.SelectedNoteTrack is { } track)
+            if (Document.SelectedNoteTrack is { } track)
             {
-                Document.History.Execute(new AddNotesCommand(track, notes, "録音"));
-                _context.Status.Report($"{notes.Count} 個のノートを録音しました。");
+                AddRecording(track, recording);
             }
         }
 
         Player.Stop();
         RefreshPosition();
+    }
+
+    /// <summary>
+    /// 録音したノートと、ペダル・ピッチベンド・モジュレーションの動きをトラックに加える（1 つの操作「録音」として履歴に積む）。
+    /// 動きはオートメーションのレーンに、録り始めから止めた位置までの点を置き換えて書く。レーンがなければ作り、オートメーションの欄を開く。
+    /// </summary>
+    private void AddRecording(SequencerTrack track, MidiRecording recording)
+    {
+        if (recording.Notes.Count == 0 && recording.Controllers.Count == 0)
+        {
+            return;
+        }
+
+        using (Document.History.BeginGroup("録音"))
+        {
+            if (recording.Notes.Count > 0)
+            {
+                Document.History.Execute(new AddNotesCommand(track, recording.Notes, "録音"));
+            }
+
+            foreach ((string id, IReadOnlyList<AutomationPoint> points) in recording.Controllers)
+            {
+                if (track.Automation.FirstOrDefault(l => l.ParameterId == id) is { } lane)
+                {
+                    List<AutomationPoint> after = AutomationCurve.ReplaceRange(lane.Points, recording.StartTick, recording.EndTick, points);
+                    Document.History.Execute(new SetAutomationPointsCommand(lane, lane.Points, after, "録音"));
+                }
+                else
+                {
+                    Document.History.Execute(new AddAutomationLaneCommand(track, new AutomationLane(id) { Points = points.ToList() }));
+                }
+            }
+        }
+
+        if (recording.Controllers.Count > 0)
+        {
+            Automation.IsPanelVisible = true;
+        }
+
+        string pedal = recording.Controllers.Count > 0 ? "（ペダル・ピッチベンドなどの動きも記録）" : string.Empty;
+        _context.Status.Report($"{recording.Notes.Count} 個のノートを録音しました{pedal}。");
     }
 
     /// <summary>先頭（ループ中はループの始め）へ戻る。</summary>
@@ -2046,9 +2326,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
 
         MasteringPreview.OnPlaybackStarting();
-        Recorder.Start();
+        Recorder.Start(PositionTick);
         Player.StopAtEnd = false;
-        Player.Start(PositionTick, CountInEnabled ? Clock.TicksPerBar : 0);
+        Player.Start(PositionTick, CountInEnabled ? CountInTicks(PositionTick) : 0);
         IsRecording = true;
         RefreshPosition();
     }
@@ -2075,7 +2355,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
         MasteringPreview.OnPlaybackStarting();
         Player.StopAtEnd = false;
-        Player.Start(start, CountInEnabled ? Clock.TicksPerBar : 0);
+        Player.Start(start, CountInEnabled ? CountInTicks(start) : 0);
         IsRecording = true;
         RefreshPosition();
     }
@@ -2130,9 +2410,13 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 break;
             case MidiMessageType.ControlChange:
                 SelectedSynth()?.SetControl(message.Data1, message.Data2 / 127f);
+
+                // 録音中ならペダル（CC64）・モジュレーション（CC1）も記録する（Issue #165）
+                Recorder.Control(message.Data1, message.Data2, Player.PositionTick);
                 break;
             case MidiMessageType.PitchBend:
-                SelectedSynth()?.SetPitchBend(message.Value14 / 8192f * 2f);
+                SelectedSynth()?.SetPitchBend(message.Value14 / 8192f * MidiControllerLanes.PitchBendRange);
+                Recorder.PitchBend(message.Value14, Player.PositionTick);
                 break;
         }
     }
@@ -2258,7 +2542,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             // 探せなくても内蔵の音色は選べるようにする
-            _context.Status.Report($"VST3 プラグインを探せませんでした：{ex.Message}");
+            _context.Status.ReportError(FailureExplainer.Short("VST3 プラグインを探せませんでした", ex), FailureExplainer.TechnicalDetail(ex));
         }
 
         return _vst3Instruments.Keys.ToArray();
@@ -2274,7 +2558,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
         if (!instrument.EnsureLoaded())
         {
-            _context.Status.Report($"{track.Name}：{instrument.LastError}");
+            _context.Status.ReportError($"{track.Name}：{instrument.LastError}");
             return;
         }
 
@@ -2287,7 +2571,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            _context.Status.Report($"画面を開けませんでした：{ex.Message}");
+            _context.Status.ReportError(FailureExplainer.Short("画面を開けませんでした", ex), FailureExplainer.TechnicalDetail(ex));
         }
     }
 
@@ -2316,6 +2600,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 return true;
             case "A":
                 PianoRoll.SelectAll();
+                return true;
+            case "D":
+                PianoRoll.Duplicate();
                 return true;
             case "T" when IsAudioTrackSelected:
                 SplitClipAtPosition();
@@ -2347,6 +2634,20 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 return true;
             case "Q":
                 PianoRoll.Quantize();
+                return true;
+
+            // ツールの切り替え（鍵盤に使う文字キーと重ならない数字キー、Issue #167）
+            case "D1":
+                Tool = EditTool.Select;
+                return true;
+            case "D2":
+                Tool = EditTool.Pencil;
+                return true;
+            case "D3":
+                Tool = EditTool.Eraser;
+                return true;
+            case "D4":
+                Tool = EditTool.Chord;
                 return true;
             case "Up":
                 PianoRoll.Transpose(key.Shift ? 12 : 1);
@@ -2585,7 +2886,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (IsFileError(ex))
         {
             _context.Logger.Warn($"{message} {path}", ex);
-            _context.Dialogs.ShowError(DialogTitle, $"{message}\n{ex.Message}");
+            _context.Dialogs.ShowError(DialogTitle, $"{message}", ex);
             return false;
         }
     }
@@ -2595,6 +2896,9 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
     private void OnProjectReplaced()
     {
+        // 開き直した曲では、テンポに合わせていないクリップのことをまた 1 回知らせる（Issue #166）
+        _unsyncedClipsWarned = false;
+
         // 曲を開き直したときは、録った音は保存だけしてトラックには置かない
         AudioRecording.Finish(keep: false);
         if (IsRecording)
@@ -2638,6 +2942,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
         AddAudioTrackCommand.RaiseCanExecuteChanged();
         RemoveTrackCommand.RaiseCanExecuteChanged();
         OnPropertyChanged(nameof(IsAudioTrackSelected));
+        OnPropertyChanged(nameof(BarSectionText));
         AudioClipEditor.Invalidate();
     }
 
@@ -2665,10 +2970,20 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
 
         if (missing > 0)
         {
-            _context.Status.Report($"{missing} 個の音声クリップを読めません（{first}）。そのクリップは鳴りません。");
+            _context.Status.ReportWarning($"{missing} 個の音声クリップを読めません（{first}）。そのクリップは鳴りません。");
         }
 
         return missing;
+    }
+
+    /// <summary>
+    /// カウントインの長さ（1 小節）。拍子が途中で変わる曲では、始める位置の直前の小節の長さにする（その小節の拍でクリックが鳴る）。
+    /// 曲の頭から始めるときは最初の小節の長さ。
+    /// </summary>
+    internal long CountInTicks(long start)
+    {
+        Arrangement.BarTimeline timeline = Clock.Timeline;
+        return timeline.BarLength(start > 0 ? timeline.BarIndexAt(start - 1) : 0);
     }
 
     /// <summary>楽器をトラックに合わせ、再生エンジンのデータを作り直す。</summary>
@@ -2685,12 +3000,19 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
                 _synths[track] = created;
                 if (created is Vst3Instrument { LastError: { } error })
                 {
-                    _context.Status.Report($"{track.Name}：{error}");
+                    _context.Status.ReportWarning($"{track.Name}：{error}");
                 }
             }
         }
 
-        Player.SetSnapshot(PlaybackSnapshot.Build(project, project.Tracks.Select(t => _synths[t]).ToList(), isTouched: Automation.IsTouched, clipData: AudioClips.Get));
+        // 曲のテンポに合わせるクリップは裏で伸び縮みさせ、できるまでは元の速さで鳴らす（Issue #166）
+        Model.TempoMap map = project.BuildTempoMap();
+        Player.SetSnapshot(PlaybackSnapshot.Build(
+            project,
+            project.Tracks.Select(t => _synths[t]).ToList(),
+            isTouched: Automation.IsTouched,
+            clipData: AudioClips.Get,
+            stretched: (c, d) => ClipStretches.GetOrQueue(c, d, map)));
         foreach (SequencerTrack track in removed)
         {
             _synths[track].Dispose();
@@ -2857,4 +3179,7 @@ public enum SequencerViewKind
 
     /// <summary>ミキサー</summary>
     Mixer,
+
+    /// <summary>アレンジ（全トラックを時間軸に並べる。Issue #160）</summary>
+    Arrange,
 }

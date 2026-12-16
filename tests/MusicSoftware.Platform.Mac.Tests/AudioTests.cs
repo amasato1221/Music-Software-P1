@@ -76,7 +76,7 @@ public class AudioTests
 
         Assert.IsType<PortAudioOutput>(platform.AudioOutput);
         Assert.IsType<PortAudioInput>(platform.AudioInput);
-        Assert.IsType<CoreMidiInput>(platform.MidiInput);
+        Assert.IsType<MusicSoftware.Audio.Midi.MidiInputHub>(platform.MidiInput);   // 1台用の CoreMidiInput を機器ごとに束ねる（Issue #175）
         Assert.IsType<MacAudioFileReaders>(platform.AudioFiles);
         Assert.Same(UnsupportedMp3FileEncoder.Instance, platform.Mp3Encoder);
         Assert.IsType<MacDesktopShell>(platform.DesktopShell);

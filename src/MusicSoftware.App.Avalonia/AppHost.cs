@@ -50,6 +50,9 @@ internal sealed class AppHostOptions
     /// <summary>更新履歴（CHANGELOG.md の中身。読めなければ null）</summary>
     public string? Changelog { get; init; }
 
+    /// <summary>起動したときにステータスバーへ出すお知らせ（設定を初期値に戻した、など。なければ null）</summary>
+    public StatusNotice? StartupMessage { get; init; }
+
     /// <summary>使い方の手引き（docs/使い方/*.md の中身、名前の順）</summary>
     public IReadOnlyList<string> UserGuide { get; init; } = Array.Empty<string>();
 
@@ -75,6 +78,7 @@ internal sealed class AppHostOptions
 internal sealed class AppHost : IDisposable
 {
     private readonly FilteringMidiInput _modeMidiInput;
+    private IDisposable? _midiStatus;
     private bool _disposed;
 
     private AppHost(ShellViewModel shell, IReadOnlyList<IModeViewFactory> factories, AppServices services, FilteringMidiInput modeMidiInput, FileOpenRouter fileOpener)
@@ -107,6 +111,10 @@ internal sealed class AppHost : IDisposable
         PlatformServices platform = options.Platform;
         AppSettings appSettings = settings.Load<AppSettings>(ModeIds.App);
         var bridge = new ShellBridge();
+        if (options.StartupMessage is StatusNotice startupMessage)
+        {
+            bridge.Report(startupMessage);
+        }
 
         // 音声・MIDI デバイス。開けなくてもアプリは起動する
         IAudioOutputDevice audioOutput = platform.AudioOutput;
@@ -122,7 +130,9 @@ internal sealed class AppHost : IDisposable
         catch (Exception ex)
         {
             logger.Error("出力デバイスを開けませんでした", ex);
-            bridge.Report("出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください");
+            bridge.ReportError(
+                "出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください",
+                action: new StatusAction("設定を開く", () => bridge.Shell?.OpenSettingsCommand.Execute(null)));
         }
 
         IMidiInputDevice midiInput = platform.MidiInput;
@@ -133,6 +143,8 @@ internal sealed class AppHost : IDisposable
         var playlistSink = new PlaylistSinkProxy(bridge);
         var trackImportSink = new TrackImportSinkProxy();
         var synthFactory = new SynthesizerFactoryProxy();
+        // 時間のかかる処理の進み具合（モードが知らせ、シェルがステータスバー・タスクバーに出す、Issue #181）
+        var backgroundTasks = new BackgroundTaskList();
         var context = new ModeContext
         {
             Dispatcher = options.Dispatcher,
@@ -140,6 +152,7 @@ internal sealed class AppHost : IDisposable
             Settings = settings,
             Logger = logger,
             Status = bridge,
+            Tasks = backgroundTasks,
             Navigator = bridge,
             AudioOutput = audioOutput,
             AudioInput = platform.AudioInput,
@@ -151,6 +164,7 @@ internal sealed class AppHost : IDisposable
             AudioFiles = platform.AudioFiles,
             Mp3Encoder = platform.Mp3Encoder,
             DesktopShell = platform.DesktopShell,
+            MediaSession = platform.MediaSession,
             Vst3Host = options.Vst3Host,
         };
 
@@ -160,6 +174,9 @@ internal sealed class AppHost : IDisposable
             message => options.Dispatcher.Post(() => bridge.Report(message)));
         context.SamplerImport.Connect(factories.Select(f => f.Module));
 
+        // 録音の「曲のテンポに合わせる」がシーケンサーの曲のテンポを読めるようにする（Issue #178）
+        context.SongTempo.Connect(factories.Select(f => f.Module));
+
         // 更新の系統は設定画面で変えられるので、確認のたびに今の設定を読む（シェルを作る前は安定版）
         ShellViewModel? shellForUpdate = null;
         var updater = new UpdateCoordinator(options.CreateUpdateClient(() => shellForUpdate?.AppSettings.UpdateChannel ?? UpdateChannel.Stable));
@@ -168,6 +185,7 @@ internal sealed class AppHost : IDisposable
             OutputDeviceName = audioOutput.DeviceName,
         };
         bridge.Shell = shell;
+        shell.UseTasks(backgroundTasks);
         shellForUpdate = shell;
         modeMidiInput.Filter = shell.MidiShortcuts;
         audioOutput.DeviceChanged += OnDeviceChanged;
@@ -197,9 +215,15 @@ internal sealed class AppHost : IDisposable
             Feedback = options.Feedback,
             ReadLog = options.ReadLog,
             Dialogs = options.Dialogs,
+            DesktopShell = platform.DesktopShell,
+            AppIcon = platform.AppIcon,
         };
         var fileOpener = new FileOpenRouter(factories.Select(f => f.Module).OfType<IFileOpenTarget>(), bridge, bridge);
-        return new AppHost(shell, factories, services, modeMidiInput, fileOpener);
+        return new AppHost(shell, factories, services, modeMidiInput, fileOpener)
+        {
+            // MIDI 機器の抜き差しを見張り、ステータスバーの表示と信号の印を更新する（Issue #175）
+            _midiStatus = MidiStatusConnector.Connect(midiInput, shell, options.Dispatcher),
+        };
 
         // 出力デバイスが変わったら、ステータスバーの名前を画面のスレッドで変える
         void OnDeviceChanged(object? sender, EventArgs e) => options.Dispatcher.Post(() => shell.OutputDeviceName = audioOutput.DeviceName);
@@ -271,6 +295,7 @@ internal sealed class AppHost : IDisposable
 
         _disposed = true;
         Services.PhoneImport.Dispose();
+        _midiStatus?.Dispose();
         _modeMidiInput.Dispose();
         Services.MidiInput.Dispose();
         Services.AudioInput.Dispose();

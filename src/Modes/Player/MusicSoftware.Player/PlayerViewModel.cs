@@ -1,8 +1,12 @@
 using System.Collections.ObjectModel;
 using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Platform;
 using MusicSoftware.Core.Assets;
+using MusicSoftware.Core.Controls;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Player.Chords;
 using MusicSoftware.Player.Download;
@@ -52,10 +56,14 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     private const string SettingsSection = ModeIds.Player;
 
+    /// <summary>曲ごとの記録を設定（settings.json）へ保存するときの区画</summary>
+    private const string SongSettingsSection = ModeIds.Player + ".songs";
+
     private readonly ModeContext _context;
     private readonly PlayerDependencies _deps;
     private readonly IPlaybackEngine _engine;
     private readonly ABRepeat _abRepeat = new();
+    private readonly SongMemory _songMemory;
     private readonly SleepTimer _sleepTimer;
     private readonly SpectrumAnalyzer _analyzer = new(PlaybackEngine.SpectrumBlockSize, SpectrumBarCount);
     private CancellationTokenSource? _waveformCancel;
@@ -67,6 +75,10 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     private TimeSpan _position;
     private TimeSpan _duration;
     private Track? _selectedTrack;
+    private IReadOnlyList<Track> _selectedTracks = Array.Empty<Track>();
+    private readonly List<NamedPlaylist> _playlists = new();
+    private string _currentPlaylist = string.Empty;
+    private string _playlistNameEdit = string.Empty;
     private string _searchText = string.Empty;
     private float[] _spectrumBars = new float[SpectrumBarCount];
     private float[] _waveformPeaks = Array.Empty<float>();
@@ -84,6 +96,13 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     private IReadOnlyList<ChordLaneItem> _chordLane = Array.Empty<ChordLaneItem>();
     private double _speed = 1.0;
     private bool _applyingPreset;
+    private bool _rememberPitchSpeed;
+    private bool _resumeLongTracks = true;
+    private bool _speedRampEnabled;
+    private int _speedRampStep = 5;
+    private double _speedRampTarget = 1.0;
+    private string _newSectionName = string.Empty;
+    private SongSection? _selectedSection;
     private bool _disposed;
 
     /// <summary>作成する。前回の設定（音量・プレイリストなど）を読み込む。</summary>
@@ -94,6 +113,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         _engine = deps.Engine;
         _sleepTimer = new SleepTimer(deps.Time);
         Playlist = new PlaylistManager(deps.Random);
+        _songMemory = deps.SongStore is null
+            ? new SongMemory(context.Settings, deps.Time, SongSettingsSection)
+            : new SongMemory(deps.SongStore, deps.Time);
 
         EqualizerBands = new ObservableCollection<EqualizerBandViewModel>(
             Enumerable.Range(0, EqualizerSampleProvider.BandCount).Select(i => new EqualizerBandViewModel(i, OnBandChanged)));
@@ -112,6 +134,11 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         MoveDownCommand = new RelayCommand(() => MoveSelected(1));
         SortCommand = new RelayCommand(p => Sort(Enum.Parse<TrackSortKey>(Convert.ToString(p, System.Globalization.CultureInfo.InvariantCulture)!)), null);
         OpenPlaylistCommand = new RelayCommand(OpenPlaylistFromDialog);
+        LocateMissingCommand = new RelayCommand(p => LocateMissing(p as Track ?? SelectedOrFocused().FirstOrDefault(t => t.IsMissing)), null);
+        RemoveMissingCommand = new RelayCommand(RemoveMissing);
+        NewPlaylistCommand = new RelayCommand(NewPlaylist);
+        RenamePlaylistCommand = new RelayCommand(RenamePlaylist);
+        DeletePlaylistCommand = new RelayCommand(DeletePlaylist, () => _playlists.Count > 1);
         SavePlaylistCommand = new RelayCommand(SavePlaylistFromDialog);
         ToggleMuteCommand = new RelayCommand(() => IsMuted = !IsMuted);
         CycleRepeatCommand = new RelayCommand(CycleRepeat);
@@ -120,9 +147,13 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         CancelSleepTimerCommand = new RelayCommand(CancelSleepTimer);
         ResetPitchCommand = new RelayCommand(() => PitchSemitones = 0);
         ResetSpeedCommand = new RelayCommand(() => Speed = 1.0);
+        SetLoopRangeCommand = new RelayCommand(p => SetLoopRange(p is LoopRange r ? r : default), _ => _engine.IsLoaded);
+        SaveSectionCommand = new RelayCommand(SaveSection, () => _loadedPath is not null && _abRepeat.State == ABRepeatState.Active);
+        DeleteSectionCommand = new RelayCommand(DeleteSection, () => _selectedSection is not null);
 
         _engine.PlaybackEnded += OnEngineEnded;
         _engine.SpectrumSamples += OnEngineSamples;
+        _context.MediaSession.CommandReceived += OnMediaCommand;
         Playlist.CurrentChanged += (_, _) => OnPropertyChanged(nameof(CurrentTrack));
 
         if (deps.YouTube is not null)
@@ -136,10 +167,39 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
                 context,
                 deps.StemSeparation,
                 paths => AddFiles(paths, playNow: false),
-                PauseIfPlaying);
+                PauseIfPlaying,
+                deps.StemTrackConversion);
+
+            // プレイリストの曲に「分離済み」の印を付ける（分離済みの一覧が変わったとき・曲を足したとき）
+            StemSeparation.ResultsChanged += (_, _) => MarkSeparated(Tracks);
+            Tracks.CollectionChanged += OnTracksChangedForStems;
         }
 
         RestoreSettings();
+        MarkSeparated(Tracks);
+    }
+
+    /// <summary>曲を足したら「分離済み」の印を付ける（パート分離を使えるときだけ呼ばれる）。</summary>
+    private void OnTracksChangedForStems(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (e.NewItems is not null)
+        {
+            MarkSeparated(e.NewItems.Cast<Track>());
+        }
+    }
+
+    /// <summary>曲に「分離済み」の印を付け直す（パート分離を使えないときは何もしない）。</summary>
+    private void MarkSeparated(IEnumerable<Track> tracks)
+    {
+        if (StemSeparation is null)
+        {
+            return;
+        }
+
+        foreach (Track track in tracks)
+        {
+            track.IsSeparated = StemSeparation.IsSeparated(track.Path);
+        }
     }
 
     // ───────────── 表示する値 ─────────────
@@ -156,20 +216,95 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     /// <summary>曲の一覧</summary>
     public ObservableCollection<Track> Tracks => Playlist.Tracks;
 
+    /// <summary>
+    /// プレイリストの元に戻す・やり直しの履歴（Issue #171）。曲の追加・削除・並べ替え・全削除・プレイリストを開くを積む。
+    /// 戻すのは曲の並びだけで、再生している曲がなくなったときは止める（戻しても再生は再開しない）。
+    /// </summary>
+    public UndoHistory History { get; } = new();
+
     /// <summary>再生中（または最後に再生した）曲</summary>
     public Track? CurrentTrack => Playlist.Current;
 
     /// <summary>
     /// プレイリストの「送る ▾」メニューの項目（開くたびに作る）。選択中の曲をほかのモード（シーケンサー・サンプラー・オーディオ編集）へ送る。
     /// </summary>
-    public IReadOnlyList<AudioSendMenuItem> CreateSendMenu() =>
-        _context.AudioSend.CreateMenu(ModeIds.Player, () => SelectedTrack?.Path);
+    public IReadOnlyList<AudioSendMenuItem> CreateSendMenu()
+    {
+        IReadOnlyList<Track> selected = SelectedOrFocused().Where(t => !t.IsMissing).ToList();
+        if (selected.Count <= 1)
+        {
+            return _context.AudioSend.CreateMenu(ModeIds.Player, () => selected.Count == 1 ? selected[0].Path : null);
+        }
 
-    /// <summary>一覧で選択中の曲</summary>
+        // 何曲も選んでいるときは、選んだ順（一覧の順）にまとめて送る
+        IReadOnlyList<AssetLoadAction> actions = _context.AudioSend.GetActions(ModeIds.Player);
+        return actions.Count == 0
+            ? _context.AudioSend.CreateMenu(ModeIds.Player, () => null)
+            : actions.Select(action => new AudioSendMenuItem(action.Label, new RelayCommand(() => SendMany(action, selected)))).ToArray();
+    }
+
+    /// <summary>一覧で選択中の曲（何曲も選んでいるときは最後に触れた曲）</summary>
     public Track? SelectedTrack
     {
         get => _selectedTrack;
-        set => SetProperty(ref _selectedTrack, value);
+        set
+        {
+            if (SetProperty(ref _selectedTrack, value) && (value is null || !_selectedTracks.Contains(value)))
+            {
+                _selectedTracks = value is null ? Array.Empty<Track>() : new[] { value };
+                OnPropertyChanged(nameof(SelectedTracks));
+            }
+        }
+    }
+
+    /// <summary>一覧で選んでいる曲すべて（Shift・Ctrl で何曲も選べる）。一覧の順。</summary>
+    public IReadOnlyList<Track> SelectedTracks => _selectedTracks;
+
+    /// <summary>一覧で選んでいる曲を画面から受け取る（何曲も選べる一覧の選択が変わったとき）。</summary>
+    public void SetSelectedTracks(IEnumerable<Track> tracks)
+    {
+        ArgumentNullException.ThrowIfNull(tracks);
+        _selectedTracks = tracks.Distinct().Where(Tracks.Contains).OrderBy(Tracks.IndexOf).ToList();
+        OnPropertyChanged(nameof(SelectedTracks));
+        if (_selectedTrack is null || !_selectedTracks.Contains(_selectedTrack))
+        {
+            SelectedTrack = _selectedTracks.Count > 0 ? _selectedTracks[^1] : null;
+        }
+    }
+
+    /// <summary>右クリックの「送る」を使えるか（選んだ曲に見つかる曲がある）</summary>
+    public bool CanSendSelected => SelectedOrFocused().Any(t => !t.IsMissing);
+
+    /// <summary>右クリックの「場所を探す…」を使えるか（選んだ曲に見つからない曲がある）</summary>
+    public bool CanLocateSelected => SelectedOrFocused().Any(t => t.IsMissing);
+
+    /// <summary>右クリックの「一覧から外す」を使えるか（曲を選んでいる）</summary>
+    public bool CanRemoveSelected => SelectedOrFocused().Count > 0;
+
+    /// <summary>見つからない曲があるか（「見つからない曲を外す」を出す）</summary>
+    public bool HasMissingTracks => Tracks.Any(t => t.IsMissing);
+
+    /// <summary>プレイリストの名前（切り替えの一覧）</summary>
+    public ObservableCollection<string> PlaylistNames { get; } = new();
+
+    /// <summary>今のプレイリストの名前。ほかの名前にすると、そのプレイリストに切り替える（再生中の曲は止めない）。</summary>
+    public string CurrentPlaylistName
+    {
+        get => _currentPlaylist;
+        set
+        {
+            if (value is not null && value != _currentPlaylist && FindPlaylist(value) is NamedPlaylist target)
+            {
+                SwitchPlaylist(target);
+            }
+        }
+    }
+
+    /// <summary>名前を変えるときの入力欄（今のプレイリストの名前から始める）</summary>
+    public string PlaylistNameEdit
+    {
+        get => _playlistNameEdit;
+        set => SetProperty(ref _playlistNameEdit, value ?? string.Empty);
     }
 
     /// <summary>再生の状態</summary>
@@ -181,6 +316,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _state, value))
             {
                 OnPropertyChanged(nameof(IsPlaying));
+                PublishNowPlaying();
             }
         }
     }
@@ -199,6 +335,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(NowPlayingTitle));
                 OnPropertyChanged(nameof(NowPlayingSubtitle));
                 OnPropertyChanged(nameof(CoverImage));
+                PublishNowPlaying();
             }
         }
     }
@@ -449,6 +586,87 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         _ => "A-B リピート：なし",
     };
 
+    /// <summary>波形に描く A 地点（曲の割合 0～1、決めていなければ NaN）</summary>
+    public double LoopStartRatio => _abRepeat.State != ABRepeatState.Off ? ToRatio(_abRepeat.PointA) : double.NaN;
+
+    /// <summary>波形に描く B 地点（曲の割合 0～1、決めていなければ NaN）</summary>
+    public double LoopEndRatio => _abRepeat.State == ABRepeatState.Active ? ToRatio(_abRepeat.PointB) : double.NaN;
+
+    /// <summary>今の曲に保存した区間</summary>
+    public ObservableCollection<SongSection> Sections { get; } = new();
+
+    /// <summary>一覧で選んだ区間。選ぶとその区間をくり返し、A 地点へ移動する。</summary>
+    public SongSection? SelectedSection
+    {
+        get => _selectedSection;
+        set
+        {
+            if (SetProperty(ref _selectedSection, value))
+            {
+                DeleteSectionCommand.RaiseCanExecuteChanged();
+                if (value is not null && _engine.IsLoaded)
+                {
+                    ApplySection(value);
+                }
+            }
+        }
+    }
+
+    /// <summary>保存する区間の名前（空なら「区間 1」などにする）</summary>
+    public string NewSectionName
+    {
+        get => _newSectionName;
+        set => SetProperty(ref _newSectionName, value ?? string.Empty);
+    }
+
+    /// <summary>キーと速度を曲ごとに覚えるか（オフならアプリ全体で1つ）</summary>
+    public bool RememberPitchSpeedPerSong
+    {
+        get => _rememberPitchSpeed;
+        set
+        {
+            if (SetProperty(ref _rememberPitchSpeed, value) && value)
+            {
+                // オンにしたときは、今の曲の今のキーと速度を覚える
+                RememberCurrentSong();
+            }
+        }
+    }
+
+    /// <summary>長い曲（10分以上）は前回の続きから再生するか</summary>
+    public bool ResumeLongTracks
+    {
+        get => _resumeLongTracks;
+        set => SetProperty(ref _resumeLongTracks, value);
+    }
+
+    /// <summary>A-B をくり返すたびに少しずつ速くするか</summary>
+    public bool SpeedRampEnabled
+    {
+        get => _speedRampEnabled;
+        set => SetProperty(ref _speedRampEnabled, value);
+    }
+
+    /// <summary>くり返すたびに上げる割合（%）</summary>
+    public int SpeedRampStepPercent
+    {
+        get => _speedRampStep;
+        set => SetProperty(ref _speedRampStep, PracticeRules.RampStepChoices.Contains(value) ? value : PracticeRules.RampStepChoices[0]);
+    }
+
+    /// <summary>速くするときの上限（倍）</summary>
+    public double SpeedRampTarget
+    {
+        get => _speedRampTarget;
+        set => SetProperty(ref _speedRampTarget, Math.Clamp(value, Playback.SpeedPitchSampleProvider.MinSpeed, Playback.SpeedPitchSampleProvider.MaxSpeed));
+    }
+
+    /// <summary>くり返すたびに上げる割合の選択肢（%）</summary>
+    public IReadOnlyList<int> SpeedRampStepChoices => PracticeRules.RampStepChoices;
+
+    /// <summary>速くするときの上限の選択肢（倍）</summary>
+    public IReadOnlyList<double> SpeedRampTargetChoices => PracticeRules.RampTargetChoices;
+
     /// <summary>スリープタイマーの選択肢（分）</summary>
     public IReadOnlyList<int> SleepTimerChoices => SleepTimer.Choices;
 
@@ -510,6 +728,21 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     /// <summary>プレイリストを開く</summary>
     public RelayCommand OpenPlaylistCommand { get; }
 
+    /// <summary>見つからない曲の場所を選び直す（引数は曲。なければ選んでいる曲の中の見つからない曲）</summary>
+    public RelayCommand LocateMissingCommand { get; }
+
+    /// <summary>見つからない曲をすべて一覧から外す</summary>
+    public RelayCommand RemoveMissingCommand { get; }
+
+    /// <summary>新しいプレイリストを作って切り替える</summary>
+    public RelayCommand NewPlaylistCommand { get; }
+
+    /// <summary>今のプレイリストの名前を入力欄の名前に変える</summary>
+    public RelayCommand RenamePlaylistCommand { get; }
+
+    /// <summary>今のプレイリストを消す（最後の1つは消せない）</summary>
+    public RelayCommand DeletePlaylistCommand { get; }
+
     /// <summary>プレイリストを保存</summary>
     public RelayCommand SavePlaylistCommand { get; }
 
@@ -521,6 +754,15 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     /// <summary>A-B リピート</summary>
     public RelayCommand ABRepeatCommand { get; }
+
+    /// <summary>波形のドラッグで区間を決める（引数は LoopRange）</summary>
+    public RelayCommand SetLoopRangeCommand { get; }
+
+    /// <summary>今の A-B を名前を付けて曲ごとに保存する</summary>
+    public RelayCommand SaveSectionCommand { get; }
+
+    /// <summary>選んだ区間を消す</summary>
+    public RelayCommand DeleteSectionCommand { get; }
 
     /// <summary>スリープタイマー開始（引数は分）</summary>
     public RelayCommand StartSleepTimerCommand { get; }
@@ -544,7 +786,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     {
         ArgumentNullException.ThrowIfNull(paths);
         var tracks = new List<Track>();
-        int skipped = 0;
+        var skipped = new List<string>();
         foreach (string path in paths)
         {
             if (SupportedFormats.IsPlaylist(path))
@@ -553,21 +795,27 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             }
             else if (SupportedFormats.IsAudio(path))
             {
-                tracks.Add(new Track(path));
+                tracks.Add(CreateTrack(path));
             }
             else
             {
-                skipped++;
+                skipped.Add(path);
             }
         }
 
-        if (skipped > 0)
+        if (skipped.Count > 0)
         {
-            _context.Status.Report($"対応していない形式のファイルを {skipped} 件読み飛ばしました");
+            // 件数だけでなく、どのファイルかを履歴の詳しい内容で読めるようにする
+            _context.Status.ReportWarning(
+                $"対応していない形式のファイルを {skipped.Count} 件読み飛ばしました",
+                StatusNotice.ListDetail(skipped.Select(Path.GetFileName).OfType<string>()));
         }
 
+        Track[] before = Tracks.ToArray();
         int first = Playlist.Add(tracks);
+        RecordPlaylist("曲の追加", before);
         LoadTagsInBackground(tracks);
+        OnPropertyChanged(nameof(HasMissingTracks));
         if (playNow && first >= 0 && OutputDeviceCheck.EnsureReady(_context))
         {
             PlayIndex(first);
@@ -595,14 +843,25 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     public void RemoveAt(int index)
     {
         bool wasCurrent = index == Playlist.CurrentIndex;
-        if (Playlist.RemoveAt(index) && wasCurrent)
+        Track[] before = Tracks.ToArray();
+        if (Playlist.RemoveAt(index))
         {
-            CloseCurrent();
+            RecordPlaylist("曲の削除", before);
+            if (wasCurrent)
+            {
+                CloseCurrent();
+            }
         }
     }
 
     /// <summary>曲を移動する（ドラッグ＆ドロップ用）。</summary>
-    public bool MoveTrack(int from, int to) => Playlist.Move(from, to);
+    public bool MoveTrack(int from, int to)
+    {
+        Track[] before = Tracks.ToArray();
+        bool moved = Playlist.Move(from, to);
+        RecordPlaylist("曲の移動", before);
+        return moved;
+    }
 
     /// <summary>検索文字に合う曲か（画面の絞り込み用）。</summary>
     public bool Matches(Track track)
@@ -743,6 +1002,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             if (jump is TimeSpan pointA)
             {
                 _engine.Position = pointA;
+                RampSpeedAfterLoop();
             }
 
             UpdatePosition();
@@ -803,6 +1063,70 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         NotifyABRepeat();
     }
 
+    /// <summary>波形のドラッグで区間（曲の割合）を決める。短すぎる区間は受け付けない（今の区間のまま）。</summary>
+    public void SetLoopRange(LoopRange range)
+    {
+        if (!_engine.IsLoaded)
+        {
+            return;
+        }
+
+        if (_abRepeat.Set(_engine.Duration * Math.Clamp(range.Start, 0, 1), _engine.Duration * Math.Clamp(range.End, 0, 1)))
+        {
+            NotifyABRepeat();
+        }
+    }
+
+    /// <summary>今の A-B を名前を付けて今の曲に保存する。同じ名前があれば置き換える。</summary>
+    public void SaveSection()
+    {
+        if (_loadedPath is null || _abRepeat.State != ABRepeatState.Active)
+        {
+            _context.Status.Report("A-B の区間を決めてから保存してください");
+            return;
+        }
+
+        SongRecord record = _songMemory.Touch(_loadedPath);
+        string name = _newSectionName.Trim();
+        if (name.Length == 0)
+        {
+            name = NextSectionName(record);
+        }
+
+        record.Sections.RemoveAll(x => string.Equals(x.Name, name, StringComparison.CurrentCultureIgnoreCase));
+        var section = new SongSection
+        {
+            Name = name,
+            StartSeconds = _abRepeat.PointA.TotalSeconds,
+            EndSeconds = _abRepeat.PointB.TotalSeconds,
+        };
+        record.Sections.Add(section);
+        record.Sections.Sort((x, y) => x.StartSeconds.CompareTo(y.StartSeconds));
+        _songMemory.Save();
+        ShowSections(record);
+        _selectedSection = section;
+        OnPropertyChanged(nameof(SelectedSection));
+        DeleteSectionCommand.RaiseCanExecuteChanged();
+        NewSectionName = string.Empty;
+        _context.Status.Report($"区間「{name}」を保存しました");
+    }
+
+    /// <summary>選んだ区間を今の曲から消す（今の A-B はそのまま）。</summary>
+    public void DeleteSection()
+    {
+        SongSection? section = _selectedSection;
+        if (section is null || _loadedPath is null)
+        {
+            return;
+        }
+
+        SongRecord record = _songMemory.Touch(_loadedPath);
+        record.Sections.Remove(section);
+        _songMemory.Save();
+        ShowSections(record);
+        _context.Status.Report($"区間「{section.Name}」を消しました");
+    }
+
     /// <summary>スリープタイマーを開始する。</summary>
     public void StartSleepTimer(int minutes)
     {
@@ -833,6 +1157,25 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
         switch (key.Key)
         {
+            // キー・速度（Issue #185）。Shift だけを押しているとき
+            case "Up" when key.Shift && !key.Ctrl:
+                PitchSemitones++;
+                return true;
+            case "Down" when key.Shift && !key.Ctrl:
+                PitchSemitones--;
+                return true;
+            case "Home" when key.Shift && !key.Ctrl:
+                PitchSemitones = 0;
+                return true;
+            case "Right" when key.Shift && !key.Ctrl:
+                Speed += SpeedStep;
+                return true;
+            case "Left" when key.Shift && !key.Ctrl:
+                Speed -= SpeedStep;
+                return true;
+            case "End" when key.Shift && !key.Ctrl:
+                Speed = 1.0;
+                return true;
             case "Space" when !key.Ctrl:
                 if (!key.IsRepeat)
                 {
@@ -896,9 +1239,17 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             PitchSemitones = _pitchSemitones,
             ShowChords = _showChords,
             Speed = _speed,
+            RememberPitchSpeedPerSong = _rememberPitchSpeed,
+            ResumeLongTracks = _resumeLongTracks,
+            SpeedRampEnabled = _speedRampEnabled,
+            SpeedRampStepPercent = _speedRampStep,
+            SpeedRampTarget = _speedRampTarget,
             Playlist = Tracks.Select(t => t.Path).ToList(),
+            Playlists = SnapshotPlaylists(),
+            CurrentPlaylist = _currentPlaylist,
         };
         _context.Settings.Save(SettingsSection, settings);
+        RememberCurrentSong();
         YouTubeImport?.SaveState();
         StemSeparation?.SaveState();
     }
@@ -922,6 +1273,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         _chordCancel = null;
         _engine.PlaybackEnded -= OnEngineEnded;
         _engine.SpectrumSamples -= OnEngineSamples;
+        _context.MediaSession.CommandReceived -= OnMediaCommand;
+        _context.MediaSession.Update(NowPlayingInfo.Empty);
         _engine.Dispose();
     }
 
@@ -936,8 +1289,19 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     /// <summary>曲を読み込んで再生する。読み込めなければ停止し、自動で次へは進まない。</summary>
     private void LoadAndPlay(Track track)
     {
+        RememberCurrentSong();
         _abRepeat.Clear();
         NotifyABRepeat();
+        track.IsMissing = !_deps.FileExists(track.Path);
+        OnPropertyChanged(nameof(HasMissingTracks));
+        if (track.IsMissing)
+        {
+            // 外付けドライブを外したなど。再生できない曲と同じく、自動で次へは進まない
+            _context.Status.Report($"曲が見つかりません（{track.Title}）。右クリックの「場所を探す…」で選び直せます");
+            CloseCurrent();
+            return;
+        }
+
         try
         {
             _engine.Load(track.Path);
@@ -945,13 +1309,14 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _context.Logger.Warn($"再生できませんでした: {track.Path}", ex);
-            _context.Status.Report($"再生できませんでした（{track.Title}）：{ex.Message}");
+            _context.Status.ReportError(FailureExplainer.Short($"再生できませんでした（{track.Title}）", ex), FailureExplainer.TechnicalDetail(ex));
             CloseCurrent();
             return;
         }
 
-        _engine.Play();
         _loadedPath = track.Path;
+        ApplySongMemory(track.Path);
+        _engine.Play();
         State = PlaybackState.Playing;
         NowPlaying = track.Info;
         UpdatePosition();
@@ -968,6 +1333,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         _waveformCancel?.Cancel();
         _engine.Unload();
         _loadedPath = null;
+        _abRepeat.Clear();
+        NotifyABRepeat();
+        ShowSections(null);
         State = PlaybackState.Stopped;
         NowPlaying = null;
         WaveformPeaks = Array.Empty<float>();
@@ -1026,16 +1394,36 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     private void ApplyVolume() => _engine.Volume = _muted ? 0f : (float)(_volume * _fade);
 
+    /// <summary>選んでいる曲（何曲でも）を一覧から外し、外した位置の次の曲を選ぶ。</summary>
     private void RemoveSelected()
     {
-        int index = _selectedTrack is null ? -1 : Tracks.IndexOf(_selectedTrack);
-        if (index < 0)
+        List<int> indexes = SelectedOrFocused().Select(t => Tracks.IndexOf(t)).Where(i => i >= 0).OrderDescending().ToList();
+        if (indexes.Count == 0)
         {
             return;
         }
 
-        RemoveAt(index);
-        SelectedTrack = Tracks.Count == 0 ? null : Tracks[Math.Min(index, Tracks.Count - 1)];
+        // 何曲消しても「元に戻す」1回で戻るようにまとめる
+        using (History.BeginGroup("曲の削除"))
+        {
+            foreach (int index in indexes)
+            {
+                RemoveAt(index);
+            }
+        }
+
+        int first = indexes[^1];
+        SelectedTrack = Tracks.Count == 0 ? null : Tracks[Math.Min(first, Tracks.Count - 1)];
+        OnPropertyChanged(nameof(HasMissingTracks));
+    }
+
+    /// <summary>選んでいる曲（何曲も選べる一覧の選択、なければ選択中の1曲）。一覧にある曲だけを一覧の順で。</summary>
+    private IReadOnlyList<Track> SelectedOrFocused()
+    {
+        IEnumerable<Track> source = _selectedTracks.Count > 0
+            ? _selectedTracks
+            : _selectedTrack is null ? Array.Empty<Track>() : new[] { _selectedTrack };
+        return source.Where(Tracks.Contains).OrderBy(Tracks.IndexOf).ToList();
     }
 
     private void ClearPlaylist()
@@ -1045,21 +1433,242 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             return;
         }
 
+        Track[] before = Tracks.ToArray();
         Playlist.Clear();
+        RecordPlaylist("プレイリストを空にする", before);
         SelectedTrack = null;
         CloseCurrent();
     }
 
+    /// <summary>選んでいる曲（何曲でも）を並びを保ったまま1つ上・下へ動かす。端の曲が含まれていれば動かさない。</summary>
     private void MoveSelected(int offset)
     {
-        int index = _selectedTrack is null ? -1 : Tracks.IndexOf(_selectedTrack);
-        if (index >= 0)
+        List<int> indexes = SelectedOrFocused().Select(t => Tracks.IndexOf(t)).ToList();
+        if (indexes.Count == 0 || indexes[0] + offset < 0 || indexes[^1] + offset >= Tracks.Count)
+        {
+            return;
+        }
+
+        // 上へは上の曲から、下へは下の曲から動かすと、選んだ曲同士が入れ替わらない。「元に戻す」1回で戻る
+        Track[] before = Tracks.ToArray();
+        foreach (int index in offset < 0 ? indexes : Enumerable.Reverse(indexes))
         {
             Playlist.Move(index, index + offset);
         }
+
+        RecordPlaylist("曲の移動", before);
     }
 
-    private void Sort(TrackSortKey key) => Playlist.Sort(TrackComparers.For(key), descending: false);
+    private void SendMany(AssetLoadAction action, IReadOnlyList<Track> tracks)
+    {
+        int sent = tracks.Count(t => _context.AudioSend.Send(action, t.Path));
+        _context.Status.Report($"{sent} 曲を「{action.Label}」へ送りました");
+    }
+
+    // ───────────── 見つからない曲 ─────────────
+
+    /// <summary>
+    /// 見つからない曲の場所を選び直す。同じフォルダにあった、ほかの見つからない曲も、選んだフォルダに同じ名前のファイルがあれば一緒に直す。
+    /// </summary>
+    public void LocateMissing(Track? track)
+    {
+        int index = track is null ? -1 : Tracks.IndexOf(track);
+        if (index < 0 || !track!.IsMissing)
+        {
+            return;
+        }
+
+        IReadOnlyList<string> files = _context.Dialogs.OpenFiles($"場所を探す（{Path.GetFileName(track.Path)}）", SupportedFormats.AudioFilter, multiselect: false);
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        Track[] before = Tracks.ToArray();
+        string oldFolder = Path.GetDirectoryName(track.Path) ?? string.Empty;
+        string newFolder = Path.GetDirectoryName(files[0]) ?? string.Empty;
+        var fixedTracks = new List<Track> { ReplaceTrack(index, files[0]) };
+        for (int i = 0; i < Tracks.Count; i++)
+        {
+            Track other = Tracks[i];
+            if (!other.IsMissing || !string.Equals(Path.GetDirectoryName(other.Path), oldFolder, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string candidate = Path.Combine(newFolder, Path.GetFileName(other.Path));
+            if (_deps.FileExists(candidate))
+            {
+                fixedTracks.Add(ReplaceTrack(i, candidate));
+            }
+        }
+
+        RecordPlaylist("場所を探す", before);
+        LoadTagsInBackground(fixedTracks);
+        OnPropertyChanged(nameof(HasMissingTracks));
+        _context.Status.Report(fixedTracks.Count == 1
+            ? $"場所を直しました（{fixedTracks[0].Title}）"
+            : $"場所を直しました（同じフォルダの曲も合わせて {fixedTracks.Count} 曲）");
+    }
+
+    /// <summary>見つからない曲をすべて一覧から外す。</summary>
+    public void RemoveMissing()
+    {
+        int removed = 0;
+        using (History.BeginGroup("見つからない曲を外す"))
+        {
+            for (int i = Tracks.Count - 1; i >= 0; i--)
+            {
+                if (Tracks[i].IsMissing)
+                {
+                    RemoveAt(i);
+                    removed++;
+                }
+            }
+        }
+
+        if (removed > 0)
+        {
+            _context.Status.Report($"見つからない曲を {removed} 件外しました");
+        }
+
+        OnPropertyChanged(nameof(HasMissingTracks));
+    }
+
+    private Track ReplaceTrack(int index, string path)
+    {
+        Track old = Tracks[index];
+        var track = new Track(path);
+        Playlist.Replace(index, track);
+        if (ReferenceEquals(_selectedTrack, old))
+        {
+            SelectedTrack = track;
+        }
+
+        return track;
+    }
+
+    /// <summary>曲を作る。ファイルがなければ「見つからない曲」にする。</summary>
+    private Track CreateTrack(string path) => new(path) { IsMissing = !_deps.FileExists(path) };
+
+    // ───────────── 複数のプレイリスト ─────────────
+
+    private NamedPlaylist? FindPlaylist(string name) =>
+        _playlists.Find(p => string.Equals(p.Name, name, StringComparison.CurrentCultureIgnoreCase));
+
+    private NamedPlaylist CurrentEntry() => FindPlaylist(_currentPlaylist)!;
+
+    /// <summary>今の一覧の曲を、今のプレイリストに書き戻す。</summary>
+    private void StoreCurrentPlaylist() => CurrentEntry().Paths = Tracks.Select(t => t.Path).ToList();
+
+    private void SwitchPlaylist(NamedPlaylist target)
+    {
+        StoreCurrentPlaylist();
+        Playlist.Clear();
+        SelectedTrack = null;
+        ShowPlaylist(target);
+        _context.Status.Report($"プレイリスト「{target.Name}」に切り替えました（{Tracks.Count} 曲）");
+    }
+
+    /// <summary>プレイリストの曲を一覧に出す（今の一覧は空にしてから呼ぶ）。</summary>
+    private void ShowPlaylist(NamedPlaylist playlist)
+    {
+        // 元に戻す履歴は表示中のプレイリストのもの。切り替えたら前のプレイリストの操作は戻さない
+        History.Clear();
+        _currentPlaylist = playlist.Name;
+        OnPropertyChanged(nameof(CurrentPlaylistName));
+        PlaylistNameEdit = playlist.Name;
+        List<Track> tracks = (playlist.Paths ?? new List<string>()).Where(SupportedFormats.IsAudio).Select(CreateTrack).ToList();
+        Playlist.Add(tracks);
+        LoadTagsInBackground(tracks);
+        OnPropertyChanged(nameof(HasMissingTracks));
+    }
+
+    private void NewPlaylist()
+    {
+        string name = Enumerable.Range(_playlists.Count + 1, int.MaxValue - _playlists.Count - 1)
+            .Select(i => $"プレイリスト {i}")
+            .First(n => FindPlaylist(n) is null);
+        var playlist = new NamedPlaylist { Name = name };
+        _playlists.Add(playlist);
+        PlaylistNames.Add(name);
+        DeletePlaylistCommand.RaiseCanExecuteChanged();
+        SwitchPlaylist(playlist);
+    }
+
+    private void RenamePlaylist()
+    {
+        string name = _playlistNameEdit.Trim();
+        if (name.Length == 0)
+        {
+            _context.Status.Report("プレイリストの名前を入れてください");
+            return;
+        }
+
+        if (FindPlaylist(name) is NamedPlaylist same && !ReferenceEquals(same, CurrentEntry()))
+        {
+            _context.Status.Report($"「{name}」という名前のプレイリストがすでにあります");
+            return;
+        }
+
+        int index = _playlists.IndexOf(CurrentEntry());
+        _playlists[index].Name = name;
+        _currentPlaylist = name;
+        PlaylistNames[index] = name;
+        OnPropertyChanged(nameof(CurrentPlaylistName));
+        PlaylistNameEdit = name;
+    }
+
+    private void DeletePlaylist()
+    {
+        if (_playlists.Count <= 1
+            || !_context.Dialogs.Confirm("プレイリスト", $"プレイリスト「{_currentPlaylist}」を消しますか？（曲のファイルは消えません）"))
+        {
+            return;
+        }
+
+        int index = _playlists.IndexOf(CurrentEntry());
+        string removed = _currentPlaylist;
+        _playlists.RemoveAt(index);
+        PlaylistNames.RemoveAt(index);
+        DeletePlaylistCommand.RaiseCanExecuteChanged();
+        Playlist.Clear();
+        SelectedTrack = null;
+        ShowPlaylist(_playlists[Math.Min(index, _playlists.Count - 1)]);
+        _context.Status.Report($"プレイリスト「{removed}」を消しました");
+    }
+
+
+    private void Sort(TrackSortKey key)
+    {
+        Track[] before = Tracks.ToArray();
+        Playlist.Sort(TrackComparers.For(key), descending: false);
+        RecordPlaylist("並べ替え", before);
+    }
+
+    /// <summary>曲の並びが変わっていれば、前の並びに戻す操作として履歴に積む。</summary>
+    private void RecordPlaylist(string name, Track[] before)
+    {
+        Track[] after = Tracks.ToArray();
+        if (!before.SequenceEqual(after))
+        {
+            History.Record(new DelegateEditCommand(name, () => RestorePlaylist(after), () => RestorePlaylist(before)));
+        }
+    }
+
+    /// <summary>曲の並びを戻す。再生している曲が並びからなくなったら止める。</summary>
+    private void RestorePlaylist(Track[] tracks)
+    {
+        if (!Playlist.RestoreOrder(tracks))
+        {
+            CloseCurrent();
+        }
+
+        if (_selectedTrack is not null && !Tracks.Contains(_selectedTrack))
+        {
+            SelectedTrack = null;
+        }
+    }
 
     /// <summary>開いたり保存したりした曲・プレイリスト（「最近使ったファイル」に記録する）</summary>
     public event EventHandler<string>? FileUsed;
@@ -1105,7 +1714,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _context.Dialogs.ShowError("フォルダの曲を追加", $"フォルダを読み込めませんでした。\n{ex.Message}");
+            _context.Logger.Warn("フォルダを読み込めませんでした", ex);
+            _context.Dialogs.ShowError("フォルダの曲を追加", "フォルダを読み込めませんでした。", ex);
         }
     }
 
@@ -1128,16 +1738,20 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _context.Dialogs.ShowError("プレイリストを開く", $"プレイリストを読み込めませんでした。\n{ex.Message}");
+            _context.Logger.Warn("プレイリストを読み込めませんでした", ex);
+            _context.Dialogs.ShowError("プレイリストを開く", "プレイリストを読み込めませんでした。", ex);
             return false;
         }
 
         // 開いたプレイリストで置き換える
+        Track[] before = Tracks.ToArray();
         Playlist.Clear();
         SelectedTrack = null;
         CloseCurrent();
         Playlist.Add(tracks);
+        RecordPlaylist("プレイリストを開く", before);
         LoadTagsInBackground(tracks);
+        OnPropertyChanged(nameof(HasMissingTracks));
         _context.Status.Report($"プレイリストを開きました（{tracks.Count} 曲）");
         return true;
     }
@@ -1165,7 +1779,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _context.Dialogs.ShowError("プレイリストを保存", $"保存できませんでした。\n{ex.Message}");
+            _context.Logger.Warn("プレイリストを保存できませんでした", ex);
+            _context.Dialogs.ShowError("プレイリストを保存", "保存できませんでした。", ex);
         }
     }
 
@@ -1178,27 +1793,26 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _context.Status.Report($"プレイリストを読み込めませんでした：{Path.GetFileName(path)}");
+            _context.Status.ReportError($"プレイリストを読み込めませんでした：{Path.GetFileName(path)}");
             return new List<Track>();
         }
     }
 
-    /// <summary>プレイリストファイルを読む。存在しない曲は読み飛ばす。</summary>
+    /// <summary>プレイリストファイルを読む。見つからない曲も「見つからない曲」として残す（保存し直しても元の曲の情報を失わない）。</summary>
     private List<Track> ReadPlaylistFileOrThrow(string path)
     {
         string text = _deps.FileStore.ReadAllText(path);
         string directory = Path.GetDirectoryName(Path.GetFullPath(path))!;   // ファイルの絶対パスなので必ずフォルダがある
         var tracks = new List<Track>();
-        int missing = 0;
+        var missing = new List<string>();
         foreach (M3uEntry entry in M3uPlaylist.Parse(text, directory))
         {
-            if (!_deps.FileExists(entry.Path))
+            Track track = CreateTrack(entry.Path);
+            if (track.IsMissing)
             {
-                missing++;
-                continue;
+                missing.Add(entry.Path);
             }
 
-            var track = new Track(entry.Path);
             if (entry.Title is not null)
             {
                 track.Info = track.Info with { Title = entry.Title };
@@ -1207,9 +1821,10 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             tracks.Add(track);
         }
 
-        if (missing > 0)
+        if (missing.Count > 0)
         {
-            _context.Status.Report($"見つからない曲を {missing} 件読み飛ばしました");
+            // 見つからない曲は灰色で残し、場所（フルパス）を履歴の詳しい内容で読めるようにする
+            _context.Status.ReportWarning($"見つからない曲が {missing.Count} 件あります（灰色で残しています。右クリックの「場所を探す…」で選び直せます）", StatusNotice.ListDetail(missing));
         }
 
         return tracks;
@@ -1224,7 +1839,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
         LastTagLoad = _deps.RunInBackground(() =>
         {
-            foreach (Track track in tracks)
+            foreach (Track track in tracks.Where(t => !t.IsMissing))
             {
                 TrackInfo info;
                 try
@@ -1385,6 +2000,52 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         Next(userRequested: false);
     }
 
+    /// <summary>OS のメディア操作（裏のスレッドから届くことがあるので UI スレッドへ移す）。</summary>
+    private void OnMediaCommand(object? sender, MediaCommand command) => _context.Dispatcher.Post(() => HandleMediaCommand(command));
+
+    /// <summary>
+    /// OS のメディア操作（キーボードのメディアキー・音量の表示・タスクバーのボタン・Mac の「再生中」）を行う（UI スレッド）。
+    /// 再生・一時停止は今の状態と違うときだけ切り替える。
+    /// </summary>
+    internal void HandleMediaCommand(MediaCommand command)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        switch (command)
+        {
+            case MediaCommand.PlayPause:
+                PlayPause();
+                break;
+            case MediaCommand.Play when _state != PlaybackState.Playing:
+                PlayPause();
+                break;
+            case MediaCommand.Pause when _state == PlaybackState.Playing:
+                PlayPause();
+                break;
+            case MediaCommand.Next:
+                Next(true);
+                break;
+            case MediaCommand.Previous:
+                Previous();
+                break;
+            case MediaCommand.Stop:
+                Stop();
+                break;
+        }
+    }
+
+    /// <summary>再生中の曲と状態を OS のメディア操作に知らせる。</summary>
+    private void PublishNowPlaying()
+    {
+        TrackInfo? info = _nowPlaying;
+        _context.MediaSession.Update(info is null
+            ? NowPlayingInfo.Empty
+            : new NowPlayingInfo(info.Title, info.Artist, info.Album, info.CoverImage, _state == PlaybackState.Playing, true));
+    }
+
     private void OnEngineSamples(object? sender, float[] samples) => Volatile.Write(ref _latestSamples, samples);
 
     private void OnBandChanged(int band, float gain)
@@ -1427,10 +2088,114 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(EqualizerPreset));
     }
 
+    private List<NamedPlaylist> SnapshotPlaylists()
+    {
+        StoreCurrentPlaylist();
+        return _playlists.Select(p => new NamedPlaylist { Name = p.Name, Paths = p.Paths.ToList() }).ToList();
+    }
+
     private void NotifyABRepeat()
     {
         OnPropertyChanged(nameof(ABRepeatState));
         OnPropertyChanged(nameof(ABRepeatText));
+        OnPropertyChanged(nameof(LoopStartRatio));
+        OnPropertyChanged(nameof(LoopEndRatio));
+        SaveSectionCommand.RaiseCanExecuteChanged();
+    }
+
+    private double ToRatio(TimeSpan time) =>
+        _engine.Duration > TimeSpan.Zero ? Math.Clamp(time / _engine.Duration, 0, 1) : 0;
+
+    /// <summary>
+    /// 今の曲の再生位置（と、曲ごとに覚える設定ならキー・速度）を記録して保存する。曲を読み込んでいなければ何もしない。
+    /// 最後まで再生した曲は、次は最初から再生するよう位置を 0 にする。
+    /// </summary>
+    private void RememberCurrentSong()
+    {
+        if (_loadedPath is null || !_engine.IsLoaded)
+        {
+            return;
+        }
+
+        SongRecord record = _songMemory.Touch(_loadedPath);
+        record.PositionSeconds = _engine.HasEnded ? 0 : _engine.Position.TotalSeconds;
+        if (_rememberPitchSpeed)
+        {
+            record.PitchSemitones = _pitchSemitones;
+            record.Speed = _speed;
+        }
+
+        _songMemory.Save();
+    }
+
+    /// <summary>読み込んだ曲の記録を反映する（区間の一覧・キーと速度・続きから再生）。</summary>
+    private void ApplySongMemory(string path)
+    {
+        SongRecord? record = _songMemory.Find(path);
+        ShowSections(record);
+        if (_rememberPitchSpeed)
+        {
+            // 覚えていない曲は元のキー・等速から
+            PitchSemitones = record?.PitchSemitones ?? 0;
+            Speed = record?.Speed ?? 1.0;
+        }
+
+        TimeSpan saved = TimeSpan.FromSeconds(record?.PositionSeconds ?? 0);
+        if (PracticeRules.ShouldResume(_resumeLongTracks, saved, _engine.Duration))
+        {
+            _engine.Position = saved;
+            _context.Status.Report($"前回の続き（{TimeFormat.Format(saved)}）から再生します");
+        }
+    }
+
+    private void ShowSections(SongRecord? record)
+    {
+        Sections.Clear();
+        foreach (SongSection section in record?.Sections ?? Enumerable.Empty<SongSection>())
+        {
+            Sections.Add(section);
+        }
+
+        _selectedSection = null;
+        OnPropertyChanged(nameof(SelectedSection));
+        DeleteSectionCommand.RaiseCanExecuteChanged();
+    }
+
+    private void ApplySection(SongSection section)
+    {
+        if (_abRepeat.Set(TimeSpan.FromSeconds(section.StartSeconds), TimeSpan.FromSeconds(section.EndSeconds)))
+        {
+            Seek(_abRepeat.PointA);
+            NotifyABRepeat();
+        }
+    }
+
+    private static string NextSectionName(SongRecord record)
+    {
+        for (int i = record.Sections.Count + 1; ; i++)
+        {
+            string name = $"区間 {i}";
+            if (!record.Sections.Exists(x => x.Name == name))
+            {
+                return name;
+            }
+        }
+    }
+
+    /// <summary>A-B で戻ったとき、「くり返すたびに速くする」がオンなら速度を上げる。</summary>
+    private void RampSpeedAfterLoop()
+    {
+        if (!_speedRampEnabled)
+        {
+            return;
+        }
+
+        double next = PracticeRules.NextRampSpeed(_speed, _speedRampStep, _speedRampTarget);
+        if (next != _speed)
+        {
+            Speed = next;
+            _context.Status.Report($"速度を {SpeedText} にしました");
+        }
     }
 
     private bool Contains(string text) => text.Contains(_searchText, StringComparison.CurrentCultureIgnoreCase);
@@ -1449,6 +2214,11 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         Speed = settings.Speed;
         _engine.PitchSemitones = _pitchSemitones;
         _engine.Speed = _speed;
+        _rememberPitchSpeed = settings.RememberPitchSpeedPerSong;
+        _resumeLongTracks = settings.ResumeLongTracks;
+        _speedRampEnabled = settings.SpeedRampEnabled;
+        SpeedRampStepPercent = settings.SpeedRampStepPercent;
+        SpeedRampTarget = settings.SpeedRampTarget;
 
         float[] gains = settings.EqualizerGains ?? Array.Empty<float>();
         _applyingPreset = true;
@@ -1460,13 +2230,28 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         _applyingPreset = false;
         SetEqualizerPresetName(settings.EqualizerPreset ?? EqualizerPresets.Custom);
 
-        List<Track> tracks = (settings.Playlist ?? new List<string>())
-            .Where(p => SupportedFormats.IsAudio(p) && _deps.FileExists(p))
-            .Select(p => new Track(p))
-            .ToList();
-        Playlist.Add(tracks);
+        // 名前を付けたプレイリスト。前の版の設定（1つだけ）は「プレイリスト 1」として読む。名前が空・重なるものは捨てる
+        foreach (NamedPlaylist saved in settings.Playlists ?? new List<NamedPlaylist>())
+        {
+            if (!string.IsNullOrWhiteSpace(saved.Name) && FindPlaylist(saved.Name) is null)
+            {
+                _playlists.Add(new NamedPlaylist { Name = saved.Name.Trim(), Paths = saved.Paths ?? new List<string>() });
+            }
+        }
+
+        if (_playlists.Count == 0)
+        {
+            _playlists.Add(new NamedPlaylist { Name = "プレイリスト 1", Paths = settings.Playlist ?? new List<string>() });
+        }
+
+        foreach (NamedPlaylist playlist in _playlists)
+        {
+            PlaylistNames.Add(playlist.Name);
+        }
+
+        ShowPlaylist((settings.CurrentPlaylist is null ? null : FindPlaylist(settings.CurrentPlaylist)) ?? _playlists[0]);
+        DeletePlaylistCommand.RaiseCanExecuteChanged();
         Shuffle = settings.Shuffle;
         ApplyVolume();
-        LoadTagsInBackground(tracks);
     }
 }

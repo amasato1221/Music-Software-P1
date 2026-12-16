@@ -233,8 +233,7 @@ public sealed class AutomationLanesControl : FrameworkElement
         dc.PushTransform(new TranslateTransform(KeyWidth, top));
 
         // 小節線
-        long bar = Math.Max(1, project.TicksPerBar);
-        for (long t = (long)Math.Floor(roll.ScrollTick / bar) * bar; t <= roll.XToTick(w); t += bar)
+        foreach ((long _, long t) in project.BuildTimeline().BarsBetween((long)roll.ScrollTick, (long)roll.XToTick(w)))
         {
             double x = Math.Round(roll.TickToX(t)) + 0.5;
             dc.DrawLine(BarPen, new Point(x, 0), new Point(x, LaneHeight));

@@ -1,12 +1,14 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Recorder.Comping;
 using MusicSoftware.Recorder.Platform;
 using MusicSoftware.Recorder.Recording;
 using NAudio.Wave;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Recorder.ViewModels;
 
@@ -102,6 +104,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
     private int _recordingRate;
     private bool _isLoopRecording;
     private bool _isStopping;
+    private RecordingSpaceMonitor? _spaceMonitor;
     private string _statusText = IdleStatus;
     private TakeFolderEntry? _selectedFolder;
     private string? _currentFolder;
@@ -423,8 +426,13 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
                 RunSafe(async () =>
                 {
                     await StopLoopRecordingAsync();
-                    _context.Status.Report($"テイクが上限（{TakeRecorder.MaxTakes}）に達したので、ループ録音を止めました。");
+                    _context.Status.ReportWarning($"テイクが上限（{TakeRecorder.MaxTakes}）に達したので、ループ録音を止めました。");
                 });
+                return;
+            }
+
+            if (CheckSpace(TimeSpan.FromSeconds(_recorder.InputFrames / (double)_recordingRate)))
+            {
                 return;
             }
 
@@ -442,6 +450,33 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         if (_preview is not null)
         {
             PlayheadRatio = _preview.LoopRatio;
+        }
+    }
+
+    /// <summary>
+    /// ループ録音中の空き容量を確かめる。少なくなったら知らせ、ほとんど無くなったら止めて保存する（止めたら true）。
+    /// </summary>
+    private bool CheckSpace(TimeSpan elapsed)
+    {
+        if (_spaceMonitor is not { } monitor)
+        {
+            return false;
+        }
+
+        switch (monitor.Check(elapsed))
+        {
+            case RecordingSpaceSignal.Low:
+                _context.Status.ReportWarning(monitor.LowMessage("ループ録音"));
+                return false;
+            case RecordingSpaceSignal.Critical:
+                RunSafe(async () =>
+                {
+                    await StopLoopRecordingAsync();
+                    _context.Dialogs.ShowError("テイク録音", RecordingSpaceMonitor.CriticalMessage("ループ録音"));
+                });
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -483,6 +518,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
             StopLoopSound();
             // ループ録音中なので、録音の結果は必ずある
             TakeRecordingResult result = (await _recorder.StopAsync())!;
+            _spaceMonitor = null;
             LoopSettings settings = _recordingSettings!;
             int rate = _recordingRate;
             _recordingSettings = null;
@@ -492,12 +528,12 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
             if (result.Failure is Exception failure)
             {
                 _context.Logger.Error("テイクの書き込みに失敗しました", failure);
-                _context.Dialogs.ShowError("テイク録音", $"テイクの保存中にエラーが起きました。保存できたテイクだけ残します。\n{failure.Message}");
+                _context.Dialogs.ShowError("テイク録音", "テイクの保存中にエラーが起きました。保存できたテイクだけ残します。", failure);
             }
 
             if (result.Takes.Count == 0)
             {
-                _context.Status.Report("テイクがありませんでした（録音が短すぎます）。");
+                _context.Status.ReportWarning("テイクがありませんでした（録音が短すぎます）。");
                 return;
             }
 
@@ -524,7 +560,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _context.Logger.Error("テイクフォルダを保存できませんでした", ex);
-            _context.Dialogs.ShowError("テイク録音", $"テイクフォルダを保存できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("テイク録音", "テイクフォルダを保存できませんでした。", ex);
         }
         finally
         {
@@ -556,7 +592,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or InvalidOperationException or ArgumentException)
         {
             _context.Logger.Warn("テイクを読み込めませんでした", ex);
-            _context.Dialogs.ShowError("テイクフォルダ", $"テイクを読み込めませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("テイクフォルダ", "テイクを読み込めませんでした。", ex);
             return false;
         }
 
@@ -654,6 +690,17 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         RecordingFormat format = _host.Format;
         int rate = _context.AudioInput.CurrentFormat?.SampleRate ?? format.SampleRate;
         int inputChannels = _context.AudioInput.CurrentFormat?.Channels ?? format.Channels;
+        RecordingFormat fileFormat = format with { SampleRate = rate };
+
+        // テイクの上限まで録ったときの量を目安に、足りないおそれがあれば始める前に尋ねる（Issue #183）
+        double seconds = (settings.CountInFrames(rate) + (settings.LoopFrames(rate) * TakeRecorder.MaxTakes)) / (double)rate;
+        if (!FreeSpaceCheck.ConfirmEnough(_context.FreeSpace, _context.Dialogs, "テイク録音", $"ループ録音（テイク {TakeRecorder.MaxTakes} 本）",
+                TakeFolderStore.RootOf(_host.RecordingFolder), FreeSpaceCheck.PcmBytes(seconds, rate, fileFormat.Channels, Math.Max(1, fileFormat.BitDepth / 8))))
+        {
+            _host.StopInputIfIdle();
+            return;
+        }
+
         LoopingBufferProvider? backing = null;
         if (settings.BackingFile is string backingPath)
         {
@@ -668,12 +715,13 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         try
         {
             folder = _store.CreateNew(TakeFolderStore.RootOf(_host.RecordingFolder), _platform.Clock());
-            _recorder.Start(folder, settings, format with { SampleRate = rate }, inputChannels, AutoLatencyMs);
+            _recorder.Start(folder, settings, fileFormat, inputChannels, AutoLatencyMs);
+            _spaceMonitor = new RecordingSpaceMonitor(_context.FreeSpace, folder, fileFormat.BytesPerSecond);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             _context.Logger.Error("ループ録音を開始できませんでした", ex);
-            _context.Dialogs.ShowError("テイク録音", $"ループ録音を開始できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("テイク録音", "ループ録音を開始できませんでした。", ex);
             _host.StopInputIfIdle();
             return;
         }
@@ -709,7 +757,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or InvalidOperationException or ArgumentException or NotSupportedException)
         {
             _context.Logger.Warn("伴奏ファイルを読み込めませんでした", ex);
-            _context.Dialogs.ShowError("テイク録音", $"伴奏ファイルを読み込めませんでした。伴奏を選び直すか「なし」にしてください。\n{ex.Message}");
+            _context.Dialogs.ShowError("テイク録音", "伴奏ファイルを読み込めませんでした。伴奏を選び直すか「なし」にしてください。", ex);
             return null;
         }
     }
@@ -792,7 +840,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _context.Logger.Warn("テイクの選択を保存できませんでした", ex);
-            _context.Status.Report("テイクの選択を保存できませんでした。");
+            _context.Status.ReportError("テイクの選択を保存できませんでした。");
         }
     }
 
@@ -818,7 +866,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         _previewHandle = TryAddSource(provider, "テイクの試聴");
         if (_previewHandle is null)
         {
-            _context.Status.Report("試聴できませんでした。");
+            _context.Status.ReportError("試聴できませんでした。");
             return;
         }
 
@@ -869,7 +917,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _context.Logger.Error("完成版を書き出せませんでした", ex);
-            _context.Dialogs.ShowError("テイク録音", $"完成版を書き出せませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("テイク録音", "完成版を書き出せませんでした。", ex);
         }
     }
 
@@ -901,7 +949,7 @@ public sealed class TakeCompViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _context.Logger.Error("テイク録音で想定外のエラーが起きました", ex);
-            _context.Dialogs.ShowError("エラー", $"想定外のエラーが起きました。\n{ex.Message}");
+            _context.Dialogs.ShowError("エラー", "想定外のエラーが起きました。", ex);
         }
     }
 

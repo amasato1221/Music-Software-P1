@@ -1,3 +1,5 @@
+using MusicSoftware.Audio.Analysis;
+using MusicSoftware.Audio.Dsp;
 using MusicSoftware.AudioEdit.Audio;
 using MusicSoftware.AudioEdit.Tests.Fakes;
 using MusicSoftware.AudioEdit.Timing;

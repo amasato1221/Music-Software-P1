@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    パート分離（HTDemucs / ONNX）の本体。モデル取得・分離処理・ONNX 実行・VC++ ランタイム確認・WAV 保存。
+    画面（WPF / Avalonia）やモード（Player / AudioEdit）に依存しない共有部品で、P1 のプレイヤーと DJ1 が使う（DJ1 基本設計書 5.4 R-01）。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MusicSoftware.Audio.Separation</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      パート分離・採譜の AI モデルを動かす（版数は Directory.Packages.props）。
+      Windows は GPU（DirectML）も使える版、それ以外（Mac・Linux）は通常版（Apple シリコンの Mac は CoreML を含む）
+    -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Condition="'$(IsWindowsTarget)' == 'true'" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Condition="'$(IsWindowsTarget)' != 'true'" />
+  </ItemGroup>
+  <!--
+    DirectML.dll をアプリのフォルダに入れる。パッケージの自動コピーは x64 を指定したプロジェクトでしか働かず、
+    アプリ（このプロジェクトを参照する側）に届かないため、ここで出力に含める（配布は win-x64 だけ）。
+    デバッグ用の DirectML.Debug.dll と .pdb は入れない
+  -->
+  <PropertyGroup Condition="'$(IsWindowsTarget)' == 'true'">
+    <Microsoft_AI_DirectML_SkipLibraryCopy>true</Microsoft_AI_DirectML_SkipLibraryCopy>
+    <Microsoft_AI_DirectML_SkipDebugLayerCopy>true</Microsoft_AI_DirectML_SkipDebugLayerCopy>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsWindowsTarget)' == 'true'">
+    <PackageReference Include="Microsoft.AI.DirectML" GeneratePathProperty="true" />
+    <None Include="$(PkgMicrosoft_AI_DirectML)\bin\x64-win\DirectML.dll" Link="DirectML.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 移す前からあるプレイヤーのテストが、内部の計算（窓の形・名前の整え方など）を確かめられるようにする -->
+    <InternalsVisibleTo Include="MusicSoftware.Player.Tests" />
+  </ItemGroup>
+</Project>

@@ -249,6 +249,10 @@ public class ScreenPreviewTests
             vm.IsStepView = true;
             Pump();
             Save(window, "09_シーケンサー_ステップ入力.png");
+            _step = "アレンジの表示";
+            vm.IsArrangeView = true;
+            Pump();
+            Save(window, "09b_シーケンサー_アレンジ.png");
         }
 
         // 画面の配置の決まり（横スクロールなし・部品のはみ出しなし）を、広い幅と最小の幅で確かめる。
@@ -345,6 +349,27 @@ public class ScreenPreviewTests
         Pump();
         Save(settingsWindow, "15_設定.png");
         settingsWindow.Close();
+        Pump();
+
+        // データと容量の画面（Issue #183）。置き場所はテスト用の一時フォルダにし、表示して閉じられることを確かめる
+        _step = "データと容量の表示";
+        string dataRoot = Path.Combine(Path.GetTempPath(), "msdata_preview_" + Guid.NewGuid().ToString("N"));
+        var dataVm = new DataStorageViewModel(new DataStorageServices
+        {
+            Categories = MusicSoftware.Core.DataStorage.DataCategories.Create(MusicSoftware.Core.Platform.AppPaths.Create(
+                MusicSoftware.Core.Platform.OsKind.Windows, _ => dataRoot)),
+            Dialogs = new NoUiDialogService(),
+            Dispatcher = new WpfUiDispatcher(Dispatcher.CurrentDispatcher),
+            Pending = new MusicSoftware.Core.DataStorage.PendingSettingsChange(dataRoot),
+            SettingsFolder = dataRoot,
+            AppVersion = "0.15.0",
+            ReadCurrentSettings = () => null,
+        });
+        var dataWindow = new DataStorageWindow(dataVm) { ShowActivated = false, Owner = window };
+        dataWindow.Show();
+        Pump();
+        Assert.Equal(8, dataVm.Rows.Count);
+        dataWindow.Close();
         Pump();
 
         // 機能ツアー（コーチマーク）：最後まで進め、どの場所も部品を囲めることを確かめる。最初とシーケンサーの場所を画像にする
@@ -454,6 +479,7 @@ public class ScreenPreviewTests
                         ("ピアノロール", () => vm.IsPianoRollView = true),
                         ("ステップ入力", () => vm.IsStepView = true),
                         ("ミキサー", () => vm.IsMixerView = true),
+                        ("アレンジ", () => vm.IsArrangeView = true),
                     })
                     {
                         _step = $"配置の検査 {size} {name}（{view}）";

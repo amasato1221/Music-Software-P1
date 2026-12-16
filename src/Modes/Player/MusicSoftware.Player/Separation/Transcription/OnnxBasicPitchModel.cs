@@ -1,4 +1,5 @@
 using Microsoft.ML.OnnxRuntime;
+using MusicSoftware.Audio.Separation;
 
 namespace MusicSoftware.Player.Separation.Transcription;
 

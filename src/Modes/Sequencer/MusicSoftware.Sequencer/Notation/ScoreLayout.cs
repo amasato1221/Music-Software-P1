@@ -277,9 +277,11 @@ public sealed class ScoreLayout
                 double width = target * scale;
 
                 // 小節の幅が列の合計より広いとき（音の少ない小節）は、列を広げて小節全体を使う
-                double columnScale = (target - (sp * 2.5)) / widths.Sum();
+                // 拍子が変わる小節（Issue #164）は、頭に拍子記号の分だけ空ける
+                double meter = MeterWidth(measure, sp);
+                double columnScale = (target - (sp * 2.5) - meter) / widths.Sum();
                 var columns = new List<(long, double)>();
-                double cx = x + (sp * 1.5 * scale);
+                double cx = x + (((sp * 1.5) + meter) * scale);
                 for (int c = 0; c < measure.Columns.Count; c++)
                 {
                     columns.Add((measure.Columns[c], cx));
@@ -493,6 +495,9 @@ public sealed class ScoreLayout
     internal static double MeasureWidth(ScoreMeasure measure, double[] widths, double sp, int gridTicks)
     {
         long slots = gridTicks > 0 ? Math.Min(32, (measure.EndTick - measure.StartTick) / gridTicks) : 0;
-        return Math.Max(Math.Max(sp * 6, slots * sp), (sp * 2.5) + widths.Sum());
+        return Math.Max(Math.Max(sp * 6, slots * sp), (sp * 2.5) + widths.Sum()) + MeterWidth(measure, sp);
     }
+
+    /// <summary>小節の頭に書く拍子記号の幅（書かない小節は 0）。</summary>
+    internal static double MeterWidth(ScoreMeasure measure, double sp) => measure.ShowsTimeSignature ? sp * 2 : 0;
 }

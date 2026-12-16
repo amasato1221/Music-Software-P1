@@ -30,7 +30,7 @@ public class TrackViewModelTests
         vm.PropertyChanged += (_, e) => names.Add(e.PropertyName);
         vm.Number = 3;
         vm.Refresh();
-        Assert.Equal(new[] { "Number", string.Empty }, names);
+        Assert.Equal(new[] { "Number", "ColorIndex", "ColorNumber", string.Empty }, names);
     }
 
     [Fact]

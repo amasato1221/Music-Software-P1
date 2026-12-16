@@ -512,6 +512,83 @@ public sealed class PianoRollViewModel : ObservableObject
     }
 
     /// <summary>
+    /// 選択中のノートを、選んだ範囲のすぐ後ろへ複製し、複製したものを選ぶ（Ctrl+D、Issue #167）。
+    /// ずらす量は「選んだ範囲の始めから終わりまで」をグリッドに切り上げた長さ（グリッドが 0 以下ならそのままの長さ）。
+    /// </summary>
+    public bool Duplicate()
+    {
+        SequencerTrack? track = _doc.SelectedNoteTrack;
+        if (track is null || _selection.Count == 0)
+        {
+            return false;
+        }
+
+        long first = _selection.Min(n => n.StartTick);
+        long span = _selection.Max(n => n.EndTick) - first;
+        long offset = GridTicks > 0 ? (span + GridTicks - 1) / GridTicks * GridTicks : span;
+        var notes = _selection.OrderBy(n => n.StartTick)
+            .Select(n => new NoteEvent(n.StartTick + offset, n.LengthTicks, n.Note, n.Velocity) { TabString = n.TabString })
+            .ToList();
+        _doc.History.Execute(new AddNotesCommand(track, notes, "複製"));
+        _selection.Clear();
+        _selection.UnionWith(notes);
+        Invalidate();
+        return true;
+    }
+
+    /// <summary>
+    /// 右クリックのメニューを開く前に呼ぶ。座標の音が選ばれていなければ、その音だけを選ぶ（空いた場所なら選択はそのまま）。
+    /// 戻り値は貼り付けに使う位置（ティック）。
+    /// </summary>
+    public long PrepareContextMenu(double x, double y)
+    {
+        NoteEvent? hit = HitTest(x, y).Note;
+        if (hit is not null && !_selection.Contains(hit))
+        {
+            _selection.Clear();
+            _selection.Add(hit);
+            Invalidate();
+        }
+
+        return Math.Max(0, (long)Math.Round(XToTick(x)));
+    }
+
+    /// <summary>Y 座標の段を中心に縦方向（ノート1段の高さ）を拡大・縮小する（Alt＋ホイール、Issue #167）。</summary>
+    public void ZoomNotesAt(double factor, double y)
+    {
+        double note = _topNote - (y / _noteHeight);
+        NoteHeight = _noteHeight * factor;
+        TopNote = (int)Math.Round(note + (y / _noteHeight));
+    }
+
+    /// <summary>
+    /// 選択中のトラックの音が全部見えるように、横と縦の拡大率とスクロールを合わせる（「全体を表示」）。
+    /// 音がなければ先頭から 4 小節と C3〜C5 を見せる。幅・高さが 0 以下なら何もしない。
+    /// </summary>
+    public void ShowAll(double width, double height)
+    {
+        if (width <= 0 || height <= 0)
+        {
+            return;
+        }
+
+        List<NoteEvent> notes = _doc.SelectedNoteTrack?.Notes ?? new List<NoteEvent>();
+        long bar = _doc.Project.TicksPerBar;
+        long start = notes.Count > 0 ? _doc.Project.BuildTimeline().FloorToBar(notes.Min(n => n.StartTick)) : 0;
+        long end = notes.Count > 0 ? notes.Max(n => n.EndTick) : bar * 4;
+        int low = notes.Count > 0 ? notes.Min(n => n.Note) : 48;
+        int high = notes.Count > 0 ? notes.Max(n => n.Note) : 72;
+
+        // 左右と上下に少し余白を残す（横は 1 割、縦は上下 2 段ずつ）
+        long ticks = Math.Max(bar, end - start + ((end - start) / 10));
+        int rows = Math.Max(1, high - low + 1 + 4);
+        PixelsPerTick = width / ticks;
+        NoteHeight = height / rows;
+        ScrollTick = start;
+        TopNote = high + 2;
+    }
+
+    /// <summary>
     /// 選択中のノートの高さを変える（範囲外に出る場合は何もしない）。
     /// 置ける音に制限があるときは、すべてのノートが置ける段に来るまで同じ向きにさらに動かす（最大1オクターブ先まで）。
     /// </summary>

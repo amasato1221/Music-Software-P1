@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Platform;
 using MusicSoftware.Player.Avalonia.Devices;
@@ -75,6 +76,8 @@ public sealed class PlayerModeViewFactory : IModeViewFactory, IDisposable
             ChordAnalyzer = new DecoderChordAnalyzer(decoders.Open),
             YouTube = CreateYouTubeDependencies(context, os),
             StemSeparation = CreateStemSeparationDependencies(context, decoders, os == OsKind.Windows),
+            StemTrackConversion = CreateTrackConversion(context),
+            SongStore = Features.SongMemory.OpenFileStore(AppPaths.Current.RoamingData, context.Logger),
         };
     }
 
@@ -104,7 +107,6 @@ public sealed class PlayerModeViewFactory : IModeViewFactory, IDisposable
                 Environment.SystemDirectory,
                 VcRuntimeLoader.LoadedPath(VcRuntimeCheck.DllName))
             : () => null,
-        TrackConversion = CreateTrackConversion(context),
     };
 
     /// <summary>

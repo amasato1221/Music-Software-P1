@@ -1,8 +1,11 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using MusicSoftware.Core.Theme;
+using MusicSoftware.Sequencer.Arrangement;
 using MusicSoftware.Sequencer.AudioTracks;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.ViewModels;
@@ -14,6 +17,7 @@ namespace MusicSoftware.Sequencer.Views.Controls;
 /// 音声トラックを選んだときに、ピアノロールの代わりに出す打ち込み欄。クリップを波形で描き、
 /// 押して選ぶ・ドラッグで移動／端の伸縮（グリッドに合わせる）・上端でフェードと音量・ダブルクリックで音量を戻す・
 /// Delete で削除を <see cref="AudioClipEditor"/> に渡す（再生位置での分割は Ctrl+T のキー操作から）。
+/// 右クリックで、曲のテンポに合わせる設定のメニューを出す（Issue #166）。
 /// 時間軸（表示位置・拡大率・ルーラー）はピアノロールと同じ寸法・同じ値を使う。
 /// </summary>
 public sealed class AudioClipLaneControl : FrameworkElement
@@ -113,6 +117,12 @@ public sealed class AudioClipLaneControl : FrameworkElement
     protected override void OnMouseDown(MouseButtonEventArgs e)
     {
         base.OnMouseDown(e);
+        if (Vm is { } menuVm && e.ChangedButton == MouseButton.Right)
+        {
+            OpenClipMenu(menuVm, e);
+            return;
+        }
+
         if (Vm is not { } vm || e.ChangedButton != MouseButton.Left)
         {
             return;
@@ -145,6 +155,31 @@ public sealed class AudioClipLaneControl : FrameworkElement
             CaptureMouse();
         }
 
+        e.Handled = true;
+    }
+
+    /// <summary>クリップの右クリックで、曲のテンポに合わせる設定のメニューを出す（Issue #166。クリップの外では何もしない）。</summary>
+    private void OpenClipMenu(SequencerViewModel vm, MouseButtonEventArgs e)
+    {
+        Point p = e.GetPosition(this);
+        if (p.X < PianoRollControl.KeyWidth || p.Y < PianoRollControl.RulerHeight || _draggingClip || _draggingRuler)
+        {
+            return;
+        }
+
+        IReadOnlyList<PianoRollMenuItem> items = vm.ClipMenuAt(p.X - PianoRollControl.KeyWidth);
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        var menu = new ContextMenu { PlacementTarget = this, Placement = PlacementMode.MousePoint };
+        foreach (object item in PianoRollControl.ToMenuItems(items))
+        {
+            menu.Items.Add(item);
+        }
+
+        menu.IsOpen = true;
         e.Handled = true;
     }
 
@@ -238,15 +273,11 @@ public sealed class AudioClipLaneControl : FrameworkElement
 
     private static void DrawLines(DrawingContext dc, PianoRollViewModel roll, SequencerProject project, double w, double h)
     {
-        long beat = project.TicksPerBeat;
-        long bar = project.TicksPerBar;
-        long step = beat * roll.PixelsPerTick >= 5 ? beat : bar;
-        long first = (long)Math.Floor(roll.ScrollTick / step) * step;
-        long last = (long)roll.XToTick(w);
-        for (long t = first; t <= last; t += step)
+        // 拍子の変化点（Issue #164）でもずれないよう、小節ごとの拍子で線を引く
+        foreach ((long t, GridLineKind kind) in project.BuildTimeline().GridLines((long)roll.ScrollTick, (long)roll.XToTick(w), 0, roll.PixelsPerTick))
         {
             double x = Math.Round(roll.TickToX(t)) + 0.5;
-            dc.DrawLine(t % bar == 0 ? BarPen : BeatPen, new Point(x, 0), new Point(x, h));
+            dc.DrawLine(kind == GridLineKind.Bar ? BarPen : BeatPen, new Point(x, 0), new Point(x, h));
         }
     }
 
@@ -280,20 +311,21 @@ public sealed class AudioClipLaneControl : FrameworkElement
 
     private void DrawRuler(DrawingContext dc, PianoRollViewModel roll, SequencerProject project, double w)
     {
-        long bar = project.TicksPerBar;
-        long first = (long)Math.Floor(roll.ScrollTick / bar) * bar;
-        long last = (long)roll.XToTick(w);
-        long labelEvery = Math.Max(1, (long)Math.Ceiling(30 / (bar * roll.PixelsPerTick)));
-        for (long t = first; t <= last; t += bar)
+        BarTimeline timeline = project.BuildTimeline();
+        long labelEvery = Math.Max(1, (long)Math.Ceiling(30 / (timeline.TicksPerBar * roll.PixelsPerTick)));
+        foreach ((long index, long t) in timeline.BarsBetween((long)roll.ScrollTick, (long)roll.XToTick(w)))
         {
             double x = Math.Round(roll.TickToX(t)) + 0.5;
             dc.DrawLine(BarPen, new Point(x, PianoRollControl.RulerHeight / 2), new Point(x, PianoRollControl.RulerHeight));
-            long barNumber = (t / bar) + 1;
-            if ((barNumber - 1) % labelEvery == 0)
+            if (index % labelEvery == 0)
             {
-                dc.DrawText(Text(barNumber.ToString(CultureInfo.InvariantCulture), 11), new Point(x + 3, 2));
+                dc.DrawText(Text((index + 1).ToString(CultureInfo.InvariantCulture), 11), new Point(x + 3, 2));
             }
         }
+
+        // テンポ・拍子の変化の印（Issue #164）
+        TimeMarkPainter.Draw(dc, project, roll.TickToX, (long)roll.ScrollTick, (long)roll.XToTick(w), PianoRollControl.RulerHeight, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        TimeMarkPainter.DrawMarkers(dc, project, roll.TickToX, (long)roll.ScrollTick, (long)roll.XToTick(w), VisualTreeHelper.GetDpi(this).PixelsPerDip);
     }
 
     /// <summary>クリップを描く（四角の中に波形と名前。読めないファイルは赤くして知らせる）。</summary>
@@ -306,8 +338,7 @@ public sealed class AudioClipLaneControl : FrameworkElement
         }
 
         int index = project.Tracks.IndexOf(track);
-        Brush fill = ThemeBrushes.Create(TrackColors.ForIndex(Math.Max(0, index)));
-        double secondsPerTick = 60.0 / (SequencerProject.ClampTempo(project.Tempo) * project.TicksPerQuarter);
+        Brush fill = ThemeBrushes.Create(TrackColors.ForIndex(project.ColorIndexOf(Math.Max(0, index))));
         const double pad = AudioClipEditor.ClipTop;
         double clipTop = pad;
         double clipHeight = Math.Max(10, h - (pad * 2));
@@ -324,6 +355,9 @@ public sealed class AudioClipLaneControl : FrameworkElement
             }
 
             AudioClipData? data = vm.AudioClips.Get(clip.FilePath);
+
+            // テンポの変化点（Issue #164）がクリップの中にあっても、クリップの四角に合わせて波形を描く
+            double secondsPerTick = project.SecondsPerTick(clip, start, state.DurationSeconds);
             bool selected = ReferenceEquals(clip, editor.Selected);
             var rect = new Rect(x1, clipTop, x2 - x1, clipHeight);
             dc.DrawRoundedRectangle(data is null ? MissingBrush : fill, selected ? SelectedPen : ClipPen, rect, 3, 3);
@@ -335,7 +369,7 @@ public sealed class AudioClipLaneControl : FrameworkElement
             }
 
             DrawFades(dc, state, x1, x2, clipTop, clipHeight, 1 / secondsPerTick * roll.PixelsPerTick, selected);
-            string label = ClipHints.Label(data is null ? $"{clip.Name}（ファイルが見つかりません）" : clip.Name, state.GainDb);
+            string label = ClipHints.Label(ClipHints.TempoMark(clip, data is null ? $"{clip.Name}（ファイルが見つかりません）" : clip.Name), state.GainDb);
             dc.DrawText(Text(label, 11), new Point(x1 + 4, clipTop + 2));
             dc.Pop();
         }

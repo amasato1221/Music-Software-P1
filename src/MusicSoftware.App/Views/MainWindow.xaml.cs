@@ -10,16 +10,21 @@ using AvalonDock;
 using AvalonDock.Controls;
 using AvalonDock.Layout;
 using MusicSoftware.App.Docking;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Files;
 using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Settings;
+using MusicSoftware.Core.Shortcuts;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Player;
 using MusicSoftware.Shared.Wpf.Controls;
+using MusicSoftware.Shared.Wpf.Input;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Shared.Wpf.Services;
 using MusicSoftware.Shared.Wpf.Theme;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.App.Views;
 
@@ -32,8 +37,12 @@ public partial class MainWindow : Window
     private const int HistoryMenuMax = 30;
 
     private readonly ShellViewModel _shell;
+    private readonly FocusInputTracker _focusInput = new();
     private readonly AppServices _services;
     private readonly DispatcherTimer _statusTimer;
+    private readonly DispatcherTimer _midiLampTimer;
+    private static readonly System.Windows.Media.Brush MidiLampOn = Freeze(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x18, 0xC4, 0xDA)));
+    private static readonly System.Windows.Media.Brush MidiLampOff = Freeze(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x4A, 0x4E, 0x56)));
     private readonly WindowCloseGuard _closeGuard = new();
     private PhoneImportWindow? _phoneImportWindow;
 
@@ -87,6 +96,9 @@ public partial class MainWindow : Window
         shell.WelcomeRequested += (_, _) => new WelcomeWindow(shell) { Owner = this }.ShowDialog();
         shell.TourRequested += (_, _) => _ = RunTourAsync();
         shell.WhatsNewTourRequested += (_, _) => _ = RunTourAsync(shell.LatestWhatsNewTourSteps);
+        shell.StatusHistoryRequested += (_, _) => new StatusHistoryWindow(shell.StatusHistory) { Owner = this }.ShowDialog();
+        // 時間のかかる処理の進み具合をタスクバーに出し、終わったら点滅で知らせる（Issue #181）
+        TaskbarTaskProgress.Attach(this, shell);
         shell.ExitRequested += (_, _) => Close();
         shell.PropertyChanged += (_, e) =>
         {
@@ -102,12 +114,35 @@ public partial class MainWindow : Window
 
         // ステータスメッセージを一定時間で消すためのタイマー
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _statusTimer.Tick += (_, _) => _shell.ClearExpiredStatus();
+        _statusTimer.Tick += (_, _) =>
+        {
+            _shell.ClearExpiredStatus();
+            if (_services.AudioOutput.Load is { } meter)
+            {
+                MusicSoftware.Audio.Mixing.AudioLoadReading reading = meter.Take();
+                _shell.UpdateAudioLoad(reading.Load, reading.Dropouts);
+            }
+        };
         _statusTimer.Start();
+
+        // MIDI の信号が来たら丸を光らせ、しばらく来なければ消す（詳細設計書 2.27）
+        _midiLampTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(MidiActivityLamp.LitMilliseconds) };
+        _midiLampTimer.Tick += (_, _) =>
+        {
+            _midiLampTimer.Stop();
+            MidiLamp.Fill = MidiLampOff;
+        };
+        _shell.MidiActivity += (_, _) =>
+        {
+            MidiLamp.Fill = MidiLampOn;
+            _midiLampTimer.Stop();
+            _midiLampTimer.Start();
+        };
 
         FeedbackMenuItem.Visibility = services.Feedback is null ? Visibility.Collapsed : Visibility.Visible;
 
         PreviewKeyDown += (_, e) => e.Handled = RouteKey(e, isDown: true);
+        PreviewMouseDown += (_, _) => _focusInput.OnPointerPressed();
         PreviewKeyUp += (_, e) => e.Handled = RouteKey(e, isDown: false);
     }
 
@@ -563,6 +598,12 @@ public partial class MainWindow : Window
 
     private bool RouteKey(KeyEventArgs e, bool isDown)
     {
+        // Tab で部品を選んだかを覚える（文字入力欄から Tab で移ったときも数えるため、いちばん先に）
+        if (isDown)
+        {
+            _focusInput.OnKeyDown((e.Key == Key.System ? e.SystemKey : e.Key).ToString(), Keyboard.Modifiers.HasFlag(ModifierKeys.Control));
+        }
+
         // 機能ツアーの間はショートカットを使わず、コーチマークの操作（→・←・Enter・Esc）に回す
         if (Tour is not null)
         {
@@ -579,6 +620,15 @@ public partial class MainWindow : Window
 
         // つまみにフォーカスがあるときは、つまみで使うキー（↑↓・Home など）をショートカットより優先する
         if (isDown && Keyboard.FocusedElement is KnobControl knob && knob.HandlesKey(key, modifiers))
+        {
+            return false;
+        }
+
+        // Tab で選んだボタン・スライダー・一覧などは、Space・矢印などを部品の操作にする（Issue #185）
+        bool ctrl = modifiers.HasFlag(ModifierKeys.Control);
+        bool shift = modifiers.HasFlag(ModifierKeys.Shift);
+        bool alt = modifiers.HasFlag(ModifierKeys.Alt);
+        if (FocusedControlKeys.ControlHandles(FocusedControl.KindOf(Keyboard.FocusedElement), key.ToString(), ctrl, shift, alt, _focusInput.FocusedByKeyboard))
         {
             return false;
         }
@@ -719,7 +769,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _services.Logger.Warn("ASIO の設定画面を開けませんでした", ex);
-            MessageBox.Show(this, $"ASIO の設定画面を開けませんでした。\n{ex.Message}", "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, FailureExplainer.Compose("ASIO の設定画面を開けませんでした。", ex), "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -738,13 +788,16 @@ public partial class MainWindow : Window
         }
 
         double? inputLatency = _services.AudioInput.IsRunning ? _services.AudioInput.Latency.TotalMilliseconds : null;
+        SettingsWindow? settingsWindow = null;
         var vm = new SettingsViewModel(_shell.AppSettings, devices, midi, _services.AudioOutput.GetAsioDrivers())
         {
             IsOutputModeSupported = _services.AudioOutput.SupportsExclusiveMode,
             AsioControlPanel = ShowAsioControlPanel,
             LatencyText = AudioLatencyText.Describe(_services.AudioOutput.Latency.TotalMilliseconds, inputLatency, _services.AudioOutput.ActiveMode),
+            OpenDataStorage = () => OpenDataStorage(settingsWindow ?? (Window)this),
         };
-        if (new SettingsWindow(vm) { Owner = this }.ShowDialog() != true)
+        settingsWindow = new SettingsWindow(vm) { Owner = this };
+        if (settingsWindow.ShowDialog() != true)
         {
             return;
         }
@@ -764,7 +817,7 @@ public partial class MainWindow : Window
             catch (Exception ex)
             {
                 _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
-                MessageBox.Show(this, $"出力デバイスを開けませんでした。\n{ex.Message}", "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, FailureExplainer.Compose("出力デバイスを開けませんでした。", ex), "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -785,6 +838,75 @@ public partial class MainWindow : Window
         {
             _ = _shell.CheckForUpdateAsync(manual: false);
         }
+    }
+
+    /// <summary>「バッファを大きく…」：案内を消して設定を開く（Issue #189）。</summary>
+    private void OnBufferAdviceClick(object sender, RoutedEventArgs e) => _shell.OpenBufferSettings();
+    /// <summary>「データと容量」の画面を開く（設定画面の「データと容量…」。Issue #183）。</summary>
+    private void OpenDataStorage(Window owner)
+    {
+        DataStorageWindow? window = null;
+        var vm = new DataStorageViewModel(new DataStorageServices
+        {
+            Categories = DataCategories.Create(AppPaths.Current),
+            Dialogs = new WpfDialogService(() => window ?? owner),
+            Dispatcher = new WpfUiDispatcher(Dispatcher),
+            Pending = new PendingSettingsChange(AppPaths.Current.RoamingData, _services.Logger),
+            SettingsFolder = AppPaths.Current.RoamingData,
+            AppVersion = _shell.AppVersion,
+            ReadCurrentSettings = () =>
+            {
+                _shell.SaveSettingsNow(); // 各モードの今の設定を書き出してから読む
+                return PendingSettingsChange.ReadSettingsFile(AppPaths.Current.RoamingData, _services.Logger);
+            },
+            Reveal = _services.DesktopShell.Reveal,
+            Logger = _services.Logger,
+        });
+        window = new DataStorageWindow(vm) { Owner = owner };
+        window.ShowDialog();
+    }
+
+    private static System.Windows.Media.Brush Freeze(System.Windows.Media.Brush brush)
+    {
+        brush.Freeze();
+        return brush;
+    }
+
+    private void OnMidiDeviceClick(object sender, RoutedEventArgs e)
+    {
+        // 抜き差しした機器も出るように、開くたびに一覧を取り直す（一覧の取得に失敗しても空で出す）
+        IReadOnlyList<string> devices = ReadMidiDevices();
+        var menu = new ContextMenu { PlacementTarget = MidiDeviceButton, Placement = PlacementMode.Top };
+        foreach (MidiDeviceMenuItem item in MidiDeviceMenu.Build(devices, _shell.AppSettings.MidiInputDevice))
+        {
+            var menuItem = new MenuItem { Header = item.Text, IsCheckable = item.IsEnabled, IsChecked = item.IsSelected, IsEnabled = item.IsEnabled };
+            string? name = item.Name;
+            menuItem.Click += (_, _) => ChangeMidiDevice(name);
+            menu.Items.Add(menuItem);
+        }
+
+        menu.IsOpen = true;
+    }
+
+    // MIDI 機器の一覧を取り直す（取れなくても「すべての機器」は選べるよう、空にしてログに残す）
+    private IReadOnlyList<string> ReadMidiDevices()
+    {
+        try
+        {
+            return _services.MidiInput.GetDevices();
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("MIDI 機器の一覧を取得できませんでした", ex);
+            return Array.Empty<string>();
+        }
+    }
+
+    private void ChangeMidiDevice(string? deviceName)
+    {
+        // 同じ項目を選んだ場合も開き直す（開けなかった機器をもう一度試すため）。保存は変わったときだけ
+        _shell.ChangeMidiInputDevice(deviceName);
+        _services.MidiInput.Open(deviceName);
     }
 
     private void OnOutputDeviceClick(object sender, RoutedEventArgs e)
@@ -827,7 +949,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
-            MessageBox.Show(this, $"出力デバイスを開けませんでした。\n{ex.Message}", "出力デバイス", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, FailureExplainer.Compose("出力デバイスを開けませんでした。", ex), "出力デバイス", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

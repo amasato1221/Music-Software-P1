@@ -1,6 +1,7 @@
 using MusicSoftware.Audio.Dsp;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Sequencer.AudioTracks;
 
@@ -109,7 +110,7 @@ public sealed class AudioClipLibrary
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or FormatException or ArgumentException or NotSupportedException or InvalidOperationException)
             {
-                LastError = $"音声ファイルを読めません：{Path.GetFileName(path)}（{ex.Message}）";
+                LastError = FailureExplainer.Short($"音声ファイルを読めません：{Path.GetFileName(path)}", ex);
                 return null;
             }
         }

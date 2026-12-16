@@ -45,6 +45,7 @@ public sealed class SamplerViewModel : ObservableObject
     private string _recordingTime = string.Empty;
     private int _lastPostedTenths = -1;
     private IReadOnlyCollection<int> _pressedNotes = Array.Empty<int>();
+    private KitPad? _copiedPad;
 
     /// <summary>作成する。</summary>
     public SamplerViewModel(
@@ -137,7 +138,7 @@ public sealed class SamplerViewModel : ObservableObject
     public RelayCommand ResetRegionCommand { get; }
 
     /// <summary>
-    /// パッドの変更履歴（音の読み込み・録音・クリア・切り出し範囲・ループ・音の高さ・音量・ゲート・立ち上がり・余韻）。
+    /// パッドの変更履歴（音の読み込み・録音・クリア・切り出し範囲・ループ・音の高さ・音量・ゲート・立ち上がり・余韻・パン・音程・微調整・同時に鳴らさない組・逆再生・入れ替え・コピー・貼り付け）。
     /// キットを開く・新しいキットにすると消える。キットのファイル保存・削除、演奏方法・オクターブは積まない。
     /// </summary>
     public UndoHistory History { get; } = new();
@@ -251,6 +252,51 @@ public sealed class SamplerViewModel : ObservableObject
         get => Selected.ReleaseMs;
         set => UpdateSettings(Selected with { ReleaseMs = value }, "余韻の変更");
     }
+
+    /// <summary>左右の位置（-1＝左 ～ 0＝中央 ～ 1＝右）</summary>
+    public double Pan
+    {
+        get => Selected.Pan;
+        set => UpdateSettings(Selected with { Pan = (float)value }, "パンの変更");
+    }
+
+    /// <summary>左右の位置の表示（L50・中央・R50 など）</summary>
+    public string PanText => FormatPan(Selected.Pan);
+
+    /// <summary>音の高さのずれ（半音、-24～24）</summary>
+    public int Tune
+    {
+        get => Selected.Tune;
+        set => UpdateSettings(Selected with { Tune = value }, "音程の変更");
+    }
+
+    /// <summary>音の高さの微調整（セント、-100～100）</summary>
+    public int FineTune
+    {
+        get => Selected.FineTune;
+        set => UpdateSettings(Selected with { FineTune = value }, "微調整の変更");
+    }
+
+    /// <summary>同時に鳴らさない組（0＝なし、1～8）</summary>
+    public int ChokeGroup
+    {
+        get => Selected.ChokeGroup;
+        set => UpdateSettings(Selected with { ChokeGroup = value }, "同時に鳴らさない組の変更", merge: false);
+    }
+
+    /// <summary>同時に鳴らさない組の選択肢（0 番目が「なし」）</summary>
+    public IReadOnlyList<string> ChokeGroupChoices { get; } =
+        new[] { "なし" }.Concat(Enumerable.Range(1, PadSound.MaxChokeGroup).Select(i => $"組 {i}")).ToArray();
+
+    /// <summary>逆再生するか</summary>
+    public bool IsReverse
+    {
+        get => Selected.Reverse;
+        set => UpdateSettings(Selected with { Reverse = value }, value ? "逆再生をオン" : "逆再生をオフ", merge: false);
+    }
+
+    /// <summary>コピーしたパッドがあるか（「ここに貼り付け」を出せるか）</summary>
+    public bool HasCopiedPad => _copiedPad is not null;
 
     /// <summary>鍵盤で弾く（false ならパッドで鳴らす）</summary>
     public bool IsKeyboardStyle
@@ -601,6 +647,124 @@ public sealed class SamplerViewModel : ObservableObject
     private void ResetRegion() => UpdateRegion(SampleRegion.Full with { LoopEnabled = Selected.Region.LoopEnabled }, "切り出し範囲を全体に戻す", merge: false);
 
     /// <summary>
+    /// パッドの中身を入れ替える（ドラッグや右クリックメニューから）。入れ替え先を選ぶ。
+    /// 1つの操作として履歴に積む。同じパッド・中身が同じ・録音中・番号が範囲外なら何もしない。
+    /// </summary>
+    /// <returns>入れ替えたなら true</returns>
+    public bool SwapPads(int from, int to)
+    {
+        if (!CanEditPads(from, to) || _pads[from] == _pads[to])
+        {
+            return false;
+        }
+
+        KitPad a = _pads[from];
+        KitPad b = _pads[to];
+        using (History.BeginGroup($"パッド {from + 1} と {to + 1} の入れ替え"))
+        {
+            ChangePad("入れ替え", from, b, refreshWaveform: false);
+            ChangePad("入れ替え", to, a, refreshWaveform: false);
+        }
+
+        SelectAndRefresh(to);
+        _status.Report($"パッド {from + 1} と {to + 1} を入れ替えました");
+        return true;
+    }
+
+    /// <summary>
+    /// パッドの中身を別のパッドへ写す（Ctrl＋ドラッグから）。写し先を選ぶ。
+    /// 空のパッド・同じパッド・中身が同じ・録音中・番号が範囲外なら何もしない。
+    /// </summary>
+    /// <returns>写したなら true</returns>
+    public bool CopyPadTo(int from, int to)
+    {
+        if (!CanEditPads(from, to) || _pads[from].Buffer is null || _pads[from] == _pads[to])
+        {
+            return false;
+        }
+
+        ChangePad($"パッド {from + 1} からコピー", to, _pads[from], refreshWaveform: false);
+        SelectAndRefresh(to);
+        _status.Report($"パッド {from + 1} をパッド {to + 1} へコピーしました");
+        return true;
+    }
+
+    /// <summary>ドラッグで落とした。copy が true なら写す、false なら入れ替える。</summary>
+    /// <returns>変えたなら true</returns>
+    public bool DropPad(int from, int to, bool copy) => copy ? CopyPadTo(from, to) : SwapPads(from, to);
+
+    /// <summary>パッドの中身を覚える（右クリックの「コピー」）。空のパッド・番号が範囲外なら何もしない。</summary>
+    /// <returns>覚えたなら true</returns>
+    public bool CopyPad(int index)
+    {
+        if (!IsPadIndex(index) || _pads[index].Buffer is null)
+        {
+            return false;
+        }
+
+        _copiedPad = _pads[index];
+        OnPropertyChanged(nameof(HasCopiedPad));
+        _status.Report($"パッド {index + 1} をコピーしました");
+        return true;
+    }
+
+    /// <summary>覚えたパッドを貼り付ける（右クリックの「ここに貼り付け」）。貼り付け先を選ぶ。</summary>
+    /// <returns>貼り付けたなら true（覚えたものがない・中身が同じ・録音中・範囲外なら false）</returns>
+    public bool PastePad(int index)
+    {
+        if (_copiedPad is null || IsRecording || !IsPadIndex(index) || _pads[index] == _copiedPad)
+        {
+            return false;
+        }
+
+        ChangePad("貼り付け", index, _copiedPad, refreshWaveform: false);
+        SelectAndRefresh(index);
+        return true;
+    }
+
+    /// <summary>パッドの右クリックメニューの項目（Windows・Mac の画面で同じものを出す）。</summary>
+    /// <param name="index">右クリックしたパッド</param>
+    public IReadOnlyList<PadMenuItem> BuildPadMenu(int index)
+    {
+        bool valid = IsPadIndex(index);
+        bool hasSample = valid && _pads[index].Buffer is not null;
+        return new[]
+        {
+            new PadMenuItem("コピー", hasSample, () => CopyPad(index)),
+            new PadMenuItem("ここに貼り付け", valid && _copiedPad is not null && !IsRecording, () => PastePad(index)),
+            new PadMenuItem($"選択中のパッド（{_selectedPadIndex + 1}）と入れ替え", valid && index != _selectedPadIndex && !IsRecording, () => SwapWithSelected(index)),
+        };
+    }
+
+    /// <summary>右クリックの「選択中のパッドと入れ替え」。</summary>
+    /// <returns>入れ替えたなら true</returns>
+    public bool SwapWithSelected(int index) => SwapPads(_selectedPadIndex, index);
+
+    private static bool IsPadIndex(int index) => index >= 0 && index < SamplerEngine.PadCount;
+
+    /// <summary>2つの別のパッドを書き換えられるか（録音中は録音先が変わらないように止める）</summary>
+    private bool CanEditPads(int a, int b) => !IsRecording && IsPadIndex(a) && IsPadIndex(b) && a != b;
+
+    private void SelectAndRefresh(int index)
+    {
+        if (index == _selectedPadIndex)
+        {
+            RefreshSelected();
+        }
+        else
+        {
+            SelectedPadIndex = index;
+        }
+    }
+
+    /// <summary>パンの表示（中央・L50・R50）</summary>
+    internal static string FormatPan(float pan)
+    {
+        int v = (int)Math.Round(pan * 100);
+        return v == 0 ? "中央" : v < 0 ? $"L{-v}" : $"R{v}";
+    }
+
+    /// <summary>
     /// パッドの中身を変えて履歴に積む。呼び出し側で「変わる」ことを確かめてから呼ぶ
     /// （設定は同じ値なら UpdateSettings で止め、クリアは音のあるパッドでだけ実行でき、読み込み・録音は必ず新しい音になる）。
     /// </summary>
@@ -661,6 +825,12 @@ public sealed class SamplerViewModel : ObservableObject
         OnPropertyChanged(nameof(IsGate));
         OnPropertyChanged(nameof(AttackMs));
         OnPropertyChanged(nameof(ReleaseMs));
+        OnPropertyChanged(nameof(Pan));
+        OnPropertyChanged(nameof(PanText));
+        OnPropertyChanged(nameof(Tune));
+        OnPropertyChanged(nameof(FineTune));
+        OnPropertyChanged(nameof(ChokeGroup));
+        OnPropertyChanged(nameof(IsReverse));
     }
 
     private void UpdatePadSelection()
@@ -705,7 +875,7 @@ public sealed class SamplerViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(files);
         if (IsRecording)
         {
-            _status.Report("録音中のため、サンプラーに読み込めませんでした");
+            _status.ReportWarning("録音中のため、サンプラーに読み込めませんでした");
             return;
         }
 
@@ -718,7 +888,7 @@ public sealed class SamplerViewModel : ObservableObject
         {
             if (index >= SamplerEngine.PadCount)
             {
-                _status.Report("パッドが足りないため、残りのファイルは読み込みませんでした");
+                _status.ReportWarning("パッドが足りないため、残りのファイルは読み込みませんでした");
                 break;
             }
 
@@ -731,7 +901,7 @@ public sealed class SamplerViewModel : ObservableObject
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or FormatException or ArgumentException or NotSupportedException or InvalidOperationException or System.Runtime.InteropServices.COMException)
             {
-                _dialogs.ShowError("読み込みエラー", $"「{Path.GetFileName(path)}」を読み込めませんでした。\n{ex.Message}");
+                _dialogs.ShowError("読み込みエラー", $"「{Path.GetFileName(path)}」を読み込めませんでした。", ex);
             }
         }
 
@@ -777,7 +947,7 @@ public sealed class SamplerViewModel : ObservableObject
         catch (Exception ex) when (ex is InvalidOperationException or IOException or NotSupportedException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.COMException)
         {
             Unsubscribe();
-            _dialogs.ShowError("録音エラー", "録音を始められませんでした。\n" + ex.Message);
+            _dialogs.ShowError("録音エラー", "録音を始められませんでした。", ex);
             return;
         }
 
@@ -804,7 +974,7 @@ public sealed class SamplerViewModel : ObservableObject
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
             // 止めるときの失敗は録れた音に影響しないので、表示だけにする
-            _status.Report("録音デバイスを止めるときにエラーが起きました：" + ex.Message);
+            _status.ReportError(FailureExplainer.Short("録音デバイスを止めるときにエラーが起きました", ex), FailureExplainer.TechnicalDetail(ex));
         }
 
         IsRecording = false;
@@ -972,7 +1142,7 @@ public sealed class SamplerViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or FormatException or ArgumentException or NotSupportedException or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
-            _dialogs.ShowError("読み込みエラー", $"「{Path.GetFileName(path)}」を読み込めませんでした。\n{ex.Message}");
+            _dialogs.ShowError("読み込みエラー", $"「{Path.GetFileName(path)}」を読み込めませんでした。", ex);
             return false;
         }
     }
@@ -1052,3 +1222,9 @@ public sealed class SamplerViewModel : ObservableObject
         DeleteKitCommand.RaiseCanExecuteChanged();
     }
 }
+
+/// <summary>パッドの右クリックメニューの1項目。</summary>
+/// <param name="Header">表示</param>
+/// <param name="IsEnabled">選べるか</param>
+/// <param name="Run">選んだときの処理（結果は使わない）</param>
+public sealed record PadMenuItem(string Header, bool IsEnabled, Action Run);

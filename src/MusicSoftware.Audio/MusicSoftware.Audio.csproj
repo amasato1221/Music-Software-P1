@@ -12,5 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="MusicSoftware.Audio.Tests" />
+    <!-- テンポ検出（Analysis）はオーディオ編集から移したため、元のテストが内部の計算を確かめられるようにする -->
+    <InternalsVisibleTo Include="MusicSoftware.AudioEdit.Tests" />
   </ItemGroup>
 </Project>

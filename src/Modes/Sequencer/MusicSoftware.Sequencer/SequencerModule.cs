@@ -14,8 +14,9 @@ namespace MusicSoftware.Sequencer;
 /// シーケンサーモードの窓口（IModeModule）。ITrackImportSink も実装しているので、シェルがほかのモードからのトラックの追加先につなぐ。
 /// ISampleSongHost は、ようこそ画面の「サンプル曲を開く」の受け口。IAutoSaveSource は、保存していない曲の自動保存と復元の窓口。IUnsavedChangesMode は終了時のまとめての保存確認に使う。IFileOpenTarget は、曲ファイル（.msproj）のダブルクリックの受け口。
 /// IAssetLoadTarget・IAudioImportTarget は、ほかのモードの「送る ▾」・ドラッグで音声ファイルを音声トラックとして受け取る口（Issue #114）。
+/// ISongTempoSource は、録音の「曲のテンポに合わせる」へ曲のテンポと拍子を教える口（Issue #178）。
 /// </summary>
-public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode, IAutoSaveSource, IUnsavedChangesMode, IFileOpenTarget, IFileCommandMode
+public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMode, ITrackImportSink, ISampleSongHost, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode, IAutoSaveSource, IUnsavedChangesMode, IFileOpenTarget, IFileCommandMode, ISongTempoSource
 {
     private readonly ModeContext _context;
     private bool _active;
@@ -72,6 +73,9 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
 
     /// <inheritdoc />
     public bool OpenRecentFile(string path) => Sequencer.OpenFile(path);
+
+    /// <inheritdoc />
+    public SongTempo? CurrentTempo => new(Sequencer.Tempo, Sequencer.Numerator, Sequencer.Denominator);
 
     /// <inheritdoc />
     public string Id => ModeIds.Sequencer;
@@ -155,7 +159,7 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
             return false;
         }
 
-        return ImportAudio(new[] { asset.FilePath });
+        return ImportAudio(new[] { asset.FilePath }, asset.Bpm);
     }
 
     /// <inheritdoc />
@@ -167,9 +171,10 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
 
     /// <summary>
     /// 音声ファイルを1つずつ音声トラックにして曲の頭へ置く（まとめて1つの操作として元に戻せる）。
-    /// 今のテンポのまま受け取る。1つでも追加できたら true（結果はシーケンサーがステータスバーに出す）。
+    /// 今のテンポのまま受け取る。元のテンポ（素材ブラウザの BPM）が分かっていれば、クリップを曲のテンポに合わせる（Issue #166）。
+    /// 1つでも追加できたら true（結果はシーケンサーがステータスバーに出す）。
     /// </summary>
-    private bool ImportAudio(IReadOnlyList<string> filePaths)
+    private bool ImportAudio(IReadOnlyList<string> filePaths, double? sourceTempo = null)
     {
         if (filePaths.Count == 0)
         {
@@ -177,7 +182,7 @@ public sealed class SequencerModule : IModeModule, IUndoableMode, IFullScreenMod
         }
 
         ImportedTrack[] tracks = filePaths
-            .Select(p => (ImportedTrack)new AudioTrackImport(Path.GetFileNameWithoutExtension(p), p))
+            .Select(p => (ImportedTrack)new AudioTrackImport(Path.GetFileNameWithoutExtension(p), p, SourceTempo: sourceTempo))
             .ToArray();
         string source = filePaths.Count == 1 ? Path.GetFileName(filePaths[0]) : $"{filePaths.Count} 個の音声ファイル";
         return Sequencer.ImportTracks(new TrackImportRequest(source, Sequencer.Tempo, tracks)).Succeeded;

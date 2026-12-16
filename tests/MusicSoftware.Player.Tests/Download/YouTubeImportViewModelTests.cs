@@ -1,6 +1,7 @@
 using MusicSoftware.Core.Platform;
 using MusicSoftware.Player.Download;
 using MusicSoftware.Player.Tests.Fakes;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Player.Tests.Download;
 
@@ -216,6 +217,7 @@ public class YouTubeImportViewModelTests
     public async Task 取り込み_音声_プレイリストに追加()
     {
         YouTubeImportViewModel vm = _f.CreateReady();
+        var log = new TaskLog(_f.Player.Tasks);
         string saved = Path.Combine(YouTubeFixture.DefaultFolder, "曲 [dQw4w9WgXcQ].m4a");
         _f.Runner.DownloadLines = ["MSP-PROGRESS 1 4 NA", "MSP-FILE " + saved];
         var busy = new List<bool>();
@@ -243,6 +245,8 @@ public class YouTubeImportViewModelTests
         Assert.Equal(string.Empty, vm.Url);          // 成功したら入力欄を空にする
         Assert.False(vm.CanDownload);
         Assert.Empty(_f.Player.Problems.Reports);    // 成功は報告しない
+        Assert.Equal(new[] { "URL 取り込み" }, log.Completed);   // ステータスバー・タスクバーに出して終わりを知らせる（Issue #181）
+        Assert.Empty(_f.Player.Tasks.Running);
     }
 
     [Fact]
@@ -264,6 +268,7 @@ public class YouTubeImportViewModelTests
     public async Task 取り込み_成功したが保存先が分からない()
     {
         YouTubeImportViewModel vm = _f.CreateReady();
+        var log = new TaskLog(_f.Player.Tasks);
 
         await vm.DownloadAsync();
 
@@ -272,6 +277,7 @@ public class YouTubeImportViewModelTests
         Assert.StartsWith("終わりましたが", vm.StatusText, StringComparison.Ordinal);
         Assert.Equal(string.Empty, vm.Url);          // ダウンロード自体は成功なので空にする
         Assert.Empty(_f.Player.Problems.Reports);
+        Assert.Equal(new[] { "URL 取り込み" }, log.Completed);
     }
 
     [Theory]
@@ -280,6 +286,7 @@ public class YouTubeImportViewModelTests
     public async Task 取り込み_失敗_原因と助言を知らせる(string[] lines, string reason)
     {
         YouTubeImportViewModel vm = _f.CreateReady();
+        var log = new TaskLog(_f.Player.Tasks);
         _f.Runner.DownloadLines = lines;
         _f.Runner.DownloadExit = 1;
 
@@ -290,6 +297,9 @@ public class YouTubeImportViewModelTests
         Assert.Empty(_f.AddedToPlaylist);
         Assert.Equal(string.Empty, vm.Url);          // 失敗したら報告して空にする
         Assert.Single(_f.Player.Problems.Reports);
+        Assert.True(log.Showed("URL 取り込み…"));
+        Assert.Empty(log.Completed);   // 失敗では終わりを知らせない
+        Assert.Empty(_f.Player.Tasks.Running);
     }
 
     [Fact]
@@ -355,18 +365,21 @@ public class YouTubeImportViewModelTests
     public async Task 取り込み_起動できない_知らせる()
     {
         YouTubeImportViewModel vm = _f.CreateReady();
-        _f.Runner.DownloadThrows = new InvalidOperationException("起動失敗");
+        var log = new TaskLog(_f.Player.Tasks);
+        _f.Runner.DownloadThrows = new InvalidOperationException("start failed");
 
         await vm.DownloadAsync();
 
-        Assert.Equal("yt-dlp を動かせませんでした: 起動失敗", vm.StatusText);
+        Assert.Equal("yt-dlp を動かせませんでした", vm.StatusText);
         Assert.Single(Dialogs.Errors);
         Assert.Contains(_f.Player.Logger.Messages, m => m.StartsWith("ERROR", StringComparison.Ordinal));
         Assert.False(vm.IsBusy);
         MusicSoftware.Core.Diagnostics.ProblemReport report = Assert.Single(_f.Player.Problems.Reports);
-        Assert.Equal("起動失敗", report.Details["error"]);
-        Assert.Equal("YouTube取り込みの失敗: 起動失敗", report.Summary);
+        Assert.Equal("start failed", report.Details["error"]);
+        Assert.Equal("YouTube取り込みの失敗: start failed", report.Summary);
         Assert.Equal(string.Empty, vm.Url);
+        Assert.Empty(log.Completed);
+        Assert.Empty(_f.Player.Tasks.Running);
     }
 
     [Theory]
@@ -499,16 +512,20 @@ public class YouTubeImportViewModelTests
 
     [Theory]
     [InlineData(true, "中止しました。")]
-    [InlineData(false, "yt-dlp を更新できませんでした: 壊れている")]
+    [InlineData(false, "yt-dlp を更新できませんでした")]
     public async Task 今すぐ更新_例外(bool canceled, string status)
     {
         YouTubeImportViewModel vm = _f.CreateReady();
-        _f.Runner.UpdateThrows = canceled ? new OperationCanceledException() : new InvalidOperationException("壊れている");
+        var log = new TaskLog(_f.Player.Tasks);
+        _f.Runner.UpdateThrows = canceled ? new OperationCanceledException() : new InvalidOperationException("broken");
 
         await vm.UpdateNowAsync();
 
         Assert.Equal(status, vm.StatusText);
         Assert.False(vm.IsBusy);
+        Assert.True(log.Showed("yt-dlp の更新…"));
+        Assert.Empty(log.Completed);
+        Assert.Empty(_f.Player.Tasks.Running);
     }
 
     // ───────────── 進み具合の表示 ─────────────
@@ -525,17 +542,21 @@ public class YouTubeImportViewModelTests
         List<Action> pending = _f.Player.Dispatcher.Pending.ToList();
         Assert.Equal(4, pending.Count);
 
+        Assert.Equal("URL 取り込み…", _f.Player.Tasks.Summary.Text);   // ステータスバーの共通の場所（Issue #181）
         pending[0]();
         Assert.Equal(25, vm.ProgressPercent);
         Assert.False(vm.IsIndeterminate);
         Assert.Equal("ダウンロードしています… 25%", vm.StatusText);
+        Assert.Equal("URL 取り込み 25%", _f.Player.Tasks.Summary.Text);
 
         pending[1]();
         Assert.True(vm.IsIndeterminate);
         Assert.Equal("ダウンロードしています…", vm.StatusText);
+        Assert.Equal("URL 取り込み…", _f.Player.Tasks.Summary.Text);
 
         pending[2]();
         Assert.Equal("変換しています…", vm.StatusText);
+        Assert.Equal("URL 取り込み…", _f.Player.Tasks.Summary.Text);
 
         pending[3]();
         Assert.Equal("変換しています…", vm.StatusText);   // そのほかの行は無視
@@ -544,6 +565,7 @@ public class YouTubeImportViewModelTests
         await task;
         pending[0]();   // 終わった後に届いた出力は無視
         Assert.Equal("中止しました。", vm.StatusText);
+        Assert.Empty(_f.Player.Tasks.Running);   // 中止したら進み具合を消す
     }
 
     // ───────────── 保存先を開く・後始末 ─────────────
@@ -574,7 +596,7 @@ public class YouTubeImportViewModelTests
 
         vm.OpenFolderCommand.Execute(null);
 
-        Assert.Equal(["保存先を開けませんでした。\n拒否"], Dialogs.Errors);
+        Assert.Equal([FailureExplainer.Compose("保存先を開けませんでした。", _f.CreateFolderThrows)], Dialogs.Errors);
         Assert.Empty(_f.Opened);
     }
 

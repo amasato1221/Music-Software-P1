@@ -16,6 +16,10 @@ internal sealed class SamplerVoice
     private readonly int _loopEnd;
     private readonly bool _loop;
     private readonly float _gain;
+    private readonly float _leftGain;
+    private readonly float _rightGain;
+    private readonly bool _reverse;
+    private readonly int _frames;
     private readonly double _attackStep;
     private double _position;
     private double _level;
@@ -33,7 +37,15 @@ internal sealed class SamplerVoice
         Note = note;
         Age = age;
         int frames = sound.Buffer.FrameCount;
+        _frames = frames;
+        _reverse = sound.Reverse;
         SampleRegion region = sound.Region.Normalize();
+        if (_reverse)
+        {
+            // 逆再生は、音を後ろから読む。範囲も後ろから数えた位置に置き換える
+            region = new SampleRegion(1 - region.End, 1 - region.Start, 1 - region.LoopEnd, 1 - region.LoopStart, region.LoopEnabled);
+        }
+
         int start = SampleRegion.ToFrame(region.Start, frames);
         _endFrame = SampleRegion.ToFrame(region.End, frames);
         _loopStart = SampleRegion.ToFrame(region.LoopStart, frames);
@@ -42,6 +54,12 @@ internal sealed class SamplerVoice
         _position = start;
         _step = Math.Pow(2, semitones / 12.0);
         _gain = Math.Clamp(sound.Volume, 0f, 1f) * Math.Clamp(velocity, 0f, 1f);
+
+        // パッドのパン（サンプラー全体のパンと同じ決まり：中央で左右とも 1、端で反対側が 0）
+        float pan = float.IsFinite(sound.Pan) ? (Math.Clamp(sound.Pan, -1f, 1f) + 1f) / 2f : 0.5f;
+        _leftGain = Math.Min(1f, 2f * (1f - pan));
+        _rightGain = Math.Min(1f, 2f * pan);
+        ChokeGroup = sound.ChokeGroup;
 
         double attackFrames = Math.Clamp(sound.AttackMs, 0, PadSound.MaxEnvelopeMs) * SampleBuffer.SampleRate / 1000.0;
         if (attackFrames < 1)
@@ -60,6 +78,9 @@ internal sealed class SamplerVoice
 
     /// <summary>ノート番号</summary>
     public int Note { get; }
+
+    /// <summary>同時に鳴らさない組（0＝組なし）</summary>
+    public int ChokeGroup { get; }
 
     /// <summary>発音の順番</summary>
     public long Age { get; }
@@ -108,8 +129,8 @@ internal sealed class SamplerVoice
             float left = Interpolate(data, i, frac, 0);
             float right = Interpolate(data, i, frac, 1);
             float g = (float)(_gain * _level);
-            buffer[f * 2] += left * g;
-            buffer[f * 2 + 1] += right * g;
+            buffer[f * 2] += left * g * _leftGain;
+            buffer[f * 2 + 1] += right * g * _rightGain;
 
             AdvanceEnvelope();
             _position += step;
@@ -124,12 +145,16 @@ internal sealed class SamplerVoice
         }
     }
 
-    private static float Interpolate(SampleBuffer data, int index, double frac, int channel)
+    private float Interpolate(SampleBuffer data, int index, double frac, int channel)
     {
-        float a = data.Get(index, channel);
-        float b = data.Get(index + 1, channel);
+        float a = Sample(data, index, channel);
+        float b = Sample(data, index + 1, channel);
         return (float)(a + (b - a) * frac);
     }
+
+    /// <summary>読む位置の音（逆再生なら後ろから数えた位置。範囲外は 0）</summary>
+    private float Sample(SampleBuffer data, int index, int channel) =>
+        data.Get(_reverse ? _frames - 1 - index : index, channel);
 
     private void AdvanceEnvelope()
     {

@@ -18,7 +18,7 @@ namespace MusicSoftware.Synth.ViewModels;
 /// シンセ画面の ViewModel。つまみ・選択肢の値を音色（<see cref="SynthPatch"/>）に反映し、音源へ送る。
 /// 画面の鍵盤・PC キーボード・MIDI キーボードからの演奏もここで受ける。
 /// </summary>
-public sealed class SynthViewModel : ObservableObject
+public sealed class SynthViewModel : ObservableObject, ISynthSoundInfo
 {
     /// <summary>画面の鍵盤・PC キーボードで鳴らすときのベロシティ</summary>
     public const float DefaultVelocity = 0.8f;
@@ -56,7 +56,8 @@ public sealed class SynthViewModel : ObservableObject
         IUiDispatcher dispatcher,
         IMidiInput midi,
         SynthSettings? settings,
-        SynthPluginViewModel? plugin = null)
+        SynthPluginViewModel? plugin = null,
+        SynthSendTargets? send = null)
     {
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _presets = presets ?? throw new ArgumentNullException(nameof(presets));
@@ -90,8 +91,24 @@ public sealed class SynthViewModel : ObservableObject
         OctaveDownCommand = new RelayCommand(() => Octave--, () => Octave > PcKeyboardMapper.MinOctave);
         SavePresetCommand = new RelayCommand(AskAndSavePreset);
         DeletePresetCommand = new RelayCommand(DeletePreset, () => CanDeletePreset);
+        Capture = new SynthCaptureViewModel(_engine, send ?? SynthSendTargets.None(), _dialogs, _status, this);
         UpdateMidiStatus();
     }
+
+    /// <summary>「いま弾いた演奏を残す」と WAV の録音</summary>
+    public SynthCaptureViewModel Capture { get; }
+
+    /// <inheritdoc />
+    string ISynthSoundInfo.PresetName => _selectedPreset;
+
+    /// <inheritdoc />
+    double ISynthSoundInfo.Tempo => _patch.ArpTempo;
+
+    /// <inheritdoc />
+    bool ISynthSoundInfo.IsUsingPlugin => Plugin?.IsUsing == true;
+
+    /// <inheritdoc />
+    bool ISynthSoundInfo.SaveAsPreset() => PresetNamePrompt?.Invoke(_selectedPreset) is string name && SavePreset(name);
 
     // ---- 選択肢 ----
 
@@ -350,6 +367,15 @@ public sealed class SynthViewModel : ObservableObject
     /// <summary>ミックス（0～1）</summary>
     public double OscMix { get => _patch.OscMix; set => Update(value, static p => p.OscMix, static (p, v) => p.OscMix = v); }
 
+    /// <summary>ユニゾンの重ね数（1～8）</summary>
+    public int UnisonVoices { get => _patch.UnisonVoices; set => Update(value, static p => p.UnisonVoices, static (p, v) => p.UnisonVoices = v); }
+
+    /// <summary>ユニゾンのデチューン（セント）</summary>
+    public double UnisonDetune { get => _patch.UnisonDetune; set => Update(value, static p => p.UnisonDetune, static (p, v) => p.UnisonDetune = v); }
+
+    /// <summary>ユニゾンの左右の広がり（0～1）</summary>
+    public double UnisonSpread { get => _patch.UnisonSpread; set => Update(value, static p => p.UnisonSpread, static (p, v) => p.UnisonSpread = v); }
+
     /// <summary>音量のアタック（秒）</summary>
     public double AmpAttack { get => _patch.AmpAttack; set => Update(value, static p => p.AmpAttack, static (p, v) => p.AmpAttack = v); }
 
@@ -451,6 +477,42 @@ public sealed class SynthViewModel : ObservableObject
 
     /// <summary>アルペジエーターのゲート（0.1～1）</summary>
     public double ArpGate { get => _patch.ArpGate; set => Update(value, static p => p.ArpGate, static (p, v) => p.ArpGate = v); }
+
+    /// <summary>コーラスを使うか</summary>
+    public bool ChorusEnabled { get => _patch.ChorusEnabled; set => Update(value, static p => p.ChorusEnabled, static (p, v) => p.ChorusEnabled = v); }
+
+    /// <summary>コーラスの速さ (Hz)</summary>
+    public double ChorusRate { get => _patch.ChorusRate; set => Update(value, static p => p.ChorusRate, static (p, v) => p.ChorusRate = v); }
+
+    /// <summary>コーラスの深さ (ms)</summary>
+    public double ChorusDepth { get => _patch.ChorusDepth; set => Update(value, static p => p.ChorusDepth, static (p, v) => p.ChorusDepth = v); }
+
+    /// <summary>コーラスのミックス (%)</summary>
+    public double ChorusMix { get => _patch.ChorusMix; set => Update(value, static p => p.ChorusMix, static (p, v) => p.ChorusMix = v); }
+
+    /// <summary>ディレイを使うか</summary>
+    public bool DelayEnabled { get => _patch.DelayEnabled; set => Update(value, static p => p.DelayEnabled, static (p, v) => p.DelayEnabled = v); }
+
+    /// <summary>ディレイの時間 (ms)</summary>
+    public double DelayTime { get => _patch.DelayTime; set => Update(value, static p => p.DelayTime, static (p, v) => p.DelayTime = v); }
+
+    /// <summary>ディレイのフィードバック (%)</summary>
+    public double DelayFeedback { get => _patch.DelayFeedback; set => Update(value, static p => p.DelayFeedback, static (p, v) => p.DelayFeedback = v); }
+
+    /// <summary>ディレイのミックス (%)</summary>
+    public double DelayMix { get => _patch.DelayMix; set => Update(value, static p => p.DelayMix, static (p, v) => p.DelayMix = v); }
+
+    /// <summary>リバーブを使うか</summary>
+    public bool ReverbEnabled { get => _patch.ReverbEnabled; set => Update(value, static p => p.ReverbEnabled, static (p, v) => p.ReverbEnabled = v); }
+
+    /// <summary>リバーブの部屋の大きさ (%)</summary>
+    public double ReverbSize { get => _patch.ReverbSize; set => Update(value, static p => p.ReverbSize, static (p, v) => p.ReverbSize = v); }
+
+    /// <summary>リバーブの残響時間（秒）</summary>
+    public double ReverbDecay { get => _patch.ReverbDecay; set => Update(value, static p => p.ReverbDecay, static (p, v) => p.ReverbDecay = v); }
+
+    /// <summary>リバーブのミックス (%)</summary>
+    public double ReverbMix { get => _patch.ReverbMix; set => Update(value, static p => p.ReverbMix, static (p, v) => p.ReverbMix = v); }
 
     /// <summary>今の音色の複製</summary>
     public SynthPatch CurrentPatch => _patch.Clone();
@@ -813,6 +875,7 @@ public sealed class SynthViewModel : ObservableObject
         foreach (int n in notes)
         {
             target.NoteOn(n, velocity);
+            Capture.Phrases.NoteOn(n, velocity);
         }
 
         return notes;
@@ -826,6 +889,7 @@ public sealed class SynthViewModel : ObservableObject
         foreach (int n in notes)
         {
             target.NoteOff(n);
+            Capture.Phrases.NoteOff(n);
         }
 
         return notes;

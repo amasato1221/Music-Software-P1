@@ -152,6 +152,29 @@ public class AudioSendServiceTests
     }
 
     [Fact]
+    public void メニュー_直前の処理で送るファイルが変わったら_変わったあとのファイルを送る()
+    {
+        // シンセで録音中に送る場合：直前の処理（録音を止めて保存）で送るファイルが新しい録音になる
+        string? path = "old.wav";
+        IReadOnlyList<AudioSendMenuItem> menu = Connected().CreateMenu(null, () => path, () => path = "new.wav");
+        menu[0].Command.Execute(null);
+        Assert.Equal("new.wav", Assert.Single(_player.Loaded).FilePath);
+        Assert.Equal(new[] { "player" }, _navigator.Switched);
+    }
+
+    [Fact]
+    public void メニュー_直前の処理のあとでファイルがなくなったら送らない()
+    {
+        string? path = "a.wav";
+        var before = 0;
+        IReadOnlyList<AudioSendMenuItem> menu = Connected().CreateMenu(null, () => path, () => { before++; path = null; });
+        ((Core.ViewModels.RelayCommand)menu[0].Command).Execute(null);
+        Assert.Equal(1, before);
+        Assert.Empty(_player.Loaded);
+        Assert.Empty(_navigator.Switched);
+    }
+
+    [Fact]
     public void メニュー_直前の処理なしでも送れる()
     {
         Connected().CreateMenu(null, () => "a.wav")[1].Command.Execute(null);

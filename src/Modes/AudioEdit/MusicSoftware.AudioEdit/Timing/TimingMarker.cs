@@ -1,3 +1,5 @@
+using MusicSoftware.Audio.Dsp;
+
 namespace MusicSoftware.AudioEdit.Timing;
 
 /// <summary>打点の印。元の位置と、動かした先の位置（どちらもフレーム、伸縮をかける前）。</summary>

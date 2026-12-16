@@ -4,6 +4,7 @@ using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Assets;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
@@ -15,6 +16,7 @@ using MusicSoftware.Recorder.Processing;
 using MusicSoftware.Recorder.Recording;
 using MusicSoftware.Recorder.Tuning;
 using NAudio.Wave;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Recorder.ViewModels;
 
@@ -35,6 +37,9 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private readonly EffectPresetStore _presets;
     private readonly FileEffectProcessor _processor;
     private readonly LevelAccumulator _levels = new();
+    private readonly PeakHoldMeter _leftPeak = new();
+    private readonly PeakHoldMeter _rightPeak = new();
+    private readonly InputLevelCheck _inputCheck = new();
     private readonly Tuner _tuner;
     private readonly EffectChain _chain = new();
 
@@ -45,6 +50,11 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private double _leftLevel;
     private double _rightLevel;
     private string _levelText = NoLevelText;
+    private double _leftPeakLevel;
+    private double _rightPeakLevel;
+    private string _inputCheckText = "";
+    private bool _clippedWhileRecording;
+    private RecordingSpaceMonitor? _spaceMonitor;
     private RecordingState _state = RecordingState.Stopped;
     private string _elapsedText = "00:00:00";
     private bool _isMonitorOn;
@@ -70,6 +80,11 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private bool _isActive;
     private bool _isTakeMode;
     private bool _disposed;
+    private RecordingClickSettings? _clickSettings;
+    private int _clickRate;
+    private volatile bool _countingIn;
+    private int _countInBeatPosted = -1;
+    private string? _countInText;
 
     /// <summary>作成する。</summary>
     public RecorderViewModel(ModeContext context, RecorderPlatform platform)
@@ -101,9 +116,10 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         _context.AudioInput.DataAvailable += OnInputData;
         _context.AudioInput.Stopped += OnInputStopped;
         TakeComp = new TakeCompViewModel(context, platform, new TakeCompHost(this));
+        Click = new RecordingClickViewModel(context);
 
         RecordCommand = new RelayCommand(Record, () => _state != RecordingState.Recording && !TakeComp.IsLoopRecording);
-        PauseCommand = new RelayCommand(Pause, () => _state == RecordingState.Recording);
+        PauseCommand = new RelayCommand(Pause, () => _state == RecordingState.Recording && !_countingIn);
         StopCommand = new RelayCommand(() => RunSafe(StopRecordingAsync), () => _state != RecordingState.Stopped);
         ToggleMonitorCommand = new RelayCommand(ToggleMonitor);
         RefreshDevicesCommand = new RelayCommand(RefreshDevices);
@@ -123,6 +139,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         RenameRecordingCommand = new RelayCommand(RenameRecording, () => _selectedRecording is not null);
         DeleteRecordingCommand = new RelayCommand(DeleteRecording, () => _selectedRecording is not null);
         ConvertToMp3Command = new RelayCommand(() => RunSafe(ConvertToMp3Async), CanConvertToMp3);
+        EditRecordingCommand = new RelayCommand(EditRecording, () => _selectedRecording is not null && _context.AudioSend.CanSendTo(ModeIds.AudioEdit));
         ApplyEffectsToFileCommand = new RelayCommand(() => RunSafe(ApplyEffectsToFileAsync), () => !_isProcessing);
         CancelProcessingCommand = new RelayCommand(CancelProcessing, () => _isProcessing);
 
@@ -133,6 +150,12 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
 
     /// <summary>テイク録音（ループ録音・テイクフォルダ・コンピング）</summary>
     public TakeCompViewModel TakeComp { get; }
+
+    /// <summary>通常録音のメトロノーム・カウントイン・テンポ（Issue #178）</summary>
+    public RecordingClickViewModel Click { get; }
+
+    /// <summary>カウントイン中か（ファイルにはまだ書いていない）</summary>
+    public bool IsCountingIn => _countingIn;
 
     /// <summary>「テイク録音」を表示しているか（false なら通常の録音）</summary>
     public bool IsTakeMode
@@ -249,11 +272,115 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _rightLevel, value);
     }
 
-    /// <summary>レベルの表示（例「L -12 dB / R -14 dB」）</summary>
+    /// <summary>レベルの表示（例「L -12 dB（最大 -3） / R -14 dB（最大 -5）」。最大は保持しているピーク）</summary>
     public string LevelText
     {
         get => _levelText;
         private set => SetProperty(ref _levelText, value);
+    }
+
+    /// <summary>左の保持しているピーク（0～1。メーターの細い線）</summary>
+    public double LeftPeakLevel
+    {
+        get => _leftPeakLevel;
+        private set => SetProperty(ref _leftPeakLevel, value);
+    }
+
+    /// <summary>右の保持しているピーク（0～1）</summary>
+    public double RightPeakLevel
+    {
+        get => _rightPeakLevel;
+        private set => SetProperty(ref _rightPeakLevel, value);
+    }
+
+    /// <summary>左の音割れの印が点いているか。false を入れると印を消す（メーターを押したとき）。true は入れても変えない</summary>
+    public bool LeftClipped
+    {
+        get => _leftPeak.IsClipped;
+        set => ClearClipIf(!value, _leftPeak, nameof(LeftClipped));
+    }
+
+    /// <summary>右の音割れの印が点いているか（入れ方は <see cref="LeftClipped"/> と同じ）</summary>
+    public bool RightClipped
+    {
+        get => _rightPeak.IsClipped;
+        set => ClearClipIf(!value, _rightPeak, nameof(RightClipped));
+    }
+
+    /// <summary>録音前の入力の大きさの判定（録音していないあいだ入力が動いているときだけ。それ以外は空）</summary>
+    public string InputCheckText
+    {
+        get => _inputCheckText;
+        private set => SetProperty(ref _inputCheckText, value);
+    }
+
+    /// <summary>録音前の入力の大きさの判定の結果</summary>
+    public InputLevelVerdict InputCheckVerdict => _inputCheck.Verdict;
+
+    /// <summary>音が割れたときにステータスバーへ出す文</summary>
+    public const string ClipWarningText = "音が割れました。大きすぎます。マイクやオーディオインターフェースの音量を下げてください。";
+
+    /// <summary>レベルの表示を作る（今のピークと保持しているピーク、dB は整数に丸める）。</summary>
+    public static string FormatLevel(float leftDb, float rightDb, float leftPeakDb, float rightPeakDb) =>
+        string.Create(CultureInfo.InvariantCulture, $"L {leftDb:0} dB（最大 {leftPeakDb:0}） / R {rightDb:0} dB（最大 {rightPeakDb:0}）");
+
+    private void ClearClipIf(bool clear, PeakHoldMeter meter, string propertyName)
+    {
+        if (clear && meter.IsClipped)
+        {
+            meter.ClearClip();
+            OnPropertyChanged(propertyName);
+        }
+    }
+
+    /// <summary>
+    /// 一定間隔で届いた左右のピークでメーター・ピーク保持・音割れの印・入力の判定を更新する（UI スレッド）。
+    /// </summary>
+    /// <param name="left">左のピーク（dB）</param>
+    /// <param name="right">右のピーク（dB）</param>
+    /// <param name="seconds">前回からの秒数</param>
+    private void UpdateLevels(float left, float right, double seconds)
+    {
+        LeftLevel = LevelMeter.ToRatio(left);
+        RightLevel = LevelMeter.ToRatio(right);
+        bool leftNew = _leftPeak.Update(left, seconds);
+        bool rightNew = _rightPeak.Update(right, seconds);
+        LeftPeakLevel = _leftPeak.PeakRatio;
+        RightPeakLevel = _rightPeak.PeakRatio;
+        LevelText = FormatLevel(left, right, _leftPeak.PeakDb, _rightPeak.PeakDb);
+        if (leftNew)
+        {
+            OnPropertyChanged(nameof(LeftClipped));
+        }
+
+        if (rightNew)
+        {
+            OnPropertyChanged(nameof(RightClipped));
+        }
+
+        float louder = Math.Max(left, right);
+        if (_state == RecordingState.Recording && louder >= PeakHoldMeter.ClipDb)
+        {
+            _clippedWhileRecording = true;
+        }
+
+        if (leftNew || rightNew)
+        {
+            _context.Status.Report(ClipWarningText);
+        }
+
+        if (_state == RecordingState.Stopped && !TakeComp.IsLoopRecording)
+        {
+            _inputCheck.Add(louder, seconds);
+            InputCheckText = InputLevelCheck.TextOf(_inputCheck.Verdict);
+        }
+        else
+        {
+            _inputCheck.Reset();
+            InputCheckText = "";
+        }
+
+        OnPropertyChanged(nameof(InputCheckVerdict));
     }
 
     // ───────────── 録音 ─────────────
@@ -271,6 +398,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(IsRecording));
             OnPropertyChanged(nameof(IsPaused));
             OnPropertyChanged(nameof(StateText));
+            Click.SetBusy(value != RecordingState.Stopped);
             RaiseAllCanExecuteChanged();
         }
     }
@@ -282,7 +410,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     public bool IsPaused => _state == RecordingState.Paused;
 
     /// <summary>状態の表示</summary>
-    public string StateText => _state switch
+    public string StateText => _countInText ?? _state switch
     {
         RecordingState.Recording => "録音中",
         RecordingState.Paused => "一時停止中",
@@ -546,6 +674,9 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     /// <summary>MP3 に変換</summary>
     public RelayCommand ConvertToMp3Command { get; }
 
+    /// <summary>選んでいる録音をオーディオ編集の「切り貼り」ページで開く（Issue #170）</summary>
+    public RelayCommand EditRecordingCommand { get; }
+
     // ───────────── ファイルへのエフェクト適用・MP3 変換の進捗 ─────────────
 
     /// <summary>ファイルにエフェクトをかける（D-01 → D-01 → D-05）</summary>
@@ -646,6 +777,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         _settings.RecordingFolder = _library.Folder;
         _context.Settings.Save(ModeIds.Recorder, _settings);
         TakeComp.SaveState();
+        Click.SaveState();
     }
 
     /// <summary>
@@ -750,6 +882,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         SetMonitor(false);
         _chain.DisposeEffects();
         _session.Dispose();
+        Click.Dispose();
         TakeComp.Dispose();
         if (_context.AudioInput.IsRunning)
         {
@@ -803,7 +936,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _context.Logger.Warn("録音デバイスを開けませんでした", ex);
-            _context.Status.Report("録音デバイスを開けませんでした。デバイスがつながっているか確認してください。");
+            _context.Status.ReportError("録音デバイスを開けませんでした。デバイスがつながっているか確認してください。");
             return false;
         }
     }
@@ -848,6 +981,11 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
 
         ReadOnlySpan<float> samples = e.Samples.AsSpan(0, e.Count);
         _session.Write(samples);
+        if (_countingIn)
+        {
+            TrackCountIn();
+        }
+
         TakeComp.OnInput(samples);
         _monitorBuffer?.Write(samples);
         if (_tunerEnabled)
@@ -858,14 +996,14 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         if (_levels.Add(samples, format.Channels, format.SampleRate, out float left, out float right))
         {
             TimeSpan elapsed = _session.Elapsed;
+            double seconds = _levels.LastSeconds;
             _context.Dispatcher.Post(() =>
             {
-                LeftLevel = LevelMeter.ToRatio(left);
-                RightLevel = LevelMeter.ToRatio(right);
-                LevelText = $"L {left:0} dB / R {right:0} dB";
+                UpdateLevels(left, right, seconds);
                 if (_state != RecordingState.Stopped)
                 {
                     ElapsedText = FormatElapsed(elapsed);
+                    CheckSpace(elapsed);
                 }
             });
         }
@@ -903,15 +1041,23 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         }
         else
         {
-            _context.Status.Report("録音デバイスが使えなくなりました。");
+            _context.Status.ReportError("録音デバイスが使えなくなりました。");
         }
     }
 
+    /// <summary>メーターを空に戻す（入力を止めたとき）。音割れの印は押すまで消さないので残す。</summary>
     private void ResetLevels()
     {
         LeftLevel = 0;
         RightLevel = 0;
         LevelText = NoLevelText;
+        _leftPeak.ResetPeak();
+        _rightPeak.ResetPeak();
+        LeftPeakLevel = 0;
+        RightPeakLevel = 0;
+        _inputCheck.Reset();
+        InputCheckText = "";
+        OnPropertyChanged(nameof(InputCheckVerdict));
     }
 
     // ───────────── 録音の操作 ─────────────
@@ -921,6 +1067,11 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         if (_state == RecordingState.Paused)
         {
             _session.Resume();
+
+            // 再開はカウントインなしですぐ録る。メトロノームがオンなら再開の瞬間から鳴らし直す
+            // （一時停止中なら、録音を始めたときの設定が必ず入っている）
+            Click.ResumeSound(_clickSettings!, _clickRate);
+
             State = RecordingState.Recording;
             _context.Status.Report("録音を再開しました。");
             return;
@@ -932,27 +1083,61 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // 長さは分からないので 10 分ぶんを目安に、足りないおそれがあれば始める前に尋ねる（Issue #183）
+        RecordingFormat format = CurrentFormat;
+        if (!FreeSpaceCheck.ConfirmEnough(_context.FreeSpace, _context.Dialogs, "録音", "録音（10 分）",
+                _library.Folder, format.BytesPerSecond * (long)FreeSpaceCheck.UnknownLengthSeconds))
+        {
+            StopInputIfIdle();
+            return;
+        }
+
         try
         {
             string path = _library.CreateNewFilePath(_platform.Clock());
             int inputChannels = _context.AudioInput.CurrentFormat?.Channels ?? _selectedChannels;
-            _session.Start(path, CurrentFormat, inputChannels);
+            int rate = _context.AudioInput.CurrentFormat?.SampleRate ?? _selectedSampleRate;
+            RecordingClickSettings click = Click.Snapshot();
+            double latencyMs = _context.AudioOutput.Latency.TotalMilliseconds + _context.AudioInput.Latency.TotalMilliseconds;
+            long leadIn = click.LeadInFrames(rate, latencyMs);
+            _session.Start(path, format, inputChannels, leadIn);
+            _spaceMonitor = new RecordingSpaceMonitor(_context.FreeSpace, path, format.BytesPerSecond);
+            _clickSettings = click;
+            _clickRate = rate;
+            _clippedWhileRecording = false;
             ElapsedText = FormatElapsed(TimeSpan.Zero);
+            bool countIn = click.CountInBars > 0;
+            _countInBeatPosted = countIn ? 0 : -1;
+            _countInText = countIn ? "カウントイン 1-1" : null;
+            _countingIn = leadIn > 0;
+
+            // メトロノームは録音の開始と同時に鳴らす（聞こえるまでの遅れは頭を捨てる分に含めてある）
+            Click.StartSound(click, rate);
             State = RecordingState.Recording;
             OnPropertyChanged(nameof(CurrentFilePath));
-            _context.Status.Report($"録音を開始しました: {Path.GetFileName(path)}");
+            OnPropertyChanged(nameof(IsCountingIn));
+            _context.Status.Report(countIn
+                ? $"カウントインのあと録音します: {Path.GetFileName(path)}"
+                : $"録音を開始しました: {Path.GetFileName(path)}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             _context.Logger.Error("録音を開始できませんでした", ex);
-            _context.Dialogs.ShowError("録音", $"録音を開始できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("録音", "録音を開始できませんでした。", ex);
         }
     }
 
     private void Pause()
     {
-        // ここに来るのは録音中だけ（PauseCommand の条件）
+        // ここに来るのは録音中だけ（PauseCommand の条件。キーからも録音中だけ呼ぶ）
+        if (_countingIn)
+        {
+            _context.Status.Report("カウントイン中は一時停止できません。止めるときは停止を押してください。");
+            return;
+        }
+
         _session.Pause();
+        Click.StopSound();
         State = RecordingState.Paused;
         _context.Status.Report("録音を一時停止しました。");
     }
@@ -965,9 +1150,32 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             return;
         }
 
+        bool cancelled = _countingIn && _session.Elapsed == TimeSpan.Zero;
+        Click.StopSound();
         string? path = await _session.StopAsync();
+        _spaceMonitor = null;
+        EndCountIn();
+        if (cancelled && path is not null)
+        {
+            // カウントイン中に止めた：中身のないファイルは残さない
+            _clippedWhileRecording = false;
+            TryDeleteEmptyRecording(path);
+            State = RecordingState.Stopped;
+            ElapsedText = FormatElapsed(TimeSpan.Zero);
+            _context.Status.Report("カウントイン中に止めたため、録音は残していません。");
+            StopInputIfIdle();
+            return;
+        }
+
         State = RecordingState.Stopped;
         ElapsedText = FormatElapsed(_session.Elapsed);
+        bool clipped = _clippedWhileRecording && path is not null;
+        if (clipped)
+        {
+            MarkClipped(path!);
+        }
+
+        _clippedWhileRecording = false;
         RefreshRecordings();
         RecordingItemViewModel? saved = Recordings.FirstOrDefault(r => r.FilePath == path);
         if (saved is not null)
@@ -977,14 +1185,119 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
 
         if (_session.Failure is Exception failure)
         {
-            _context.Dialogs.ShowError("録音", $"録音の保存中にエラーが起きました。途中までの内容を保存しました。\n{failure.Message}");
+            _context.Dialogs.ShowError("録音", "録音の保存中にエラーが起きました。途中までの内容を保存しました。", failure);
         }
         else
         {
-            _context.Status.Report($"録音を保存しました: {Path.GetFileName(path)}");
+            _context.Status.Report(clipped
+                ? $"録音を保存しました: {Path.GetFileName(path)}（音が割れたところがあります。一覧の「割れ」の印を見てください）"
+                : $"録音を保存しました: {Path.GetFileName(path)}");
         }
 
         StopInputIfIdle();
+    }
+
+    /// <summary>
+    /// カウントインの進み具合を見る（入力スレッド）。拍が変わったら表示を、頭を捨て終わったら録音中の表示に戻す。
+    /// </summary>
+    private void TrackCountIn()
+    {
+        // カウントイン中なら、録音を始めたときの設定が必ず入っている（設定してからカウントイン中にする）
+        RecordingClickSettings click = _clickSettings!;
+        long remaining = _session.LeadInRemainingFrames;
+        if (remaining <= 0)
+        {
+            _countingIn = false;
+            _context.Dispatcher.Post(OnCountInFinished);
+            return;
+        }
+
+        if (click.CountInBars == 0)
+        {
+            return;   // 遅れの分だけ捨てているとき（表示は変えない）
+        }
+
+        long elapsed = _session.LeadInFrames - remaining;
+        (int bar, int beat) = click.CountInPosition(elapsed, _clickRate);
+        int index = ((bar - 1) * click.BeatsPerBar) + beat - 1;
+        if (index != _countInBeatPosted)
+        {
+            _countInBeatPosted = index;
+            string text = $"カウントイン {bar}-{beat}";
+            _context.Dispatcher.Post(() => SetCountInText(text));
+        }
+    }
+
+    private void SetCountInText(string text)
+    {
+        if (_state == RecordingState.Stopped)
+        {
+            return;   // 止めた後に届いた表示は使わない
+        }
+
+        _countInText = text;
+        OnPropertyChanged(nameof(StateText));
+    }
+
+    private void OnCountInFinished()
+    {
+        if (_state == RecordingState.Stopped)
+        {
+            return;
+        }
+
+        EndCountIn();
+        _context.Status.Report("録音を開始しました。");
+    }
+
+    private void EndCountIn()
+    {
+        _countingIn = false;
+        _countInBeatPosted = -1;
+        _countInText = null;
+        OnPropertyChanged(nameof(IsCountingIn));
+        OnPropertyChanged(nameof(StateText));
+        PauseCommand.RaiseCanExecuteChanged();
+    }
+
+    private void TryDeleteEmptyRecording(string path)
+    {
+        try
+        {
+            if (_platform.FileSystem.FileExists(path))
+            {
+                _platform.FileSystem.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _context.Logger.Warn("カウントイン中に止めた録音ファイルを消せませんでした", ex);
+        }
+    }
+
+    /// <summary>録音中の空き容量を確かめる（UI スレッド）。少なくなったら知らせ、ほとんど無くなったら止めて保存する。</summary>
+    private void CheckSpace(TimeSpan elapsed)
+    {
+        if (_spaceMonitor is not { } monitor)
+        {
+            return;
+        }
+
+        switch (monitor.Check(elapsed))
+        {
+            case RecordingSpaceSignal.Low:
+                _context.Status.ReportWarning(monitor.LowMessage("録音"));
+                break;
+            case RecordingSpaceSignal.Critical:
+                RunSafe(StopForLowSpaceAsync);
+                break;
+        }
+    }
+
+    private async Task StopForLowSpaceAsync()
+    {
+        await StopRecordingAsync();
+        _context.Dialogs.ShowError("録音", RecordingSpaceMonitor.CriticalMessage("録音"));
     }
 
     private void OnWriteFailed(object? sender, Exception e) =>
@@ -1203,7 +1516,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         {
             // プラグインの画面はプラグイン側のコードなので、何が起きてもアプリは落とさない
             _context.Logger.Error("プラグインの画面を開けませんでした", ex);
-            _context.Dialogs.ShowError("VST3 プラグイン", $"「{plugin.Name}」の画面を開けませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("VST3 プラグイン", $"「{plugin.Name}」の画面を開けませんでした。", ex);
         }
         finally
         {
@@ -1218,7 +1531,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         if (failures.Count > 0)
         {
             _context.Logger.Warn("VST3 プラグインを読み込めませんでした: " + string.Join(" / ", failures));
-            _context.Status.Report($"VST3 プラグインを読み込めなかったため素通しにしています: {string.Join(" / ", failures)}");
+            _context.Status.ReportWarning($"VST3 プラグインを読み込めなかったため素通しにしています: {string.Join(" / ", failures)}");
         }
 
         foreach (EffectViewModel item in Effects)
@@ -1283,7 +1596,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _context.Logger.Error("プリセットを保存できませんでした", ex);
-            _context.Dialogs.ShowError("プリセットの保存", $"保存できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("プリセットの保存", "保存できませんでした。", ex);
         }
     }
 
@@ -1352,7 +1665,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _context.Logger.Error("プリセットを削除できませんでした", ex);
-            _context.Dialogs.ShowError("プリセットの削除", $"削除できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("プリセットの削除", "削除できませんでした。", ex);
         }
 
         RefreshPresets();
@@ -1369,16 +1682,55 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         {
             foreach (RecordingInfo info in _library.GetRecordings())
             {
-                Recordings.Add(new RecordingItemViewModel(info));
+                Recordings.Add(new RecordingItemViewModel(info, IsMarkedClipped(info.FilePath)));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _context.Logger.Warn("録音一覧を取得できませんでした", ex);
-            _context.Status.Report("録音フォルダを読めませんでした。");
+            _context.Status.ReportError("録音フォルダを読めませんでした。");
         }
 
         SelectedRecording = Recordings.FirstOrDefault(r => r.FilePath == selected);
+    }
+
+    // ───────────── 録音中の音割れの印（録音一覧） ─────────────
+
+    /// <summary>覚えておく「割れあり」の録音の数の上限（古いものから忘れる）</summary>
+    public const int MaxClipMarks = 200;
+
+    private bool IsMarkedClipped(string path) =>
+        _settings.ClippedRecordings?.Contains(path, StringComparer.OrdinalIgnoreCase) == true;
+
+    /// <summary>録音中に音が割れた録音として覚え、設定に保存する。</summary>
+    private void MarkClipped(string path)
+    {
+        List<string> list = _settings.ClippedRecordings ??= new List<string>();
+        list.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        list.Add(path);
+        if (list.Count > MaxClipMarks)
+        {
+            list.RemoveRange(0, list.Count - MaxClipMarks);
+        }
+
+        _context.Settings.Save(ModeIds.Recorder, _settings);
+    }
+
+    /// <summary>名前を変えた・消した録音の「割れあり」の印を付け替える（newPath が null なら外す）。印のない録音は何もしない。</summary>
+    private void MoveClipMark(string oldPath, string? newPath)
+    {
+        List<string>? list = _settings.ClippedRecordings;
+        if (list is null || list.RemoveAll(p => string.Equals(p, oldPath, StringComparison.OrdinalIgnoreCase)) == 0)
+        {
+            return;
+        }
+
+        if (newPath is not null)
+        {
+            list.Add(newPath);
+        }
+
+        _context.Settings.Save(ModeIds.Recorder, _settings);
     }
 
     /// <summary>
@@ -1403,7 +1755,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _context.Logger.Warn("取り込んだファイルを録音フォルダへ移せませんでした", ex);
-                _context.Status.Report($"「{Path.GetFileName(source)}」を録音フォルダへ移せませんでした。");
+                _context.Status.ReportError($"「{Path.GetFileName(source)}」を録音フォルダへ移せませんでした。");
             }
         }
 
@@ -1463,7 +1815,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             _previewFile?.Dispose();
             _previewFile = null;
             _context.Logger.Warn("録音を再生できませんでした", ex);
-            _context.Dialogs.ShowError("再生", $"再生できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("再生", "再生できませんでした。", ex);
         }
     }
 
@@ -1488,7 +1840,9 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         StopPreview();
         try
         {
-            string newPath = _library.Rename(_selectedRecording!.FilePath, _renameText);
+            string oldPath = _selectedRecording!.FilePath;
+            string newPath = _library.Rename(oldPath, _renameText);
+            MoveClipMark(oldPath, newPath);
             _selectedRecording = null;
             RefreshRecordings();
             SelectedRecording = Recordings.FirstOrDefault(r => r.FilePath == newPath);
@@ -1501,7 +1855,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _context.Logger.Error("名前を変えられませんでした", ex);
-            _context.Dialogs.ShowError("名前の変更", $"名前を変えられませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("名前の変更", "名前を変えられませんでした。", ex);
         }
     }
 
@@ -1517,12 +1871,13 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         try
         {
             _library.Delete(item.FilePath);
+            MoveClipMark(item.FilePath, null);
             _context.Status.Report($"ごみ箱へ移動しました: {item.FileName}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             _context.Logger.Error("ごみ箱へ移動できませんでした", ex);
-            _context.Dialogs.ShowError("削除", $"ごみ箱へ移動できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("削除", "ごみ箱へ移動できませんでした。", ex);
         }
 
         RefreshRecordings();
@@ -1533,6 +1888,21 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     /// </summary>
     public IReadOnlyList<AudioSendMenuItem> CreateSendMenu() =>
         _context.AudioSend.CreateMenu(ModeIds.Recorder, () => _selectedRecording?.FilePath, StopPreview);
+
+    /// <summary>選んでいる録音を、試聴を止めてからオーディオ編集の「切り貼り」ページで開く（元の録音ファイルは変えない）。</summary>
+    private void EditRecording()
+    {
+        if (_selectedRecording is not { } item)
+        {
+            return;
+        }
+
+        StopPreview();
+        if (!_context.AudioSend.SendTo(ModeIds.AudioEdit, item.FilePath, AudioSendService.AudioEditCutHint))
+        {
+            _context.Status.Report($"オーディオ編集で開けませんでした: {item.FileName}");
+        }
+    }
 
     private bool CanConvertToMp3() => !_isProcessing && _selectedRecording is not null && _selectedRecording.IsWav;
 
@@ -1557,16 +1927,19 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         IsProcessing = true;
         ProcessingProgress = 0;
         ProcessingText = $"MP3 に変換しています: {item.FileName}";
+        // ステータスバー・タスクバーにも出す（変換は進み具合が分からない、Issue #181）
+        using IBackgroundTask task = _context.Tasks.Start("MP3 に変換");
         try
         {
             await Task.Run(() => _platform.Mp3Encoder.Encode(item.FilePath, mp3Path, bitrate));
             RefreshRecordings();
             _context.Status.Report($"MP3 に変換しました: {Path.GetFileName(mp3Path)}");
+            task.Complete();
         }
         catch (Exception ex)
         {
             _context.Logger.Error("MP3 に変換できませんでした", ex);
-            _context.Dialogs.ShowError("MP3 に変換", $"MP3 に変換できませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("MP3 に変換", "MP3 に変換できませんでした。", ex);
         }
         finally
         {
@@ -1603,12 +1976,18 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         IsProcessing = true;
         ProcessingProgress = 0;
         ProcessingText = $"エフェクトをかけています: {Path.GetFileName(source)}";
-        var progress = new DispatcherProgress(_context, v => ProcessingProgress = Math.Round(v * 100, 1));
+        using IBackgroundTask task = _context.Tasks.Start("エフェクトの適用");
+        var progress = new DispatcherProgress(_context, v =>
+        {
+            ProcessingProgress = Math.Round(v * 100, 1);
+            task.Report(v);
+        });
         try
         {
             await _processor.ProcessAsync(source, destination, EffectChainSerializer.ToStates(_chain), _selectedBitDepth, progress, cts.Token);
             _context.Status.Report($"エフェクトをかけて保存しました: {Path.GetFileName(destination)}");
             RefreshRecordings();
+            task.Complete();
         }
         catch (OperationCanceledException)
         {
@@ -1617,7 +1996,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _context.Logger.Error("エフェクトをかけられませんでした", ex);
-            _context.Dialogs.ShowError("エフェクトの適用", $"エフェクトをかけられませんでした。\n{ex.Message}");
+            _context.Dialogs.ShowError("エフェクトの適用", "エフェクトをかけられませんでした。", ex);
         }
         finally
         {
@@ -1641,7 +2020,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _context.Logger.Error("録音・エフェクトで想定外のエラーが起きました", ex);
-            _context.Dialogs.ShowError("エラー", $"想定外のエラーが起きました。\n{ex.Message}");
+            _context.Dialogs.ShowError("エラー", "想定外のエラーが起きました。", ex);
         }
     }
 
@@ -1655,6 +2034,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         RenameRecordingCommand.RaiseCanExecuteChanged();
         DeleteRecordingCommand.RaiseCanExecuteChanged();
         ConvertToMp3Command.RaiseCanExecuteChanged();
+        EditRecordingCommand.RaiseCanExecuteChanged();
         ApplyEffectsToFileCommand.RaiseCanExecuteChanged();
         CancelProcessingCommand.RaiseCanExecuteChanged();
         TakeComp.RaiseAllCanExecuteChanged();

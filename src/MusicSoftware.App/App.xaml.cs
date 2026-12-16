@@ -10,6 +10,7 @@ using MusicSoftware.Audio.Modes;
 using MusicSoftware.Audio.Platform;
 using MusicSoftware.Audio.Synthesis;
 using MusicSoftware.Core.Changelog;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.FileOpen;
 using MusicSoftware.Core.Help;
@@ -43,7 +44,9 @@ public partial class App : Application
     private IAudioInputDevice? _audioInput;
     private IMidiInputDevice? _midiInput;
     private MusicSoftware.Audio.Midi.FilteringMidiInput? _modeMidiInput;
+    private IDisposable? _midiStatus;
     private MusicSoftware.App.PhoneImport.PhoneImportComponents? _phoneImport;
+    private MusicSoftware.Platform.Windows.Media.SmtcMediaSession? _smtc;
     private RunMarkerStore? _runMarker;
     private IReadOnlyList<RunMarker> _previousAbnormalExits = Array.Empty<RunMarker>();
     private DateTime _startedLocal;
@@ -112,6 +115,8 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             _logger.Error("想定外のエラーでアプリが終了します", args.ExceptionObject as Exception);
 
+        // 「設定を初期値に戻す」「設定を読み込む」の予約は、設定を読む前に反映する（Issue #183）
+        PendingSettingsResult pendingSettings = new PendingSettingsChange(RoamingDataFolder, _logger).ApplyAtStartup(DateTime.Now);
         var settings = new JsonSettingsStore(Path.Combine(RoamingDataFolder, "settings.json"), _logger);
         AppSettings appSettings = settings.Load<AppSettings>(ModeIds.App);
 
@@ -123,9 +128,20 @@ public partial class App : Application
             _logger);
         var dispatcher = new WpfUiDispatcher(Dispatcher);
         var bridge = new ShellBridge();
+        if (pendingSettings.Message is string pendingMessage)
+        {
+            bridge.Report(new StatusNotice(pendingMessage, pendingSettings.Succeeded ? StatusKind.Info : StatusKind.Error));
+        }
 
         // OS ごとの部品（音声・MIDI デバイス、音声ファイルの読み書き、ごみ箱など）
         PlatformServices platform = MusicSoftware.Platform.Windows.WindowsPlatform.Create(_logger);
+
+        // OS のメディア操作（メディアキー・音量の表示）とタスクバーのボタン（Issue #172）。プレイヤーが使う
+        _smtc = MusicSoftware.Platform.Windows.Media.SmtcMediaSession.TryCreate(_logger);
+        var taskbarButtons = new TaskbarMediaButtons();
+        var mediaSession = new CompositeMediaSession(
+            new IMediaSession[] { (IMediaSession?)_smtc ?? UnsupportedMediaSession.Instance, taskbarButtons },
+            ex => _logger.Warn("再生中の曲を Windows に知らせられませんでした", ex));
 
         // 音声・MIDI デバイス。開けなくてもアプリは起動する
         _audioOutput = platform.AudioOutput;
@@ -141,7 +157,9 @@ public partial class App : Application
         catch (Exception ex)
         {
             _logger.Error("出力デバイスを開けませんでした", ex);
-            bridge.Report("出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください");
+            bridge.ReportError(
+                "出力デバイスを開けませんでした。設定画面で出力デバイスを確認してください",
+                action: new StatusAction("設定を開く", () => bridge.Shell?.OpenSettingsCommand.Execute(null)));
         }
 
         _audioInput = platform.AudioInput;
@@ -154,14 +172,17 @@ public partial class App : Application
         var playlistSink = new PlaylistSinkProxy(bridge);
         var trackImportSink = new TrackImportSinkProxy();
         var synthFactory = new SynthesizerFactoryProxy();
+        // 時間のかかる処理の進み具合（モードが知らせ、シェルがステータスバー・タスクバーに出す、Issue #181）
+        var backgroundTasks = new BackgroundTaskList();
         MainWindow? mainWindow = null;
         var context = new ModeContext
         {
             Dispatcher = dispatcher,
-            Dialogs = new WpfDialogService(() => mainWindow),
+            Dialogs = new WpfDialogService(() => mainWindow, _logger),
             Settings = settings,
             Logger = _logger,
             Status = bridge,
+            Tasks = backgroundTasks,
             Navigator = bridge,
             AudioOutput = _audioOutput,
             AudioInput = _audioInput,
@@ -173,6 +194,7 @@ public partial class App : Application
             AudioFiles = platform.AudioFiles,
             Mp3Encoder = platform.Mp3Encoder,
             DesktopShell = platform.DesktopShell,
+            MediaSession = mediaSession,
 
             // VST3 の読み込み・画面は UI スレッドで行う決まりのため、UI スレッドで作る
             Vst3Host = new MusicSoftware.Shared.Wpf.Audio.Vst3.WindowsVst3Host(System.Windows.Threading.Dispatcher.CurrentDispatcher),
@@ -202,6 +224,9 @@ public partial class App : Application
 
         // パート分離の「音の切り出し」などからサンプラーのパッドへ送れるようにする
         context.SamplerImport.Connect(factories.Select(f => f.Module));
+
+        // 録音の「曲のテンポに合わせる」がシーケンサーの曲のテンポを読めるようにする（Issue #178）
+        context.SongTempo.Connect(factories.Select(f => f.Module));
 
         // 同梱の生楽器の音源（GM 音色）を楽器の作成元の最後に足す（ファイルが無い・読めないときは足さない）
         var soundFontBank = new MusicSoftware.Audio.SoundFonts.SoundFontBank(
@@ -240,9 +265,12 @@ public partial class App : Application
             OutputDeviceName = _audioOutput.DeviceName,
         };
         bridge.Shell = shell;
+        shell.UseTasks(backgroundTasks);
         shellForUpdate = shell;
         _modeMidiInput.Filter = shell.MidiShortcuts;
         _audioOutput.DeviceChanged += (_, _) => dispatcher.Post(() => shell.OutputDeviceName = _audioOutput.DeviceName);
+        // MIDI 機器の抜き差しを見張り、ステータスバーの表示と信号の印を更新する（Issue #175）
+        _midiStatus = MusicSoftware.Audio.Midi.MidiStatusConnector.Connect(_midiInput, shell, dispatcher);
 
         shell.Initialize();
         _shell = shell;
@@ -279,9 +307,11 @@ public partial class App : Application
             Feedback = new MusicSoftware.App.Diagnostics.SentryFeedbackSender(_logger),
             ReadLog = ReadTodayLog,
             Dialogs = context.Dialogs,
+            DesktopShell = platform.DesktopShell,
         };
         mainWindow = new MainWindow(shell, factories, services);
         MainWindow = mainWindow;
+        taskbarButtons.Attach(mainWindow);
         mainWindow.Show();
 
         // ダブルクリック・起動引数で渡されたファイルを拡張子に合うモードで開く。2つ目に起動したアプリから届いたファイルも同じ
@@ -590,6 +620,8 @@ public partial class App : Application
         _autoSaveTimer?.Stop();
         _autoSave?.CompleteCleanExit();
         _phoneImport?.Dispose();
+        _midiStatus?.Dispose();
+        _smtc?.Dispose();
         _modeMidiInput?.Dispose();
         _midiInput?.Dispose();
         _audioInput?.Dispose();
@@ -646,6 +678,9 @@ public sealed record AppServices(
 
     /// <summary>今日のログを読む（意見に添える。読めなければ null）</summary>
     public Func<string?> ReadLog { get; init; } = () => null;
+
+    /// <summary>フォルダを開いて見せる（「データと容量」の画面で使う）</summary>
+    public IDesktopShell DesktopShell { get; init; } = UnsupportedDesktopShell.Instance;
 
     /// <summary>この起動で送った意見の数</summary>
     public MusicSoftware.Core.Feedback.FeedbackSession FeedbackSession { get; } = new();

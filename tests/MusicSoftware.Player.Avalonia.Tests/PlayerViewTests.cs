@@ -185,7 +185,7 @@ public sealed class PlayerViewTests
         using PlayerViewModel vm = setup.CreateViewModel(2);
         var view = new PlayerView(vm);
         using var window = new TestWindow(view, 1200, 800);
-        Assert.Contains(view.SendMenu, (IEnumerable<MenuItem>)view.TrackList.ContextMenu!.ItemsSource!);
+        Assert.Contains(view.SendMenu, (IEnumerable<Control>)view.TrackList.ContextMenu!.ItemsSource!);
 
         vm.SelectedTrack = null;
         view.RefreshSendMenu();
@@ -198,6 +198,117 @@ public sealed class PlayerViewTests
         Assert.True(view.TrackList.ContextMenu.IsOpen);
         Assert.True(view.SendMenu.IsEnabled);
         view.TrackList.ContextMenu.Close();
+    });
+
+    [Fact]
+    public void 複数選択_一覧で選んだ曲をViewModelへ渡す_右クリックの項目は選んだ曲で決まる() => Ui.Run(() =>
+    {
+        var setup = new PlayerTestSetup(false, false);
+        using PlayerViewModel vm = setup.CreateViewModel(3);
+        var view = new PlayerView(vm);
+        using var window = new TestWindow(view, 1200, 800);
+        window.Render();
+        Assert.Equal(SelectionMode.Multiple, view.TrackList.SelectionMode);
+        Assert.Equal(
+            new Control[] { view.SendMenu, view.LocateMenu, view.RemoveMenu, view.RemoveMissingMenu },
+            ((IEnumerable<Control>)view.TrackList.ContextMenu!.ItemsSource!).Where(c => c is MenuItem));
+
+        view.TrackList.SelectedItems!.Add(vm.Tracks[2]);
+        view.TrackList.SelectedItems.Add(vm.Tracks[0]);
+        Assert.Equal(new[] { vm.Tracks[0], vm.Tracks[2] }, vm.SelectedTracks);
+
+        // 見つかる曲だけ：送る・外すは使え、場所を探す・見つからない曲を外すは使えない
+        view.RefreshSendMenu();
+        Assert.Equal(new[] { true, false, true, false }, new[] { view.SendMenu.IsEnabled, view.LocateMenu.IsEnabled, view.RemoveMenu.IsEnabled, view.RemoveMissingMenu.IsEnabled });
+
+        // 見つからない曲だけ：送るは使えず、場所を探す・見つからない曲を外すは使える
+        vm.Tracks[1].IsMissing = true;
+        view.TrackList.SelectedItems.Clear();
+        view.TrackList.SelectedItems.Add(vm.Tracks[1]);
+        view.RefreshSendMenu();
+        Assert.Equal(new[] { false, true, true, true }, new[] { view.SendMenu.IsEnabled, view.LocateMenu.IsEnabled, view.RemoveMenu.IsEnabled, view.RemoveMissingMenu.IsEnabled });
+
+        // 何も選んでいない
+        view.TrackList.SelectedItems.Clear();
+        Assert.Empty(vm.SelectedTracks);
+        view.RefreshSendMenu();
+        Assert.False(view.RemoveMenu.IsEnabled);
+    });
+
+    [Fact]
+    public void プレイリストの切り替え欄と見つからない曲の知らせを出す() => Ui.Run(() =>
+    {
+        var setup = new PlayerTestSetup(false, false);
+        using PlayerViewModel vm = setup.CreateViewModel(2);
+        var view = new PlayerView(vm);
+        using var window = new TestWindow(view, 1200, 800);
+        window.Render();
+        Assert.Contains(view.GetVisualDescendants().OfType<Control>(), c => CoachMark.GetId(c) == "player.playlists");
+        Button removeMissing = view.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "見つからない曲を外す"));
+        Assert.False(removeMissing.IsEffectivelyVisible);
+
+        vm.Tracks[0].IsMissing = true;
+        vm.AddFiles(Array.Empty<string>(), playNow: false);   // 見つからない曲があるかを知らせ直す
+        window.Render();
+        Assert.True(removeMissing.IsEffectivelyVisible);
+    });
+
+    [Fact]
+    public void Tabの順は再生操作_音の調整_プレイリスト_スライダーなども選べる() => Ui.Run(() =>
+    {
+        var setup = new PlayerTestSetup(false, false);
+        using PlayerViewModel vm = setup.CreateViewModel(2);
+        var view = new PlayerView(vm);
+        using var window = new TestWindow(view, 1400, 900);
+        window.Render();
+
+        // 再生位置から Tab を押していき、フォーカスが移った順を記録する（一巡したら止める）
+        var order = new List<IInputElement>();
+        view.SeekSlider.Focus(NavigationMethod.Tab);
+        TestWindow.Flush();
+        IInputElement? focused = window.Window.FocusManager!.GetFocusedElement();
+        while (focused is not null && order.Count < 300 && !order.Contains(focused))
+        {
+            order.Add(focused);
+            window.Window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+            window.Window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+            TestWindow.Flush();
+            focused = window.Window.FocusManager!.GetFocusedElement();
+        }
+
+        int IndexOf(Func<Control, bool> match) => order.FindIndex(e => e is Control c && match(c));
+        int seek = IndexOf(c => ReferenceEquals(c, view.SeekSlider));
+        int play = IndexOf(c => ReferenceEquals(c, view.PlayPauseButton));
+        int volume = IndexOf(c => c is Slider && global::Avalonia.Automation.AutomationProperties.GetName(c) == "音量");
+        int pitch = IndexOf(c => c is Slider && global::Avalonia.Automation.AutomationProperties.GetName(c) == "キー");
+        int speed = IndexOf(c => c is Slider && global::Avalonia.Automation.AutomationProperties.GetName(c) == "速度");
+        int eq = IndexOf(c => c is ComboBox && global::Avalonia.Automation.AutomationProperties.GetName(c) == "イコライザーのプリセット");
+        int playlists = IndexOf(c => c is ComboBox && global::Avalonia.Automation.AutomationProperties.GetName(c) == "プレイリストの切り替え");
+        int list = IndexOf(c => ReferenceEquals(c, view.TrackList) || c is ListBoxItem);
+        Assert.Equal(0, seek);
+        Assert.True(seek < play && play < volume && volume < pitch && pitch < speed && speed < eq && eq < playlists && playlists < list,
+            $"seek={seek} play={play} volume={volume} pitch={pitch} speed={speed} eq={eq} playlists={playlists} list={list}");
+        Assert.All(view.GetVisualDescendants().OfType<Slider>(), s => Assert.True(s.Focusable));
+    });
+
+    [Fact]
+    public void 一覧でEnterを押すと選んでいる曲を再生する() => Ui.Run(() =>
+    {
+        var setup = new PlayerTestSetup(false, false);
+        using PlayerViewModel vm = setup.CreateViewModel(2);
+        var view = new PlayerView(vm);
+        using var window = new TestWindow(view, 1200, 800);
+        window.Render();
+
+        vm.SelectedTrack = null;
+        Assert.False(view.PlaySelectedOnEnter(Key.Enter, KeyModifiers.None));   // 選んでいない
+        vm.SelectedTrack = vm.Tracks[1];
+        Assert.False(view.PlaySelectedOnEnter(Key.Space, KeyModifiers.None));   // Enter でない
+        Assert.False(view.PlaySelectedOnEnter(Key.Enter, KeyModifiers.Shift));  // ほかのキーと一緒
+        Assert.Null(vm.CurrentTrack);
+
+        view.TrackList.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        Assert.Same(vm.Tracks[1], vm.CurrentTrack);
     });
 
     [Fact]

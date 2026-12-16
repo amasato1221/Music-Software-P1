@@ -1,3 +1,4 @@
+
 namespace MusicSoftware.Player.Separation.Transcription;
 
 /// <summary>曲の拍の並び（テンポと、拍の頭の位置）。</summary>

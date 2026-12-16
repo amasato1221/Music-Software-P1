@@ -2,7 +2,9 @@
   <!-- シェル（起動・メイン画面・タブ切替・設定・自動更新）。共通基盤担当 -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- Windows のメディア操作（Windows Runtime の API）を使う MusicSoftware.Platform.Windows.Media に合わせて Windows の版を指定する（Issue #172） -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RootNamespace>MusicSoftware.App</RootNamespace>
@@ -23,12 +25,16 @@
     <Resource Include="Assets\app.ico" />
     <!-- 更新履歴（リポジトリ直下の CHANGELOG.md をそのまま埋め込む） -->
     <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CHANGELOG.md" Link="CHANGELOG.md" />
+    <!-- ライセンス一覧（リポジトリ直下の THIRD-PARTY-NOTICES.md をそのまま埋め込み、「バージョン情報 → ライセンス一覧…」で表示する。Issue #177） -->
+    <EmbeddedResource Include="..\..\THIRD-PARTY-NOTICES.md" LogicalName="THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" />
     <!-- 使い方の手引き（docs/使い方/*.md をそのまま埋め込み、「ヘルプ → 使い方」で表示する。名前の順に並べる） -->
     <EmbeddedResource Include="..\..\docs\使い方\*.md" LogicalName="UserGuide/%(Filename)%(Extension)" Link="UserGuide\%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <!-- 生楽器の音源（GeneralUser GS、GM 音色）。アプリと同じフォルダの SoundFonts に置く（出どころは Assets/SoundFonts/CREDITS.md） -->
     <Content Include="Assets\SoundFonts\**\*" Link="SoundFonts\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- 素材ブラウザの内蔵ループ（自作の合成、CC0。tools/loops/make_loops.py で作る、Issue #176）。アプリと同じフォルダの Loops に置く -->
+    <Content Include="Assets\Loops\**\*" Link="Loops\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Velopack" />
@@ -41,6 +47,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MusicSoftware.Platform.Windows\MusicSoftware.Platform.Windows.csproj" />
+    <ProjectReference Include="..\MusicSoftware.Platform.Windows.Media\MusicSoftware.Platform.Windows.Media.csproj" />
     <ProjectReference Include="..\MusicSoftware.Shared.Wpf\MusicSoftware.Shared.Wpf.csproj" />
     <ProjectReference Include="..\Modes\Player\MusicSoftware.Player.Views\MusicSoftware.Player.Views.csproj" />
     <ProjectReference Include="..\Modes\Synth\MusicSoftware.Synth.Views\MusicSoftware.Synth.Views.csproj" />

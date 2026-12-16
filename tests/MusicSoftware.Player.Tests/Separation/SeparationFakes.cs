@@ -1,5 +1,7 @@
 using System.Net;
+using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Player.Playback;
 using MusicSoftware.Player.Separation;
 using MusicSoftware.Player.Tests.Fakes;
@@ -219,6 +221,8 @@ public sealed class SeparationFixture
     public MemorySettingsStore Settings { get; } = new();
     public RecordingLogger Logger { get; } = new();
     public RecordingStatus Status { get; } = new();
+    /// <summary>時間のかかる処理の一覧（Issue #181）</summary>
+    public MusicSoftware.Core.Services.BackgroundTaskList Tasks { get; } = new();
     public FakeAudioOutput Output { get; } = new();
     public FakeTimeProvider Time { get; } = new();
 
@@ -246,6 +250,21 @@ public sealed class SeparationFixture
     public Exception? DeleteThrows { get; set; }
     public Exception? DeleteDirectoryThrows { get; set; }
     public Exception? OpenDecoderThrows { get; set; }
+
+    /// <summary>ファイルの大きさと更新日時（パス → 値。無ければ null を返す）</summary>
+    public Dictionary<string, FileStamp> Stamps { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>フォルダの更新日時（無ければ最小値）</summary>
+    public Dictionary<string, DateTime> DirectoryTimes { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>フォルダの列挙で投げる例外</summary>
+    public Exception? EnumerateThrows { get; set; }
+
+    /// <summary>フォルダの更新日時を読むときに投げる例外</summary>
+    public Exception? DirectoryTimeThrows { get; set; }
+
+    /// <summary>読み込みで投げる例外</summary>
+    public Exception? OpenReadThrows { get; set; }
     public FakeHttpHandler? Http { get; set; }
 
     /// <summary>AI を動かす前の確認の結果（null なら問題なし）</summary>
@@ -262,13 +281,18 @@ public sealed class SeparationFixture
         Settings = Settings,
         Logger = Logger,
         Status = Status,
+        Tasks = Tasks,
         Navigator = null!,
         AudioOutput = Output,
         AudioInput = null!,
         MidiInput = null!,
         SynthesizerFactory = null!,
         PlaylistSink = null!,
+        FreeSpace = FreeSpace,
     };
+
+    /// <summary>空き容量（既定は「分からない」＝確かめない）</summary>
+    public FakeFreeSpace FreeSpace { get; } = new();
 
     public StemSeparationDependencies Deps => new()
     {
@@ -285,7 +309,14 @@ public sealed class SeparationFixture
         CreateHttpClient = () => new HttpClient(Http ?? throw new InvalidOperationException("Http が未設定")),
         FileExists = Files.ContainsKey,
         DirectoryExists = Directories.Contains,
-        CreateDirectory = path => Directories.Add(path),
+        CreateDirectory = path =>
+        {
+            // 本物と同じく、無い親のフォルダもまとめて作る
+            for (string? dir = path; !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+            {
+                Directories.Add(dir);
+            }
+        },
         OpenWrite = path =>
         {
             if (OpenWriteThrows?.Invoke(path) == true)
@@ -322,8 +353,35 @@ public sealed class SeparationFixture
             Files.Remove(from);
         },
         OpenInExplorer = Opened.Add,
+        OpenRead = path =>
+        {
+            if (OpenReadThrows is not null)
+            {
+                throw OpenReadThrows;
+            }
+
+            return new MemoryStream(Files[path], writable: false);
+        },
+        EnumerateDirectories = folder =>
+        {
+            if (EnumerateThrows is not null)
+            {
+                throw EnumerateThrows;
+            }
+
+            return Directories.Where(d => Path.GetDirectoryName(d) == folder).ToList();
+        },
+        GetFileStamp = path => Stamps.TryGetValue(path, out FileStamp? stamp) ? stamp : null,
+        GetDirectoryTimeUtc = path =>
+        {
+            if (DirectoryTimeThrows is not null)
+            {
+                throw DirectoryTimeThrows;
+            }
+
+            return DirectoryTimes.TryGetValue(path, out DateTime time) ? time : DateTime.MinValue;
+        },
         CheckRuntime = () => RuntimeProblem,
-        TrackConversion = TrackConversion,
         RunInBackground = action =>
         {
             action();
@@ -390,7 +448,7 @@ public sealed class SeparationFixture
 
     /// <summary>ViewModel を作る（ふつうは窓を開いて操作するので、窓が開いている状態にする）</summary>
     public StemSeparationViewModel CreateViewModel(List<IReadOnlyList<string>>? added = null, Action? pause = null, bool windowOpen = true) =>
-        new(Context, Deps, paths => added?.Add(paths), pause ?? (() => { })) { IsWindowOpen = windowOpen };
+        new(Context, Deps, paths => added?.Add(paths), pause ?? (() => { }), TrackConversion) { IsWindowOpen = windowOpen };
 
     private IAudioDecoder OpenDecoder(string path)
     {

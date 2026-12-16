@@ -2,6 +2,7 @@ using MusicSoftware.Recorder.Effects;
 using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Recorder.ViewModels;
 using NAudio.Wave;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Recorder.Tests;
 
@@ -191,7 +192,7 @@ public class ViewModelVst3Tests : ViewModelTestBase
         EffectViewModel plugin = AddPlugin(vm);
         _host.EditorError = new InvalidOperationException("HWND");
         vm.OpenPluginEditorCommand.Execute(plugin);
-        Assert.Equal(("VST3 プラグイン", "「TONE3000」の画面を開けませんでした。\nHWND"), Env.Dialogs.Errors.Single());
+        Assert.Equal(("VST3 プラグイン", FailureExplainer.Compose("「TONE3000」の画面を開けませんでした。", _host.EditorError)), Env.Dialogs.Errors.Single());
         Assert.Contains(Env.Logger.Messages, m => m.Contains("プラグインの画面を開けませんでした"));
     }
 

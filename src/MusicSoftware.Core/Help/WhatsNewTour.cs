@@ -17,6 +17,11 @@ public sealed record WhatsNewTourItem(string Id, string Version, TourStep Step);
 /// </summary>
 public static class WhatsNewTour
 {
+    /// <summary>オーディオ編集モードの ID（Core からはモードのプロジェクトを参照できないため文字で持つ。FeatureTour と同じ）</summary>
+    private const string AudioEditId = "audioedit";
+    /// <summary>素材ブラウザのモードID（FeatureTour と同じ。素材ブラウザは Core の ModeIds に定数がない）</summary>
+    private const string BrowserModeId = "browser";
+
     /// <summary>最初の案内（吹き出しを中央に出す）の見出し</summary>
     public const string IntroTitle = "新しい機能・変更点";
 
@@ -37,6 +42,69 @@ public static class WhatsNewTour
             "トラックを 32 本まで使えます（「縮小」で 1 行表示）。音声トラックは行の ⏺ で録音待ちにして伴奏を聴きながら録れ、クリップは端のドラッグで縮める・Ctrl+T で分割・フェード・音量の変更ができます。")),
         new WhatsNewTourItem("0.14.0.manual", "0.14.0", new TourStep(null, TourTargets.Help, "ヘルプ：説明書（PDF）",
             "「ヘルプ → 説明書（PDF）」で画面の写真付きの説明書を開けます。この案内は「ヘルプ → この版の新機能ツアー」でいつでも見直せます。")),
+        new WhatsNewTourItem("0.15.0.licenses", "0.15.0", new TourStep(null, TourTargets.Help, "ヘルプ：ライセンス一覧",
+            "「ヘルプ → バージョン情報」の「ライセンス一覧…」で、同梱しているライブラリ・音源・フォント・AI モデル・外部ツールの名前とライセンスをすべて確認できます。")),
+        // モードの "sampler" は FeatureTour の SamplerId と同じ値（Core からサンプラーの SamplerMode.Id は参照できないため）
+        new WhatsNewTourItem("0.15.0.samplerPads", "0.15.0", new TourStep("sampler", TourTargets.SamplerPads, "サンプラー：パッドの入れ替え・調整",
+            "パッドをドラッグすると入れ替え、Ctrl（Mac は ⌘）を押しながらだとコピーになります。右クリックでもコピー・貼り付け・入れ替えができます。パッドごとにパン・音程・微調整・逆再生と「同時に鳴らさない組」（開いたハイハットを閉じた音で止めるなど）を設定できます。")),
+        new WhatsNewTourItem("0.15.0.exportRange", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerExport, "シーケンサー：書き出しの範囲・周波数・曲の情報",
+            "「ファイル ▾」の「音声に書き出し…」で、ループ範囲や小節を指定して一部だけを書き出せます。周波数（44.1kHz／48kHz）と最後の余韻の長さも選べ、曲名・作者名をファイルに書き込めます。")),
+        new WhatsNewTourItem("0.15.0.pianoRollEditing", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerPianoRoll, "ピアノロール：右クリックメニュー・複製・拡大",
+            "音の上で右クリックすると、コピー・複製・クオンタイズ・強さ・長さ・1オクターブ上下のメニューが出ます（右ドラッグは今までどおり消しゴム）。Ctrl+D（Mac は ⌘D）で選んだ音をすぐ後ろへ複製、数字キー 1〜4 で選択・鉛筆・消しゴム・コードを切り替えられます。Alt（Mac は Option）＋ホイールで縦、下の「−／＋／全体」で横の拡大と全体の表示ができます。")),
+        new WhatsNewTourItem("0.15.0.recorderMeter", "0.15.0", new TourStep(ModeIds.Recorder, TourTargets.RecorderMeter, "録音：メーターのピークと音割れの印",
+            "細い線がいちばん大きかった位置を 2 秒残します。右端が赤く点いたら音が割れています（押すと消えます）。録音中に割れた録音は一覧に「割れあり」と出ます。録音前は入力の大きさが「小さすぎ・ちょうどよい・大きすぎ」で分かります。")),
+        new WhatsNewTourItem("0.15.0.sequencerArrange", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerArrange, "シーケンサー：アレンジ画面",
+            "「アレンジ」で全トラックを 1 行ずつ時間軸に並べ、どのトラックが何小節目から鳴るかを一目で確かめられます。帯をダブルクリックするとそのトラックのピアノロールが開きます。Ctrl+ホイール（Mac は ⌘+ホイール）で拡大、「全体を表示」で曲全体に戻ります。")),
+        new WhatsNewTourItem("0.15.0.statusNotices", "0.15.0", new TourStep(null, TourTargets.StatusBar, "ステータスバー：お知らせの履歴",
+            "失敗は赤、注意は橙で出し、× で閉じるまで消えません。左の「⚠ 数字」はまだ見ていない注意・失敗の数です。お知らせを押すと、直近 50 件を時刻つきで読み返せます（「ヘルプ → お知らせの履歴」でも開けます）。")),
+        new WhatsNewTourItem("0.15.0.midiDevices", "0.15.0", new TourStep(null, TourTargets.StatusBar, "ステータスバー：MIDI キーボード",
+            "アプリを起動したあとに MIDI キーボードをつないでも、自動で使えるようになりました。右下の「MIDI: 機器名」は弾くと丸が光り、押すと使う機器を選べます。鍵盤とパッドなど、つないだ機器を同時に使えます。")),
+        new WhatsNewTourItem("0.15.0.audioEditUndo", "0.15.0", new TourStep(AudioEditId, TourTargets.AudioEditOpen, "オーディオ編集・プレイリスト：1手ずつ元に戻す",
+            "打点の印や音程の帯を動かしたあと、Ctrl+Z（Mac は ⌘Z）で1手ずつ戻せます（やり直しは Ctrl+Y）。「編集を確定」「最初に戻す」も直前の1回分は戻せます。プレイヤーのプレイリストの追加・削除・並べ替えも同じキーで戻せます。")),
+        new WhatsNewTourItem("0.15.0.synthUnisonEffects", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthSections, "シンセサイザー：ユニゾンとエフェクト",
+            "音作りの欄に「ユニゾン」（同じ音を重ねて厚くする・左右に広げる）と「エフェクト」（コーラス・ディレイ・リバーブ）が加わりました。欄が入りきらないときは ◀ ▶ で切り替えます。設定はプリセットに保存され、シーケンサーで同じ音色を使ったときも同じように鳴ります。")),
+        new WhatsNewTourItem("0.15.0.stemsResults", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerStems, "パート分離：分離済みの曲から開き直す",
+            "分離の窓に「分離済みの曲」の一覧が出て、選ぶだけで前に分けた曲を開けます。プレイリストでは分離済みの曲に「済」の印が付き、同じ曲をもう一度分離しようとすると、開くか分離し直すかを尋ねます。")),
+        new WhatsNewTourItem("0.15.0.playerPractice", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerPractice, "プレイヤー：練習の区間・曲ごとの記憶",
+            "波形の上をドラッグすると A-B の区間を決められ、区間の端をドラッグで直せます。「練習」を開くと、区間に名前を付けて曲ごとに保存したり、くり返すたびに少しずつ速くしたり、キーと速度を曲ごとに覚えたりできます。10分以上の曲は前回の続きから再生します。")),
+        new WhatsNewTourItem("0.15.0.musicXml", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerExport, "シーケンサー：楽譜を MusicXML でやり取り",
+            "「ファイル ▾」の「MusicXML 書き出し」で、ドラム以外のトラックを MuseScore などの楽譜ソフトで開ける形にできます（コード名・TAB の弦とフレットつき）。「MusicXML 読み込み」では、もらった譜面を新しいトラックとして追加します。Windows 版でも楽譜欄の「PDF に書き出す」で PDF にできます。")),
+        new WhatsNewTourItem("0.15.0.dataStorage", "0.15.0", new TourStep(null, TourTargets.ToolsMenu, "設定：データと容量",
+            "「ツール → 設定 → データと容量…」で、録音・パート分離・AI モデルなどの置き場所と使っている容量を確かめられます。AI モデルとログは消せます。設定を初期値に戻す、設定・キー割り当て・音色・キットを 1 つのファイルに書き出して別の PC で読み込む、もできます。")),
+        new WhatsNewTourItem("0.15.0.builtInLoops", "0.15.0", new TourStep(BrowserModeId, TourTargets.BrowserSearch, "素材ブラウザ：内蔵ループ",
+            "ドラム・ベース・コード・メロディ・効果音のループを 48 個入れました。場所「内蔵ループ（…）」やタグで絞り込み、試聴してシーケンサーなどへ読み込めます。ファイル名にテンポ（例 120bpm）とキーが入っています。")),
+        new WhatsNewTourItem("0.15.0.synthPresets", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthPreset, "シンセサイザー：内蔵の音色が 25 種類に",
+            "ベース・リード・パッド・鍵盤・効果音の音色を 3 つずつ足しました（サブベース・エレピ・風の音など）。プリセットの一覧から選べます。")),
+        new WhatsNewTourItem("0.15.0.midiPedalRecording", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerPianoRoll, "MIDI 録音：ペダル・ピッチベンドも記録",
+            "MIDI キーボードで録音すると、サステインペダル・ピッチベンド・モジュレーションの動きも記録し、ピアノロールの下のオートメーションの欄にレーンとして出ます。レーンは描いて直せ、再生・音声の書き出し・MIDI ファイルの読み書きにも反映されます。")),
+        new WhatsNewTourItem("0.15.0.mixerMeters", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerMixer, "ミキサー：数値・音割れ・ラウドネス",
+            "フェーダーの下の数値をダブルクリックすると音量を dB で入力できます。メーターにはいちばん大きかった値と、0 dB を超えたときの赤い印（押すと消える）が出ます。マスターには再生中のラウドネス（LUFS）が出ます。")),
+        new WhatsNewTourItem("0.15.0.audioLoad", "0.15.0", new TourStep(null, TourTargets.StatusBar, "ステータスバー：音声処理の負荷",
+            "右下に音声処理の負荷（%）が出ます。処理が追いつかず音が途切れたときは「バッファを大きく…」が出て、押すと設定を開けます。")),
+        new WhatsNewTourItem("0.15.0.trackMenu", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerTracks, "シーケンサー：トラックの複製・並べ替え・色",
+            "トラックを右クリックすると、名前の変更・複製・上下への移動・色・設定・削除ができます（チャンネルラック・ミキサーでも同じメニューです）。左の番号の色帯を上下にドラッグすると並べ替え、F2 でその場で名前を変えられます。")),
+        new WhatsNewTourItem("0.15.0.audioEditCut", "0.15.0", new TourStep(AudioEditId, TourTargets.AudioEditOpen, "オーディオ編集：切り貼り",
+            "3つ目のページ「切り貼り」で、録音の前後を切る・一部を消して詰める・無音にする・フェード・音量をそろえるができます。「前後の無音を切る」で自動でも切れます。録音・エフェクトの録音一覧で「編集…」を押すと、このページで開きます。")),
+        new WhatsNewTourItem("0.15.0.synthCapture", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthCapture, "シンセサイザー：演奏を残す・音を録る",
+            "「演奏を残す」で、録音していなくても直前に弾いたフレーズを同じ音色の新しいトラックとしてシーケンサーへ送れます。「⏺ 音を録る」で音を WAV に録り、「送る ▾」でサンプラーのパッドや録音の一覧などへ送れます。")),
+        new WhatsNewTourItem("0.15.0.stemsPractice", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerStems, "パート分離：速度・キー・A-B で練習",
+            "分離の窓の「パートごとに聞く」で、プレイヤーと同じ速度・キーの変更と A-B リピートを使えます。ギターだけ消して遅くし、難しい所をくり返す、といった練習ができます。")),
+        new WhatsNewTourItem("0.15.0.recorderClick", "0.15.0", new TourStep(ModeIds.Recorder, TourTargets.RecorderRecord, "録音：メトロノームとカウントイン",
+            "通常の録音でも、録音ボタンの下の行でメトロノームとカウントイン（1・2小節）を使えます。カウントインのあと、聞こえた1拍目から録音が始まります（メトロノームの音は録音に入りません）。「曲のテンポに合わせる」でシーケンサーの曲のテンポと拍子を取り込めます。")),
+        new WhatsNewTourItem("0.15.0.tempoMeterChanges", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerPianoRoll, "シーケンサー：曲の途中でテンポ・拍子を変える",
+            "ルーラーを右クリックして「この小節のテンポ・拍子を変える…」を選ぶと、その小節から先のテンポや拍子を変えられます（変わる所にはルーラーに「♩=90」「3/4」の印が出て、印のダブルクリックで直せます）。テンポ欄の横の「タップ」を拍に合わせて 4 回以上押すと、曲の最初のテンポが決まります。MIDI ファイルの途中のテンポ・拍子の変化も読み込めます。")),
+        new WhatsNewTourItem("0.15.0.clipTempoSync", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerPianoRoll, "シーケンサー：音声クリップを曲のテンポに合わせる",
+            "音声トラックのクリップを右クリックして「曲のテンポに合わせる」を選ぶと、音の高さを変えずに伸び縮みして、曲のテンポ（途中の変化も）どおりに鳴ります。元のテンポは「自動で調べる」か一覧から選べます。素材ブラウザで BPM の分かるループを置くと、最初から合わせて鳴ります。")),
+        new WhatsNewTourItem("0.15.0.freeSpace", "0.15.0", new TourStep(ModeIds.Recorder, TourTargets.RecorderRecord, "録音：空き容量の確認",
+            "録音・書き出し・パート分離・YouTube 取り込みを始める前に、保存先の空き容量が足りないおそれがあればお知らせします。録音中に空きが少なくなるとステータスバーでお知らせし、ほとんど無くなったら録音を止めてそこまでを保存します。")),
+        new WhatsNewTourItem("0.15.0.playlists", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerPlaylists, "プレイヤー：プレイリストを複数・まとめて操作",
+            "名前を付けたプレイリストをいくつも持てます（「＋」で追加、選ぶと切り替え）。Shift・Ctrl（Mac は ⌘）で何曲も選んで、削除・↑↓・送るをまとめてできます。ファイルが見つからない曲は灰色で残り、右クリックの「場所を探す…」で選び直せます。")),
+        new WhatsNewTourItem("0.15.0.taskProgress", "0.15.0", new TourStep(null, TourTargets.StatusBar, "ステータスバー：時間のかかる処理の進み具合",
+            "書き出し・パート分離・URL 取り込みなどの進み具合を、どのモードにいても右下の棒で見られます（タスクバーのアイコン、Mac は Dock にも出ます）。処理中もほかのモードは使えます。アプリを手前に出していないときに終わると、タスクバーのボタンが点滅（Mac は Dock のアイコンが跳ねる）して知らせます（「ツール → 設定」で切れます）。")),
+        new WhatsNewTourItem("0.15.0.stemsBatch", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerStems, "パート分離：まとめて分離",
+            "分離の窓の「曲を選ぶ…」で複数の曲を選ぶと、選んだ順に1曲ずつ分離します。分離済みの曲は飛ばし、うまくいかなかった曲があっても次の曲へ進むので、PC を使わない間にまとめて処理できます。")),
+        new WhatsNewTourItem("0.15.0.barsMarkers", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerMarkers, "シーケンサー：小節の挿入・削除とマーカー",
+            "ルーラーを右クリックして「この小節にマーカーを置く…」で「Aメロ」「サビ」などの目印を付けられ、「マーカー ▾」から再生位置をそこへ移せます。「編集 ▾」→「小節」（アレンジ画面のボタン・ルーラーの右クリックにも）で、ループ範囲の小節を全トラックまとめて空けたり、消して詰めたり、くり返したり、切り取り・コピー・貼り付けしたりできます。アレンジ画面のマーカーの帯をクリックすると、マーカーの間がループ範囲になります。")),
     };
 
     /// <summary>

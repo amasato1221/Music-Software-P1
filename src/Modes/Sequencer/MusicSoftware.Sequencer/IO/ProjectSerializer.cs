@@ -24,6 +24,10 @@ public static class ProjectSerializer
     public static string Serialize(SequencerProject project)
     {
         ArgumentNullException.ThrowIfNull(project);
+
+        // テンポ・拍子の変化点か、曲のテンポに合わせる音声クリップ（Issue #166）がある曲だけ版 3 にする
+        // （版 2 までのアプリはどちらも知らないので、黙って違う速さで鳴らさずに「更新してください」と出させる）
+        project.Version = project.RequiredVersion;
         return JsonSerializer.Serialize(project, Options);
     }
 
@@ -60,6 +64,22 @@ public static class ProjectSerializer
         return project;
     }
 
+    /// <summary>
+    /// トラックを丸ごと写す（ノート・音声クリップ・インサート・送り・オートメーション・楽譜の設定も含む。保存と同じ形で写すので、元と中身を共有しない）。
+    /// インサートの ID は曲の中で重ならないよう新しくする（エフェクトの部品は ID で探すため）。
+    /// </summary>
+    public static SequencerTrack CloneTrack(SequencerTrack track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        SequencerTrack copy = JsonSerializer.Deserialize<SequencerTrack>(JsonSerializer.Serialize(track, Options), Options)!;
+        foreach (InsertSlot slot in copy.Inserts)
+        {
+            slot.Id = Guid.NewGuid().ToString("N");
+        }
+
+        return copy;
+    }
+
     /// <summary>ファイルへ保存する（UTF-8）。一時ファイルに書いてから置き換える。</summary>
     public static void Save(SequencerProject project, string path)
     {
@@ -75,13 +95,14 @@ public static class ProjectSerializer
     /// <summary>範囲外の値を直す。</summary>
     internal static void Normalize(SequencerProject project)
     {
-        project.Version = SequencerProject.CurrentVersion;
         project.Tempo = SequencerProject.ClampTempo(project.Tempo);
         project.Numerator = Math.Clamp(project.Numerator, 1, 32);
         if (!SequencerProject.IsValidDenominator(project.Denominator))
         {
             project.Denominator = 4;
         }
+
+        NormalizeTimeChanges(project);
 
         project.Loop ??= new LoopRange();
         project.KeyRoot = Scales.Mod12(project.KeyRoot);
@@ -93,6 +114,7 @@ public static class ProjectSerializer
 
         // コードトラック（旧ファイルにはない）。読めないコードは除き、重なりを直す
         project.ChordTrack = ChordTrack.Normalize(project.ChordTrack);
+        NormalizeMarkers(project);
 
         project.Tracks = (project.Tracks ?? new List<SequencerTrack>()).Where(t => t is not null).Take(SequencerProject.MaxTracks).ToList();
         if (project.Tracks.Count == 0)
@@ -105,6 +127,11 @@ public static class ProjectSerializer
             track.Name ??= "トラック";
             track.Volume = Math.Clamp(track.Volume, 0f, 1f);
             track.Pan = Math.Clamp(track.Pan, 0f, 1f);
+            if (track.Color is { } color && (color < 0 || color >= MusicSoftware.Core.Theme.TrackColors.Count))
+            {
+                track.Color = null;
+            }
+
             if (track.StepNote is < 0 or > 127)
             {
                 track.StepNote = null;
@@ -133,6 +160,72 @@ public static class ProjectSerializer
         }
 
         MixerEditing.Normalize(project);
+
+        // 版はクリップを直したあとに決める（曲のテンポに合わせるクリップでも版 3 になる。Issue #166）
+        project.Version = project.RequiredVersion;
+    }
+
+    /// <summary>
+    /// テンポ・拍子の変化点を直す（Issue #164。版 2 までのファイルにはないので空になる）。
+    /// テンポは位置 1 以上・20～300 BPM、拍子は小節 1 以上・分子 1～32・分母 2/4/8/16（それ以外は 4）にし、位置の順に並べる。
+    /// 同じ位置に 2 つあれば後のものを使い、前と同じ値の変化点（変わらない点）は捨てる。
+    /// </summary>
+    internal static void NormalizeTimeChanges(SequencerProject project)
+    {
+        var tempos = new SortedDictionary<long, double>();
+        foreach (TempoChange change in (project.TempoChanges ?? new List<TempoChange>()).Where(c => c is not null && c.Tick > 0 && double.IsFinite(c.Bpm)))
+        {
+            tempos[change.Tick] = SequencerProject.ClampTempo(Math.Round(change.Bpm, 2));
+        }
+
+        project.TempoChanges = new List<TempoChange>();
+        double previousBpm = project.Tempo;
+        foreach ((long tick, double bpm) in tempos)
+        {
+            if (Math.Abs(bpm - previousBpm) > 1e-9)
+            {
+                project.TempoChanges.Add(new TempoChange(tick, bpm));
+            }
+
+            previousBpm = bpm;
+        }
+
+        var meters = new SortedDictionary<int, (int Num, int Den)>();
+        foreach (MeterChange change in (project.MeterChanges ?? new List<MeterChange>()).Where(c => c is not null && c.BarIndex > 0))
+        {
+            meters[change.BarIndex] = (Math.Clamp(change.Numerator, 1, 32), SequencerProject.IsValidDenominator(change.Denominator) ? change.Denominator : 4);
+        }
+
+        project.MeterChanges = new List<MeterChange>();
+        (int Num, int Den) previous = (project.Numerator, project.Denominator);
+        foreach ((int bar, (int num, int den)) in meters)
+        {
+            if ((num, den) != previous)
+            {
+                project.MeterChanges.Add(new MeterChange(bar, num, den));
+            }
+
+            previous = (num, den);
+        }
+    }
+
+    /// <summary>
+    /// マーカーを直す（Issue #163。旧ファイルにはないので空になる）。位置が負・名前が空のものは捨て、名前は前後の空白を取って
+    /// <see cref="SongMarker.MaxNameLength"/> 文字までにし、位置の順に並べる（同じ位置に 2 つあれば後のものを使う）。
+    /// </summary>
+    internal static void NormalizeMarkers(SequencerProject project)
+    {
+        var markers = new SortedDictionary<long, SongMarker>();
+        foreach (SongMarker marker in (project.Markers ?? new List<SongMarker>()).Where(m => m is not null && m.Tick >= 0))
+        {
+            if (SongMarker.CleanName(marker.Name) is { } name)
+            {
+                marker.Name = name;
+                markers[marker.Tick] = marker;
+            }
+        }
+
+        project.Markers = markers.Values.ToList();
     }
 
     /// <summary>

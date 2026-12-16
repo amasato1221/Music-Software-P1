@@ -6,6 +6,7 @@ using MusicSoftware.Browser.Preview;
 using MusicSoftware.Browser.Search;
 using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Browser.ViewModels;
 
@@ -305,7 +306,7 @@ public sealed class BrowserViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             _services.Logger.Error("素材の一覧を作れませんでした", ex);
-            _services.Status.Report("素材の一覧を作れませんでした（ログを確認してください）");
+            _services.Status.ReportError("素材の一覧を作れませんでした（ログを確認してください）");
         }
         finally
         {
@@ -459,7 +460,7 @@ public sealed class BrowserViewModel : ObservableObject
             or ArgumentException or NotSupportedException or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
             _services.Logger.Warn($"「{item.Name}」を試聴できませんでした", ex);
-            _services.Status.Report($"「{item.Name}」を試聴できませんでした（{ex.Message}）");
+            _services.Status.ReportError(FailureExplainer.Short($"「{item.Name}」を試聴できませんでした", ex), FailureExplainer.TechnicalDetail(ex));
         }
     }
 
@@ -543,7 +544,7 @@ public sealed class BrowserViewModel : ObservableObject
     {
         if (_services.Library.LastSaveFailed)
         {
-            _services.Status.Report("素材ブラウザのデータを保存できませんでした（ログを確認してください）");
+            _services.Status.ReportError("素材ブラウザのデータを保存できませんでした（ログを確認してください）");
         }
     }
 }

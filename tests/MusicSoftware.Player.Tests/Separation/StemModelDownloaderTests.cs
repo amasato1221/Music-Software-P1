@@ -1,4 +1,5 @@
 using System.Net;
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Player.Separation;
 
 namespace MusicSoftware.Player.Tests.Separation;

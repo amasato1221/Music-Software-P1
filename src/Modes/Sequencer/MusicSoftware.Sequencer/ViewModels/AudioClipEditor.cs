@@ -116,7 +116,7 @@ public sealed class AudioClipEditor
     public long DisplayStartTick(AudioClipRegion clip) => Display(clip).StartTick;
 
     /// <summary>表示する終わりの位置（ドラッグ中はドラッグ先からの長さ）。</summary>
-    public long DisplayEndTick(AudioClipRegion clip) => EndTick(Display(clip));
+    public long DisplayEndTick(AudioClipRegion clip) => EndTick(clip, Display(clip));
 
     /// <summary>
     /// 画面の x（時間軸の左端から）にあるクリップ。重なっていたら後に置いた（上に描く）ものを返す。なければ null。
@@ -178,8 +178,8 @@ public sealed class AudioClipEditor
             ClipPart.Move => _origin with { StartTick = Math.Max(0, Quantizer.Round(_origin.StartTick + (long)Math.Round(tick - _dragOriginTick), _roll.GridTicks)) },
             ClipPart.TrimStart => TrimStart(tick),
             ClipPart.TrimEnd => TrimEnd(tick),
-            ClipPart.FadeIn => _origin with { FadeInSeconds = Math.Clamp((tick - _origin.StartTick) * SecondsPerTick, 0, _origin.DurationSeconds - _origin.FadeOutSeconds) },
-            ClipPart.FadeOut => _origin with { FadeOutSeconds = Math.Clamp(((_origin.StartTick + _doc.Project.SecondsToTicks(_origin.DurationSeconds)) - tick) * SecondsPerTick, 0, _origin.DurationSeconds - _origin.FadeInSeconds) },
+            ClipPart.FadeIn => _origin with { FadeInSeconds = Math.Clamp(Clock(_dragging).SecondsBetween(_origin.StartTick, tick), 0, _origin.DurationSeconds - _origin.FadeOutSeconds) },
+            ClipPart.FadeOut => _origin with { FadeOutSeconds = Math.Clamp(Clock(_dragging).SecondsBetween(tick, Clock(_dragging).TickAfter(_origin.StartTick, _origin.DurationSeconds)), 0, _origin.DurationSeconds - _origin.FadeInSeconds) },
             _ => _origin with { GainDb = Math.Clamp(Math.Round((_origin.GainDb + ((_dragOriginY - y) * DbPerPixel)) * 10) / 10, AudioClipRegion.MinGainDb, AudioClipRegion.MaxGainDb) },
         };
         if (next != _preview)
@@ -266,7 +266,7 @@ public sealed class AudioClipEditor
         }
 
         // 終わりのティックは切り上げなので、tick が終わりより前なら分ける位置は必ず使う長さより前になる
-        double seconds = (tick - target.StartTick) * SecondsPerTick;
+        double seconds = Clock(target).SecondsBetween(target.StartTick, tick);
         CancelDrag();
         var command = new SplitClipCommand(track, target, tick, seconds);
         _doc.History.Execute(command);
@@ -291,6 +291,17 @@ public sealed class AudioClipEditor
         return true;
     }
 
+    /// <summary>
+    /// 画面の x にあるクリップを選ぶ（右クリックのメニュー用。ドラッグは始めない）。クリップがなければ選択を外して null。
+    /// </summary>
+    public AudioClipRegion? SelectAt(double x)
+    {
+        CancelDrag();
+        _selected = HitTest(x);
+        Invalidate();
+        return _selected;
+    }
+
     /// <summary>選択を外す。</summary>
     public void ClearSelection()
     {
@@ -309,27 +320,31 @@ public sealed class AudioClipEditor
         _ => "音声クリップの音量",
     };
 
-    private double SecondsPerTick => 1 / _doc.Project.SecondsToTicks(1);
+    /// <summary>
+    /// クリップの秒とティックの換算。曲のテンポに合わせないクリップはテンポの変化点を含めた曲の換算（秒で長さを持つので、位置によってティックの長さが変わる）、
+    /// 合わせるクリップは元のテンポで一定（Issue #166）
+    /// </summary>
+    private ClipClock Clock(AudioClipRegion clip) => ClipClock.For(clip, _doc.Project.BuildTempoMap());
 
-    private long EndTick(AudioClipState state) =>
-        state.StartTick + (long)Math.Ceiling(_doc.Project.SecondsToTicks(Math.Max(0, state.DurationSeconds)));
+    private long EndTick(AudioClipRegion clip, AudioClipState state) =>
+        (long)Math.Ceiling(Clock(clip).TickAfter(state.StartTick, Math.Max(0, state.DurationSeconds)) - 1e-6);
 
-    private bool Inside(AudioClipRegion clip, long tick) => tick > clip.StartTick && tick < EndTick(clip.State);
+    private bool Inside(AudioClipRegion clip, long tick) => tick > clip.StartTick && tick < EndTick(clip, clip.State);
 
     private ClipPart PartOf(AudioClipRegion clip, double x, double y)
     {
         AudioClipState state = Display(clip);
         double x1 = _roll.TickToX(state.StartTick);
-        double x2 = _roll.TickToX(EndTick(state));
+        double x2 = _roll.TickToX(EndTick(clip, state));
         if (y < ClipTop + TopBandPixels)
         {
-            double pixelsPerSecond = _doc.Project.SecondsToTicks(1) * _roll.PixelsPerTick;
-            if (Math.Abs(x - (x1 + (state.FadeInSeconds * pixelsPerSecond))) <= HandlePixels)
+            ClipClock map = Clock(clip);
+            if (Math.Abs(x - _roll.TickToX(map.TickAfter(state.StartTick, state.FadeInSeconds))) <= HandlePixels)
             {
                 return ClipPart.FadeIn;
             }
 
-            if (Math.Abs(x - (x2 - (state.FadeOutSeconds * pixelsPerSecond))) <= HandlePixels)
+            if (Math.Abs(x - _roll.TickToX(map.TickAfter(state.StartTick, state.DurationSeconds - state.FadeOutSeconds))) <= HandlePixels)
             {
                 return ClipPart.FadeOut;
             }
@@ -378,10 +393,11 @@ public sealed class AudioClipEditor
     private AudioClipState TrimStart(double tick)
     {
         long start = Quantizer.Round(_origin.StartTick + (long)Math.Round(tick - _dragOriginTick), _roll.GridTicks);
-        long lower = Math.Max(0, _origin.StartTick - (long)Math.Floor(_doc.Project.SecondsToTicks(_origin.OffsetSeconds)));
-        long upper = _origin.StartTick + (long)Math.Floor(_doc.Project.SecondsToTicks(Math.Max(0, _origin.DurationSeconds - MinClipSeconds)));
+        ClipClock map = Clock(_dragging!);
+        long lower = Math.Max(0, (long)Math.Ceiling(map.TickAfter(_origin.StartTick, -_origin.OffsetSeconds) - 1e-6));
+        long upper = (long)Math.Floor(map.TickAfter(_origin.StartTick, Math.Max(0, _origin.DurationSeconds - MinClipSeconds)) + 1e-6);
         start = Math.Clamp(start, Math.Min(lower, upper), upper);
-        double delta = (start - _origin.StartTick) * SecondsPerTick;
+        double delta = map.SecondsBetween(_origin.StartTick, start);
         return WithFadesClamped(_origin with
         {
             StartTick = start,
@@ -395,11 +411,12 @@ public sealed class AudioClipEditor
     /// </summary>
     private AudioClipState TrimEnd(double tick)
     {
-        double originEnd = _origin.StartTick + _doc.Project.SecondsToTicks(_origin.DurationSeconds);
+        ClipClock map = Clock(_dragging!);
+        double originEnd = map.TickAfter(_origin.StartTick, _origin.DurationSeconds);
         long end = Quantizer.Round((long)Math.Round(originEnd + (tick - _dragOriginTick)), _roll.GridTicks);
         double max = SourceSeconds?.Invoke(_dragging!) is double source ? source - _origin.OffsetSeconds : _origin.DurationSeconds;
         max = Math.Max(max, _origin.DurationSeconds);
-        double duration = Math.Max(Math.Min((end - _origin.StartTick) * SecondsPerTick, max), Math.Min(MinClipSeconds, _origin.DurationSeconds));
+        double duration = Math.Max(Math.Min(map.SecondsBetween(_origin.StartTick, end), max), Math.Min(MinClipSeconds, _origin.DurationSeconds));
         return WithFadesClamped(_origin with { DurationSeconds = duration });
     }
 

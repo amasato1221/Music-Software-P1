@@ -185,6 +185,74 @@ public class WhatsNewTourTests
             new[] { TourTargets.StatusBar, TourTargets.FileMenu, TourTargets.ToolsMenu, TourTargets.PlayerStems, TourTargets.SequencerAssist, TourTargets.SequencerTracks, TourTargets.Help },
             WhatsNewTour.Items.Where(i => i.Version == "0.14.0").Select(i => i.Step.TargetId));
     }
+
+    [Fact]
+    public void 定義_0_15_0に内蔵ループとシンセの音色を案内する()
+    {
+        // Issue #176 の分だけを確かめる（ほかの Issue の PR も 0.15.0 に項目を足す）
+        WhatsNewTourItem loops = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.builtInLoops");
+        Assert.Equal(("0.15.0", "browser", TourTargets.BrowserSearch), (loops.Version, loops.Step.ModeId, loops.Step.TargetId));
+        WhatsNewTourItem presets = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.synthPresets");
+        Assert.Equal(("0.15.0", ModeIds.Synth, TourTargets.SynthPreset), (presets.Version, presets.Step.ModeId, presets.Step.TargetId));
+    }
+
+    [Fact]
+    public void 定義_0_15_0にライセンス一覧をヘルプで案内する()
+    {
+        // ほかの Issue の PR も 0.15.0 に項目を足すので、ライセンス一覧（Issue #177）の分だけを確かめる
+        WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.licenses");
+        Assert.Equal("0.15.0", item.Version);
+        Assert.Equal(TourTargets.Help, item.Step.TargetId);
+        Assert.Null(item.Step.ModeId);
+        Assert.Contains("ライセンス一覧", item.Step.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 定義_0_15_0に録音のメーターがある()
+    {
+        WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.recorderMeter");
+        Assert.Equal("0.15.0", item.Version);
+        Assert.Equal(ModeIds.Recorder, item.Step.ModeId);
+        Assert.Equal(TourTargets.RecorderMeter, item.Step.TargetId);
+    }
+
+    [Fact]
+    public void 定義_0_15_0にシーケンサーのアレンジ画面がある()
+    {
+        WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.sequencerArrange");
+        Assert.Equal("0.15.0", item.Version);
+        Assert.Equal(ModeIds.Sequencer, item.Step.ModeId);
+        Assert.Equal(TourTargets.SequencerArrange, item.Step.TargetId);
+    }
+
+    [Fact]
+    public void 定義_0_15_0にミキサーと負荷がある()
+    {
+        WhatsNewTourItem mixer = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.mixerMeters");
+        Assert.Equal((ModeIds.Sequencer, TourTargets.SequencerMixer), (mixer.Step.ModeId, mixer.Step.TargetId));
+        WhatsNewTourItem load = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.audioLoad");
+        Assert.Equal(((string?)null, TourTargets.StatusBar), (load.Step.ModeId, load.Step.TargetId));
+    }
+
+    [Fact]
+    public void 定義_0_15_0にトラックの右クリックメニューがある()
+    {
+        WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.trackMenu");
+        Assert.Equal("0.15.0", item.Version);
+        Assert.Equal(ModeIds.Sequencer, item.Step.ModeId);
+        Assert.Equal(TourTargets.SequencerTracks, item.Step.TargetId);
+        Assert.Contains("複製", item.Step.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 定義_0_15_0に小節の操作とマーカーがある()
+    {
+        WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.barsMarkers");
+        Assert.Equal("0.15.0", item.Version);
+        Assert.Equal((ModeIds.Sequencer, TourTargets.SequencerMarkers), (item.Step.ModeId, item.Step.TargetId));
+        Assert.Contains("マーカー", item.Step.Text, StringComparison.Ordinal);
+        Assert.Contains("小節", item.Step.Text, StringComparison.Ordinal);
+    }
 }
 
 /// <summary>シェルでの新機能ツアー（見た記録・ヘルプのメニュー）のテスト。</summary>

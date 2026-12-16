@@ -30,6 +30,7 @@ public partial class StemSeparationWindow : Window
         IsIdle = !viewModel.IsBusy;
         viewModel.PropertyChanged += OnViewModelChanged;
         viewModel.IsWindowOpen = true;
+        viewModel.RefreshResults();   // ほかの窓やエクスプローラーで増減していることがあるので、開くたびに探し直す
         Closed += (_, _) =>
         {
             viewModel.PropertyChanged -= OnViewModelChanged;
@@ -42,6 +43,14 @@ public partial class StemSeparationWindow : Window
     {
         get => (bool)GetValue(IsIdleProperty);
         set => SetValue(IsIdleProperty, value);
+    }
+
+    private void OnResultDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_viewModel.OpenSelectedResultCommand.CanExecute(null))
+        {
+            _viewModel.OpenSelectedResultCommand.Execute(null);
+        }
     }
 
     private void OnUseSelectedTrack(object sender, RoutedEventArgs e) => _viewModel.SetSource(_selectedTrackPath());

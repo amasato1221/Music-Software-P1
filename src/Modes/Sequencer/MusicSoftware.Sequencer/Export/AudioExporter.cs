@@ -25,10 +25,23 @@ public sealed record MixExportResult(
     MasteringPlan? Plan,
     double MakeupGainDb,
     double CompReductionDb,
-    double LimiterReductionDb);
+    double LimiterReductionDb)
+{
+    /// <summary>曲の情報（タグ）を書き込めたか（書き込む情報がなかったときは false）</summary>
+    public bool TagsWritten { get; init; }
+
+    /// <summary>書き出したファイルの周波数</summary>
+    public int SampleRate { get; init; } = ExportOptions.InternalSampleRate;
+}
+
+/// <summary>ファイルを1つ書いた結果。</summary>
+/// <param name="Frames">書いたフレーム数（書き出した周波数で）</param>
+/// <param name="TagsWritten">曲の情報を書き込めたか</param>
+internal readonly record struct WriteResult(long Frames, bool TagsWritten);
 
 /// <summary>
-/// シーケンサーの曲を音声ファイルに書き出す（ミックス全体・ステム、WAV/AIFF/MP3、ディザ、マスタリング補助）。
+/// シーケンサーの曲を音声ファイルに書き出す（ミックス全体・ステム、WAV/AIFF/MP3、ディザ、マスタリング補助、
+/// 時間の範囲・周波数・余韻・曲の情報）。
 /// リアルタイムより速く回す。失敗・中断したときは書きかけのファイルを残さない。
 /// </summary>
 public sealed class AudioExporter
@@ -53,6 +66,9 @@ public sealed class AudioExporter
     /// <summary>音声トラックのクリップのファイルを読む部品（再生と同じものを渡すと、読み込み済みの音を使い回せる）</summary>
     public AudioClipLibrary Clips { get; init; } = new(sampleRate: WavExporter.SampleRate);
 
+    /// <summary>曲のテンポに合わせるクリップの伸び縮みの結果を覚える部品（再生と同じものを渡すと、作った音を使い回せる。Issue #166）</summary>
+    public ClipStretchCache Stretch { get; init; } = new();
+
     /// <summary>作業用ファイルを置くフォルダ（null なら OS の一時フォルダ）</summary>
     public string? TempFolder { get; init; }
 
@@ -72,20 +88,35 @@ public sealed class AudioExporter
         return new string(chars).Trim() + ExportOptions.ExtensionOf(format);
     }
 
+    /// <summary>
+    /// 書き出すフレーム数（中の 48kHz で）を求める：範囲の長さ＋余韻。
+    /// </summary>
+    /// <exception cref="ArgumentException">範囲が使えない（ループ範囲がない・小節がおかしい）</exception>
+    public static long CalculateFrames(SequencerProject project, ExportRange range, double tailSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(range);
+        TickRange ticks = ResolveRange(project, range);
+        var clock = new TransportClock(SampleRate);
+        clock.Apply(project);
+        long length = clock.TicksToSamples(ticks.EndTick) - clock.TicksToSamples(ticks.StartTick);
+        return Math.Max(0, length) + (long)(TailOf(tailSeconds) * SampleRate);
+    }
+
     /// <summary>ミックス全体を書き出す。</summary>
     public MixExportResult ExportMix(SequencerProject project, string path, ExportOptions options, IProgress<double>? progress, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(options);
-        CheckMp3(options.Format);
+        CheckOptions(project, options);
         return WithOutput(path, temp =>
         {
             if (options.Mastering is null)
             {
                 var meter = new LoudnessMeter(SampleRate);
-                long frames = WriteTo(temp, options, sink => Render(project, null, Tee(meter, sink), Scale(progress, 0, 1), token));
-                return new MixExportResult(path, frames, meter.GetResult(), null, null, 0, 0, 0);
+                WriteResult written = WriteTo(temp, options, options.Tags, sink => Render(project, null, Tee(meter, sink), Scale(progress, 0, 1), token, options.Range, options.TailSeconds));
+                return new MixExportResult(path, written.Frames, meter.GetResult(), null, null, 0, 0, 0) { TagsWritten = written.TagsWritten, SampleRate = options.SampleRate };
             }
 
             return Master(project, temp, options, options.Mastering, progress, token) with { Path = path };
@@ -100,7 +131,7 @@ public sealed class AudioExporter
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(baseName);
         ArgumentNullException.ThrowIfNull(options);
-        CheckMp3(options.Format);
+        CheckOptions(project, options);
         IReadOnlyList<int> tracks = StemTracks(project);
         var written = new List<string>();
         try
@@ -130,21 +161,32 @@ public sealed class AudioExporter
     }
 
     /// <summary>1トラック分を書く。</summary>
-    private long WriteStem(SequencerProject project, int index, string path, ExportOptions options, IProgress<double>? progress, CancellationToken token) =>
-        WriteTo(path, options, sink => Render(project, index, sink, progress, token));
+    private WriteResult WriteStem(SequencerProject project, int index, string path, ExportOptions options, IProgress<double>? progress, CancellationToken token) =>
+        WriteTo(path, options, options.Tags?.ForStem(project.Tracks[index].Name), sink => Render(project, index, sink, progress, token, options.Range, options.TailSeconds));
 
     /// <summary>
     /// 曲を回して float（ステレオ交互）を渡す。onlyTrack を指定するとそのトラックだけ鳴らす（ステム用）。
     /// 長さはステムでも曲全体と同じにする（並べたときに頭がそろうように）。
+    /// 範囲を指定すると、その始まりから鳴らし、終わりより後の音は鳴らさない（<see cref="ExportRange.Trim"/>）。
     /// </summary>
+    /// <param name="project">曲</param>
+    /// <param name="onlyTrack">ステムにするトラック（null ならミックス）</param>
+    /// <param name="sink">音を受け取る</param>
+    /// <param name="progress">進捗</param>
+    /// <param name="token">中断</param>
+    /// <param name="range">時間の範囲（null なら曲全体）</param>
+    /// <param name="tailSeconds">終わりの後の余韻（秒）</param>
     /// <returns>フレーム数</returns>
-    internal long Render(SequencerProject project, int? onlyTrack, Action<Span<float>> sink, IProgress<double>? progress, CancellationToken token)
+    internal long Render(SequencerProject project, int? onlyTrack, Action<Span<float>> sink, IProgress<double>? progress, CancellationToken token, ExportRange? range = null, double tailSeconds = WavExporter.TailSeconds)
     {
-        SequencerProject source = project;
+        range ??= ExportRange.Whole;
+        long total = CalculateFrames(project, range, tailSeconds);
+        TickRange ticks = ResolveRange(project, range);
+        SequencerProject source = range.Kind == ExportRangeKind.Whole ? project : ExportRange.Trim(project, ticks);
         if (onlyTrack is int only)
         {
             // 写しを作り、ミュートを外して対象だけソロにする
-            source = ProjectSerializer.Deserialize(ProjectSerializer.Serialize(project));
+            source = ReferenceEquals(source, project) ? ProjectSerializer.Deserialize(ProjectSerializer.Serialize(project)) : source;
             for (int i = 0; i < source.Tracks.Count; i++)
             {
                 source.Tracks[i].Mute = false;
@@ -163,10 +205,11 @@ public sealed class AudioExporter
             var clock = new TransportClock(SampleRate);
             clock.Apply(source);
             using var player = new SequencePlayer(clock, vst3Host: SequencerInstrumentFactory.HostOf(_factory)) { StopAtEnd = false };
-            player.SetSnapshot(PlaybackSnapshot.Build(source, synths, ignoreLoop: true, clipData: Clips.Get));
-            player.Start(0);
+            // 曲のテンポに合わせるクリップは、書き出しではその場で伸び縮みさせる（Issue #166）
+            Model.TempoMap map = source.BuildTempoMap();
+            player.SetSnapshot(PlaybackSnapshot.Build(source, synths, ignoreLoop: true, clipData: Clips.Get, stretched: (c, d) => Stretch.GetOrRender(c, d, map, token)));
+            player.Start(ticks.StartTick);
 
-            long total = WavExporter.CalculateFrames(source);
             var buffer = new float[BlockFrames * 2];
             long done = 0;
             int lastPercent = -1;
@@ -178,7 +221,7 @@ public sealed class AudioExporter
                 player.Read(block);
                 sink(block);
                 done += frames;
-                int percent = (int)(done * 100 / total);
+                int percent = (int)(done * 100 / Math.Max(1, total));
                 if (percent != lastPercent)
                 {
                     lastPercent = percent;
@@ -201,7 +244,11 @@ public sealed class AudioExporter
     /// 試聴用・書き出し用：曲を回して作業用ファイルに書きながら解析する（マスタリングの準備の前半）。
     /// 返したものを Dispose すると作業用ファイルを消す。
     /// </summary>
-    public RenderedMix RenderForMastering(SequencerProject project, IProgress<double>? progress, CancellationToken token)
+    public RenderedMix RenderForMastering(SequencerProject project, IProgress<double>? progress, CancellationToken token) =>
+        RenderForMastering(project, progress, token, ExportRange.Whole, WavExporter.TailSeconds);
+
+    /// <summary>範囲と余韻を指定して、曲を回して作業用ファイルに書きながら解析する。</summary>
+    internal RenderedMix RenderForMastering(SequencerProject project, IProgress<double>? progress, CancellationToken token, ExportRange range, double tailSeconds)
     {
         ArgumentNullException.ThrowIfNull(project);
         string raw = NewTempPath();
@@ -210,7 +257,7 @@ public sealed class AudioExporter
             var meter = new LoudnessMeter(SampleRate);
             using (var writer = new WaveFileWriter(raw, WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, 2)))
             {
-                Render(project, null, Tee(meter, block => writer.WriteSamples(block.ToArray(), 0, block.Length)), progress, token);
+                Render(project, null, Tee(meter, block => writer.WriteSamples(block.ToArray(), 0, block.Length)), progress, token, range, tailSeconds);
             }
 
             return new RenderedMix(raw, meter.GetResult());
@@ -251,7 +298,7 @@ public sealed class AudioExporter
         try
         {
             // ① 書き出しと解析（0～50%）
-            using RenderedMix raw = RenderForMastering(project, Scale(progress, 0, 0.5), token);
+            using RenderedMix raw = RenderForMastering(project, Scale(progress, 0, 0.5), token, options.Range, options.TailSeconds);
             AudioAnalysis analysis = raw.Analysis;
             MasteringPlan plan = MasteringPlanner.Plan(analysis, mastering);
 
@@ -272,7 +319,7 @@ public sealed class AudioExporter
             double makeup = MasteringPlanner.MakeupGainDb(plan.GoalLufs, middle.GetResult().IntegratedLufs);
             chain.MakeupGainDb = makeup;
             var after = new LoudnessMeter(SampleRate);
-            long frames = WriteTo(output, options, sink =>
+            WriteResult written = WriteTo(output, options, options.Tags, sink =>
             {
                 int skip = chain.Latency;
                 long count = Stream(shaped, block =>
@@ -292,7 +339,11 @@ public sealed class AudioExporter
                 return count;
             });
 
-            return new MixExportResult(output, frames, analysis, after.GetResult(), plan, makeup, chain.CompReductionDb, chain.LimiterReductionDb);
+            return new MixExportResult(output, written.Frames, analysis, after.GetResult(), plan, makeup, chain.CompReductionDb, chain.LimiterReductionDb)
+            {
+                TagsWritten = written.TagsWritten,
+                SampleRate = options.SampleRate,
+            };
         }
         finally
         {
@@ -322,12 +373,14 @@ public sealed class AudioExporter
     }
 
     /// <summary>
-    /// 形式に合わせて書き出す。MP3 は 16bit の WAV を作業用に書いてから変換する。
+    /// 形式に合わせて書き出す。周波数が 48kHz 以外なら、書く直前に変換する（ディザは変換の後）。
+    /// MP3 は 16bit の WAV を作業用に書いてから変換する。最後に曲の情報を書き込む。
     /// </summary>
-    /// <param name="path">書き先（呼び出し元が用意した .tmp）</param>
+    /// <param name="path">書き先（呼び出し元が用意した作業用の名前。本来の拡張子で終わる）</param>
     /// <param name="options">設定</param>
-    /// <param name="produce">sink に float を渡し、フレーム数を返す処理</param>
-    private long WriteTo(string path, ExportOptions options, Func<Action<Span<float>>, long> produce)
+    /// <param name="tags">曲の情報（null なら書かない）</param>
+    /// <param name="produce">sink に float（48kHz）を渡す処理</param>
+    private WriteResult WriteTo(string path, ExportOptions options, AudioTags? tags, Func<Action<Span<float>>, long> produce)
     {
         TpdfDither? dither = options.Dither ? new TpdfDither(DitherSeed) : null;
         bool mp3 = options.Format == AudioFormat.Mp3;
@@ -336,9 +389,13 @@ public sealed class AudioExporter
         {
             long frames;
             using (FileStream stream = File.Create(pcmPath))
-            using (var writer = new PcmWriter(stream, options.Format, SampleRate, dither))
+            using (var writer = new PcmWriter(stream, options.Format, options.SampleRate, dither))
             {
-                frames = produce(block => writer.Write(block));
+                var converter = new SampleRateConverter(SampleRate, options.SampleRate);
+                Action<Span<float>> write = block => writer.Write(block);
+                produce(block => converter.Process(block, write));
+                converter.Flush(write);
+                frames = writer.FramesWritten;
             }
 
             if (mp3)
@@ -346,7 +403,7 @@ public sealed class AudioExporter
                 _mp3.Encode(pcmPath, path, options.Mp3BitrateKbps);
             }
 
-            return frames;
+            return new WriteResult(frames, AudioTagWriter.Write(path, tags));
         }
         finally
         {
@@ -381,13 +438,36 @@ public sealed class AudioExporter
     /// </summary>
     internal static string TempPathFor(string path) => path + ".tmp" + Path.GetExtension(path);
 
-    private void CheckMp3(AudioFormat format)
+    /// <summary>設定を確かめる（MP3 が使えるか・周波数・余韻・範囲）。</summary>
+    private void CheckOptions(SequencerProject project, ExportOptions options)
     {
-        if (format == AudioFormat.Mp3 && !_mp3.IsAvailable)
+        if (options.Format == AudioFormat.Mp3 && !_mp3.IsAvailable)
         {
             throw new NotSupportedException("この環境では MP3 に変換できません。");
         }
+
+        if (!ExportOptions.SampleRates.Contains(options.SampleRate))
+        {
+            throw new ArgumentException($"周波数 {options.SampleRate} Hz では書き出せません。", nameof(options));
+        }
+
+        if (!double.IsFinite(options.TailSeconds) || options.TailSeconds < 0)
+        {
+            throw new ArgumentException("余韻の長さが正しくありません。", nameof(options));
+        }
+
+        ArgumentNullException.ThrowIfNull(options.Range, nameof(options));
+        _ = ResolveRange(project, options.Range);
     }
+
+    /// <summary>範囲を曲に当てはめる。使えなければ例外。</summary>
+    private static TickRange ResolveRange(SequencerProject project, ExportRange range) =>
+        range.Resolve(project) ?? throw new ArgumentException(
+            range.Kind == ExportRangeKind.Loop ? "ループ範囲が決まっていません。" : "書き出す小節の指定が正しくありません。",
+            nameof(range));
+
+    /// <summary>余韻の秒数（数でない・負の値は 0）。</summary>
+    private static double TailOf(double seconds) => double.IsFinite(seconds) && seconds > 0 ? seconds : 0;
 
     private string NewTempPath() => Path.Combine(TempFolder ?? Path.GetTempPath(), $"msseq_{Guid.NewGuid():N}.wav");
 

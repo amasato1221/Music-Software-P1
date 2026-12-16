@@ -1,3 +1,4 @@
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Player.Separation.Transcription;
 
 namespace MusicSoftware.Player.Separation.Slicing;

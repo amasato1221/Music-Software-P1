@@ -26,6 +26,7 @@ public sealed class SettingsViewModel : ObservableObject
     private bool _autoUpdate;
     private UpdateChannelChoice _updateChannel;
     private bool _sendCrashReports;
+    private bool _notifyWhenTaskFinished;
     private PhoneImportDestinationChoice _phoneImportDestination;
     private bool _phoneImportAlwaysOn;
     private bool _outputLimiter;
@@ -48,12 +49,13 @@ public sealed class SettingsViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(midiDevices);
 
         OutputDevices = new[] { new DeviceChoice(null, "既定のデバイス") }.Concat(outputDevices).ToList();
-        MidiDevices = new[] { new DeviceChoice(null, "自動（最初のデバイス）") }
-            .Concat(midiDevices.Select(n => new DeviceChoice(n, n))).ToList();
+        // 保存した MIDI 機器が抜かれていても選択肢に残す（保存し直しても「すべて」に変わらないように）
+        MidiDevices = MidiDeviceMenu.SettingsChoices(midiDevices, current.MidiInputDevice);
 
-        // 保存されていたデバイスが見つからない場合は「既定／自動」を選ぶ
+        // 保存されていた出力デバイスが見つからない場合は「既定」を選ぶ
         _selectedOutput = OutputDevices.FirstOrDefault(d => d.Id == current.OutputDeviceId) ?? OutputDevices[0];
-        _selectedMidi = MidiDevices.FirstOrDefault(d => d.Id == current.MidiInputDevice) ?? MidiDevices[0];
+        // MIDI は保存した機器が必ず選択肢にある（抜かれていれば「（つながっていません）」で足してある）
+        _selectedMidi = MidiDevices.First(d => d.Id == current.MidiInputDevice);
         _bufferMs = AppSettings.BufferChoices.Contains(current.BufferMs) ? current.BufferMs : 50;
         // ASIO ドライバーがなくなっていたら ASIO を選べないので標準に戻す。ドライバーは保存したものか最初のもの
         AsioDrivers = (asioDrivers ?? Array.Empty<string>()).Distinct().ToList();
@@ -63,9 +65,11 @@ public sealed class SettingsViewModel : ObservableObject
         ShowAsioControlPanelCommand = new RelayCommand(
             () => AsioControlPanel!(SelectedAsioDriver!),
             () => AsioControlPanel is not null && SelectedAsioDriver is not null);
+        OpenDataStorageCommand = new RelayCommand(() => OpenDataStorage!(), () => OpenDataStorage is not null);
         _autoUpdate = current.AutoUpdate;
         _updateChannel = UpdateChannelChoice.Find(current.UpdateChannel);
         _sendCrashReports = current.SendCrashReports == true;
+        _notifyWhenTaskFinished = current.NotifyWhenTaskFinished;
         _phoneImportDestination = PhoneImportDestinationChoice.Find(current.PhoneImportDestination);
         _phoneImportAlwaysOn = current.PhoneImportAlwaysOn;
         _outputLimiter = current.OutputLimiter;
@@ -144,6 +148,12 @@ public sealed class SettingsViewModel : ObservableObject
     /// <summary>選んでいる ASIO ドライバーの設定画面を開く</summary>
     public RelayCommand ShowAsioControlPanelCommand { get; }
 
+    /// <summary>「データと容量」の画面を開く処理（Issue #183。画面側が渡す。null なら押せない）</summary>
+    public Action? OpenDataStorage { get; init; }
+
+    /// <summary>「データと容量」の画面を開く</summary>
+    public RelayCommand OpenDataStorageCommand { get; }
+
     /// <summary>この OS で出力の方式（排他モード・ASIO）を選べるか（false なら方式の欄を出さない）</summary>
     public bool IsOutputModeSupported { get; init; }
 
@@ -185,6 +195,13 @@ public sealed class SettingsViewModel : ObservableObject
     {
         get => _sendCrashReports;
         set => SetProperty(ref _sendCrashReports, value);
+    }
+
+    /// <summary>時間のかかる処理が終わったとき、アプリが手前になければタスクバー（Mac は Dock）で知らせるか</summary>
+    public bool NotifyWhenTaskFinished
+    {
+        get => _notifyWhenTaskFinished;
+        set => SetProperty(ref _notifyWhenTaskFinished, value);
     }
 
     /// <summary>スマホからの取り込み先の選択肢</summary>
@@ -256,6 +273,7 @@ public sealed class SettingsViewModel : ObservableObject
         SeenWhatsNewTourIds = _original.SeenWhatsNewTourIds,
         WelcomeShown = _original.WelcomeShown,
         SendCrashReports = SendCrashReports,
+        NotifyWhenTaskFinished = NotifyWhenTaskFinished,
         KeyBindings = _original.KeyBindings,
         MidiBindings = _original.MidiBindings,
         PhoneImportDestination = PhoneImportDestination.Value,

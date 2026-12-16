@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Sequencer.Avalonia.Controls;
@@ -61,12 +62,28 @@ public partial class SequencerView : UserControl
         ShowTrackSettings = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
         ShowExport = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
         ShowRelink = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
+        ShowTimeChange = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
+
+        // トラックの右クリックメニュー（チャンネルラック・ミキサーからも）の「設定…」
+        viewModel.TrackSettingsRequested += (_, track) => _ = OpenTrackSettingsAsync(track);
 
         // D-08 書き出し（ロジックは同期で結果を待つので、ダイアログが閉じるまで画面の処理を回して待つ）
         viewModel.ExportDialogHandler = dialog => ModalRunner.Run(() => ShowExport(new ExportWindow(dialog, viewModel.Mp3Encoder.IsAvailable)));
 
         // D-12 ファイルの探し直し（Issue #109。書き出しと同じく、閉じるまで画面の処理を回して待つ）
         viewModel.RelinkDialogHandler = dialog => ModalRunner.Run(() => ShowRelink(new RelinkWindow(dialog)));
+
+        // D-13 テンポ・拍子の変化（Issue #164。閉じるまで画面の処理を回して待つ）
+        viewModel.TimeChangeDialogHandler = dialog => ModalRunner.Run(() => ShowTimeChange(new TimeChangeWindow(dialog)));
+
+        // D-14 マーカーの名前（Issue #163。閉じるまで画面の処理を回して待つ）
+        ShowMarkerName = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
+        viewModel.MarkerNameHandler = name =>
+        {
+            var dialog = new MarkerNameWindow(name);
+            return ModalRunner.Run(() => ShowMarkerName(dialog)) ? dialog.EnteredName : null;
+        };
+        MarkerMenuButton.Click += (_, _) => OpenMarkerMenu();
 
         // 再生位置の表示を 1秒に30回更新する
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(33), DispatcherPriority.Render, (_, _) => OnTick());
@@ -75,7 +92,13 @@ public partial class SequencerView : UserControl
         DetachedFromVisualTree += (_, _) => _timer.Stop();
         Roll.ViewChanged += (_, _) => UpdateScrollBars();
         HorizontalBar.ValueChanged += (_, e) => OnHorizontalScroll(e.NewValue);
+        ZoomOutButton.Click += (_, _) => Roll.ZoomOut();
+        ZoomInButton.Click += (_, _) => Roll.ZoomIn();
+        ShowAllButton.Click += (_, _) => Roll.ShowAll();
         VerticalBar.ValueChanged += (_, e) => OnVerticalScroll(e.NewValue);
+        ArrangeView.ViewChanged += (_, _) => UpdateArrangeScrollBars();
+        ArrangeHorizontalBar.ValueChanged += (_, e) => OnArrangeScroll(e.NewValue, horizontal: true);
+        ArrangeVerticalBar.ValueChanged += (_, e) => OnArrangeScroll(e.NewValue, horizontal: false);
         viewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SequencerViewModel.IsFullScreen))
@@ -106,6 +129,22 @@ public partial class SequencerView : UserControl
 
     /// <summary>ファイルの探し直しを出して反映かどうかを返す処理（テストでは画面を出さないものに替える）。</summary>
     internal Func<RelinkWindow, Task<bool>> ShowRelink { get; set; } = _ => Task.FromResult(false);
+
+    /// <summary>テンポ・拍子の変化を出して OK かどうかを返す処理（テストでは画面を出さないものに替える）。</summary>
+    internal Func<TimeChangeWindow, Task<bool>> ShowTimeChange { get; set; } = _ => Task.FromResult(false);
+
+    /// <summary>マーカーの名前を出して OK かどうかを返す処理（テストでは画面を出さないものに替える）。</summary>
+    internal Func<MarkerNameWindow, Task<bool>> ShowMarkerName { get; set; } = _ => Task.FromResult(false);
+
+    /// <summary>最後に開いた「マーカー ▾」のメニュー（テスト用）</summary>
+    internal ContextMenu? LastMarkerMenu { get; private set; }
+
+    /// <summary>「マーカー ▾」：マーカーの一覧を開く（選ぶと再生位置をそこへ移す。Issue #163）。</summary>
+    internal void OpenMarkerMenu()
+    {
+        LastMarkerMenu = new ContextMenu { ItemsSource = PianoRollControl.ToMenuItems(ViewModel.MarkerMenu()), Placement = PlacementMode.Bottom };
+        LastMarkerMenu.Open(MarkerMenuButton);
+    }
 
     /// <summary>ファイルの保存先を選ぶ・知らせを出すダイアログ（楽譜の PDF の書き出しで使う。モードの作成時に入れる）</summary>
     public IDialogService? Dialogs { get; set; }
@@ -180,6 +219,15 @@ public partial class SequencerView : UserControl
         StepsView.UpdatePlayhead();
         RackBelow.UpdatePlayhead();
         ViewModel.UpdateMixerMeters();
+        if (ViewModel.IsPlaying && ViewModel.IsArrangeView)
+        {
+            ArrangeView.FollowPlayhead(ViewModel.PositionTick);
+        }
+        else if (wasPlaying)
+        {
+            ArrangeView.InvalidateVisual();
+        }
+
         if (ViewModel.IsPlaying)
         {
             Roll.FollowPlayhead(ViewModel.PositionTick);
@@ -241,7 +289,7 @@ public partial class SequencerView : UserControl
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            dialogs.ShowError(Title, $"PDF に書き出せませんでした。\n\n{ex.Message}");
+            dialogs.ShowError(Title, "PDF に書き出せませんでした。", ex);
             return false;
         }
 
@@ -277,6 +325,58 @@ public partial class SequencerView : UserControl
         bar.LargeChange = range.LargeChange;
         bar.SmallChange = range.SmallChange;
         bar.Value = range.Value;
+    }
+
+    /// <summary>
+    /// アレンジ画面の横のスクロールバーの範囲（単位はティック。最大は内容の長さから見えている分を引いたもの）。
+    /// </summary>
+    public static ScrollRange ArrangeHorizontalRange(ArrangeViewModel arrange)
+    {
+        ArgumentNullException.ThrowIfNull(arrange);
+        double visible = arrange.VisibleTicks;
+        return new ScrollRange(arrange.MaxScrollTick, visible, visible * 0.9, visible / 16, arrange.ScrollTick);
+    }
+
+    /// <summary>
+    /// アレンジ画面の縦のスクロールバーの範囲（単位は行の欄のピクセル。ページ送りは見えている高さから 1 行引いたもの、最低 1 行）。
+    /// </summary>
+    public static ScrollRange ArrangeVerticalRange(ArrangeViewModel arrange)
+    {
+        ArgumentNullException.ThrowIfNull(arrange);
+        double row = ArrangeViewModel.RowHeight;
+        return new ScrollRange(arrange.MaxTopOffset, arrange.RowsHeight, Math.Max(row, arrange.RowsHeight - row), row, arrange.TopOffset);
+    }
+
+    /// <summary>アレンジ画面のスクロールバーの範囲を合わせる。</summary>
+    internal void UpdateArrangeScrollBars()
+    {
+        _updatingBars = true;
+        try
+        {
+            Apply(ArrangeHorizontalBar, ArrangeHorizontalRange(ViewModel.Arrange));
+            Apply(ArrangeVerticalBar, ArrangeVerticalRange(ViewModel.Arrange));
+        }
+        finally
+        {
+            _updatingBars = false;
+        }
+    }
+
+    private void OnArrangeScroll(double value, bool horizontal)
+    {
+        if (_updatingBars)
+        {
+            return;
+        }
+
+        if (horizontal)
+        {
+            ViewModel.Arrange.ScrollTick = value;
+        }
+        else
+        {
+            ViewModel.Arrange.TopOffset = value;
+        }
     }
 
     private void OnHorizontalScroll(double value)
@@ -361,5 +461,146 @@ public partial class SequencerView : UserControl
         Dispatcher.UIThread.Post(UpdateScrollBars, DispatcherPriority.Loaded);
     }
 
-    private void OnTrackDoubleTapped(object? sender, TappedEventArgs e) => _ = OpenTrackSettingsAsync(ViewModel.SelectedTrack);
+    internal void OnTrackDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        // 名前を変えている欄の中のダブルクリック（文字の選択）では開かない
+        if (e.Source is Visual source && source.FindAncestorOfType<TextBox>(includeSelf: true) is not null)
+        {
+            return;
+        }
+
+        _ = OpenTrackSettingsAsync(ViewModel.SelectedTrack);
+    }
+
+    /// <summary>トラック一覧の行の右クリック：その行を選んでメニューを出す（Issue #168）。</summary>
+    internal void OnTrackContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (sender is Control { DataContext: TrackViewModel track } control)
+        {
+            e.Handled = true;
+            ViewModel.SelectedTrack = track;
+            TrackContextMenu.Open(control, TrackMenu.Build(ViewModel, track));
+        }
+    }
+
+    /// <summary>F2：選んでいるトラックの名前をその場で変える。</summary>
+    internal void OnTrackListKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F2 && ViewModel.SelectedTrack is { IsRenaming: false } track)
+        {
+            e.Handled = true;
+            ViewModel.BeginRenameTrack(track);
+        }
+    }
+
+    /// <summary>名前の欄：出たら文字を全部選んで入力できるようにする。</summary>
+    private void OnRenameBoxLoaded(object? sender, RoutedEventArgs e)
+    {
+        // 一覧の行の入力欄だけにつないでいる
+        var box = (TextBox)sender!;
+        box.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == IsVisibleProperty && box.IsVisible)
+            {
+                FocusRenameBox(box);
+            }
+        };
+        if (box.IsVisible)
+        {
+            FocusRenameBox(box);
+        }
+    }
+
+    private static void FocusRenameBox(TextBox box) => Dispatcher.UIThread.Post(() =>
+    {
+        box.Focus();
+        box.SelectAll();
+    }, DispatcherPriority.Input);
+
+    /// <summary>名前の欄：Enter で決める、Esc でやめる。</summary>
+    internal void OnRenameBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (sender is not Control { DataContext: TrackViewModel track })
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            ViewModel.CommitRenameTrack(track);
+            TrackList.Focus();
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            track.CancelRename();
+            TrackList.Focus();
+        }
+    }
+
+    /// <summary>名前の欄から離れたら決める。</summary>
+    internal void OnRenameBoxLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: TrackViewModel track })
+        {
+            ViewModel.CommitRenameTrack(track);
+        }
+    }
+
+    private TrackViewModel? _dragTrack;
+
+    /// <summary>番号の色帯を押した：並べ替えのドラッグを始める。</summary>
+    private void OnTrackHandlePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Control { DataContext: TrackViewModel track } control && e.GetCurrentPoint(control).Properties.IsLeftButtonPressed && e.ClickCount == 1)
+        {
+            BeginTrackDrag(track);
+            e.Pointer.Capture(control);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>番号の色帯を離した：離した位置の行へ動かす。</summary>
+    private void OnTrackHandleReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        e.Pointer.Capture(null);
+        e.Handled |= EndTrackDrag(e.GetPosition(TrackList).Y);
+    }
+
+    /// <summary>並べ替えのドラッグを始める（そのトラックを選ぶ）。</summary>
+    internal void BeginTrackDrag(TrackViewModel track)
+    {
+        _dragTrack = track;
+        ViewModel.SelectedTrack = track;
+    }
+
+    /// <summary>並べ替えのドラッグを終え、一覧の上の位置 <paramref name="y"/> にある行へ動かす。ドラッグ中でなければ false。</summary>
+    internal bool EndTrackDrag(double y)
+    {
+        if (_dragTrack is not { } track)
+        {
+            return false;
+        }
+
+        _dragTrack = null;
+        ViewModel.MoveTrackTo(track, TrackIndexAt(y));
+        return true;
+    }
+
+    /// <summary>トラック一覧の上下の位置にある行の番号（最初の行より上は先頭、最後の行より下は最後）。</summary>
+    internal int TrackIndexAt(double y)
+    {
+        int count = TrackList.ItemCount;
+        for (int i = 0; i < count; i++)
+        {
+            // 画面の外の行は部品がない（作られていない）ので飛ばす
+            if (TrackList.ContainerFromIndex(i) is { } item && item.TranslatePoint(default, TrackList) is { } top && y < top.Y + item.Bounds.Height)
+            {
+                return i;
+            }
+        }
+
+        return count - 1;
+    }
 }

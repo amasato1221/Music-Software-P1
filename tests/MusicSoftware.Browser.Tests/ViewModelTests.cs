@@ -4,6 +4,7 @@ using MusicSoftware.Browser.Preview;
 using MusicSoftware.Browser.Tests.Fakes;
 using MusicSoftware.Browser.ViewModels;
 using MusicSoftware.Core.Assets;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Browser.Tests;
 
@@ -52,7 +53,8 @@ public class AssetItemViewModelTests
         Assert.Equal("0:00.5", vm.DurationText);
         Assert.Equal("内蔵ドラム", vm.SourceName);
         Assert.True(vm.IsAudio);
-        Assert.Equal(new AssetReference(AssetKind.OneShot, "kick", "/k.wav", null), vm.ToReference());
+        // BPM も渡す（シーケンサーが曲のテンポに合わせるのに使う。Issue #166）
+        Assert.Equal(new AssetReference(AssetKind.OneShot, "kick", "/k.wav", null, Bpm: 120), vm.ToReference());
 
         library.SetFavorite("k", false);
         vm.Refresh(library);
@@ -343,10 +345,10 @@ public class BrowserViewModelTests : IDisposable
         vm.StopPreviewCommand.Execute(null);
         Assert.Empty(_fakes.AudioOutput.Sources);
 
-        _opener.Error = new InvalidDataException("壊れ");
+        _opener.Error = new InvalidDataException("broken data");
         vm.SelectedItem = Find(vm, "kick");
         vm.PreviewCommand.Execute(null);
-        Assert.Contains("「kick」を試聴できませんでした（壊れ）", _fakes.Status.Messages);
+        Assert.Contains("「kick」を試聴できませんでした（このファイルの形式に対応していないか、ファイルが壊れています）", _fakes.Status.Messages);
 
         vm.Deactivate();
     }

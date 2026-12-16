@@ -21,6 +21,17 @@ public static class ClipHints
     public static string Label(string name, double gainDb) =>
         gainDb == 0 ? name : $"{name}（{gainDb.ToString("+0.0;-0.0", CultureInfo.InvariantCulture)} dB）";
 
+    /// <summary>
+    /// 曲のテンポに合わせているクリップの名前に「♩」の印を付ける（Issue #166。例「ドラム ♩」）。合わせていなければそのまま。
+    /// </summary>
+    /// <param name="clip">クリップ</param>
+    /// <param name="name">表示する名前</param>
+    public static string TempoMark(AudioClipRegion clip, string name)
+    {
+        ArgumentNullException.ThrowIfNull(clip);
+        return clip.IsTempoSynced ? $"{name} ♩" : name;
+    }
+
     /// <summary>波形の高さの倍率（音量の倍率。枠からはみ出す分は描くときに切る）。</summary>
     public static double WaveScale(double gainDb) => AudioClipRegion.DbToLinear(gainDb);
 }

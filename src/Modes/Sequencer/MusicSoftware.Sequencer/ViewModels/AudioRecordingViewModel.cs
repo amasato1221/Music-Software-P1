@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.AudioTracks;
@@ -9,6 +10,7 @@ using MusicSoftware.Sequencer.Engine;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.Recording;
 using NAudio.Wave;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Sequencer.ViewModels;
 
@@ -41,6 +43,7 @@ public sealed class AudioRecordingViewModel : ObservableObject, IDisposable
     private AudioInputChoice? _selectedDevice;
     private SequencerTrack? _armedTrack;
     private SequencerTrack? _recordingTrack;
+    private RecordingSpaceMonitor? _spaceMonitor;
     private IReadOnlyList<TrackViewModel> _rows = Array.Empty<TrackViewModel>();
     private bool _isRecording;
     private bool _startedInput;
@@ -263,16 +266,32 @@ public sealed class AudioRecordingViewModel : ObservableObject, IDisposable
         }
 
         WaveFormat actual = _context.AudioInput.CurrentFormat ?? requested;
-        double ticksPerFrame = _clock.SecondsToTicks(1.0 / actual.SampleRate);
+        // テンポの変化点がある曲では、録り始める位置のテンポで数える
+        double ticksPerFrame = _clock.TempoMap.TicksPerSecondAt(Math.Max(0, startTick)) / actual.SampleRate;
         string path = AudioRecordingPaths.Plan(_document.FilePath, _defaultFolder, _now(), File.Exists);
+
+        // 録り終える位置があればその長さ、なければ 10 分ぶん（24bit）を目安に、足りないおそれがあれば尋ねる（Issue #183）
+        long bytesPerSecond = (long)actual.SampleRate * actual.Channels * BytesPerSample;
+        double seconds = endTick is long end
+            ? (end - Math.Max(0, startTick)) / ticksPerFrame / actual.SampleRate
+            : FreeSpaceCheck.UnknownLengthSeconds;
+        string what = endTick is null ? "音声の録音（10 分）" : "音声の録音";
+        if (!FreeSpaceCheck.ConfirmEnough(_context.FreeSpace, _context.Dialogs, "音声の録音", what, path,
+                FreeSpaceCheck.PcmBytes(seconds, actual.SampleRate, actual.Channels, BytesPerSample)))
+        {
+            CloseInput();
+            return false;
+        }
+
         try
         {
             _recorder.Start(path, actual.SampleRate, actual.Channels, Math.Max(0, startTick), endTick, ticksPerFrame, LatencyMs, AudioClipLibrary.MaxSeconds);
+            _spaceMonitor = new RecordingSpaceMonitor(_context.FreeSpace, path, bytesPerSecond);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             _context.Logger.Warn("録音のファイルを作れませんでした", ex);
-            _context.Status.Report($"録音のファイルを作れませんでした（{ex.Message}）。");
+            _context.Status.ReportError(FailureExplainer.Short("録音のファイルを作れませんでした。", ex), FailureExplainer.TechnicalDetail(ex));
             CloseInput();
             return false;
         }
@@ -299,6 +318,7 @@ public sealed class AudioRecordingViewModel : ObservableObject, IDisposable
         _context.AudioInput.DataAvailable -= OnInputData;
         _context.AudioInput.Stopped -= OnInputStopped;
         RecordedAudioTake? take = _recorder.Stop();
+        _spaceMonitor = null;
         CloseInput();
         IsRecording = false;
         InputLevel = 0;
@@ -306,9 +326,15 @@ public sealed class AudioRecordingViewModel : ObservableObject, IDisposable
         _recordingTrack = null;
         if (take is null)
         {
-            _context.Status.Report(_recorder.Failure is { } failure
-                ? $"録音を保存できませんでした（{failure.Message}）。"
-                : "録音した音がありません（開始位置まで再生する前に止めました）。");
+            if (_recorder.Failure is { } failure)
+            {
+                _context.Status.ReportError(FailureExplainer.Short("録音を保存できませんでした。", failure), FailureExplainer.TechnicalDetail(failure));
+            }
+            else
+            {
+                _context.Status.ReportWarning("録音した音がありません（開始位置まで再生する前に止めました）。");
+            }
+
             return null;
         }
 
@@ -331,6 +357,27 @@ public sealed class AudioRecordingViewModel : ObservableObject, IDisposable
         if (IsRecording)
         {
             InputLevel = _recorder.TakePeak();
+            CheckSpace();
+        }
+    }
+
+    /// <summary>録音ファイルの 1 サンプルのバイト数（24bit）</summary>
+    private const int BytesPerSample = 3;
+
+    /// <summary>録音中の空き容量を確かめる。少なくなったら知らせ、ほとんど無くなったら止めて保存する。</summary>
+    private void CheckSpace()
+    {
+        // 録音中は見張りがある（Start で作り、Finish で消す）
+        RecordingSpaceMonitor monitor = _spaceMonitor!;
+        switch (monitor.Check(TimeSpan.FromSeconds(_recorder.WrittenFrames / (double)_recorder.SampleRate)))
+        {
+            case RecordingSpaceSignal.Low:
+                _context.Status.ReportWarning(monitor.LowMessage("音声の録音"));
+                break;
+            case RecordingSpaceSignal.Critical:
+                _requestStop();
+                _context.Dialogs.ShowError("音声の録音", RecordingSpaceMonitor.CriticalMessage("音声の録音"));
+                break;
         }
     }
 
@@ -362,7 +409,7 @@ public sealed class AudioRecordingViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _context.Logger.Warn("録音デバイスを開けませんでした", ex);
-            _context.Status.Report("録音デバイスを開けませんでした。デバイスがつながっているか確認してください。");
+            _context.Status.ReportError("録音デバイスを開けませんでした。デバイスがつながっているか確認してください。");
             return false;
         }
     }

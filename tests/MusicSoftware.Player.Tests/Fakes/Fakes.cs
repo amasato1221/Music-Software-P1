@@ -18,6 +18,11 @@ public sealed class FakeTimeProvider : TimeProvider
 
     public override DateTimeOffset GetUtcNow() => Now;
 
+    /// <summary>日付の表示に使う時間帯（既定は UTC。テストの結果が PC の時間帯で変わらないように）</summary>
+    public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Utc;
+
+    public override TimeZoneInfo LocalTimeZone => Zone;
+
     public void Advance(TimeSpan span) => Now += span;
 }
 
@@ -355,6 +360,9 @@ public sealed class PlayerFixture
     public Dictionary<string, string[]> Folders { get; } = new();
     public Exception? FolderError { get; set; }
 
+    /// <summary>曲ごとの記録の保存先（null なら設定の "player.songs" 区画）</summary>
+    public ISettingsStore? SongStore { get; set; }
+
     public ModeContext Context => new()
     {
         Dispatcher = Dispatcher,
@@ -384,6 +392,7 @@ public sealed class PlayerFixture
         WaveformLoader = Waveform,
         ChordAnalyzer = Chords,
         FileStore = Files,
+        SongStore = SongStore,
         Time = Time,
         Random = new Random(1234),
         FileExists = p => AllFilesExist || ExistingFiles.Contains(p),

@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:player="clr-namespace:MusicSoftware.Player;assembly=MusicSoftware.Player"
              xmlns:models="clr-namespace:MusicSoftware.Player.Models;assembly=MusicSoftware.Player"
+             xmlns:features="clr-namespace:MusicSoftware.Player.Features;assembly=MusicSoftware.Player"
              xmlns:sc="clr-namespace:MusicSoftware.Shared.Avalonia.Controls;assembly=MusicSoftware.Shared.Avalonia"
              xmlns:t="clr-namespace:MusicSoftware.Shared.Avalonia.Theme;assembly=MusicSoftware.Shared.Avalonia"
              xmlns:conv="clr-namespace:MusicSoftware.Player.Avalonia.Converters"
@@ -80,7 +81,7 @@
                         <Button Classes="transport" Content="⏭" AutomationProperties.Name="次の曲" Command="{Binding NextCommand}" ToolTip.Tip="次の曲（Ctrl+→）" />
                         <ToggleButton Margin="12,2,2,2" Padding="8,3" IsChecked="{Binding Shuffle}" Content="🔀 シャッフル" Focusable="False" />
                         <Button Content="🔁 リピート" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="なし → 全曲 → 1曲" />
-                        <Button Content="A-B" Command="{Binding ABRepeatCommand}" ToolTip.Tip="1回目：A 地点、2回目：B 地点、3回目：解除" />
+                        <Button Content="A-B" Command="{Binding ABRepeatCommand}" ToolTip.Tip="1回目：A 地点、2回目：B 地点、3回目：解除（波形の上をドラッグしても決められます）" />
                         <TextBlock Text="音量" Margin="12,0,4,0" Classes="label" />
                         <Slider Width="120" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" Focusable="False" ToolTip.Tip="音量（↑↓）" />
                         <TextBlock Text="{Binding VolumePercent, StringFormat={}{0}%}" Width="40" Margin="4,0" Classes="label" />
@@ -133,6 +134,56 @@
                 <Button Content="元に戻す" Command="{Binding ResetSpeedCommand}" />
             </WrapPanel>
 
+            <!-- 練習（区間の保存・くり返すたびに速く・曲ごとの記憶）。ふだんは閉じておく -->
+            <Expander x:Name="PracticePanel" DockPanel.Dock="Top" Header="練習（区間・曲ごとの記憶）" Margin="0,0,0,6" HorizontalAlignment="Stretch"
+                      sc:CoachMark.Id="player.practice">
+                <StackPanel Margin="4">
+                    <WrapPanel Margin="0,2">
+                        <TextBlock Text="区間：" Classes="label" />
+                        <ComboBox x:Name="SectionList" Width="200" ItemsSource="{Binding Sections}" SelectedItem="{Binding SelectedSection}"
+                                  AutomationProperties.Name="保存した区間" ToolTip.Tip="選ぶとその区間をくり返します">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="features:SongSection">
+                                    <TextBlock Text="{Binding DisplayText}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Content="消す" Command="{Binding DeleteSectionCommand}" ToolTip.Tip="選んだ区間を消す" />
+                        <TextBlock Text="名前：" Margin="12,0,0,0" Classes="label" />
+                        <TextBox x:Name="SectionName" Width="120" Text="{Binding NewSectionName}" VerticalAlignment="Center"
+                                 AutomationProperties.Name="区間の名前" ToolTip.Tip="空のときは「区間 1」などの名前にします" />
+                        <Button Content="区間を保存" Command="{Binding SaveSectionCommand}" ToolTip.Tip="今の A-B をこの曲に保存（A-B を決めてから）" />
+                    </WrapPanel>
+                    <WrapPanel Margin="0,2">
+                        <CheckBox Content="くり返すたびに速くする" IsChecked="{Binding SpeedRampEnabled}" VerticalAlignment="Center"
+                                  ToolTip.Tip="A-B で戻るたびに速度を少しずつ上げ、上限で止めます" />
+                        <ComboBox Width="72" Margin="6,0,0,0" ItemsSource="{Binding SpeedRampStepChoices}" SelectedItem="{Binding SpeedRampStepPercent}"
+                                  AutomationProperties.Name="1回ごとに上げる割合">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="sys:Int32">
+                                    <TextBlock Text="{Binding StringFormat='+{0}%'}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Text="上限：" Margin="8,0,0,0" Classes="label" />
+                        <ComboBox Width="84" ItemsSource="{Binding SpeedRampTargetChoices}" SelectedItem="{Binding SpeedRampTarget}"
+                                  AutomationProperties.Name="速くするときの上限">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="sys:Double">
+                                    <TextBlock Text="{Binding StringFormat='{}{0:0.00}倍'}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </WrapPanel>
+                    <WrapPanel Margin="0,2">
+                        <CheckBox Content="キーと速度を曲ごとに覚える" IsChecked="{Binding RememberPitchSpeedPerSong}" VerticalAlignment="Center" Margin="0,0,16,0"
+                                  ToolTip.Tip="オフのときはアプリ全体で1つのキーと速度を使います" />
+                        <CheckBox Content="長い曲（10分以上）は続きから再生" IsChecked="{Binding ResumeLongTracks}" VerticalAlignment="Center"
+                                  ToolTip.Tip="前回止めた位置から再生します" />
+                    </WrapPanel>
+                </StackPanel>
+            </Expander>
+
             <!-- イコライザー -->
             <GroupBox DockPanel.Dock="Bottom" Header="イコライザー" Padding="6" Margin="0,6,0,0" sc:CoachMark.Id="player.equalizer">
                 <DockPanel>
@@ -165,8 +216,10 @@
 
             <!-- 波形とスペクトラム -->
             <Grid RowDefinitions="*,Auto,6,*">
-                <sc:WaveformView Grid.Row="0" MinHeight="60" Peaks="{Binding WaveformPeaks}" Progress="{Binding Progress}"
-                                 SeekCommand="{Binding SeekCommand}" ToolTip.Tip="クリックでその位置へ移動" />
+                <sc:WaveformView x:Name="Waveform" Grid.Row="0" MinHeight="60" Peaks="{Binding WaveformPeaks}" Progress="{Binding Progress}"
+                                 SeekCommand="{Binding SeekCommand}" LoopStart="{Binding LoopStartRatio}" LoopEnd="{Binding LoopEndRatio}"
+                                 LoopRangeCommand="{Binding SetLoopRangeCommand}"
+                                 ToolTip.Tip="クリックでその位置へ移動、ドラッグで A-B の区間を決める（区間の端をドラッグで直せます）" />
                 <local:ChordLaneView x:Name="ChordLane" Grid.Row="1" Height="24" Items="{Binding ChordLane}" Progress="{Binding Progress}"
                                      IsVisible="{Binding ShowChords}" />
                 <sc:SpectrumView Grid.Row="3" MinHeight="60" Values="{Binding SpectrumBars}" />
@@ -213,7 +266,12 @@
                     <DataTemplate x:DataType="models:Track">
                         <Grid ColumnDefinitions="24,3*,2*,56" Classes.current="{Binding IsCurrent}" Background="Transparent">
                             <TextBlock Text="♪" IsVisible="{Binding IsCurrent}" />
-                            <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                            <!-- パート分離済みの曲はタイトルの前に「済」の印（WPF 版と同じ） -->
+                            <DockPanel Grid.Column="1">
+                                <TextBlock DockPanel.Dock="Left" Text="済" Margin="0,0,4,0" Classes="dim" IsVisible="{Binding IsSeparated}"
+                                           ToolTip.Tip="パート分離済み（パート分離の窓の「分離済みの曲」から開けます）" />
+                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
                             <TextBlock Grid.Column="2" Text="{Binding Artist}" TextTrimming="CharacterEllipsis" />
                             <TextBlock Grid.Column="3" Text="{Binding DurationText}" />
                         </Grid>

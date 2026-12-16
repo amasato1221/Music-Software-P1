@@ -4,6 +4,7 @@ using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Assets;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
@@ -53,6 +54,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private double _rightPeakLevel;
     private string _inputCheckText = "";
     private bool _clippedWhileRecording;
+    private RecordingSpaceMonitor? _spaceMonitor;
     private RecordingState _state = RecordingState.Stopped;
     private string _elapsedText = "00:00:00";
     private bool _isMonitorOn;
@@ -1001,6 +1003,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
                 if (_state != RecordingState.Stopped)
                 {
                     ElapsedText = FormatElapsed(elapsed);
+                    CheckSpace(elapsed);
                 }
             });
         }
@@ -1080,6 +1083,15 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // 長さは分からないので 10 分ぶんを目安に、足りないおそれがあれば始める前に尋ねる（Issue #183）
+        RecordingFormat format = CurrentFormat;
+        if (!FreeSpaceCheck.ConfirmEnough(_context.FreeSpace, _context.Dialogs, "録音", "録音（10 分）",
+                _library.Folder, format.BytesPerSecond * (long)FreeSpaceCheck.UnknownLengthSeconds))
+        {
+            StopInputIfIdle();
+            return;
+        }
+
         try
         {
             string path = _library.CreateNewFilePath(_platform.Clock());
@@ -1088,7 +1100,8 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             RecordingClickSettings click = Click.Snapshot();
             double latencyMs = _context.AudioOutput.Latency.TotalMilliseconds + _context.AudioInput.Latency.TotalMilliseconds;
             long leadIn = click.LeadInFrames(rate, latencyMs);
-            _session.Start(path, CurrentFormat, inputChannels, leadIn);
+            _session.Start(path, format, inputChannels, leadIn);
+            _spaceMonitor = new RecordingSpaceMonitor(_context.FreeSpace, path, format.BytesPerSecond);
             _clickSettings = click;
             _clickRate = rate;
             _clippedWhileRecording = false;
@@ -1140,6 +1153,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         bool cancelled = _countingIn && _session.Elapsed == TimeSpan.Zero;
         Click.StopSound();
         string? path = await _session.StopAsync();
+        _spaceMonitor = null;
         EndCountIn();
         if (cancelled && path is not null)
         {
@@ -1259,6 +1273,31 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         {
             _context.Logger.Warn("カウントイン中に止めた録音ファイルを消せませんでした", ex);
         }
+    }
+
+    /// <summary>録音中の空き容量を確かめる（UI スレッド）。少なくなったら知らせ、ほとんど無くなったら止めて保存する。</summary>
+    private void CheckSpace(TimeSpan elapsed)
+    {
+        if (_spaceMonitor is not { } monitor)
+        {
+            return;
+        }
+
+        switch (monitor.Check(elapsed))
+        {
+            case RecordingSpaceSignal.Low:
+                _context.Status.ReportWarning(monitor.LowMessage("録音"));
+                break;
+            case RecordingSpaceSignal.Critical:
+                RunSafe(StopForLowSpaceAsync);
+                break;
+        }
+    }
+
+    private async Task StopForLowSpaceAsync()
+    {
+        await StopRecordingAsync();
+        _context.Dialogs.ShowError("録音", RecordingSpaceMonitor.CriticalMessage("録音"));
     }
 
     private void OnWriteFailed(object? sender, Exception e) =>
@@ -1888,11 +1927,14 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         IsProcessing = true;
         ProcessingProgress = 0;
         ProcessingText = $"MP3 に変換しています: {item.FileName}";
+        // ステータスバー・タスクバーにも出す（変換は進み具合が分からない、Issue #181）
+        using IBackgroundTask task = _context.Tasks.Start("MP3 に変換");
         try
         {
             await Task.Run(() => _platform.Mp3Encoder.Encode(item.FilePath, mp3Path, bitrate));
             RefreshRecordings();
             _context.Status.Report($"MP3 に変換しました: {Path.GetFileName(mp3Path)}");
+            task.Complete();
         }
         catch (Exception ex)
         {
@@ -1934,12 +1976,18 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         IsProcessing = true;
         ProcessingProgress = 0;
         ProcessingText = $"エフェクトをかけています: {Path.GetFileName(source)}";
-        var progress = new DispatcherProgress(_context, v => ProcessingProgress = Math.Round(v * 100, 1));
+        using IBackgroundTask task = _context.Tasks.Start("エフェクトの適用");
+        var progress = new DispatcherProgress(_context, v =>
+        {
+            ProcessingProgress = Math.Round(v * 100, 1);
+            task.Report(v);
+        });
         try
         {
             await _processor.ProcessAsync(source, destination, EffectChainSerializer.ToStates(_chain), _selectedBitDepth, progress, cts.Token);
             _context.Status.Report($"エフェクトをかけて保存しました: {Path.GetFileName(destination)}");
             RefreshRecordings();
+            task.Complete();
         }
         catch (OperationCanceledException)
         {

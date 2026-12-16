@@ -2,6 +2,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Audio.Effects;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Music;
@@ -1510,7 +1511,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         string? target = options.Scope == ExportScope.Mix
             ? _context.Dialogs.SaveFile("音声ファイルに書き出す", ExportOptions.FilterOf(options.Format), DefaultFileName(ExportOptions.ExtensionOf(options.Format)))
             : _context.Dialogs.PickFolder("ステムを書き出すフォルダ");
-        if (target is null)
+        if (target is null || !ConfirmExportSpace(options, target))
         {
             return false;
         }
@@ -1524,7 +1525,13 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         _exportCancel = cts;
         ExportProgress = 0;
         IsExporting = true;
-        var progress = new DispatcherProgress(_context, p => ExportProgress = p);
+        // ステータスバー・タスクバーにも出す（ほかのモードで作業しながら待てる、Issue #181）
+        using IBackgroundTask task = _context.Tasks.Start("書き出し");
+        var progress = new DispatcherProgress(_context, p =>
+        {
+            ExportProgress = p;
+            task.Report(p);
+        });
         try
         {
             if (options.Scope == ExportScope.Stems)
@@ -1532,6 +1539,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
                 IReadOnlyList<string> files = await Task.Run(() => exporter.ExportStems(copy, target, baseName, options, progress, cts.Token)).ConfigureAwait(true);
                 ExportProgress = 1;
                 _context.Status.Report($"ステムを {files.Count} 個書き出しました：{target}");
+                task.Complete();
                 return true;
             }
 
@@ -1539,6 +1547,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
             ExportProgress = 1;
             LastExportReport = BuildReport(result, options.Tags is not null);
             _context.Status.Report($"書き出しました：{Path.GetFileName(target)}");
+            task.Complete();
             if (_context.Dialogs.Confirm(DialogTitle, $"書き出しが終わりました。\n\n{LastExportReport}\n\nプレイヤーで開きますか？"))
             {
                 _context.PlaylistSink.Enqueue(new[] { target }, true);
@@ -1563,6 +1572,19 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
             _exportCancel = null;
             IsExporting = false;
         }
+    }
+
+    /// <summary>
+    /// 書き出す前に空き容量を確かめる（Issue #183）。書き出すファイルの数と、中で使う一時ファイル 1 つ分を、
+    /// いちばん大きくなる形（32bit float・ステレオ）で見積もる。足りないおそれがあれば尋ね、「いいえ」なら false。
+    /// </summary>
+    internal bool ConfirmExportSpace(ExportOptions options, string target)
+    {
+        double seconds = AudioExporter.CalculateFrames(Document.Project, options.Range, options.TailSeconds) / (double)AudioExporter.SampleRate;
+        int files = options.Scope == ExportScope.Stems ? AudioExporter.StemTracks(Document.Project).Count : 1;
+        long required = FreeSpaceCheck.PcmBytes(seconds * (files + 1), Math.Max(options.SampleRate, ExportOptions.InternalSampleRate), 2, 4);
+        string folder = options.Scope == ExportScope.Stems ? target : Path.GetDirectoryName(Path.GetFullPath(target)) ?? target;
+        return FreeSpaceCheck.ConfirmEnough(_context.FreeSpace, _context.Dialogs, DialogTitle, "書き出し", folder, required);
     }
 
     /// <summary>最後に書き出したミックスの解析と調整の内容（画面・確認に出す文）</summary>

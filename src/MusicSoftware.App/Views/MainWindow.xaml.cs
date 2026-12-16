@@ -16,9 +16,11 @@ using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Settings;
+using MusicSoftware.Core.Shortcuts;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Player;
 using MusicSoftware.Shared.Wpf.Controls;
+using MusicSoftware.Shared.Wpf.Input;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Shared.Wpf.Services;
 using MusicSoftware.Shared.Wpf.Theme;
@@ -35,6 +37,7 @@ public partial class MainWindow : Window
     private const int HistoryMenuMax = 30;
 
     private readonly ShellViewModel _shell;
+    private readonly FocusInputTracker _focusInput = new();
     private readonly AppServices _services;
     private readonly DispatcherTimer _statusTimer;
     private readonly DispatcherTimer _midiLampTimer;
@@ -94,6 +97,8 @@ public partial class MainWindow : Window
         shell.TourRequested += (_, _) => _ = RunTourAsync();
         shell.WhatsNewTourRequested += (_, _) => _ = RunTourAsync(shell.LatestWhatsNewTourSteps);
         shell.StatusHistoryRequested += (_, _) => new StatusHistoryWindow(shell.StatusHistory) { Owner = this }.ShowDialog();
+        // 時間のかかる処理の進み具合をタスクバーに出し、終わったら点滅で知らせる（Issue #181）
+        TaskbarTaskProgress.Attach(this, shell);
         shell.ExitRequested += (_, _) => Close();
         shell.PropertyChanged += (_, e) =>
         {
@@ -137,6 +142,7 @@ public partial class MainWindow : Window
         FeedbackMenuItem.Visibility = services.Feedback is null ? Visibility.Collapsed : Visibility.Visible;
 
         PreviewKeyDown += (_, e) => e.Handled = RouteKey(e, isDown: true);
+        PreviewMouseDown += (_, _) => _focusInput.OnPointerPressed();
         PreviewKeyUp += (_, e) => e.Handled = RouteKey(e, isDown: false);
     }
 
@@ -592,6 +598,12 @@ public partial class MainWindow : Window
 
     private bool RouteKey(KeyEventArgs e, bool isDown)
     {
+        // Tab で部品を選んだかを覚える（文字入力欄から Tab で移ったときも数えるため、いちばん先に）
+        if (isDown)
+        {
+            _focusInput.OnKeyDown((e.Key == Key.System ? e.SystemKey : e.Key).ToString(), Keyboard.Modifiers.HasFlag(ModifierKeys.Control));
+        }
+
         // 機能ツアーの間はショートカットを使わず、コーチマークの操作（→・←・Enter・Esc）に回す
         if (Tour is not null)
         {
@@ -608,6 +620,15 @@ public partial class MainWindow : Window
 
         // つまみにフォーカスがあるときは、つまみで使うキー（↑↓・Home など）をショートカットより優先する
         if (isDown && Keyboard.FocusedElement is KnobControl knob && knob.HandlesKey(key, modifiers))
+        {
+            return false;
+        }
+
+        // Tab で選んだボタン・スライダー・一覧などは、Space・矢印などを部品の操作にする（Issue #185）
+        bool ctrl = modifiers.HasFlag(ModifierKeys.Control);
+        bool shift = modifiers.HasFlag(ModifierKeys.Shift);
+        bool alt = modifiers.HasFlag(ModifierKeys.Alt);
+        if (FocusedControlKeys.ControlHandles(FocusedControl.KindOf(Keyboard.FocusedElement), key.ToString(), ctrl, shift, alt, _focusInput.FocusedByKeyboard))
         {
             return false;
         }

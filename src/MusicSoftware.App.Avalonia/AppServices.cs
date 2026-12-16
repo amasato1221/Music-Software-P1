@@ -30,6 +30,9 @@ internal sealed record AppServices(
     /// <summary>フォルダを開いて見せる（「データと容量」の画面で使う）</summary>
     public MusicSoftware.Core.Platform.IDesktopShell DesktopShell { get; init; } = MusicSoftware.Core.Platform.UnsupportedDesktopShell.Instance;
 
+    /// <summary>アプリのアイコン（Dock）に進み具合を出し、終わったら跳ねさせる（Issue #181）</summary>
+    public MusicSoftware.Core.Services.IAppIconProgress AppIcon { get; init; } = MusicSoftware.Core.Services.UnsupportedAppIconProgress.Instance;
+
     /// <summary>この起動で送った意見の数</summary>
     public FeedbackSession FeedbackSession { get; } = new();
 }

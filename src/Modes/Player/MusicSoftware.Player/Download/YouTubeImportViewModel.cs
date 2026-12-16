@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.ViewModels;
@@ -41,6 +42,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
     private readonly Action<IReadOnlyList<string>> _addToPlaylist;
     private readonly YouTubeImportSettings _settings;
     private CancellationTokenSource? _cancel;
+    private IBackgroundTask? _task;
     private string _url = string.Empty;
     private string _urlError = string.Empty;
     private DownloadFormat _format;
@@ -213,6 +215,16 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
         return true;
     }
 
+    /// <summary>音声を取り込むときに使う量の目安（変換の一時ファイルを含めて 300 MB）</summary>
+    internal const long AudioEstimateBytes = 300 * FreeSpaceCheck.MB;
+
+    /// <summary>動画を取り込むときに使う量の目安（2 GB）</summary>
+    internal const long VideoEstimateBytes = 2048 * FreeSpaceCheck.MB;
+
+    /// <summary>形式ごとの、取り込みに使う量の目安。</summary>
+    internal static long EstimatedBytes(DownloadFormat format) =>
+        format == DownloadFormat.VideoMp4 ? VideoEstimateBytes : AudioEstimateBytes;
+
     /// <summary>取り込む。音声はプレイリストに追加し、動画は保存先を開く。</summary>
     public async Task DownloadAsync()
     {
@@ -224,7 +236,14 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
         YouTubeUrl.TryNormalize(_url, out string videoId, out string url);
         DownloadFormat format = _format;
         string folder = _saveFolder;
-        CancellationToken token = Begin("準備しています…");
+
+        // 長さは取り込むまで分からないので、形式ごとの目安で確かめる（Issue #183）
+        if (!FreeSpaceCheck.ConfirmEnough(_context.FreeSpace, _context.Dialogs, DialogTitle, "取り込み", folder, EstimatedBytes(format)))
+        {
+            return;
+        }
+
+        CancellationToken token = Begin("準備しています…", "URL 取り込み");
         try
         {
             if (!await PrepareAsync(token))
@@ -270,7 +289,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
             return;
         }
 
-        CancellationToken token = Begin("yt-dlp を更新しています…");
+        CancellationToken token = Begin("yt-dlp を更新しています…", "yt-dlp の更新");
         try
         {
             if (await PrepareAsync(token))
@@ -318,9 +337,11 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
 
     // ───────────── 内部処理 ─────────────
 
-    private CancellationToken Begin(string status)
+    // taskName はステータスバー・タスクバーに出す処理の名前（Issue #181）
+    private CancellationToken Begin(string status, string taskName)
     {
         _cancel = new CancellationTokenSource();
+        _task = _context.Tasks.Start(taskName);
         ProgressPercent = 0;
         IsIndeterminate = true;
         StatusText = status;
@@ -330,6 +351,8 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
 
     private void End()
     {
+        _task!.Dispose();   // 最後まで終わったときは Complete 済み（Dispose は何もしない）
+        _task = null;
         IsBusy = false;
         IsIndeterminate = false;
         _cancel!.Dispose();   // Begin で必ず作っている
@@ -391,14 +414,17 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
                 IsIndeterminate = false;
                 ProgressPercent = fraction * 100;
                 StatusText = $"ダウンロードしています… {fraction * 100:0}%";
+                _task!.Report(fraction);
                 break;
             case YtDlpProgressLine:
                 IsIndeterminate = true;
                 StatusText = "ダウンロードしています…";
+                _task!.Report(double.NaN);
                 break;
             case YtDlpPostProcessLine:
                 IsIndeterminate = true;
                 StatusText = "変換しています…";
+                _task!.Report(double.NaN);
                 break;
         }
     }
@@ -445,6 +471,7 @@ public sealed class YouTubeImportViewModel : ObservableObject, IDisposable
         Url = string.Empty;
         ProgressPercent = 100;
         LastSavedPath = result.SavedPath;
+        _task!.Complete();
         if (result.SavedPath is null)
         {
             StatusText = "終わりましたが、保存したファイルを確かめられませんでした。保存先を開いて確かめてください。";

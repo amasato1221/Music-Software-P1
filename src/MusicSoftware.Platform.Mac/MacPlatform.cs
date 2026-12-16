@@ -27,6 +27,7 @@ public static class MacPlatform
             DesktopShell = new MacDesktopShell(ProcessCommandRunner.Instance),
             WavConverter = new AfconvertWavConverter(afconvert),
             MediaSession = (IMediaSession?)MacMediaSession.TryCreate(logger) ?? UnsupportedMediaSession.Instance,
+            AppIcon = new MacDockProgress(logger),
         };
     }
 }

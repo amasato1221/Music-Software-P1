@@ -58,11 +58,16 @@ public partial class PlayerView : UserControl
         TrackList.AddHandler(PointerMovedEvent, OnListPointerMoved, RoutingStrategies.Tunnel);
         TrackList.AddHandler(PointerReleasedEvent, (_, _) => ClearDrag(), RoutingStrategies.Tunnel);
         TrackList.DoubleTapped += OnListDoubleTapped;
+        TrackList.KeyDown += (_, e) => e.Handled |= PlaySelectedOnEnter(e.Key, e.KeyModifiers);
 
-        // 右クリックの「送る」：開くたびにその時点の送り先で作り直す（Issue #114）
+        // 右クリック：「送る」（開くたびにその時点の送り先で作り直す、Issue #114）・見つからない曲の「場所を探す…」・一覧から外す（Issue #180）
         SendMenu = new MenuItem { Header = "送る" };
-        TrackList.ContextMenu = new ContextMenu { ItemsSource = new[] { SendMenu } };
+        LocateMenu = new MenuItem { Header = "場所を探す…", Command = viewModel.LocateMissingCommand };
+        RemoveMenu = new MenuItem { Header = "一覧から外す", Command = viewModel.RemoveSelectedCommand, InputGesture = new KeyGesture(Key.Delete) };
+        RemoveMissingMenu = new MenuItem { Header = "見つからない曲をすべて外す", Command = viewModel.RemoveMissingCommand };
+        TrackList.ContextMenu = new ContextMenu { ItemsSource = new Control[] { SendMenu, new Separator(), LocateMenu, RemoveMenu, RemoveMissingMenu } };
         TrackList.ContextMenu.Opening += (_, _) => RefreshSendMenu();
+        TrackList.SelectionChanged += (_, _) => SyncSelection();
         DetachedFromVisualTree += (_, _) => Tracks.Dispose();
     }
 
@@ -78,12 +83,28 @@ public partial class PlayerView : UserControl
     /// <summary>右クリックの「送る」（下に送り先が並ぶ）</summary>
     internal MenuItem SendMenu { get; } = null!;
 
-    /// <summary>右クリックの「送る」の下を、その時点の送り先で作り直す。</summary>
+    /// <summary>右クリックの「場所を探す…」</summary>
+    internal MenuItem LocateMenu { get; } = null!;
+
+    /// <summary>右クリックの「一覧から外す」</summary>
+    internal MenuItem RemoveMenu { get; } = null!;
+
+    /// <summary>右クリックの「見つからない曲をすべて外す」</summary>
+    internal MenuItem RemoveMissingMenu { get; } = null!;
+
+    /// <summary>右クリックの「送る」の下を、その時点の送り先で作り直し、各項目を使えるか決める。</summary>
     internal void RefreshSendMenu()
     {
         SendMenu.ItemsSource = AudioSendUi.CreateMenuItems(_viewModel.CreateSendMenu());
-        SendMenu.IsEnabled = _viewModel.SelectedTrack is not null;
+        SendMenu.IsEnabled = _viewModel.CanSendSelected;
+        LocateMenu.IsEnabled = _viewModel.CanLocateSelected;
+        RemoveMenu.IsEnabled = _viewModel.CanRemoveSelected;
+        RemoveMissingMenu.IsEnabled = _viewModel.HasMissingTracks;
     }
+
+    /// <summary>何曲も選べる一覧の選択を ViewModel へ渡す。</summary>
+    internal void SyncSelection() =>
+        _viewModel.SetSelectedTracks(TrackList.SelectedItems?.OfType<Track>() ?? Enumerable.Empty<Track>());
 
     /// <summary>ドラッグ中の曲（テスト用）</summary>
     internal Track? DragTrack => _dragTrack;
@@ -158,6 +179,19 @@ public partial class PlayerView : UserControl
         {
             _viewModel.PlayTrack(track);
         }
+    }
+
+    /// <summary>一覧で Enter を押したら、選んでいる曲を再生する（Tab で一覧を選んだときのキー操作、Issue #185）。</summary>
+    /// <returns>再生したら true</returns>
+    internal bool PlaySelectedOnEnter(Key key, KeyModifiers modifiers)
+    {
+        if (key != Key.Enter || modifiers != KeyModifiers.None || _viewModel.SelectedTrack is not { } track)
+        {
+            return false;
+        }
+
+        _viewModel.PlayTrack(track);
+        return true;
     }
 
     /// <summary>画面の部品から、その行の曲を探す（行の外なら null）。</summary>

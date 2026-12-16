@@ -308,13 +308,14 @@
             </Grid>
         </DockPanel>
 
-        <!-- D-05 エフェクト適用・MP3 変換の進捗（処理中は画面全体を覆って操作できないようにする） -->
+        <!-- D-05 エフェクト適用・MP3 変換の進捗（処理中はこのモードの画面を覆って操作できないようにする。ほかのモードは使える） -->
         <Grid x:Name="ProcessingOverlay" Background="{x:Static t:ThemeBrushes.Overlay}" IsVisible="{Binding IsProcessing}">
             <Border Background="{x:Static t:ThemeBrushes.SurfaceRaised}" Padding="16" Width="420"
                     HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="4">
                 <StackPanel>
                     <TextBlock Text="{Binding ProcessingText}" TextWrapping="Wrap" />
                     <ProgressBar Height="16" Margin="0,8" Minimum="0" Maximum="100" Value="{Binding ProcessingProgress, Mode=OneWay}" />
+                    <TextBlock Text="処理中も、ほかのモード（プレイヤーなど）は使えます。進み具合は下のステータスバーと Dock にも出ます。" TextWrapping="Wrap" Margin="0,0,0,8" Classes="dim" />
                     <Button Content="中止" Width="80" HorizontalAlignment="Right" Command="{Binding CancelProcessingCommand}" />
                 </StackPanel>
             </Border>

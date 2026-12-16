@@ -268,6 +268,20 @@ public sealed class ImmediateDispatcher : IUiDispatcher
     }
 }
 
+/// <summary>空き容量を決めておける調べ方（既定は「分からない」＝確かめない）。</summary>
+public sealed class FakeFreeSpace : MusicSoftware.Core.DataStorage.IFreeSpaceProbe
+{
+    public long? Free { get; set; }
+
+    public List<string> Paths { get; } = new();
+
+    public long? FreeBytes(string path)
+    {
+        Paths.Add(path);
+        return Free;
+    }
+}
+
 public sealed class FakeDialogs : IDialogService
 {
     public Queue<bool> ConfirmAnswers { get; } = new();
@@ -476,12 +490,14 @@ public sealed class TestEnvironment : IDisposable
             Settings = Settings,
             Logger = Logger,
             Status = Status,
+            Tasks = Tasks,
             Navigator = Navigator,
             AudioOutput = Output,
             AudioInput = Input,
             MidiInput = null!,
             SynthesizerFactory = null!,
             PlaylistSink = Sink,
+            FreeSpace = FreeSpace,
         };
 
         // 「送る ▾」の送り先：プレイヤー・サンプラーと、自分（録音・エフェクト。メニューから除かれる）
@@ -500,10 +516,13 @@ public sealed class TestEnvironment : IDisposable
     public FakeSettings Settings { get; } = new();
     public FakeLogger Logger { get; } = new();
     public FakeStatus Status { get; } = new();
+    /// <summary>時間のかかる処理の一覧（Issue #181）</summary>
+    public MusicSoftware.Core.Services.BackgroundTaskList Tasks { get; } = new();
     public FakeNavigator Navigator { get; } = new();
     public FakeAudioOutput Output { get; } = new();
     public FakeAudioInput Input { get; } = new();
     public FakeSink Sink { get; } = new();
+    public FakeFreeSpace FreeSpace { get; } = new();
     public FakeFileSystem Files { get; } = new();
     public FakeRecycleBin RecycleBin { get; } = new();
     public FakeMp3Encoder Mp3 { get; } = new();

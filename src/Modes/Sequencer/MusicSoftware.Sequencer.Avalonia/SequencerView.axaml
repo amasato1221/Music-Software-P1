@@ -501,6 +501,8 @@
         <StackPanel>
           <TextBlock Text="書き出しています…" Margin="0,0,0,10" />
           <ProgressBar Minimum="0" Maximum="1" Value="{Binding ExportProgress, Mode=OneWay}" Height="18" />
+          <!-- 覆うのはこのモードの画面だけ（Issue #181） -->
+          <TextBlock Text="処理中も、ほかのモード（プレイヤーなど）は使えます。進み具合は下のステータスバーと Dock にも出ます。" TextWrapping="Wrap" Margin="0,8,0,0" Classes="dim" />
           <Button Content="中止" Command="{Binding CancelExportCommand}" HorizontalAlignment="Right" Margin="0,10,0,0" />
         </StackPanel>
       </Border>

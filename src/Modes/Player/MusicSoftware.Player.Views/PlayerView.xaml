@@ -66,7 +66,7 @@
                 <TextBlock DockPanel.Dock="Right" Text="{Binding DurationText}" Width="56" TextAlignment="Right" VerticalAlignment="Center"
                            Foreground="{x:Static t:ThemeBrushes.TextDim}" FontFamily="Consolas" />
                 <Slider Minimum="0" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds, Mode=TwoWay}"
-                        IsMoveToPointEnabled="True" VerticalAlignment="Center" Focusable="False" ToolTip="シーク" />
+                        IsMoveToPointEnabled="True" VerticalAlignment="Center" SmallChange="5" LargeChange="30" AutomationProperties.Name="再生位置" ToolTip="シーク（Tab で選ぶと ←→ で 5 秒ずつ）" />
             </DockPanel>
 
             <!-- 操作ボタン -->
@@ -88,13 +88,13 @@
                 </Button>
                 <Button Style="{StaticResource TransportButton}" Content="⏹" AutomationProperties.Name="停止" Command="{Binding StopCommand}" ToolTip="停止" />
                 <Button Style="{StaticResource TransportButton}" Content="⏭" AutomationProperties.Name="次の曲" Command="{Binding NextCommand}" ToolTip="次の曲（Ctrl+→）" />
-                <ToggleButton Margin="12,2,2,2" Padding="8,3" IsChecked="{Binding Shuffle}" Content="🔀 シャッフル" Focusable="False" />
+                <ToggleButton Margin="12,2,2,2" Padding="8,3" IsChecked="{Binding Shuffle}" Content="🔀 シャッフル" />
                 <Button Content="🔁 リピート" Command="{Binding CycleRepeatCommand}" ToolTip="なし → 全曲 → 1曲" />
                 <Button Content="A-B" Command="{Binding ABRepeatCommand}" ToolTip="1回目：A 地点、2回目：B 地点、3回目：解除（波形の上をドラッグしても決められます）" />
                 <TextBlock Text="音量" Margin="12,0,4,0" VerticalAlignment="Center" />
-                <Slider Width="120" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" Focusable="False" ToolTip="音量（↑↓）" />
+                <Slider Width="120" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" SmallChange="0.05" LargeChange="0.2" AutomationProperties.Name="音量" ToolTip="音量（↑↓）" />
                 <TextBlock Text="{Binding VolumePercent, StringFormat={}{0}%}" Width="40" Margin="4,0" VerticalAlignment="Center" />
-                <ToggleButton Padding="6,3" Margin="2" IsChecked="{Binding IsMuted}" Content="🔇" AutomationProperties.Name="ミュート" ToolTip="ミュート（M）" Focusable="False" />
+                <ToggleButton Padding="6,3" Margin="2" IsChecked="{Binding IsMuted}" Content="🔇" AutomationProperties.Name="ミュート" ToolTip="ミュート（M）" />
             </WrapPanel>
             </StackPanel>
             </Border>
@@ -120,7 +120,7 @@
 
             <!-- コード（横幅に収まらないときは折り返す） -->
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <CheckBox Content="コード表示" IsChecked="{Binding ShowChords}" VerticalAlignment="Center" Focusable="False"
+                <CheckBox Content="コード表示" IsChecked="{Binding ShowChords}" VerticalAlignment="Center"
                           ToolTip="曲のコードを自動で判定して表示します（目安です。外れることがあります）" />
                 <TextBlock Text="{Binding CurrentChordText}" FontSize="26" FontWeight="Bold" MinWidth="90" Margin="12,0,0,0" VerticalAlignment="Center" />
                 <TextBlock Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="8,0" VerticalAlignment="Center">
@@ -134,15 +134,15 @@
                 <TextBlock Text="キー：" VerticalAlignment="Center" />
                 <Slider Width="140" Minimum="-12" Maximum="12" Value="{Binding PitchSemitones}"
                         TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
-                        VerticalAlignment="Center" Focusable="False" ToolTip="半音単位（テンポは変わりません）" />
+                        VerticalAlignment="Center" SmallChange="1" LargeChange="3" AutomationProperties.Name="キー" ToolTip="半音単位（テンポは変わりません）。Shift+↑↓ でも変えられます" />
                 <TextBlock Text="{Binding PitchText}" Width="32" Margin="4,0" VerticalAlignment="Center" />
-                <Button Content="元に戻す" Command="{Binding ResetPitchCommand}" />
+                <Button Content="元に戻す" Command="{Binding ResetPitchCommand}" AutomationProperties.Name="キーを元に戻す" ToolTip="キーを元に戻す（Shift+Home）" />
                 <TextBlock Text="速度：" Margin="16,0,0,0" VerticalAlignment="Center" />
                 <Slider Width="140" Minimum="0.5" Maximum="2" Value="{Binding Speed}"
                         TickFrequency="0.05" IsSnapToTickEnabled="True"
-                        VerticalAlignment="Center" Focusable="False" ToolTip="0.5～2.0倍（キーは変わりません）" />
+                        VerticalAlignment="Center" SmallChange="0.05" LargeChange="0.25" AutomationProperties.Name="速度" ToolTip="0.5～2.0倍（キーは変わりません）。Shift+←→ でも変えられます" />
                 <TextBlock Text="{Binding SpeedText}" Width="52" Margin="4,0" VerticalAlignment="Center" />
-                <Button Content="元に戻す" Command="{Binding ResetSpeedCommand}" />
+                <Button Content="元に戻す" Command="{Binding ResetSpeedCommand}" AutomationProperties.Name="速度を元に戻す" ToolTip="速度を元に戻す（Shift+End）" />
             </WrapPanel>
 
             <!-- 練習（区間の保存・くり返すたびに速く・曲ごとの記憶）。ふだんは閉じておく -->
@@ -180,9 +180,9 @@
             <GroupBox DockPanel.Dock="Bottom" Header="イコライザー" Padding="6" Margin="0,6,0,0" controls:CoachMark.Id="player.equalizer">
                 <DockPanel>
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <CheckBox Content="使う" IsChecked="{Binding EqualizerEnabled}" VerticalAlignment="Center" Margin="0,0,12,0" Focusable="False" />
+                        <CheckBox Content="使う" IsChecked="{Binding EqualizerEnabled}" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.Name="イコライザーを使う" />
                         <TextBlock Text="プリセット：" VerticalAlignment="Center" />
-                        <ComboBox Width="140" ItemsSource="{Binding EqualizerPresetNames}" SelectedItem="{Binding EqualizerPreset}" Focusable="False" />
+                        <ComboBox Width="140" ItemsSource="{Binding EqualizerPresetNames}" SelectedItem="{Binding EqualizerPreset}" AutomationProperties.Name="イコライザーのプリセット" />
                         <TextBlock Text="{Binding EqualizerPreset}" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="8,0" VerticalAlignment="Center" />
                     </WrapPanel>
                     <ItemsControl ItemsSource="{Binding EqualizerBands}">
@@ -199,7 +199,7 @@
                                     <TextBlock Text="{Binding Gain, StringFormat={}{0:+0;-0;0}}" HorizontalAlignment="Center" FontSize="11" />
                                     <Slider Orientation="Vertical" Height="110" Minimum="-12" Maximum="12" Value="{Binding Gain}"
                                             TickFrequency="3" TickPlacement="BottomRight" IsSnapToTickEnabled="False"
-                                            HorizontalAlignment="Center" Focusable="False" />
+                                            HorizontalAlignment="Center" SmallChange="1" LargeChange="3" AutomationProperties.Name="{Binding Label}" />
                                     <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" FontSize="11" />
                                 </StackPanel>
                                 </Viewbox>
@@ -231,12 +231,23 @@
 
         <!-- 右側：プレイリスト（列幅は一覧の横幅に合わせ、横スクロールは出さない） -->
         <DockPanel Grid.Column="2">
+            <!-- プレイリストの切り替え（名前を付けて複数持てる） -->
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4" controls:CoachMark.Id="player.playlists">
+                <TextBlock Text="プレイリスト：" VerticalAlignment="Center" />
+                <ComboBox Width="150" ItemsSource="{Binding PlaylistNames}" SelectedItem="{Binding CurrentPlaylistName}"
+                          AutomationProperties.Name="プレイリストの切り替え" ToolTip="選ぶとそのプレイリストに切り替えます（再生中の曲は止まりません）" />
+                <Button Content="＋" AutomationProperties.Name="新しいプレイリスト" Command="{Binding NewPlaylistCommand}" ToolTip="新しいプレイリスト" />
+                <TextBox Width="110" Text="{Binding PlaylistNameEdit, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="4,0,0,0"
+                         AutomationProperties.Name="プレイリストの名前" ToolTip="新しい名前を入れて「名前を変える」" />
+                <Button Content="名前を変える" Command="{Binding RenamePlaylistCommand}" />
+                <Button Content="消す" Command="{Binding DeletePlaylistCommand}" ToolTip="今のプレイリストを消す（曲のファイルは消えません）" />
+            </WrapPanel>
             <WrapPanel DockPanel.Dock="Top">
                 <Button Content="＋ 曲" Command="{Binding AddFilesCommand}" ToolTip="ファイルを追加（Ctrl+O）" controls:CoachMark.Id="player.add" />
                 <Button Content="＋ フォルダ" Command="{Binding AddFolderCommand}" />
                 <Button x:Name="YouTubeButton" Content="＋ URL" Click="OnOpenYouTubeImport" ToolTip="YouTube のリンクから音声・動画を取り込む" />
                 <Button x:Name="StemSeparationButton" controls:CoachMark.Id="player.stems" Content="パート分離" Click="OnOpenStemSeparation" ToolTip="選んだ曲をボーカル・ドラム・ベース・その他に分ける" />
-                <Button Content="削除" Command="{Binding RemoveSelectedCommand}" ToolTip="選択中の曲を削除（Delete）" />
+                <Button Content="削除" Command="{Binding RemoveSelectedCommand}" ToolTip="選択中の曲を削除（Delete）。Shift・Ctrl で何曲も選べます" />
                 <Button Content="全削除" Command="{Binding ClearCommand}" />
                 <Button Content="↑" AutomationProperties.Name="上へ" Command="{Binding MoveUpCommand}" ToolTip="上へ" />
                 <Button Content="↓" AutomationProperties.Name="下へ" Command="{Binding MoveDownCommand}" ToolTip="下へ" />
@@ -254,14 +265,23 @@
                 <Button Content="長さ" Command="{Binding SortCommand}" CommandParameter="Duration" />
             </WrapPanel>
             <TextBlock DockPanel.Dock="Bottom" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="2,4" TextWrapping="Wrap"
-                       Text="ファイルやフォルダ、M3U をここへドラッグ＆ドロップで追加できます。曲はドラッグで並べ替えできます。" />
+                       Text="ファイルやフォルダ、M3U をここへドラッグ＆ドロップで追加できます。曲はドラッグで並べ替えできます。Shift・Ctrl で何曲も選べます。" />
+            <DockPanel DockPanel.Dock="Bottom" Margin="2,4,2,0" Visibility="{Binding HasMissingTracks, Converter={StaticResource BoolToVisibility}}">
+                <Button DockPanel.Dock="Right" Content="見つからない曲を外す" Command="{Binding RemoveMissingCommand}" />
+                <TextBlock Foreground="{x:Static t:ThemeBrushes.Warning}" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Text="灰色の曲はファイルが見つかりません。右クリックの「場所を探す…」で選び直せます。" />
+            </DockPanel>
             <ListView x:Name="TrackList" ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}"
-                      SelectionMode="Single" AllowDrop="True" controls:ListViewColumnFit.IsEnabled="True"
+                      SelectionMode="Extended" SelectionChanged="OnTrackSelectionChanged" KeyDown="OnTrackListKeyDown" AllowDrop="True" controls:ListViewColumnFit.IsEnabled="True"
                       PreviewMouseLeftButtonDown="OnListMouseDown" PreviewMouseMove="OnListMouseMove"
                       MouseDoubleClick="OnListDoubleClick">
                 <ListView.ItemContainerStyle>
                     <Style TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
+                        <Setter Property="ToolTip" Value="{Binding MissingText}" />
                         <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.TextDisabled}" />
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding IsCurrent}" Value="True">
                                 <Setter Property="FontWeight" Value="Bold" />
                                 <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.Accent}" />

@@ -61,6 +61,12 @@ public static class WhatsNewTour
             "打点の印や音程の帯を動かしたあと、Ctrl+Z（Mac は ⌘Z）で1手ずつ戻せます（やり直しは Ctrl+Y）。「編集を確定」「最初に戻す」も直前の1回分は戻せます。プレイヤーのプレイリストの追加・削除・並べ替えも同じキーで戻せます。")),
         new WhatsNewTourItem("0.15.0.synthUnisonEffects", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthSections, "シンセサイザー：ユニゾンとエフェクト",
             "音作りの欄に「ユニゾン」（同じ音を重ねて厚くする・左右に広げる）と「エフェクト」（コーラス・ディレイ・リバーブ）が加わりました。欄が入りきらないときは ◀ ▶ で切り替えます。設定はプリセットに保存され、シーケンサーで同じ音色を使ったときも同じように鳴ります。")),
+        new WhatsNewTourItem("0.15.0.stemsResults", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerStems, "パート分離：分離済みの曲から開き直す",
+            "分離の窓に「分離済みの曲」の一覧が出て、選ぶだけで前に分けた曲を開けます。プレイリストでは分離済みの曲に「済」の印が付き、同じ曲をもう一度分離しようとすると、開くか分離し直すかを尋ねます。")),
+        new WhatsNewTourItem("0.15.0.playerPractice", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerPractice, "プレイヤー：練習の区間・曲ごとの記憶",
+            "波形の上をドラッグすると A-B の区間を決められ、区間の端をドラッグで直せます。「練習」を開くと、区間に名前を付けて曲ごとに保存したり、くり返すたびに少しずつ速くしたり、キーと速度を曲ごとに覚えたりできます。10分以上の曲は前回の続きから再生します。")),
+        new WhatsNewTourItem("0.15.0.musicXml", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerExport, "シーケンサー：楽譜を MusicXML でやり取り",
+            "「ファイル ▾」の「MusicXML 書き出し」で、ドラム以外のトラックを MuseScore などの楽譜ソフトで開ける形にできます（コード名・TAB の弦とフレットつき）。「MusicXML 読み込み」では、もらった譜面を新しいトラックとして追加します。Windows 版でも楽譜欄の「PDF に書き出す」で PDF にできます。")),
         new WhatsNewTourItem("0.15.0.dataStorage", "0.15.0", new TourStep(null, TourTargets.ToolsMenu, "設定：データと容量",
             "「ツール → 設定 → データと容量…」で、録音・パート分離・AI モデルなどの置き場所と使っている容量を確かめられます。AI モデルとログは消せます。設定を初期値に戻す、設定・キー割り当て・音色・キットを 1 つのファイルに書き出して別の PC で読み込む、もできます。")),
     };

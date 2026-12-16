@@ -35,6 +35,18 @@ public sealed class StemSeparationDependencies
     /// <summary>書き込み用に開く（上書き）</summary>
     public Func<string, Stream> OpenWrite { get; init; } = path => new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
 
+    /// <summary>読み込み用に開く（分離の記録 separation.json を読む）</summary>
+    public Func<string, Stream> OpenRead { get; init; } = path => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+    /// <summary>フォルダの中のフォルダを列挙する（分離済みの一覧を作る）</summary>
+    public Func<string, IEnumerable<string>> EnumerateDirectories { get; init; } = Directory.EnumerateDirectories;
+
+    /// <summary>ファイルの大きさと更新日時（UTC）。無ければ null（同じ曲を分離済みか確かめる）</summary>
+    public Func<string, FileStamp?> GetFileStamp { get; init; } = FileStamp.Read;
+
+    /// <summary>フォルダの更新日時（UTC。記録のない以前の分離結果の日付に使う）</summary>
+    public Func<string, DateTime> GetDirectoryTimeUtc { get; init; } = Directory.GetLastWriteTimeUtc;
+
     /// <summary>ファイルを消す（無ければ何もしない）</summary>
     public Action<string> DeleteFile { get; init; } = File.Delete;
 

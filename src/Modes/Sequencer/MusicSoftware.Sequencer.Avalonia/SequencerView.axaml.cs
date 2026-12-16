@@ -76,6 +76,15 @@ public partial class SequencerView : UserControl
         // D-13 テンポ・拍子の変化（Issue #164。閉じるまで画面の処理を回して待つ）
         viewModel.TimeChangeDialogHandler = dialog => ModalRunner.Run(() => ShowTimeChange(new TimeChangeWindow(dialog)));
 
+        // D-14 マーカーの名前（Issue #163。閉じるまで画面の処理を回して待つ）
+        ShowMarkerName = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
+        viewModel.MarkerNameHandler = name =>
+        {
+            var dialog = new MarkerNameWindow(name);
+            return ModalRunner.Run(() => ShowMarkerName(dialog)) ? dialog.EnteredName : null;
+        };
+        MarkerMenuButton.Click += (_, _) => OpenMarkerMenu();
+
         // 再生位置の表示を 1秒に30回更新する
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(33), DispatcherPriority.Render, (_, _) => OnTick());
         _timer.Stop();
@@ -123,6 +132,19 @@ public partial class SequencerView : UserControl
 
     /// <summary>テンポ・拍子の変化を出して OK かどうかを返す処理（テストでは画面を出さないものに替える）。</summary>
     internal Func<TimeChangeWindow, Task<bool>> ShowTimeChange { get; set; } = _ => Task.FromResult(false);
+
+    /// <summary>マーカーの名前を出して OK かどうかを返す処理（テストでは画面を出さないものに替える）。</summary>
+    internal Func<MarkerNameWindow, Task<bool>> ShowMarkerName { get; set; } = _ => Task.FromResult(false);
+
+    /// <summary>最後に開いた「マーカー ▾」のメニュー（テスト用）</summary>
+    internal ContextMenu? LastMarkerMenu { get; private set; }
+
+    /// <summary>「マーカー ▾」：マーカーの一覧を開く（選ぶと再生位置をそこへ移す。Issue #163）。</summary>
+    internal void OpenMarkerMenu()
+    {
+        LastMarkerMenu = new ContextMenu { ItemsSource = PianoRollControl.ToMenuItems(ViewModel.MarkerMenu()), Placement = PlacementMode.Bottom };
+        LastMarkerMenu.Open(MarkerMenuButton);
+    }
 
     /// <summary>ファイルの保存先を選ぶ・知らせを出すダイアログ（楽譜の PDF の書き出しで使う。モードの作成時に入れる）</summary>
     public IDialogService? Dialogs { get; set; }

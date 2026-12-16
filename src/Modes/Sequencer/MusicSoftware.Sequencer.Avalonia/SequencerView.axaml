@@ -106,6 +106,19 @@
                   <Separator />
                   <MenuItem Header="クオンタイズ" Command="{Binding QuantizeCommand}" InputGesture="Q"
                             ToolTip.Tip="選択中（なければすべて）のノートをグリッドに合わせる" />
+                  <Separator />
+                  <!-- 小節の操作（Issue #163）：ループ範囲を小節にそろえた区間に、全トラック・コード・テンポ・拍子・マーカーをまとめてかける -->
+                  <MenuItem x:Name="BarsMenu" Header="小節">
+                    <MenuItem Header="{Binding BarSectionText}" IsEnabled="False" />
+                    <Separator />
+                    <MenuItem Header="空の小節を入れる" Command="{Binding InsertBarsCommand}" ToolTip.Tip="区間と同じ長さの空の小節を区間の前に入れる（後ろはずれる）" />
+                    <MenuItem Header="区間を消して詰める" Command="{Binding DeleteBarsCommand}" ToolTip.Tip="区間を全トラック分消して、後ろを詰める" />
+                    <MenuItem Header="区間を後ろへくり返す" Command="{Binding RepeatBarsCommand}" ToolTip.Tip="区間をすぐ後ろにもう一度入れる" />
+                    <Separator />
+                    <MenuItem Header="区間を切り取り" Command="{Binding CutBarsCommand}" />
+                    <MenuItem Header="区間をコピー" Command="{Binding CopyBarsCommand}" />
+                    <MenuItem Header="区間を貼り付け（再生位置の小節へ）" Command="{Binding PasteBarsCommand}" />
+                  </MenuItem>
                 </MenuFlyout>
               </Button.Flyout>
             </Button>
@@ -123,6 +136,8 @@
             </Border>
             <CheckBox Content="🔁 ループ" IsChecked="{Binding LoopEnabled}" Margin="6,0"
                       ToolTip.Tip="ループ範囲はルーラーを Shift+ドラッグで指定" />
+            <Button x:Name="MarkerMenuButton" Content="マーカー ▾" sc:CoachMark.Id="sequencer.markers" MinWidth="0" Margin="0,0,6,0"
+                    ToolTip.Tip="マーカーへ再生位置を移す（マーカーはルーラーを右クリックして置く）" />
             <TextBlock Text="テンポ" />
             <TextBox Text="{Binding Tempo, UpdateSourceTrigger=LostFocus}" Width="56" MinWidth="0" ToolTip.Tip="20～300 BPM" />
             <Button Content="タップ" Command="{Binding TapTempoCommand}" Padding="4,0" Margin="2,0,0,0" MinWidth="0"
@@ -298,7 +313,17 @@
         <DockPanel x:Name="ArrangeArea" IsVisible="{Binding IsArrangeView}">
           <WrapPanel DockPanel.Dock="Top" Margin="2">
             <Button Content="全体を表示" Command="{Binding FitArrangeCommand}" ToolTip.Tip="曲全体が横幅に収まるように表示する" />
-            <TextBlock Text="帯をダブルクリック：そのトラックのピアノロールを開く　⌘+ホイール：拡大・縮小　Shift+ホイール：横に動かす　ルーラー：クリックで再生位置、Shift+ドラッグでループ範囲"
+            <!-- 小節の操作（Issue #163） -->
+            <StackPanel x:Name="ArrangeBarButtons" Orientation="Horizontal" Margin="8,0,0,0">
+              <TextBlock Text="{Binding BarSectionText}" VerticalAlignment="Center" Margin="0,0,6,0" />
+              <Button Content="空の小節" Command="{Binding InsertBarsCommand}" MinWidth="0" ToolTip.Tip="区間と同じ長さの空の小節を区間の前に入れる（後ろはずれる）" />
+              <Button Content="消して詰める" Command="{Binding DeleteBarsCommand}" MinWidth="0" ToolTip.Tip="区間を全トラック分消して、後ろを詰める" />
+              <Button Content="くり返す" Command="{Binding RepeatBarsCommand}" MinWidth="0" ToolTip.Tip="区間をすぐ後ろにもう一度入れる" />
+              <Button Content="切り取り" Command="{Binding CutBarsCommand}" MinWidth="0" ToolTip.Tip="区間を全トラック分切り取る（後ろを詰める）" />
+              <Button Content="コピー" Command="{Binding CopyBarsCommand}" MinWidth="0" ToolTip.Tip="区間を全トラック分コピーする" />
+              <Button Content="貼り付け" Command="{Binding PasteBarsCommand}" MinWidth="0" ToolTip.Tip="コピーした区間を再生位置の小節の前に入れる（後ろはずれる）" />
+            </StackPanel>
+            <TextBlock Text="帯をダブルクリック：そのトラックのピアノロールを開く　⌘+ホイール：拡大・縮小　Shift+ホイール：横に動かす　ルーラー：クリックで再生位置、Shift+ドラッグでループ範囲、右クリックでマーカー・小節の操作　マーカーの帯：クリックでマーカーの間を区間にする"
                        Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" VerticalAlignment="Center" />
           </WrapPanel>
           <Grid RowDefinitions="*,Auto" ColumnDefinitions="*,Auto">

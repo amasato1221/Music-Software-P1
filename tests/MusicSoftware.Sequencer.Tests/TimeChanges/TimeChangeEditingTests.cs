@@ -221,8 +221,8 @@ public sealed class TimeChangeEditingTests : IDisposable
     public void U_TC_48_ルーラーの右クリックメニュー()
     {
         IReadOnlyList<PianoRollMenuItem> menu = Vm.RulerMenu(-10);
-        Assert.Equal(new[] { "この小節のテンポ・拍子を変える…", "この小節の変化をなくす" }, menu.Select(m => m.Header));
-        Assert.Equal(new[] { false, false }, menu.Select(m => m.IsEnabled)); // 画面なし・変化点なし
+        Assert.Equal(new[] { "この小節のテンポ・拍子を変える…", "この小節の変化をなくす" }, menu.Take(2).Select(m => m.Header));
+        Assert.Equal(new[] { false, false }, menu.Take(2).Select(m => m.IsEnabled)); // 画面なし・変化点なし
         Vm.TimeChangeDialogHandler = d =>
         {
             d.ChangeMeter = true;

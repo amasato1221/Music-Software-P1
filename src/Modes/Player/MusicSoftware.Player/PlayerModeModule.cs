@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.FileOpen;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
@@ -9,7 +10,7 @@ namespace MusicSoftware.Player;
 /// プレイヤーモードの本体。IPlaylistSink も実装しているので、シェルが自動でほかのモードからの曲の追加先につなぐ。
 /// IFileOpenTarget は、音声ファイルを起動引数・「プログラムから開く」で渡されたときの受け口。
 /// </summary>
-public sealed class PlayerModeModule : IModeModule, IPlaylistSink, ISoundSourceMode, IFileOpenTarget, IFileCommandMode
+public sealed class PlayerModeModule : IModeModule, IUndoableMode, IPlaylistSink, ISoundSourceMode, IFileOpenTarget, IFileCommandMode
 {
     private readonly PlayerViewModel _viewModel;
 
@@ -68,6 +69,9 @@ public sealed class PlayerModeModule : IModeModule, IPlaylistSink, ISoundSourceM
 
     /// <inheritdoc />
     public object ViewModel => _viewModel;
+
+    /// <inheritdoc />
+    public UndoHistory History => _viewModel.History;   // プレイリストの操作（Issue #171）
 
     /// <summary>表示中か</summary>
     public bool IsActive { get; private set; }

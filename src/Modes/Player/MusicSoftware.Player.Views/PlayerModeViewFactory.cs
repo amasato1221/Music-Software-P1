@@ -38,6 +38,7 @@ public sealed class PlayerModeViewFactory : IModeViewFactory
             YouTube = CreateYouTubeDependencies(context),
             StemSeparation = CreateStemSeparationDependencies(context, decoders),
             StemTrackConversion = CreateTrackConversion(context),
+            SongStore = Features.SongMemory.OpenFileStore(AppPaths.Current.RoamingData, context.Logger),
         };
         Module = PlayerMode.Create(context, deps);
         _viewModel = (PlayerViewModel)Module.ViewModel;

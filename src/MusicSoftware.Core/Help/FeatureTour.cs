@@ -87,6 +87,9 @@ public static class TourTargets
     /// <summary>プレイヤーの「パート分離」</summary>
     public const string PlayerStems = "player.stems";
 
+    /// <summary>プレイヤーの「練習」（区間の保存・曲ごとの記憶）</summary>
+    public const string PlayerPractice = "player.practice";
+
     /// <summary>プレイヤーのイコライザー</summary>
     public const string PlayerEqualizer = "player.equalizer";
 

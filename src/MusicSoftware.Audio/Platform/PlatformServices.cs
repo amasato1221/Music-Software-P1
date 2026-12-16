@@ -86,4 +86,7 @@ public sealed class PlatformServices
 
     /// <summary>スマホから受け取った m4a などを WAV に変える</summary>
     public required IAudioFileConverter WavConverter { get; init; }
+
+    /// <summary>OS のメディア操作（メディアキー・再生中の表示）。指定しなければ使えない扱い</summary>
+    public IMediaSession MediaSession { get; init; } = UnsupportedMediaSession.Instance;
 }

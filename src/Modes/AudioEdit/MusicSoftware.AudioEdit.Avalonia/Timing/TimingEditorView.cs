@@ -42,6 +42,7 @@ public sealed class TimingEditorView : Control
 
     private TimingPageViewModel? _observedPage;
     private int _dragIndex = -1;
+    private TimingPageViewModel? _dragPage;
 
     static TimingEditorView()
     {
@@ -153,7 +154,7 @@ public sealed class TimingEditorView : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        _dragIndex = -1;
+        EndDrag();
         e.Pointer.Capture(null);
     }
 
@@ -161,7 +162,7 @@ public sealed class TimingEditorView : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
-        _dragIndex = -1;
+        EndDrag();
     }
 
     /// <inheritdoc />
@@ -226,6 +227,8 @@ public sealed class TimingEditorView : Control
             if (!additive)
             {
                 _dragIndex = hit;
+                _dragPage = page;
+                page.BeginMarkerDrag();   // 離すまでを1手として元に戻せるようにする
             }
         }
         else if (!additive)
@@ -302,7 +305,13 @@ public sealed class TimingEditorView : Control
     }
 
     /// <summary>ドラッグを終える。</summary>
-    internal void EndDrag() => _dragIndex = -1;
+    internal void EndDrag()
+    {
+        _dragIndex = -1;
+        TimingPageViewModel? page = _dragPage;
+        _dragPage = null;
+        page?.EndMarkerDrag();
+    }
 
     private void OnPagePropertyChanged(object? sender, PropertyChangedEventArgs e) => InvalidateVisual();
 

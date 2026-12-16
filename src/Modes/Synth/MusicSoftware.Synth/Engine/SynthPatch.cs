@@ -6,8 +6,11 @@ namespace MusicSoftware.Synth.Engine;
 /// </summary>
 public sealed class SynthPatch
 {
-    /// <summary>現在の形式の版数</summary>
-    public const int CurrentVersion = 1;
+    /// <summary>現在の形式の版数（2＝ユニゾン・エフェクトを追加。版1のファイルは足りない項目を既定値で読む）</summary>
+    public const int CurrentVersion = 2;
+
+    /// <summary>ユニゾンの最大の重ね数</summary>
+    public const int MaxUnisonVoices = 8;
 
     /// <summary>時間（秒）の最大値</summary>
     public const double MaxSeconds = 10;
@@ -31,6 +34,17 @@ public sealed class SynthPatch
 
     /// <summary>ミックス（0＝オシレーター1だけ、1＝オシレーター2だけ）</summary>
     public double OscMix { get; set; } = 0.5;
+
+    // ---- ユニゾン ----
+
+    /// <summary>ユニゾンの重ね数（1～8。1 は重ねない）</summary>
+    public int UnisonVoices { get; set; } = 1;
+
+    /// <summary>ユニゾンのデチューン（いちばん外側の音のずれ、セント、0～100）</summary>
+    public double UnisonDetune { get; set; } = 20;
+
+    /// <summary>ユニゾンの左右の広がり（0＝中央だけ、1＝左右いっぱい）</summary>
+    public double UnisonSpread { get; set; } = 0.5;
 
     // ---- 音量エンベロープ ----
 
@@ -120,6 +134,44 @@ public sealed class SynthPatch
     /// <summary>ゲート（1音の長さの割合、0.1～1）</summary>
     public double ArpGate { get; set; } = 0.5;
 
+    // ---- エフェクト（コーラス → ディレイ → リバーブの順にかける。値の意味は MusicSoftware.Audio.Effects と同じ） ----
+
+    /// <summary>コーラスを使うか</summary>
+    public bool ChorusEnabled { get; set; }
+
+    /// <summary>コーラスの速さ (Hz、0.1～5)</summary>
+    public double ChorusRate { get; set; } = 1;
+
+    /// <summary>コーラスの深さ (ms、0～10)</summary>
+    public double ChorusDepth { get; set; } = 3;
+
+    /// <summary>コーラスのミックス（%、0～100）</summary>
+    public double ChorusMix { get; set; } = 50;
+
+    /// <summary>ディレイを使うか</summary>
+    public bool DelayEnabled { get; set; }
+
+    /// <summary>ディレイの時間 (ms、1～2000)</summary>
+    public double DelayTime { get; set; } = 350;
+
+    /// <summary>ディレイのフィードバック（%、0～95）</summary>
+    public double DelayFeedback { get; set; } = 35;
+
+    /// <summary>ディレイのミックス（%、0～100）</summary>
+    public double DelayMix { get; set; } = 30;
+
+    /// <summary>リバーブを使うか</summary>
+    public bool ReverbEnabled { get; set; }
+
+    /// <summary>リバーブの部屋の大きさ（%、0～100）</summary>
+    public double ReverbSize { get; set; } = 50;
+
+    /// <summary>リバーブの残響時間（秒、0.1～10）</summary>
+    public double ReverbDecay { get; set; } = 1.5;
+
+    /// <summary>リバーブのミックス（%、0～100）</summary>
+    public double ReverbMix { get; set; } = 25;
+
     /// <summary>複製を作る。</summary>
     public SynthPatch Clone() => (SynthPatch)MemberwiseClone();
 
@@ -134,6 +186,9 @@ public sealed class SynthPatch
         Osc2Semitone = Math.Clamp(Osc2Semitone, -24, 24);
         Osc2Detune = Clamp(Osc2Detune, -100, 100, d.Osc2Detune);
         OscMix = Clamp(OscMix, 0, 1, d.OscMix);
+        UnisonVoices = Math.Clamp(UnisonVoices, 1, MaxUnisonVoices);
+        UnisonDetune = Clamp(UnisonDetune, 0, 100, d.UnisonDetune);
+        UnisonSpread = Clamp(UnisonSpread, 0, 1, d.UnisonSpread);
         AmpAttack = Clamp(AmpAttack, AdsrEnvelope.MinSeconds, MaxSeconds, d.AmpAttack);
         AmpDecay = Clamp(AmpDecay, AdsrEnvelope.MinSeconds, MaxSeconds, d.AmpDecay);
         AmpSustain = Clamp(AmpSustain, 0, 1, d.AmpSustain);
@@ -159,6 +214,15 @@ public sealed class SynthPatch
         ArpStepsPerBeat = Math.Clamp(ArpStepsPerBeat, 1, 4);
         ArpOctaves = Math.Clamp(ArpOctaves, 1, 3);
         ArpGate = Clamp(ArpGate, 0.1, 1, d.ArpGate);
+        ChorusRate = Clamp(ChorusRate, 0.1, 5, d.ChorusRate);
+        ChorusDepth = Clamp(ChorusDepth, 0, 10, d.ChorusDepth);
+        ChorusMix = Clamp(ChorusMix, 0, 100, d.ChorusMix);
+        DelayTime = Clamp(DelayTime, 1, 2000, d.DelayTime);
+        DelayFeedback = Clamp(DelayFeedback, 0, 95, d.DelayFeedback);
+        DelayMix = Clamp(DelayMix, 0, 100, d.DelayMix);
+        ReverbSize = Clamp(ReverbSize, 0, 100, d.ReverbSize);
+        ReverbDecay = Clamp(ReverbDecay, 0.1, 10, d.ReverbDecay);
+        ReverbMix = Clamp(ReverbMix, 0, 100, d.ReverbMix);
         return this;
     }
 

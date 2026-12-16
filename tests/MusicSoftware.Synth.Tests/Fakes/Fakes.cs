@@ -203,6 +203,12 @@ internal sealed class FakeMidiInput : IMidiInput
 
     public int HandlerCount => MessageReceived?.GetInvocationList().Length ?? 0;
 
+    public event EventHandler<MidiDevicesChangedEventArgs>? DevicesChanged;
+
+    public int DevicesChangedHandlerCount => DevicesChanged?.GetInvocationList().Length ?? 0;
+
+    public void RaiseDevicesChanged() => DevicesChanged?.Invoke(this, new MidiDevicesChangedEventArgs(Array.Empty<string>(), Array.Empty<string>()));
+
     public IReadOnlyList<string> GetDevices() => Array.Empty<string>();
 
     public void Open(string? deviceName) => CurrentDevice = deviceName;

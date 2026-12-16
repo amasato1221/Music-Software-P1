@@ -248,6 +248,21 @@ public sealed class SeparationFixture
     public Exception? DeleteThrows { get; set; }
     public Exception? DeleteDirectoryThrows { get; set; }
     public Exception? OpenDecoderThrows { get; set; }
+
+    /// <summary>ファイルの大きさと更新日時（パス → 値。無ければ null を返す）</summary>
+    public Dictionary<string, FileStamp> Stamps { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>フォルダの更新日時（無ければ最小値）</summary>
+    public Dictionary<string, DateTime> DirectoryTimes { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>フォルダの列挙で投げる例外</summary>
+    public Exception? EnumerateThrows { get; set; }
+
+    /// <summary>フォルダの更新日時を読むときに投げる例外</summary>
+    public Exception? DirectoryTimeThrows { get; set; }
+
+    /// <summary>読み込みで投げる例外</summary>
+    public Exception? OpenReadThrows { get; set; }
     public FakeHttpHandler? Http { get; set; }
 
     /// <summary>AI を動かす前の確認の結果（null なら問題なし）</summary>
@@ -287,7 +302,14 @@ public sealed class SeparationFixture
         CreateHttpClient = () => new HttpClient(Http ?? throw new InvalidOperationException("Http が未設定")),
         FileExists = Files.ContainsKey,
         DirectoryExists = Directories.Contains,
-        CreateDirectory = path => Directories.Add(path),
+        CreateDirectory = path =>
+        {
+            // 本物と同じく、無い親のフォルダもまとめて作る
+            for (string? dir = path; !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+            {
+                Directories.Add(dir);
+            }
+        },
         OpenWrite = path =>
         {
             if (OpenWriteThrows?.Invoke(path) == true)
@@ -324,6 +346,34 @@ public sealed class SeparationFixture
             Files.Remove(from);
         },
         OpenInExplorer = Opened.Add,
+        OpenRead = path =>
+        {
+            if (OpenReadThrows is not null)
+            {
+                throw OpenReadThrows;
+            }
+
+            return new MemoryStream(Files[path], writable: false);
+        },
+        EnumerateDirectories = folder =>
+        {
+            if (EnumerateThrows is not null)
+            {
+                throw EnumerateThrows;
+            }
+
+            return Directories.Where(d => Path.GetDirectoryName(d) == folder).ToList();
+        },
+        GetFileStamp = path => Stamps.TryGetValue(path, out FileStamp? stamp) ? stamp : null,
+        GetDirectoryTimeUtc = path =>
+        {
+            if (DirectoryTimeThrows is not null)
+            {
+                throw DirectoryTimeThrows;
+            }
+
+            return DirectoryTimes.TryGetValue(path, out DateTime time) ? time : DateTime.MinValue;
+        },
         CheckRuntime = () => RuntimeProblem,
         RunInBackground = action =>
         {

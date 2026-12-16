@@ -45,7 +45,8 @@ public sealed record NoteTrackImport(string Name, string? InstrumentPreset, bool
 /// <param name="Name">トラックの名前</param>
 /// <param name="FilePath">音声ファイル（WAV）の場所</param>
 /// <param name="StartBeat">置く位置（拍。曲の頭が 0）</param>
-public sealed record AudioTrackImport(string Name, string FilePath, double StartBeat = 0)
+/// <param name="SourceTempo">音声の元のテンポ（BPM）。分かっていれば、受け取る側は曲のテンポに合わせて鳴らす（Issue #166）。分からなければ null</param>
+public sealed record AudioTrackImport(string Name, string FilePath, double StartBeat = 0, double? SourceTempo = null)
     : ImportedTrack(Name)
 {
     /// <inheritdoc />

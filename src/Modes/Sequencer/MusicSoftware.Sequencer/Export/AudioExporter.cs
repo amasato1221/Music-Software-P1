@@ -66,6 +66,9 @@ public sealed class AudioExporter
     /// <summary>音声トラックのクリップのファイルを読む部品（再生と同じものを渡すと、読み込み済みの音を使い回せる）</summary>
     public AudioClipLibrary Clips { get; init; } = new(sampleRate: WavExporter.SampleRate);
 
+    /// <summary>曲のテンポに合わせるクリップの伸び縮みの結果を覚える部品（再生と同じものを渡すと、作った音を使い回せる。Issue #166）</summary>
+    public ClipStretchCache Stretch { get; init; } = new();
+
     /// <summary>作業用ファイルを置くフォルダ（null なら OS の一時フォルダ）</summary>
     public string? TempFolder { get; init; }
 
@@ -202,7 +205,9 @@ public sealed class AudioExporter
             var clock = new TransportClock(SampleRate);
             clock.Apply(source);
             using var player = new SequencePlayer(clock, vst3Host: SequencerInstrumentFactory.HostOf(_factory)) { StopAtEnd = false };
-            player.SetSnapshot(PlaybackSnapshot.Build(source, synths, ignoreLoop: true, clipData: Clips.Get));
+            // 曲のテンポに合わせるクリップは、書き出しではその場で伸び縮みさせる（Issue #166）
+            Model.TempoMap map = source.BuildTempoMap();
+            player.SetSnapshot(PlaybackSnapshot.Build(source, synths, ignoreLoop: true, clipData: Clips.Get, stretched: (c, d) => Stretch.GetOrRender(c, d, map, token)));
             player.Start(ticks.StartTick);
 
             var buffer = new float[BlockFrames * 2];

@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -24,6 +26,7 @@ using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Platform;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.Shortcuts;
 using MusicSoftware.Core.ViewModels;
@@ -61,6 +64,9 @@ public sealed class MainWindow : Window
     private readonly ISettingsStore _settings;
     private readonly OsKind _os;
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _midiLampTimer = new() { Interval = TimeSpan.FromMilliseconds(MidiActivityLamp.LitMilliseconds) };
+    private static readonly IBrush MidiLampOn = new SolidColorBrush(Color.FromRgb(0x18, 0xC4, 0xDA));
+    private static readonly IBrush MidiLampOff = new SolidColorBrush(Color.FromRgb(0x4A, 0x4E, 0x56));
     private readonly WindowCloseGuard _closeGuard = new();
     private readonly KeyRepeatTracker _keyRepeat = new();
     private readonly Dictionary<string, DockItem> _dockItems = new(StringComparer.Ordinal);
@@ -168,6 +174,7 @@ public sealed class MainWindow : Window
         shell.ManualRequested += (_, _) => OpenManual();
         shell.WelcomeRequested += (_, _) => _ = new WelcomeWindow(shell).ShowDialog<bool>(this);
         shell.TourRequested += (_, _) => _ = RunTourAsync();
+        shell.StatusHistoryRequested += (_, _) => _ = new StatusHistoryWindow(shell.StatusHistory).ShowDialog<bool>(this);
         shell.WhatsNewTourRequested += (_, _) => _ = RunTourAsync(shell.LatestWhatsNewTourSteps);
         shell.ExitRequested += (_, _) => Close();
         shell.PropertyChanged += (_, e) =>
@@ -189,6 +196,10 @@ public sealed class MainWindow : Window
         // ステータスメッセージを一定時間で消すためのタイマー
         _statusTimer.Tick += (_, _) => _shell.ClearExpiredStatus();
         _statusTimer.Start();
+
+        // MIDI の信号が来たら丸を光らせ、しばらく来なければ消す（詳細設計書 2.27）
+        _midiLampTimer.Tick += (_, _) => TurnOffMidiLamp();
+        shell.MidiActivity += (_, _) => LightMidiLamp();
 
         AddHandler(KeyDownEvent, (_, e) => e.Handled = RouteKey(e, isDown: true), RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, (_, e) => e.Handled = RouteKey(e, isDown: false), RoutingStrategies.Tunnel);
@@ -222,6 +233,21 @@ public sealed class MainWindow : Window
     /// <summary>ステータスメッセージ</summary>
     internal TextBlock StatusText { get; private set; } = null!;
 
+    /// <summary>お知らせの種類の記号（注意 ⚠・失敗 ✖。情報は空）</summary>
+    internal TextBlock StatusIconText { get; private set; } = null!;
+
+    /// <summary>お知らせの文のボタン（押すとお知らせの履歴を開く）</summary>
+    internal Button StatusMessageButton { get; private set; } = null!;
+
+    /// <summary>お知らせを閉じる ×（注意・失敗のときだけ出す）</summary>
+    internal Button DismissStatusButton { get; private set; } = null!;
+
+    /// <summary>お知らせの「次の行動」のボタン</summary>
+    internal Button StatusActionButton { get; private set; } = null!;
+
+    /// <summary>まだ見ていない注意・失敗の件数（「⚠ 2」。押すと履歴を開く）</summary>
+    internal Button UnreadAlertButton { get; private set; } = null!;
+
     /// <summary>更新の状態</summary>
     internal TextBlock UpdateStatusText { get; private set; } = null!;
 
@@ -242,6 +268,18 @@ public sealed class MainWindow : Window
 
     /// <summary>「再生中」と ■ をまとめた部分（鳴っているモードがあるときだけ出す）</summary>
     internal StackPanel SoundingPanel { get; private set; } = null!;
+
+    /// <summary>MIDI 機器のボタン（押すと一覧を出す。詳細設計書 2.27）</summary>
+    internal Button MidiDeviceButton { get; private set; } = null!;
+
+    /// <summary>MIDI 機器のボタンの文字</summary>
+    internal TextBlock MidiDeviceText { get; private set; } = null!;
+
+    /// <summary>MIDI の信号が来たら光る丸</summary>
+    internal Ellipse MidiLamp { get; private set; } = null!;
+
+    /// <summary>MIDI 機器の一覧（開いている間）</summary>
+    internal ContextMenu? MidiDeviceMenu { get; private set; }
 
     /// <summary>出力デバイスの一覧（開いている間）</summary>
     internal ContextMenu? OutputDeviceMenu { get; private set; }
@@ -476,6 +514,7 @@ public sealed class MainWindow : Window
         }
 
         _statusTimer.Stop();
+        _midiLampTimer.Stop();
 
         // 全画面のままだと位置が「画面いっぱい」で保存されるため、先に元の状態へ戻す
         _shell.ExitFullScreen();
@@ -497,6 +536,7 @@ public sealed class MainWindow : Window
     {
         _closeGuard.MarkClosed();
         _statusTimer.Stop();
+        _midiLampTimer.Stop();
         if (ReferenceEquals(s_current, this))
         {
             s_current = null;
@@ -767,6 +807,9 @@ public sealed class MainWindow : Window
         FeedbackMenuItem.Click += (_, _) => _ = OpenFeedbackAsync();
         help.Items.Add(FeedbackMenuItem);
         help.Items.Add(new Separator());
+        var statusHistory = new MenuItem { Header = "お知らせの履歴(_I)…", Command = _shell.ShowStatusHistoryCommand };
+        ToolTip.SetTip(statusHistory, "ステータスバーに出たお知らせ（直近50件）を時刻つきで読み返します");
+        help.Items.Add(statusHistory);
         var notices = new MenuItem { Header = "利用上の注意(_N)…" };
         ToolTip.SetTip(notices, "URLから取り込み（YouTube）とパート分離の注意書きを読みます");
         notices.Click += (_, _) => _ = new UsageNoticesWindow(PlayerUsageNotices.All).ShowDialog<bool>(this);
@@ -943,6 +986,23 @@ public sealed class MainWindow : Window
         ToolTip.SetTip(OutputDeviceButton, "クリックして出力デバイス（スピーカー）を選ぶ");
         OutputDeviceButton.Click += (_, _) => OpenOutputDeviceMenu();
 
+        // MIDI 機器（詳細設計書 2.27）。信号が来ると丸が光る。押すと機器の一覧を出し、その場で切り替える
+        MidiLamp = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center, Fill = MidiLampOff };
+        MidiDeviceText = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        var midiContent = new StackPanel { Orientation = global::Avalonia.Layout.Orientation.Horizontal };
+        midiContent.Children.Add(MidiLamp);
+        midiContent.Children.Add(MidiDeviceText);
+        MidiDeviceButton = new Button
+        {
+            Content = midiContent,
+            Margin = new Thickness(8, 0, 0, 0),
+            Padding = new Thickness(6, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        MidiDeviceButton.Click += (_, _) => OpenMidiDeviceMenu();
+
         // 音を出しているモード（詳細設計書 2.21）。名前を押すとそのモードへ移り、■ ですべての音を止める
         SoundingModeButton = new Button
         {
@@ -967,15 +1027,68 @@ public sealed class MainWindow : Window
         SoundingPanel.Children.Add(SoundingModeButton);
         SoundingPanel.Children.Add(StopAllSoundButton);
 
+        // お知らせ（詳細設計書 2.26）。情報は5秒で消え、注意・失敗は色と記号を変えて × で閉じるまで残す。
+        // 文を押すとお知らせの履歴を開く。履歴をまだ開いていない注意・失敗の件数を「⚠ 2」で出す
+        StatusIconText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
         StatusText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        var message = new StackPanel { Orientation = global::Avalonia.Layout.Orientation.Horizontal };
+        message.Children.Add(StatusIconText);
+        message.Children.Add(StatusText);
+        StatusMessageButton = new Button
+        {
+            Content = message,
+            Command = _shell.ShowStatusHistoryCommand,
+            Padding = new Thickness(0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        ToolTip.SetTip(StatusMessageButton, "クリックしてお知らせの履歴を開く");
+        UnreadAlertButton = new Button
+        {
+            Command = _shell.ShowStatusHistoryCommand,
+            Foreground = ThemeBrushes.Warning,
+            Margin = new Thickness(0, 0, 6, 0),
+            Padding = new Thickness(4, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        global::Avalonia.Automation.AutomationProperties.SetName(UnreadAlertButton, "まだ見ていない注意と失敗のお知らせ。押すと履歴を開く");
+        ToolTip.SetTip(UnreadAlertButton, "まだ見ていない注意・失敗のお知らせがあります。クリックしてお知らせの履歴を開く");
+        DismissStatusButton = new Button
+        {
+            Content = "×",
+            Command = _shell.DismissStatusCommand,
+            Margin = new Thickness(4, 0, 0, 0),
+            Padding = new Thickness(4, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        global::Avalonia.Automation.AutomationProperties.SetName(DismissStatusButton, "お知らせを閉じる");
+        ToolTip.SetTip(DismissStatusButton, "お知らせを閉じる");
+        StatusActionButton = new Button { Command = _shell.RunStatusActionCommand, Margin = new Thickness(6, 0, 0, 0), Classes = { "small" } };
+        var notice = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(UnreadAlertButton, global::Avalonia.Controls.Dock.Left);
+        DockPanel.SetDock(DismissStatusButton, global::Avalonia.Controls.Dock.Right);
+        DockPanel.SetDock(StatusActionButton, global::Avalonia.Controls.Dock.Right);
+        notice.Children.Add(UnreadAlertButton);
+        notice.Children.Add(DismissStatusButton);
+        notice.Children.Add(StatusActionButton);
+        notice.Children.Add(StatusMessageButton);
+
         var panel = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(update, global::Avalonia.Controls.Dock.Right);
         DockPanel.SetDock(OutputDeviceButton, global::Avalonia.Controls.Dock.Right);
+        DockPanel.SetDock(MidiDeviceButton, global::Avalonia.Controls.Dock.Right);
         DockPanel.SetDock(SoundingPanel, global::Avalonia.Controls.Dock.Right);
         panel.Children.Add(update);
         panel.Children.Add(OutputDeviceButton);
+        panel.Children.Add(MidiDeviceButton);
         panel.Children.Add(SoundingPanel);
-        panel.Children.Add(StatusText);
+        panel.Children.Add(notice);
         return new Border
         {
             Child = panel,
@@ -991,15 +1104,101 @@ public sealed class MainWindow : Window
     {
         Title = _shell.WindowTitle;
         StatusText.Text = _shell.StatusMessage;
+        StatusIconText.Text = _shell.StatusIcon;
+        StatusIconText.IsVisible = _shell.StatusIcon.Length > 0;
+        IBrush? noticeBrush = _shell.StatusKind switch
+        {
+            StatusKind.Warning => ThemeBrushes.Warning,
+            StatusKind.Error => ThemeBrushes.Error,
+            _ => null,
+        };
+        if (noticeBrush is null)
+        {
+            StatusText.ClearValue(TextBlock.ForegroundProperty);
+            StatusIconText.ClearValue(TextBlock.ForegroundProperty);
+        }
+        else
+        {
+            StatusText.Foreground = noticeBrush;
+            StatusIconText.Foreground = noticeBrush;
+        }
+
+        global::Avalonia.Automation.AutomationProperties.SetName(StatusMessageButton, _shell.StatusAccessibleText);
+        DismissStatusButton.IsVisible = _shell.IsStatusSticky;
+        StatusActionButton.Content = _shell.StatusActionLabel;
+        StatusActionButton.IsVisible = _shell.HasStatusAction;
+        UnreadAlertButton.Content = _shell.UnreadAlertText;
+        UnreadAlertButton.IsVisible = _shell.HasUnreadAlerts;
         UpdateStatusText.Text = _shell.UpdateStatus;
         ReleaseNotesButton.IsVisible = _shell.HasReleaseNotes;
         ApplyUpdateButton.IsVisible = _shell.CanApplyUpdate;
         OutputDeviceButton.Content = $"出力: {_shell.OutputDeviceName} ▾";
+        MidiDeviceText.Text = $"{_shell.MidiStatusText} ▾";
+        ToolTip.SetTip(MidiDeviceButton, _shell.MidiToolTip);
+        AutomationProperties.SetName(MidiDeviceButton, _shell.MidiStatusText);
         SoundingModeButton.Content = _shell.SoundingText;
         SoundingPanel.IsVisible = _shell.HasSoundingMode;
         ToolTip.SetTip(StopAllSoundButton, KeyMapping.GestureText(_shell.StopAllSoundToolTip, _os));
         UndoMenuItem.Header = _shell.UndoText;
         RedoMenuItem.Header = _shell.RedoText;
+    }
+
+    /// <summary>MIDI 機器の一覧を出す（抜き差しした機器も出るように、開くたびに一覧を取り直す）。</summary>
+    internal void OpenMidiDeviceMenu()
+    {
+        var menu = new ContextMenu { Placement = PlacementMode.Top };
+        foreach (MidiDeviceMenuItem item in Core.ViewModels.MidiDeviceMenu.Build(ReadMidiDevices(), _shell.AppSettings.MidiInputDevice))
+        {
+            var menuItem = new MenuItem
+            {
+                Header = item.Text,
+                ToggleType = item.IsEnabled ? MenuItemToggleType.CheckBox : MenuItemToggleType.None,
+                IsChecked = item.IsSelected,
+                IsEnabled = item.IsEnabled,
+            };
+            string? name = item.Name;
+            menuItem.Click += (_, _) => ChangeMidiDevice(name);
+            menu.Items.Add(menuItem);
+        }
+
+        MidiDeviceMenu = menu;
+        menu.Open(MidiDeviceButton);
+    }
+
+    // MIDI 機器の一覧を取り直す（取れなくても「すべての機器」は選べるよう、空にしてログに残す）
+    private IReadOnlyList<string> ReadMidiDevices()
+    {
+        try
+        {
+            return _services.MidiInput.GetDevices();
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("MIDI 機器の一覧を取得できませんでした", ex);
+            return Array.Empty<string>();
+        }
+    }
+
+    /// <summary>使う MIDI 機器を切り替える。同じ項目を選んだ場合も開き直す（開けなかった機器をもう一度試すため）。保存は変わったときだけ。</summary>
+    internal void ChangeMidiDevice(string? deviceName)
+    {
+        _shell.ChangeMidiInputDevice(deviceName);
+        _services.MidiInput.Open(deviceName);
+    }
+
+    /// <summary>MIDI の丸を光らせ、しばらく信号が来なければ消す。</summary>
+    internal void LightMidiLamp()
+    {
+        MidiLamp.Fill = MidiLampOn;
+        _midiLampTimer.Stop();
+        _midiLampTimer.Start();
+    }
+
+    /// <summary>MIDI の丸を消す。</summary>
+    internal void TurnOffMidiLamp()
+    {
+        _midiLampTimer.Stop();
+        MidiLamp.Fill = MidiLampOff;
     }
 
     /// <summary>出力デバイスの一覧を出す（抜き差ししたデバイスも出るように、開くたびに一覧を取り直す）。</summary>
@@ -1046,7 +1245,7 @@ public sealed class MainWindow : Window
         catch (Exception ex)
         {
             _services.Logger.Warn("ASIO の設定画面を開けませんでした", ex);
-            _shell.Report("ASIO の設定画面を開けませんでした");
+            _shell.ReportError("ASIO の設定画面を開けませんでした");
         }
     }
 

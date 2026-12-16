@@ -14,7 +14,7 @@ public class PresetTests
     {
         var p = new SynthPatch { Osc1Waveform = OscWaveform.Noise, FilterCutoff = 432, ArpEnabled = true, VoiceMode = VoiceMode.Legato };
         string json = PatchSerializer.ToJson(p);
-        Assert.Contains("\"version\": 1", json);
+        Assert.Contains("\"version\": 2", json);
         Assert.Contains("\"Noise\"", json);
         SynthPatch? back = PatchSerializer.FromJson(json);
         Assert.NotNull(back);

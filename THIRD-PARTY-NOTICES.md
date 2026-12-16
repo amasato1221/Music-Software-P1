@@ -21,7 +21,7 @@ Music Software P1（Windows 版・Mac 版）に同梱している、ほかの人
   パッケージ `PortAudioSharp2`（ほかに org.k2fsa.portaudio.runtime.*）。入手元 https://github.com/csukuangfj/PortAudioSharp2 、http://www.portaudio.com
 - MeltySynth 2.4.1（Nobuaki Tanaka）：MIT License。生楽器の音源（SoundFont）を鳴らす。
   パッケージ `MeltySynth`。入手元 https://github.com/sinshu/meltysynth
-- TagLib#（TagLibSharp）2.3.0（Mono Project ほか）：GNU Lesser General Public License 2.1。曲の名前・アーティストなどの読み取り。
+- TagLib#（TagLibSharp）2.3.0（Mono Project ほか）：GNU Lesser General Public License 2.1。曲の名前・アーティストなどの読み取りと、書き出したファイルへの書き込み。
   パッケージ `TagLibSharp`。アプリとは別の DLL（TagLibSharp.dll）として入っており、差し替えられます。ソースコード https://github.com/mono/taglib-sharp
 - ONNX Runtime 1.32（Windows の GPU 版は 1.24、Intel Mac は 1.23）（Microsoft）：MIT License。パート分離・採譜の AI を動かす。
   パッケージ `Microsoft.ML.OnnxRuntime`、`Microsoft.ML.OnnxRuntime.DirectML`（ほかに Microsoft.ML.OnnxRuntime.Managed）。入手元 https://github.com/microsoft/onnxruntime

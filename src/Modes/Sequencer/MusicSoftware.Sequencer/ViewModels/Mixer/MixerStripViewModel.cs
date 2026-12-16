@@ -62,6 +62,15 @@ public sealed class MixerStripViewModel : ObservableObject
     /// <summary>トラックまたはバスの番号（0から）</summary>
     public int Index { get; }
 
+    /// <summary>名前の帯の色の番号（0 から）。トラックで色を選んでいればその色、ほかは番号の色（Issue #168）</summary>
+    public int ColorIndex => _track?.Color ?? Index;
+
+    /// <summary>
+    /// 名前の帯の右クリックメニュー（トラックの帯だけ。トラック一覧と同じ並び）。バス・マスター、つながっていないときは空。
+    /// </summary>
+    public IReadOnlyList<PianoRollMenuItem> BuildTrackMenu() =>
+        IsTrack && _owner.TrackMenuProvider is { } provider ? provider(Index) : Array.Empty<PianoRollMenuItem>();
+
     /// <summary>トラック（トラックの帯でなければ null）</summary>
     public SequencerTrack? Track => _track;
 

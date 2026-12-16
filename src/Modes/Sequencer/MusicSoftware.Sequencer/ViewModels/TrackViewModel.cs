@@ -10,6 +10,8 @@ public sealed class TrackViewModel : ObservableObject
     private readonly UndoHistory _history;
     private int _number;
     private bool _isArmed;
+    private bool _isRenaming;
+    private string _editName = string.Empty;
 
     /// <summary>作成する。</summary>
     /// <param name="model">トラック</param>
@@ -29,7 +31,34 @@ public sealed class TrackViewModel : ObservableObject
     public int Number
     {
         get => _number;
-        set => SetProperty(ref _number, value);
+        set
+        {
+            if (SetProperty(ref _number, value))
+            {
+                OnPropertyChanged(nameof(ColorIndex));
+                OnPropertyChanged(nameof(ColorNumber));
+            }
+        }
+    }
+
+    /// <summary>色の番号（0 から）。色を選んでいなければ並び順の色（Issue #168）</summary>
+    public int ColorIndex => Model.Color ?? (_number - 1);
+
+    /// <summary>色の番号（1 から。番号の帯の色の変換に渡す）</summary>
+    public int ColorNumber => ColorIndex + 1;
+
+    /// <summary>その場で名前を変えている途中か（一覧の名前を入力欄にする）</summary>
+    public bool IsRenaming
+    {
+        get => _isRenaming;
+        private set => SetProperty(ref _isRenaming, value);
+    }
+
+    /// <summary>その場の名前の変更で入力中の文字</summary>
+    public string EditName
+    {
+        get => _editName;
+        set => SetProperty(ref _editName, value ?? string.Empty);
     }
 
     /// <summary>名前</summary>
@@ -99,6 +128,16 @@ public sealed class TrackViewModel : ObservableObject
 
     /// <summary>録音待ちの状態を決める（シーケンサーから呼ぶ）。</summary>
     public void SetArmed(bool armed) => SetProperty(ref _isArmed, armed, nameof(IsArmed));
+
+    /// <summary>その場の名前の変更を始める（入力欄に今の名前を入れる）。決めるのはシーケンサーの <c>CommitRenameTrack</c>。</summary>
+    public void BeginRename()
+    {
+        EditName = Model.Name;
+        IsRenaming = true;
+    }
+
+    /// <summary>その場の名前の変更をやめる（名前は変えない）。</summary>
+    public void CancelRename() => IsRenaming = false;
 
     /// <summary>すべての表示を更新する。</summary>
     public void Refresh() => OnPropertyChanged(string.Empty);

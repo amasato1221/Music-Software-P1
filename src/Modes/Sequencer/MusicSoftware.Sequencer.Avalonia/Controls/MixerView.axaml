@@ -39,9 +39,22 @@
         <DockPanel>
           <!-- 名前の色帯（帯のいちばん下） -->
           <Border DockPanel.Dock="Bottom" CornerRadius="2" Padding="2,3" Margin="0,4,0,0" ToolTip.Tip="{Binding Title}"
-                  Background="{Binding Converter={x:Static c:MixerStripColors.NameBackground}}">
-            <TextBlock Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"
-                       Foreground="{Binding Converter={x:Static c:MixerStripColors.NameForeground}}" />
+                  ContextRequested="OnStripNameContextRequested">
+            <!-- 色はトラックの色の番号が変わったら描き直す（Issue #168） -->
+            <Border.Background>
+              <MultiBinding Converter="{x:Static c:MixerStripColors.NameBackgroundByColor}">
+                <Binding />
+                <Binding Path="ColorIndex" />
+              </MultiBinding>
+            </Border.Background>
+            <TextBlock Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center">
+              <TextBlock.Foreground>
+                <MultiBinding Converter="{x:Static c:MixerStripColors.NameForegroundByColor}">
+                  <Binding />
+                  <Binding Path="ColorIndex" />
+                </MultiBinding>
+              </TextBlock.Foreground>
+            </TextBlock>
           </Border>
 
           <!-- バスの名前（書き換えられる。確定はフォーカスが外れたとき） -->

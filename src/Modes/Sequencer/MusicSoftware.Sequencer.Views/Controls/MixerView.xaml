@@ -37,11 +37,13 @@
                 </Border.Style>
                 <DockPanel>
                     <!-- 名前の色帯（帯のいちばん下。トラックはトラック色、バスとマスターは決まった色） -->
-                    <Border DockPanel.Dock="Bottom" CornerRadius="2" Padding="2,3" Margin="0,4,0,0" ToolTip="{Binding Title}">
+                    <!-- トラックの帯は右クリックでトラック一覧と同じメニュー（Issue #168） -->
+                    <Border DockPanel.Dock="Bottom" CornerRadius="2" Padding="2,3" Margin="0,4,0,0" ToolTip="{Binding Title}"
+                            MouseRightButtonUp="OnStripNameRightClick">
                         <Border.Style>
                             <Style TargetType="Border">
-                                <Setter Property="Background" Value="{Binding Index, Converter={StaticResource StripColor}}" />
-                                <Setter Property="TextElement.Foreground" Value="{Binding Index, Converter={StaticResource StripText}}" />
+                                <Setter Property="Background" Value="{Binding ColorIndex, Converter={StaticResource StripColor}}" />
+                                <Setter Property="TextElement.Foreground" Value="{Binding ColorIndex, Converter={StaticResource StripText}}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsBus}" Value="True">
                                         <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Bus}" />

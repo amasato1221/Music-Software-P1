@@ -338,11 +338,11 @@
                         </WrapPanel>
                         <ListBox x:Name="TrackList" ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}"
                                  HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                 MouseDoubleClick="OnTrackDoubleClick"
-                                 ToolTip="ダブルクリックでトラック設定">
+                                 MouseDoubleClick="OnTrackDoubleClick" KeyDown="OnTrackListKeyDown"
+                                 ToolTip="ダブルクリックでトラック設定。右クリックで名前の変更・複製・並べ替え・色など。F2 で名前を変える">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Margin="0,2">
+                                    <Grid Margin="0,2" Background="Transparent" MouseRightButtonUp="OnTrackRightClick">
                                         <Grid.RowDefinitions>
                                             <RowDefinition />
                                             <RowDefinition />
@@ -351,9 +351,11 @@
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <!-- トラック番号の色帯（ピアノロールのノート・ミキサーの名前の帯と同じ色） -->
-                                        <Border Grid.RowSpan="2" Width="22" Margin="0,0,6,0" CornerRadius="2"
-                                                Background="{Binding Number, Converter={StaticResource TrackColor}}">
+                                        <!-- トラック番号の色帯（ピアノロールのノート・ミキサーの名前の帯と同じ色）。上下にドラッグで並べ替え（Issue #168） -->
+                                        <Border Grid.RowSpan="2" Width="22" Margin="0,0,6,0" CornerRadius="2" Cursor="SizeNS"
+                                                ToolTip="上下にドラッグでトラックを並べ替え"
+                                                MouseLeftButtonDown="OnTrackHandleDown" MouseLeftButtonUp="OnTrackHandleUp"
+                                                Background="{Binding ColorNumber, Converter={StaticResource TrackColor}}">
                                             <TextBlock Text="{Binding Number}" Foreground="{x:Static t:ThemeBrushes.TextOnLight}" FontWeight="Bold"
                                                        HorizontalAlignment="Center" Margin="0" />
                                         </Border>
@@ -369,7 +371,25 @@
                                                           ToolTip="録音待ち（⏺ 録音で、曲を再生しながらこのトラックへ入力の音を録る）" />
                                             <TextBlock DockPanel.Dock="Left" Text="♪" Margin="0,0,3,0" ToolTip="音声トラック"
                                                        Visibility="{Binding IsAudio, Converter={StaticResource BoolToVisibility}}" />
-                                            <TextBlock Text="{Binding Name}" Margin="0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <Grid>
+                                                <TextBlock Text="{Binding Name}" Margin="0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsRenaming}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <!-- その場で名前を変える欄（Enter で決定、Esc でやめる、ほかへ移ると決定。Issue #168） -->
+                                                <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" Padding="1,0" MinWidth="40"
+                                                         AutomationProperties.Name="トラック名"
+                                                         Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisibility}}"
+                                                         IsVisibleChanged="OnRenameBoxVisibleChanged" KeyDown="OnRenameBoxKeyDown"
+                                                         LostKeyboardFocus="OnRenameBoxLostFocus" />
+                                            </Grid>
                                         </DockPanel>
                                         <DockPanel Grid.Row="1" Grid.Column="1"
                                                    Visibility="{Binding DataContext.ShowTrackDetails, ElementName=Root, Converter={StaticResource BoolToVisibility}}">

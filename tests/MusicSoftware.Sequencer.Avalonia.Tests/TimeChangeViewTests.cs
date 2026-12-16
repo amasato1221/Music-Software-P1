@@ -8,7 +8,7 @@ using static MusicSoftware.Sequencer.ViewModels.ArrangeViewModel;
 
 namespace MusicSoftware.Sequencer.Avalonia.Tests;
 
-/// <summary>テンポ・拍子の変化（D-14、Issue #164）の画面と、ルーラーの印・操作の Mac 版のテスト。</summary>
+/// <summary>テンポ・拍子の変化（D-13、Issue #164）の画面と、ルーラーの印・操作の Mac 版のテスト。</summary>
 public class TimeChangeViewTests
 {
     // ピアノロールは 0.1 ピクセル/tick、鍵盤の幅 56 なので tick 1920 は x=248

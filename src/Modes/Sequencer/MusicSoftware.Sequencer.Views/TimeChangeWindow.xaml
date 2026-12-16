@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="テンポ・拍子の変化" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-    <!-- D-14 テンポ・拍子の変化（Issue #164）：小節 1 つのテンポ・拍子を変える。印を外すとその小節の変化点を消す -->
+    <!-- D-13 テンポ・拍子の変化（Issue #164）：小節 1 つのテンポ・拍子を変える。印を外すとその小節の変化点を消す -->
     <Grid Margin="16">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />

@@ -200,7 +200,7 @@ public sealed class SequencerViewModel : ObservableObject, IDisposable
     /// <summary>「タップ」ボタン（押した間隔からテンポを決める。Issue #164）</summary>
     public RelayCommand TapTempoCommand { get; }
 
-    /// <summary>「テンポ・拍子の変化」ダイアログ（D-14）を開く処理（画面側が入れる）。OK なら true。null なら画面を出さない</summary>
+    /// <summary>「テンポ・拍子の変化」ダイアログ（D-13）を開く処理（画面側が入れる）。OK なら true。null なら画面を出さない</summary>
     public Func<TimeChangeDialogViewModel, bool>? TimeChangeDialogHandler { get; set; }
 
     /// <summary>タップテンポの時計（テスト用に差し替える）</summary>

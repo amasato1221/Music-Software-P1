@@ -69,7 +69,7 @@ public partial class SequencerView : UserControl
         // D-12 ファイルの探し直し（Issue #109。書き出しと同じく、閉じるまで画面の処理を回して待つ）
         viewModel.RelinkDialogHandler = dialog => ModalRunner.Run(() => ShowRelink(new RelinkWindow(dialog)));
 
-        // D-14 テンポ・拍子の変化（Issue #164。閉じるまで画面の処理を回して待つ）
+        // D-13 テンポ・拍子の変化（Issue #164。閉じるまで画面の処理を回して待つ）
         viewModel.TimeChangeDialogHandler = dialog => ModalRunner.Run(() => ShowTimeChange(new TimeChangeWindow(dialog)));
 
         // 再生位置の表示を 1秒に30回更新する

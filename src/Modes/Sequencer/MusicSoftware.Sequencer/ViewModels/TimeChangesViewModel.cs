@@ -12,7 +12,7 @@ namespace MusicSoftware.Sequencer.ViewModels;
 public sealed record TimeMark(long Tick, string Label, bool IsTempo);
 
 /// <summary>
-/// 「テンポ・拍子の変化」ダイアログ（D-14）の内容。小節 1 つについて、テンポを変えるか・拍子を変えるかとその値を持つ。
+/// 「テンポ・拍子の変化」ダイアログ（D-13）の内容。小節 1 つについて、テンポを変えるか・拍子を変えるかとその値を持つ。
 /// 1 小節目は曲の最初のテンポ・拍子なので、変える・変えないは選べない（常に値を持つ）。
 /// </summary>
 public sealed class TimeChangeDialogViewModel

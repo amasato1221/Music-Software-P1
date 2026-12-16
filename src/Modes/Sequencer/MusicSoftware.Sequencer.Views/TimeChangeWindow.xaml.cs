@@ -4,7 +4,7 @@ using MusicSoftware.Sequencer.ViewModels;
 
 namespace MusicSoftware.Sequencer.Views;
 
-/// <summary>テンポ・拍子の変化（D-14、Issue #164）。OK で入力をダイアログの内容へ書き戻す。</summary>
+/// <summary>テンポ・拍子の変化（D-13、Issue #164）。OK で入力をダイアログの内容へ書き戻す。</summary>
 public partial class TimeChangeWindow : Window
 {
     private readonly TimeChangeDialogViewModel _dialog;

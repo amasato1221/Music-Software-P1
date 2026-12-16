@@ -3,7 +3,7 @@
         x:Class="MusicSoftware.Sequencer.Avalonia.TimeChangeWindow"
         Title="テンポ・拍子の変化" SizeToContent="WidthAndHeight" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <!-- D-14 テンポ・拍子の変化（Issue #164、WPF 版と同じ） -->
+  <!-- D-13 テンポ・拍子の変化（Issue #164、WPF 版と同じ） -->
   <Grid Margin="16" ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
     <TextBlock x:Name="TitleText" Grid.ColumnSpan="2" FontWeight="Bold" Margin="0,0,0,10" />
     <CheckBox x:Name="TempoCheck" Grid.Row="1" Content="テンポを変える" VerticalAlignment="Center" Margin="0,0,12,6" />

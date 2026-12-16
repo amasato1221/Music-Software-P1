@@ -5,7 +5,7 @@ using MusicSoftware.Sequencer.ViewModels;
 
 namespace MusicSoftware.Sequencer.Avalonia;
 
-/// <summary>テンポ・拍子の変化（D-14、Issue #164）。OK で入力をダイアログの内容へ書き戻して true で閉じる。</summary>
+/// <summary>テンポ・拍子の変化（D-13、Issue #164）。OK で入力をダイアログの内容へ書き戻して true で閉じる。</summary>
 public partial class TimeChangeWindow : Window
 {
     private readonly TimeChangeDialogViewModel _dialog = new();

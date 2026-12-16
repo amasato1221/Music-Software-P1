@@ -65,6 +65,8 @@ public static class WhatsNewTour
             "分離の窓に「分離済みの曲」の一覧が出て、選ぶだけで前に分けた曲を開けます。プレイリストでは分離済みの曲に「済」の印が付き、同じ曲をもう一度分離しようとすると、開くか分離し直すかを尋ねます。")),
         new WhatsNewTourItem("0.15.0.playerPractice", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerPractice, "プレイヤー：練習の区間・曲ごとの記憶",
             "波形の上をドラッグすると A-B の区間を決められ、区間の端をドラッグで直せます。「練習」を開くと、区間に名前を付けて曲ごとに保存したり、くり返すたびに少しずつ速くしたり、キーと速度を曲ごとに覚えたりできます。10分以上の曲は前回の続きから再生します。")),
+        new WhatsNewTourItem("0.15.0.musicXml", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerExport, "シーケンサー：楽譜を MusicXML でやり取り",
+            "「ファイル ▾」の「MusicXML 書き出し」で、ドラム以外のトラックを MuseScore などの楽譜ソフトで開ける形にできます（コード名・TAB の弦とフレットつき）。「MusicXML 読み込み」では、もらった譜面を新しいトラックとして追加します。Windows 版でも楽譜欄の「PDF に書き出す」で PDF にできます。")),
         new WhatsNewTourItem("0.15.0.tempoMeterChanges", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerPianoRoll, "シーケンサー：曲の途中でテンポ・拍子を変える",
             "ルーラーを右クリックして「この小節のテンポ・拍子を変える…」を選ぶと、その小節から先のテンポや拍子を変えられます（変わる所にはルーラーに「♩=90」「3/4」の印が出て、印のダブルクリックで直せます）。テンポ欄の横の「タップ」を拍に合わせて 4 回以上押すと、曲の最初のテンポが決まります。MIDI ファイルの途中のテンポ・拍子の変化も読み込めます。")),
     };

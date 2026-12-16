@@ -31,7 +31,7 @@ namespace MusicSoftware.Sequencer.ViewModels;
 /// シーケンサー画面の状態と操作（ファイル、再生、録音、トラック、テンポ、グリッド）。
 /// ピアノロールの編集は <see cref="PianoRoll"/> が受け持つ。
 /// </summary>
-public sealed class SequencerViewModel : ObservableObject, IDisposable
+public sealed partial class SequencerViewModel : ObservableObject, IDisposable
 {
     /// <summary>プロジェクトのファイルの種類</summary>
     public const string ProjectFilter = "シーケンサーのプロジェクト (*.msproj)|*.msproj";

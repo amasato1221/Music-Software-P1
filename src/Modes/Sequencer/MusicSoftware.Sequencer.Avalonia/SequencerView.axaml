@@ -71,7 +71,7 @@
           <!-- 1段目：ファイル・編集と、再生・録音 -->
           <WrapPanel x:Name="TransportBar" Margin="0,2,0,0">
             <Button x:Name="FileMenuButton" Content="ファイル ▾" sc:CoachMark.Id="sequencer.export"
-                    ToolTip.Tip="新規・開く・保存・MIDI の読み込み／書き出し・音声の書き出し">
+                    ToolTip.Tip="新規・開く・保存・MIDI と MusicXML の読み込み／書き出し・音声の書き出し">
               <Button.Flyout>
                 <MenuFlyout Placement="BottomEdgeAlignedLeft">
                   <MenuItem Header="新規" Command="{Binding NewCommand}" ToolTip.Tip="新しいプロジェクト" />
@@ -84,6 +84,10 @@
                   <Separator />
                   <MenuItem Header="MIDI 読み込み…" Command="{Binding ImportMidiCommand}" ToolTip.Tip="標準 MIDI ファイル（.mid）を読み込む" />
                   <MenuItem Header="MIDI 書き出し…" Command="{Binding ExportMidiCommand}" ToolTip.Tip="標準 MIDI ファイル（Type 1）に書き出す" />
+                  <MenuItem Header="MusicXML 読み込み…" Command="{Binding ImportMusicXmlCommand}"
+                            ToolTip.Tip="楽譜ソフト（MuseScore など）の MusicXML（.musicxml／.mxl）の最初のパートを、新しいトラックとして追加する" />
+                  <MenuItem Header="MusicXML 書き出し…" Command="{Binding ExportMusicXmlCommand}"
+                            ToolTip.Tip="ドラム以外の MIDI トラックを楽譜として MusicXML に書き出す（コード名・音部記号つき。TAB譜を表示中ならそのトラックに TAB も付ける）" />
                   <MenuItem Header="音声に書き出し…" Command="{Binding ExportAudioCommand}"
                             ToolTip.Tip="WAV／AIFF／MP3（MP3 は Windows のみ）に書き出す（48kHz・ステレオ）。トラックごとのステム、マスタリング補助も選べる" />
                 </MenuFlyout>

@@ -58,7 +58,7 @@ public class BrowserModeTests
         var fakes = new FakeServices();
         var router = new AssetLoadRouter(fakes.Navigator);
         using IModeModule module = BrowserMode.Create(fakes.CreateContext(), router);
-        Assert.Equal(4, BrowserMode.DefaultFolders().Count);
+        Assert.Equal(4 + BrowserMode.BuiltInLoopGroups.Count, BrowserMode.DefaultFolders().Count);
         Assert.EndsWith("browser", BrowserMode.LibraryDirectory, StringComparison.Ordinal);
         Assert.Throws<ArgumentNullException>(() => BrowserMode.Create(null!, router));
         Assert.Throws<ArgumentNullException>(() => BrowserMode.Create(fakes.CreateContext(), null!));

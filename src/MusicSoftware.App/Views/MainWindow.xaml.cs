@@ -10,9 +10,11 @@ using AvalonDock;
 using AvalonDock.Controls;
 using AvalonDock.Layout;
 using MusicSoftware.App.Docking;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Files;
 using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Player;
@@ -764,13 +766,16 @@ public partial class MainWindow : Window
         }
 
         double? inputLatency = _services.AudioInput.IsRunning ? _services.AudioInput.Latency.TotalMilliseconds : null;
+        SettingsWindow? settingsWindow = null;
         var vm = new SettingsViewModel(_shell.AppSettings, devices, midi, _services.AudioOutput.GetAsioDrivers())
         {
             IsOutputModeSupported = _services.AudioOutput.SupportsExclusiveMode,
             AsioControlPanel = ShowAsioControlPanel,
             LatencyText = AudioLatencyText.Describe(_services.AudioOutput.Latency.TotalMilliseconds, inputLatency, _services.AudioOutput.ActiveMode),
+            OpenDataStorage = () => OpenDataStorage(settingsWindow ?? (Window)this),
         };
-        if (new SettingsWindow(vm) { Owner = this }.ShowDialog() != true)
+        settingsWindow = new SettingsWindow(vm) { Owner = this };
+        if (settingsWindow.ShowDialog() != true)
         {
             return;
         }
@@ -814,6 +819,30 @@ public partial class MainWindow : Window
 
     /// <summary>「バッファを大きく…」：案内を消して設定を開く（Issue #189）。</summary>
     private void OnBufferAdviceClick(object sender, RoutedEventArgs e) => _shell.OpenBufferSettings();
+    /// <summary>「データと容量」の画面を開く（設定画面の「データと容量…」。Issue #183）。</summary>
+    private void OpenDataStorage(Window owner)
+    {
+        DataStorageWindow? window = null;
+        var vm = new DataStorageViewModel(new DataStorageServices
+        {
+            Categories = DataCategories.Create(AppPaths.Current),
+            Dialogs = new WpfDialogService(() => window ?? owner),
+            Dispatcher = new WpfUiDispatcher(Dispatcher),
+            Pending = new PendingSettingsChange(AppPaths.Current.RoamingData, _services.Logger),
+            SettingsFolder = AppPaths.Current.RoamingData,
+            AppVersion = _shell.AppVersion,
+            ReadCurrentSettings = () =>
+            {
+                _shell.SaveSettingsNow(); // 各モードの今の設定を書き出してから読む
+                return PendingSettingsChange.ReadSettingsFile(AppPaths.Current.RoamingData, _services.Logger);
+            },
+            Reveal = _services.DesktopShell.Reveal,
+            Logger = _services.Logger,
+        });
+        window = new DataStorageWindow(vm) { Owner = owner };
+        window.ShowDialog();
+    }
+
     private static System.Windows.Media.Brush Freeze(System.Windows.Media.Brush brush)
     {
         brush.Freeze();

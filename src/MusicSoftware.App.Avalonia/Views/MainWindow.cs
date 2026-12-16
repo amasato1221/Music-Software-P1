@@ -21,6 +21,7 @@ using Dock.Model.Core.Events;
 using MusicSoftware.App.Avalonia.Docking;
 using MusicSoftware.Audio.Mixing;
 using MusicSoftware.Core.Changelog;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Files;
 using MusicSoftware.Core.Help;
@@ -1328,13 +1329,16 @@ public sealed class MainWindow : Window
             midi = Array.Empty<string>();
         }
 
+        SettingsWindow? settingsWindow = null;
         var vm = new SettingsViewModel(_shell.AppSettings, devices, midi, _services.AudioOutput.GetAsioDrivers())
         {
             IsOutputModeSupported = _services.AudioOutput.SupportsExclusiveMode,
             AsioControlPanel = ShowAsioControlPanel,
             LatencyText = DescribeLatency(),
+            OpenDataStorage = () => _ = OpenDataStorageAsync(settingsWindow ?? (Window)this),
         };
-        if (!await new SettingsWindow(vm).ShowDialog<bool>(this))
+        settingsWindow = new SettingsWindow(vm);
+        if (!await settingsWindow.ShowDialog<bool>(this))
         {
             return;
         }
@@ -1374,6 +1378,30 @@ public sealed class MainWindow : Window
         {
             _ = _shell.CheckForUpdateAsync(manual: false);
         }
+    }
+
+    /// <summary>「データと容量」の画面を開く（設定画面の「データと容量…」。Issue #183）。</summary>
+    internal async Task OpenDataStorageAsync(Window owner)
+    {
+        DataStorageWindow? window = null;
+        var vm = new DataStorageViewModel(new DataStorageServices
+        {
+            Categories = DataCategories.Create(AppPaths.Current),
+            Dialogs = new AvaloniaDialogService(() => window ?? owner),
+            Dispatcher = new AvaloniaUiDispatcher(Dispatcher.UIThread),
+            Pending = new PendingSettingsChange(AppPaths.Current.RoamingData, _services.Logger),
+            SettingsFolder = AppPaths.Current.RoamingData,
+            AppVersion = _shell.AppVersion,
+            ReadCurrentSettings = () =>
+            {
+                _shell.SaveSettingsNow(); // 各モードの今の設定を書き出してから読む
+                return PendingSettingsChange.ReadSettingsFile(AppPaths.Current.RoamingData, _services.Logger);
+            },
+            Reveal = _services.DesktopShell.Reveal,
+            Logger = _services.Logger,
+        });
+        window = new DataStorageWindow(vm);
+        await window.ShowDialog<bool>(owner);
     }
 
     /// <summary>キー割り当て画面を開き、OK なら反映する。</summary>

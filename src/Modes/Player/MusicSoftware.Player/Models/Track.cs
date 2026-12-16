@@ -7,6 +7,7 @@ public sealed class Track : ObservableObject
 {
     private TrackInfo _info;
     private bool _isCurrent;
+    private bool _isSeparated;
 
     /// <summary>作成する（情報はファイル名から仮に作る）。</summary>
     /// <param name="path">ファイルのパス</param>
@@ -50,5 +51,12 @@ public sealed class Track : ObservableObject
     {
         get => _isCurrent;
         set => SetProperty(ref _isCurrent, value);
+    }
+
+    /// <summary>パート分離済みか（一覧に「分離済み」の印を出す）</summary>
+    public bool IsSeparated
+    {
+        get => _isSeparated;
+        set => SetProperty(ref _isSeparated, value);
     }
 }

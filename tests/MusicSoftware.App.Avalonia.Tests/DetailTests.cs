@@ -154,6 +154,53 @@ public class DetailTests
         Assert.Equal(0.6, knob.Value, 6);
     });
 
+    // Tab で選んだ部品のキーの振り分け（Issue #185）。
+    // 「Tab で選んだか」×「先に受け取る部品か」の組み合わせと、マウスで押すと元に戻ること
+    [Fact]
+    public void Tabで選んだボタンやスライダーはSpaceと矢印を部品で使う_マウスで押すとショートカットに戻る() => Ui.Run(() =>
+    {
+        var module = new TestModule("t", 1);
+        int clicks = 0;
+        var button = new Button { Content = "ボタン" };
+        button.Click += (_, _) => clicks++;
+        var slider = new Slider { Minimum = 0, Maximum = 10, Value = 5, SmallChange = 1, Width = 100 };
+        var view = new StackPanel { Children = { button, slider } };
+        using var f = new ShellFixture(new List<Shared.Avalonia.Modes.IModeViewFactory> { new TestFactory(module, () => view) });
+
+        // Tab で選んでいない・ボタン → Space はモードへ（今までどおり）
+        button.Focus();
+        Press(f.Window, Key.Space);
+        Assert.Contains(module.Keys, k => k.Key == "Space" && k.IsDown);
+        Assert.Equal(0, clicks);
+
+        // Tab で選んだ・ボタン → Space はボタンを押す（モードへは押したときを渡さない）
+        module.Keys.Clear();
+        HeadlessWindowExtensions.KeyPress(f.Window, Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+        HeadlessWindowExtensions.KeyRelease(f.Window, Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+        button.Focus();
+        Press(f.Window, Key.Space);
+        Assert.DoesNotContain(module.Keys, k => k.Key == "Space" && k.IsDown);
+        Assert.Equal(1, clicks);
+
+        // Tab で選んだ・スライダー → ← はスライダーを動かす
+        slider.Focus();
+        Press(f.Window, Key.Left);
+        Assert.Equal(4, slider.Value, 6);
+        Assert.DoesNotContain(module.Keys, k => k.Key == "Left" && k.IsDown);
+
+        // Tab で選んだ・先に受け取らない部品のキー（スライダーで C）→ モードへ
+        Press(f.Window, Key.C);
+        Assert.Contains(module.Keys, k => k.Key == "C" && k.IsDown);
+
+        // マウスで押した後は、スライダーにフォーカスがあっても ← はモードへ
+        HeadlessWindowExtensions.MouseDown(f.Window, new Point(1, 1), MouseButton.Left, RawInputModifiers.None);
+        HeadlessWindowExtensions.MouseUp(f.Window, new Point(1, 1), MouseButton.Left, RawInputModifiers.None);
+        slider.Focus();
+        Press(f.Window, Key.Left);
+        Assert.Contains(module.Keys, k => k.Key == "Left" && k.IsDown);
+        Assert.Equal(4, slider.Value, 6);
+    });
+
     [Fact]
     public void 表示前でフォーカスがなくてもキーを渡す() => Ui.Run(() =>
     {

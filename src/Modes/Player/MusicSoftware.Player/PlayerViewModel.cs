@@ -1157,6 +1157,25 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
         switch (key.Key)
         {
+            // キー・速度（Issue #185）。Shift だけを押しているとき
+            case "Up" when key.Shift && !key.Ctrl:
+                PitchSemitones++;
+                return true;
+            case "Down" when key.Shift && !key.Ctrl:
+                PitchSemitones--;
+                return true;
+            case "Home" when key.Shift && !key.Ctrl:
+                PitchSemitones = 0;
+                return true;
+            case "Right" when key.Shift && !key.Ctrl:
+                Speed += SpeedStep;
+                return true;
+            case "Left" when key.Shift && !key.Ctrl:
+                Speed -= SpeedStep;
+                return true;
+            case "End" when key.Shift && !key.Ctrl:
+                Speed = 1.0;
+                return true;
             case "Space" when !key.Ctrl:
                 if (!key.IsRepeat)
                 {

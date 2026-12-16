@@ -62,6 +62,7 @@ public sealed class MainWindow : Window
     private static MainWindow? s_current;
 
     private readonly ShellViewModel _shell;
+    private readonly FocusInputTracker _focusInput = new();
     private readonly AppServices _services;
     private readonly ISettingsStore _settings;
     private readonly OsKind _os;
@@ -217,6 +218,7 @@ public sealed class MainWindow : Window
         shell.MidiActivity += (_, _) => LightMidiLamp();
 
         AddHandler(KeyDownEvent, (_, e) => e.Handled = RouteKey(e, isDown: true), RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, (_, _) => _focusInput.OnPointerPressed(), RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyUpEvent, (_, e) => e.Handled = RouteKey(e, isDown: false), RoutingStrategies.Tunnel);
         Deactivated += (_, _) => _keyRepeat.Reset();
         PositionChanged += (_, _) => RememberNormalBounds();
@@ -1540,9 +1542,13 @@ public sealed class MainWindow : Window
     internal bool RouteKey(KeyEventArgs e, bool isDown)
     {
         bool isRepeat = false;
+        KeyInput input = KeyMapping.ToKeyInput(e.Key, e.KeyModifiers, isDown, false, _os);
         if (isDown)
         {
             isRepeat = _keyRepeat.OnDown(e.Key);
+
+            // Tab で部品を選んだかを覚える（文字入力欄から Tab で移ったときも数えるため、先に）
+            _focusInput.OnKeyDown(input.Key, input.Ctrl);
         }
         else
         {
@@ -1557,6 +1563,12 @@ public sealed class MainWindow : Window
 
         // つまみにフォーカスがあるときは、つまみで使うキー（↑↓・Home など）をショートカットより優先する
         if (isDown && FocusManager.GetFocusedElement() is KnobControl knob && knob.HandlesKey(e.Key, e.KeyModifiers))
+        {
+            return false;
+        }
+
+        // Tab で選んだボタン・スライダー・一覧などは、Space・矢印などを部品の操作にする（Issue #185）
+        if (FocusedControlKeys.ControlHandles(FocusedControl.KindOf(FocusManager.GetFocusedElement()), input.Key, input.Ctrl, input.Shift, input.Alt, _focusInput.FocusedByKeyboard))
         {
             return false;
         }

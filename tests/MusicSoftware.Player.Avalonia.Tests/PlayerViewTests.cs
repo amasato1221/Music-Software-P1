@@ -254,6 +254,64 @@ public sealed class PlayerViewTests
     });
 
     [Fact]
+    public void Tabの順は再生操作_音の調整_プレイリスト_スライダーなども選べる() => Ui.Run(() =>
+    {
+        var setup = new PlayerTestSetup(false, false);
+        using PlayerViewModel vm = setup.CreateViewModel(2);
+        var view = new PlayerView(vm);
+        using var window = new TestWindow(view, 1400, 900);
+        window.Render();
+
+        // 再生位置から Tab を押していき、フォーカスが移った順を記録する（一巡したら止める）
+        var order = new List<IInputElement>();
+        view.SeekSlider.Focus(NavigationMethod.Tab);
+        TestWindow.Flush();
+        IInputElement? focused = window.Window.FocusManager!.GetFocusedElement();
+        while (focused is not null && order.Count < 300 && !order.Contains(focused))
+        {
+            order.Add(focused);
+            window.Window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+            window.Window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+            TestWindow.Flush();
+            focused = window.Window.FocusManager!.GetFocusedElement();
+        }
+
+        int IndexOf(Func<Control, bool> match) => order.FindIndex(e => e is Control c && match(c));
+        int seek = IndexOf(c => ReferenceEquals(c, view.SeekSlider));
+        int play = IndexOf(c => ReferenceEquals(c, view.PlayPauseButton));
+        int volume = IndexOf(c => c is Slider && global::Avalonia.Automation.AutomationProperties.GetName(c) == "音量");
+        int pitch = IndexOf(c => c is Slider && global::Avalonia.Automation.AutomationProperties.GetName(c) == "キー");
+        int speed = IndexOf(c => c is Slider && global::Avalonia.Automation.AutomationProperties.GetName(c) == "速度");
+        int eq = IndexOf(c => c is ComboBox && global::Avalonia.Automation.AutomationProperties.GetName(c) == "イコライザーのプリセット");
+        int playlists = IndexOf(c => c is ComboBox && global::Avalonia.Automation.AutomationProperties.GetName(c) == "プレイリストの切り替え");
+        int list = IndexOf(c => ReferenceEquals(c, view.TrackList) || c is ListBoxItem);
+        Assert.Equal(0, seek);
+        Assert.True(seek < play && play < volume && volume < pitch && pitch < speed && speed < eq && eq < playlists && playlists < list,
+            $"seek={seek} play={play} volume={volume} pitch={pitch} speed={speed} eq={eq} playlists={playlists} list={list}");
+        Assert.All(view.GetVisualDescendants().OfType<Slider>(), s => Assert.True(s.Focusable));
+    });
+
+    [Fact]
+    public void 一覧でEnterを押すと選んでいる曲を再生する() => Ui.Run(() =>
+    {
+        var setup = new PlayerTestSetup(false, false);
+        using PlayerViewModel vm = setup.CreateViewModel(2);
+        var view = new PlayerView(vm);
+        using var window = new TestWindow(view, 1200, 800);
+        window.Render();
+
+        vm.SelectedTrack = null;
+        Assert.False(view.PlaySelectedOnEnter(Key.Enter, KeyModifiers.None));   // 選んでいない
+        vm.SelectedTrack = vm.Tracks[1];
+        Assert.False(view.PlaySelectedOnEnter(Key.Space, KeyModifiers.None));   // Enter でない
+        Assert.False(view.PlaySelectedOnEnter(Key.Enter, KeyModifiers.Shift));  // ほかのキーと一緒
+        Assert.Null(vm.CurrentTrack);
+
+        view.TrackList.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        Assert.Same(vm.Tracks[1], vm.CurrentTrack);
+    });
+
+    [Fact]
     public void ウィンドウへのドロップ_ファイルは追加_曲は移動_それ以外は何もしない() => Ui.Run(() =>
     {
         using PlayerViewModel vm = new PlayerTestSetup(false, false).CreateViewModel(2);

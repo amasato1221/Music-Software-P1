@@ -901,7 +901,7 @@ public sealed class SamplerViewModel : ObservableObject
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or FormatException or ArgumentException or NotSupportedException or InvalidOperationException or System.Runtime.InteropServices.COMException)
             {
-                _dialogs.ShowError("読み込みエラー", $"「{Path.GetFileName(path)}」を読み込めませんでした。\n{ex.Message}");
+                _dialogs.ShowError("読み込みエラー", $"「{Path.GetFileName(path)}」を読み込めませんでした。", ex);
             }
         }
 
@@ -947,7 +947,7 @@ public sealed class SamplerViewModel : ObservableObject
         catch (Exception ex) when (ex is InvalidOperationException or IOException or NotSupportedException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.COMException)
         {
             Unsubscribe();
-            _dialogs.ShowError("録音エラー", "録音を始められませんでした。\n" + ex.Message);
+            _dialogs.ShowError("録音エラー", "録音を始められませんでした。", ex);
             return;
         }
 
@@ -974,7 +974,7 @@ public sealed class SamplerViewModel : ObservableObject
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
             // 止めるときの失敗は録れた音に影響しないので、表示だけにする
-            _status.ReportError("録音デバイスを止めるときにエラーが起きました：" + ex.Message);
+            _status.ReportError(FailureExplainer.Short("録音デバイスを止めるときにエラーが起きました", ex), FailureExplainer.TechnicalDetail(ex));
         }
 
         IsRecording = false;
@@ -1142,7 +1142,7 @@ public sealed class SamplerViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or FormatException or ArgumentException or NotSupportedException or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
-            _dialogs.ShowError("読み込みエラー", $"「{Path.GetFileName(path)}」を読み込めませんでした。\n{ex.Message}");
+            _dialogs.ShowError("読み込みエラー", $"「{Path.GetFileName(path)}」を読み込めませんでした。", ex);
             return false;
         }
     }

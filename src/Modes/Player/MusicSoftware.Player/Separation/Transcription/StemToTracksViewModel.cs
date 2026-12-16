@@ -349,7 +349,7 @@ public sealed class StemToTracksViewModel : ObservableObject, IDisposable
         {
             _context.Logger.Error("MIDI ファイルを保存できませんでした", ex);
             StatusText = "保存できませんでした。";
-            _context.Dialogs.ShowError(DialogTitle, "MIDI ファイルを保存できませんでした。\n" + ex.Message);
+            _context.Dialogs.ShowError(DialogTitle, "MIDI ファイルを保存できませんでした。", ex);
             return false;
         }
 
@@ -457,7 +457,7 @@ public sealed class StemToTracksViewModel : ObservableObject, IDisposable
         {
             _context.Logger.Error("パートをトラックに変換できませんでした", ex);
             End("変換できませんでした。");
-            _context.Dialogs.ShowError(DialogTitle, "変換できませんでした。\n" + ex.Message);
+            _context.Dialogs.ShowError(DialogTitle, "変換できませんでした。", ex);
             return null;
         }
 

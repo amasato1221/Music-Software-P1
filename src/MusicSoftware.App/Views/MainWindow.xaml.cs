@@ -10,9 +10,11 @@ using AvalonDock;
 using AvalonDock.Controls;
 using AvalonDock.Layout;
 using MusicSoftware.App.Docking;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Files;
 using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Player;
@@ -20,6 +22,7 @@ using MusicSoftware.Shared.Wpf.Controls;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Shared.Wpf.Services;
 using MusicSoftware.Shared.Wpf.Theme;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.App.Views;
 
@@ -106,7 +109,15 @@ public partial class MainWindow : Window
 
         // ステータスメッセージを一定時間で消すためのタイマー
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _statusTimer.Tick += (_, _) => _shell.ClearExpiredStatus();
+        _statusTimer.Tick += (_, _) =>
+        {
+            _shell.ClearExpiredStatus();
+            if (_services.AudioOutput.Load is { } meter)
+            {
+                MusicSoftware.Audio.Mixing.AudioLoadReading reading = meter.Take();
+                _shell.UpdateAudioLoad(reading.Load, reading.Dropouts);
+            }
+        };
         _statusTimer.Start();
 
         // MIDI の信号が来たら丸を光らせ、しばらく来なければ消す（詳細設計書 2.27）
@@ -737,7 +748,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _services.Logger.Warn("ASIO の設定画面を開けませんでした", ex);
-            MessageBox.Show(this, $"ASIO の設定画面を開けませんでした。\n{ex.Message}", "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, FailureExplainer.Compose("ASIO の設定画面を開けませんでした。", ex), "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -756,13 +767,16 @@ public partial class MainWindow : Window
         }
 
         double? inputLatency = _services.AudioInput.IsRunning ? _services.AudioInput.Latency.TotalMilliseconds : null;
+        SettingsWindow? settingsWindow = null;
         var vm = new SettingsViewModel(_shell.AppSettings, devices, midi, _services.AudioOutput.GetAsioDrivers())
         {
             IsOutputModeSupported = _services.AudioOutput.SupportsExclusiveMode,
             AsioControlPanel = ShowAsioControlPanel,
             LatencyText = AudioLatencyText.Describe(_services.AudioOutput.Latency.TotalMilliseconds, inputLatency, _services.AudioOutput.ActiveMode),
+            OpenDataStorage = () => OpenDataStorage(settingsWindow ?? (Window)this),
         };
-        if (new SettingsWindow(vm) { Owner = this }.ShowDialog() != true)
+        settingsWindow = new SettingsWindow(vm) { Owner = this };
+        if (settingsWindow.ShowDialog() != true)
         {
             return;
         }
@@ -781,7 +795,7 @@ public partial class MainWindow : Window
             catch (Exception ex)
             {
                 _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
-                MessageBox.Show(this, $"出力デバイスを開けませんでした。\n{ex.Message}", "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, FailureExplainer.Compose("出力デバイスを開けませんでした。", ex), "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -802,6 +816,32 @@ public partial class MainWindow : Window
         {
             _ = _shell.CheckForUpdateAsync(manual: false);
         }
+    }
+
+    /// <summary>「バッファを大きく…」：案内を消して設定を開く（Issue #189）。</summary>
+    private void OnBufferAdviceClick(object sender, RoutedEventArgs e) => _shell.OpenBufferSettings();
+    /// <summary>「データと容量」の画面を開く（設定画面の「データと容量…」。Issue #183）。</summary>
+    private void OpenDataStorage(Window owner)
+    {
+        DataStorageWindow? window = null;
+        var vm = new DataStorageViewModel(new DataStorageServices
+        {
+            Categories = DataCategories.Create(AppPaths.Current),
+            Dialogs = new WpfDialogService(() => window ?? owner),
+            Dispatcher = new WpfUiDispatcher(Dispatcher),
+            Pending = new PendingSettingsChange(AppPaths.Current.RoamingData, _services.Logger),
+            SettingsFolder = AppPaths.Current.RoamingData,
+            AppVersion = _shell.AppVersion,
+            ReadCurrentSettings = () =>
+            {
+                _shell.SaveSettingsNow(); // 各モードの今の設定を書き出してから読む
+                return PendingSettingsChange.ReadSettingsFile(AppPaths.Current.RoamingData, _services.Logger);
+            },
+            Reveal = _services.DesktopShell.Reveal,
+            Logger = _services.Logger,
+        });
+        window = new DataStorageWindow(vm) { Owner = owner };
+        window.ShowDialog();
     }
 
     private static System.Windows.Media.Brush Freeze(System.Windows.Media.Brush brush)
@@ -887,7 +927,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
-            MessageBox.Show(this, $"出力デバイスを開けませんでした。\n{ex.Message}", "出力デバイス", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, FailureExplainer.Compose("出力デバイスを開けませんでした。", ex), "出力デバイス", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

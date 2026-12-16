@@ -63,6 +63,22 @@ public static class ProjectSerializer
         return project;
     }
 
+    /// <summary>
+    /// トラックを丸ごと写す（ノート・音声クリップ・インサート・送り・オートメーション・楽譜の設定も含む。保存と同じ形で写すので、元と中身を共有しない）。
+    /// インサートの ID は曲の中で重ならないよう新しくする（エフェクトの部品は ID で探すため）。
+    /// </summary>
+    public static SequencerTrack CloneTrack(SequencerTrack track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        SequencerTrack copy = JsonSerializer.Deserialize<SequencerTrack>(JsonSerializer.Serialize(track, Options), Options)!;
+        foreach (InsertSlot slot in copy.Inserts)
+        {
+            slot.Id = Guid.NewGuid().ToString("N");
+        }
+
+        return copy;
+    }
+
     /// <summary>ファイルへ保存する（UTF-8）。一時ファイルに書いてから置き換える。</summary>
     public static void Save(SequencerProject project, string path)
     {
@@ -110,6 +126,11 @@ public static class ProjectSerializer
             track.Name ??= "トラック";
             track.Volume = Math.Clamp(track.Volume, 0f, 1f);
             track.Pan = Math.Clamp(track.Pan, 0f, 1f);
+            if (track.Color is { } color && (color < 0 || color >= MusicSoftware.Core.Theme.TrackColors.Count))
+            {
+                track.Color = null;
+            }
+
             if (track.StepNote is < 0 or > 127)
             {
                 track.StepNote = null;

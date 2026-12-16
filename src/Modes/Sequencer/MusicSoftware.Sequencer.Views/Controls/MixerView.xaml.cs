@@ -21,6 +21,38 @@ public partial class MixerView : UserControl
 
     private MixerViewModel? ViewModel => DataContext as MixerViewModel;
 
+    /// <summary>名前の帯の右クリック：トラックの帯ならトラック一覧と同じメニューを出す（Issue #168）。</summary>
+    private void OnStripNameRightClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: MixerStripViewModel strip } element && strip.IsTrack)
+        {
+            e.Handled = true;
+            TrackContextMenu.Open(element, strip.BuildTrackMenu());
+        }
+    }
+
+    /// <summary>音量の入力欄が出たら、文字を全部選んでキーを受けられるようにする。</summary>
+    private void OnVolumeInputVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is TextBox box && box.IsVisible)
+        {
+            box.Dispatcher.BeginInvoke(() =>
+            {
+                box.Focus();
+                box.SelectAll();
+            });
+        }
+    }
+
+    /// <summary>音量の入力欄から出たら、入力した数値で決める（読めない数値なら取り消す）。</summary>
+    private void OnVolumeInputLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox { DataContext: MixerStripViewModel strip } && !strip.CommitVolumeInput())
+        {
+            strip.IsEditingVolume = false;
+        }
+    }
+
     /// <summary>幅に入る帯の数を決める（横スクロールの代わりにページで切り替える）。</summary>
     private void OnStripsSizeChanged(object sender, SizeChangedEventArgs e)
     {

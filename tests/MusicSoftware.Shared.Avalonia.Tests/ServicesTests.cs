@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using MusicSoftware.Shared.Avalonia.Services;
@@ -224,6 +225,101 @@ public class ServicesTests
     {
         Assert.Empty(AvaloniaDialogService.OnlyLocal(null));
         Assert.Equal(new[] { "/a.wav" }, AvaloniaDialogService.OnlyLocal(new[] { null, string.Empty, "/a.wav" }));
+    }
+
+    [Fact]
+    public void 失敗のエラーは原因と対処を出し詳しい内容は閉じておきログに残す() => Ui.Run(() =>
+    {
+        using var owner = new TestWindow(new Border());
+        var logger = new LinesLogger();
+        var dialogs = new AvaloniaDialogService(() => owner.Window, logger);
+        var error = new FileNotFoundException("Could not find file '/a.wav'.");
+        global::Avalonia.Input.Platform.IClipboard? clipboard = null;
+        using (Answer(w =>
+        {
+            Assert.Equal(MessageKind.Error, w.Kind);
+            Assert.NotNull(w.DetailExpander);
+            Assert.False(w.DetailExpander!.IsExpanded);
+            Assert.Equal("詳しい内容", w.DetailExpander.Header);
+            Assert.Equal("System.IO.FileNotFoundException: Could not find file '/a.wav'.", w.DetailText!.Text);
+            Assert.True(w.DetailText.IsReadOnly);
+
+            // コピーのボタンで詳しい内容をクリップボードへ（ヘッドレスにクリップボードがあれば中身も確かめる）
+            w.CopyButton!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            clipboard = w.Clipboard;
+
+            w.PrimaryButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }))
+        {
+            dialogs.ShowError("読み込み", "読み込めませんでした。", error);
+        }
+
+        Assert.Equal(new[] { "W エラーを表示しました：読み込み：読み込めませんでした。" }, logger.Lines);
+        Assert.Same(error, logger.Errors.Single());
+        if (clipboard is not null)
+        {
+            string? copied = ModalRunner.Run(() => global::Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(clipboard));
+            Assert.Equal("System.IO.FileNotFoundException: Could not find file '/a.wav'.", copied);
+        }
+    });
+
+    [Fact]
+    public void 失敗のエラーの文は原因と対処を足したもの() => Ui.Run(() =>
+    {
+        var window = new MessageWindow("読み込み", MusicSoftware.Core.Services.FailureExplainer.Compose("読み込めませんでした。", new UnauthorizedAccessException()), MessageKind.Error, "detail");
+        string all = string.Join("\n", window.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Assert.Contains("原因：その場所を読み書きする権限がありません", all);
+        Assert.Contains("対処：", all);
+        Assert.NotNull(window.CopyButton);
+    });
+
+    [Fact]
+    public void 詳しい内容がなければ開け閉めの欄を出さない() => Ui.Run(() =>
+    {
+        var window = new MessageWindow("お知らせ", "お知らせです", MessageKind.Information);
+        Assert.Null(window.DetailExpander);
+        Assert.Null(window.DetailText);
+        Assert.Null(window.CopyButton);
+    });
+
+    [Fact]
+    public void ログを渡さなくても失敗のエラーを出せる() => Ui.Run(() =>
+    {
+        var dialogs = new AvaloniaDialogService(() => null);
+        using (Answer(w =>
+        {
+            Assert.NotNull(w.DetailExpander);
+            w.PrimaryButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }))
+        {
+            dialogs.ShowError("エラー", "読めませんでした。", new InvalidOperationException("x"));
+        }
+
+        Assert.Throws<ArgumentNullException>(() => dialogs.ShowError("エラー", "読めませんでした。", null!));
+    });
+
+    /// <summary>ログの行と例外を残す偽物。</summary>
+    private sealed class LinesLogger : MusicSoftware.Core.Logging.IAppLogger
+    {
+        public List<string> Lines { get; } = new();
+
+        public List<Exception> Errors { get; } = new();
+
+        public void Info(string message) => Lines.Add("I " + message);
+
+        public void Warn(string message, Exception? ex = null) => Add("W " + message, ex);
+
+        public void Error(string message, Exception? ex = null) => Add("E " + message, ex);
+
+        private void Add(string line, Exception? ex)
+        {
+            Lines.Add(line);
+            if (ex is not null)
+            {
+                Errors.Add(ex);
+            }
+        }
     }
 
     // メッセージが出たら操作する（入れ子の処理ループの中で呼ばれる）

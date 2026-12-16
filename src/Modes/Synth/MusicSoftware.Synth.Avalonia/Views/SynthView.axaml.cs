@@ -48,6 +48,11 @@ public partial class SynthView : UserControl
     /// <summary>オシロスコープを1回更新する（テスト用。タイマーの1回分と同じ）。</summary>
     internal void TickScope() => OnScopeTick(this, EventArgs.Empty);
 
+    /// <summary>「送る ▾」のメニューを開く（テスト用にも使う）。</summary>
+    internal ContextMenu OpenSendMenu() => AudioSendUi.ShowSendMenu(SendButton, _viewModel.Capture.CreateSendMenu());
+
+    private void OnSendMenu(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e) => OpenSendMenu();
+
     private void OnScopeTick(object? sender, EventArgs e) => _viewModel.UpdateScope();
 
     private void OnNotePressed(object? sender, PianoKeyEventArgs e) => _viewModel.PressKey(e.Note, e.Velocity);

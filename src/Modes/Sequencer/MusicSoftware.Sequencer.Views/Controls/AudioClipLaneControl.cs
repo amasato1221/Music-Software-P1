@@ -303,7 +303,7 @@ public sealed class AudioClipLaneControl : FrameworkElement
         }
 
         int index = project.Tracks.IndexOf(track);
-        Brush fill = ThemeBrushes.Create(TrackColors.ForIndex(Math.Max(0, index)));
+        Brush fill = ThemeBrushes.Create(TrackColors.ForIndex(project.ColorIndexOf(Math.Max(0, index))));
         const double pad = AudioClipEditor.ClipTop;
         double clipTop = pad;
         double clipHeight = Math.Max(10, h - (pad * 2));

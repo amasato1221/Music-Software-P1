@@ -7,7 +7,8 @@ namespace MusicSoftware.Core.Assets;
 /// <param name="Name">名前（プリセット名・キット名・ファイル名）</param>
 /// <param name="FilePath">音声ファイルの場所（音声のときだけ。プリセット・キットは null）</param>
 /// <param name="PreviewPreset">試聴に使う楽器の音色名（ISynthesizerFactory.Create に渡す名前。試聴できないものは null）</param>
-public sealed record AssetReference(AssetKind Kind, string Name, string? FilePath, string? PreviewPreset = null);
+/// <param name="OpenHint">読み込み先のモードへの頼み（例：オーディオ編集の「切り貼り」ページで開く。分からない頼みは無視してよい。なければ null）</param>
+public sealed record AssetReference(AssetKind Kind, string Name, string? FilePath, string? PreviewPreset = null, string? OpenHint = null);
 
 /// <summary>
 /// 素材ブラウザへ自分の素材（プリセット・キットなど）を知らせるモード。

@@ -284,11 +284,11 @@ public sealed class ArrangeControl : Control
         }
     }
 
-    private static int ColorIndex(int trackIndex) => ((trackIndex % TrackColors.Count) + TrackColors.Count) % TrackColors.Count;
+    private static int ColorIndex(int colorIndex) => ((colorIndex % TrackColors.Count) + TrackColors.Count) % TrackColors.Count;
 
-    private static IBrush RegionBrush(int trackIndex, bool dimmed)
+    private static IBrush RegionBrush(int colorIndex, bool dimmed)
     {
-        int i = ColorIndex(trackIndex);
+        int i = ColorIndex(colorIndex);
         return dimmed
             ? DimRegionBrushes[i] ??= ThemeBrushes.Create(TrackColors.ForIndex(i).WithAlpha(0x50))
             : RegionBrushes[i] ??= ThemeBrushes.Create(TrackColors.ForIndex(i));
@@ -418,7 +418,7 @@ public sealed class ArrangeControl : Control
             }
 
             // トラック番号の色帯（トラック一覧と同じ色）
-            dc.DrawRectangle(RegionBrush(row.TrackIndex, false), null, new Rect(4, top + 4, 22, RowHeight - 8), 2, 2);
+            dc.DrawRectangle(RegionBrush(row.ColorIndex, false), null, new Rect(4, top + 4, 22, RowHeight - 8), 2, 2);
             FormattedText number = Text((row.TrackIndex + 1).ToString(CultureInfo.InvariantCulture), 11, DarkTextBrush);
             dc.DrawText(number, new Point(15 - (number.Width / 2), top + ((RowHeight - number.Height) / 2)));
             string mark = row.IsAudio ? "♪ " : (row.IsDrum ? "🥁 " : string.Empty);
@@ -454,7 +454,7 @@ public sealed class ArrangeControl : Control
 
                 var rect = new Rect(x1, top, x2 - x1, height);
                 AudioClipData? data = region.Clip is { } clip ? vm.AudioClips.Get(clip.FilePath) : null;
-                IBrush fill = region.Clip is not null && data is null ? MissingBrush : RegionBrush(row.TrackIndex, row.IsDimmed);
+                IBrush fill = region.Clip is not null && data is null ? MissingBrush : RegionBrush(row.ColorIndex, row.IsDimmed);
                 dc.DrawRectangle(fill, selected ? SelectedRegionPen : RegionPen, rect, 3, 3);
                 using (dc.PushClip(rect))
                 {

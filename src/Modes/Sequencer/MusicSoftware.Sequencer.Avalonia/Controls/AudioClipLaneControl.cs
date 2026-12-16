@@ -325,7 +325,7 @@ public sealed class AudioClipLaneControl : Control
             return;
         }
 
-        IBrush fill = TrackColorConverter.BrushFor(Math.Max(0, project.Tracks.IndexOf(track)), TrackColorShade.Base);
+        IBrush fill = TrackColorConverter.BrushFor(project.ColorIndexOf(Math.Max(0, project.Tracks.IndexOf(track))), TrackColorShade.Base);
         double clipHeight = Math.Max(10, h - (ClipPadding * 2));
         foreach (AudioClipRegion clip in track.Clips)
         {

@@ -49,7 +49,8 @@ public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFa
             context.Dispatcher,
             context.MidiInput,
             settings,
-            plugin);
+            plugin,
+            new SynthSendTargets(context.TrackImportSink, context.Navigator, context.AudioSend, SynthMode.RecordingDirectory));
 
         try
         {
@@ -184,6 +185,7 @@ public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFa
 
         _disposed = true;
         UnsubscribeMidi();
+        SynthViewModel.Capture.Dispose();
         SynthViewModel.Plugin?.Dispose();
         _output?.Dispose();
         _engine.Dispose();

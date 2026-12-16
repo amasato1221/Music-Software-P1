@@ -147,7 +147,7 @@
                       ToolTip.Tip="ピアノロールの欄を、楽譜（五線譜）・TAB譜で表示する" />
             <RadioButton Content="チャンネルラック" sc:CoachMark.Id="sequencer.channelRack" IsChecked="{Binding IsStepView}" GroupName="View" Classes="segment"
                          ToolTip.Tip="チャンネルラックを大きく表示する。ドラムなどをマス目のクリックで打ち込む（1行＝1トラック）" />
-            <RadioButton Content="ミキサー" IsChecked="{Binding IsMixerView}" GroupName="View" Classes="segment"
+            <RadioButton Content="ミキサー" sc:CoachMark.Id="sequencer.mixer" IsChecked="{Binding IsMixerView}" GroupName="View" Classes="segment" Margin="0,2,6,2"
                          ToolTip.Tip="全トラックの音量・パン・エフェクト・送り・グループをまとめて調整する" />
             <RadioButton x:Name="ArrangeRadio" Content="アレンジ" sc:CoachMark.Id="sequencer.arrange" IsChecked="{Binding IsArrangeView}" GroupName="View" Classes="segment" Margin="0,2,6,2"
                          ToolTip.Tip="全トラックを1行ずつ時間軸に並べて、曲全体を見渡す（帯をダブルクリックでそのトラックのピアノロールを開く）" />
@@ -325,14 +325,17 @@
                         ToolTip.Tip="トラック一覧の音量・パンの行を隠して、1トラックを1行で表示する（トラックが多いとき用）" />
             </WrapPanel>
             <ListBox x:Name="TrackList" ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="OnTrackDoubleTapped"
-                     ToolTip.Tip="ダブルクリックでトラック設定">
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="OnTrackDoubleTapped" KeyDown="OnTrackListKeyDown"
+                     ToolTip.Tip="ダブルクリックでトラック設定。右クリックで名前の変更・複製・並べ替え・色など。F2 で名前を変える">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:TrackViewModel">
-                  <Grid Margin="0,2" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*">
-                    <!-- トラック番号の色帯（ピアノロールのノート・ミキサーの名前の帯と同じ色） -->
-                    <Border Grid.RowSpan="2" Width="22" Margin="0,0,6,0" CornerRadius="2"
-                            Background="{Binding Number, Converter={StaticResource TrackColor}}">
+                  <Grid Margin="0,2" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*" Background="Transparent"
+                        ContextRequested="OnTrackContextRequested">
+                    <!-- トラック番号の色帯（ピアノロールのノート・ミキサーの名前の帯と同じ色）。上下にドラッグで並べ替え（Issue #168） -->
+                    <Border Grid.RowSpan="2" Width="22" Margin="0,0,6,0" CornerRadius="2" Cursor="SizeNorthSouth"
+                            ToolTip.Tip="上下にドラッグでトラックを並べ替え"
+                            PointerPressed="OnTrackHandlePressed" PointerReleased="OnTrackHandleReleased"
+                            Background="{Binding ColorNumber, Converter={StaticResource TrackColor}}">
                       <TextBlock Text="{Binding Number}" Foreground="{x:Static t:ThemeBrushes.TextOnLight}" FontWeight="Bold"
                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
@@ -342,7 +345,14 @@
                       <ToggleButton DockPanel.Dock="Right" Content="⏺" AutomationProperties.Name="録音待ち" Classes="small mute" IsChecked="{Binding IsArmed}" Margin="0,0,2,0"
                                     IsVisible="{Binding IsAudio}" ToolTip.Tip="録音待ち（⏺ 録音で、曲を再生しながらこのトラックへ入力の音を録る）" />
                       <TextBlock DockPanel.Dock="Left" Text="♪" Margin="0,0,3,0" ToolTip.Tip="音声トラック" IsVisible="{Binding IsAudio}" />
-                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <Panel>
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   IsVisible="{Binding !IsRenaming}" />
+                        <!-- その場で名前を変える欄（Enter で決定、Esc でやめる、ほかへ移ると決定。Issue #168） -->
+                        <TextBox Text="{Binding EditName}" Padding="1,0" MinWidth="40" MinHeight="0" AutomationProperties.Name="トラック名"
+                                 IsVisible="{Binding IsRenaming}" Loaded="OnRenameBoxLoaded" KeyDown="OnRenameBoxKeyDown"
+                                 LostFocus="OnRenameBoxLostFocus" />
+                      </Panel>
                     </DockPanel>
                     <DockPanel Grid.Row="1" Grid.Column="1"
                                IsVisible="{Binding $parent[UserControl].((vm:SequencerViewModel)DataContext).ShowTrackDetails}">

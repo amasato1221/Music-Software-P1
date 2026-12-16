@@ -567,7 +567,7 @@ public sealed class PianoRollControl : Control
 
             foreach (NoteEvent n in track.Notes)
             {
-                DrawNote(dc, roll, n, GhostBrush(t), null, w, h);
+                DrawNote(dc, roll, n, GhostBrush(project.ColorIndexOf(t)), null, w, h);
             }
         }
 
@@ -576,7 +576,7 @@ public sealed class PianoRollControl : Control
             return;
         }
 
-        int index = IndexOf(project, selected);
+        int index = project.ColorIndexOf(IndexOf(project, selected));
         foreach (NoteEvent n in selected.Notes)
         {
             bool isSelected = roll.IsSelected(n);
@@ -660,7 +660,7 @@ public sealed class PianoRollControl : Control
             return;
         }
 
-        int index = IndexOf(vm.Document.Project, track);
+        int index = vm.Document.Project.ColorIndexOf(IndexOf(vm.Document.Project, track));
         foreach (NoteEvent n in track.Notes)
         {
             double x = roll.TickToX(n.StartTick);

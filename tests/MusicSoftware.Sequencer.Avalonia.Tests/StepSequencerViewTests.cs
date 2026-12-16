@@ -185,13 +185,18 @@ public class StepSequencerViewTests
         view.FindControl<Button>("AddRowButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.NotNull(view.LastAddRowMenu);
 
-        // 右クリックのメニューの「削除」（最後の1つなので知らせる）
-        view.ShowMessage = _ => Task.CompletedTask;
-        ContextMenu context = name.ContextMenu!;
-        MenuItem removeItem = context.Items.OfType<MenuItem>().Last();
-        removeItem.DataContext = vm.Steps.Rows[0];
-        removeItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        Assert.Equal(StepSequencerView.LastRowMessage, view.LastMessage);
+        // 名前の右クリック：トラック一覧と同じメニュー（先頭に「ピアノロールで開く」。Issue #168）
+        var request = new ContextRequestedEventArgs();
+        name.RaiseEvent(request);
+        Assert.True(request.Handled);
+        MenuItem first = Assert.IsType<MenuItem>(TrackContextMenu.LastMenu!.Items[0]);
+        Assert.Equal("ピアノロールで開く", first.Header);
+        Assert.Contains(TrackContextMenu.LastMenu.Items.OfType<MenuItem>(), i => (string?)i.Header == "削除" && !i.IsEnabled);
+        TrackContextMenu.LastMenu.Close();
+        var notRow = new ContextRequestedEventArgs();
+        view.OnRowNameContextRequested(new Button { DataContext = vm }, notRow);
+        view.OnRowNameContextRequested(null, notRow);
+        Assert.False(notRow.Handled);
     });
 
     [Fact]
@@ -213,6 +218,9 @@ public class StepSequencerViewTests
         view.UpdatePlayhead();
         view.OpenAddRowMenu();
         view.OpenRow(null);
+        var request = new ContextRequestedEventArgs();
+        view.OnRowNameContextRequested(new Button(), request);
+        Assert.False(request.Handled);
         view.RemoveRow(null);
         Assert.Null(view.LastAddRowMenu);
     });

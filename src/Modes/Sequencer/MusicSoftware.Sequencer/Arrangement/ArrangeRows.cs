@@ -4,13 +4,17 @@ using MusicSoftware.Sequencer.ViewModels;
 namespace MusicSoftware.Sequencer.Arrangement;
 
 /// <summary>アレンジ画面の 1 行（トラック 1 つ）。</summary>
-/// <param name="TrackIndex">トラックの番号（0 始まり。色もこの番号で決まる）</param>
+/// <param name="TrackIndex">トラックの番号（0 始まり）</param>
 /// <param name="Name">トラック名</param>
 /// <param name="IsAudio">音声トラックか</param>
 /// <param name="IsDrum">ドラムのトラックか</param>
 /// <param name="IsDimmed">聞こえないトラックか（ミュート中、またはほかのトラックがソロでこのトラックはソロでない）</param>
 /// <param name="Regions">時間軸に並べる帯（開始位置の順）</param>
-public sealed record ArrangeRow(int TrackIndex, string Name, bool IsAudio, bool IsDrum, bool IsDimmed, IReadOnlyList<ArrangeRegion> Regions);
+public sealed record ArrangeRow(int TrackIndex, string Name, bool IsAudio, bool IsDrum, bool IsDimmed, IReadOnlyList<ArrangeRegion> Regions)
+{
+    /// <summary>色の番号（0 始まり。トラックで色を選んでいればその色、選んでいなければトラックの番号。Issue #168）</summary>
+    public int ColorIndex { get; init; } = TrackIndex;
+}
 
 /// <summary>
 /// アレンジ画面の帯 1 つ。MIDI は音のある範囲（小節単位）、音声はクリップ 1 つ。
@@ -45,7 +49,7 @@ public static class ArrangeRows
             SequencerTrack track = project.Tracks[i];
             IReadOnlyList<ArrangeRegion> regions = track.IsAudio ? AudioRegions(project, track) : MidiRegions(track.Notes, timeline);
             bool dimmed = track.Mute || (anySolo && !track.Solo);
-            rows.Add(new ArrangeRow(i, track.Name, track.IsAudio, track.IsDrum, dimmed, regions));
+            rows.Add(new ArrangeRow(i, track.Name, track.IsAudio, track.IsDrum, dimmed, regions) { ColorIndex = project.ColorIndexOf(i) });
         }
 
         return rows;

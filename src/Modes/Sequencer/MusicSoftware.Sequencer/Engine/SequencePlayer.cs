@@ -338,6 +338,18 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
             foreach (PlaybackLane lane in track.OtherLanes)
             {
                 double value = AutomationCurve.ValueAt(lane.Points, startTick)!.Value;
+                if (lane.IsMidi)
+                {
+                    // ペダル・ピッチベンド・モジュレーションは楽器へ直接送る。値が変わったときだけ送る（Issue #165）
+                    if (value != lane.LastSent)
+                    {
+                        MidiControllerLanes.Apply(track.Synth, lane.ParameterId, value);
+                        lane.LastSent = value;
+                    }
+
+                    continue;
+                }
+
                 _mixer.SetNormalized(t, lane.ParameterId, value);
                 ParameterSink?.Invoke(t, lane.ParameterId, value);
             }
@@ -400,6 +412,26 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
         foreach (PlaybackTrack track in _snapshot.Tracks)
         {
             track.Synth.AllNotesOff();
+            ResetMidiLanes(track);
+        }
+    }
+
+    /// <summary>ペダル・ピッチベンドのレーンがあるトラックは、ペダルを離してピッチベンドを戻す（踏んだまま止まらないように）。</summary>
+    private static void ResetMidiLanes(PlaybackTrack track)
+    {
+        bool any = false;
+        foreach (PlaybackLane lane in track.OtherLanes)
+        {
+            if (lane.IsMidi)
+            {
+                any = true;
+                lane.LastSent = double.NaN;
+            }
+        }
+
+        if (any)
+        {
+            MidiControllerLanes.Reset(track.Synth);
         }
     }
 }

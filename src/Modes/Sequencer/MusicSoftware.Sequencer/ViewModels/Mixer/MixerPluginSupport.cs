@@ -1,6 +1,7 @@
 using MusicSoftware.Audio.Effects;
 using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Sequencer.Model;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Sequencer.ViewModels.Mixer;
 
@@ -42,7 +43,7 @@ public sealed class MixerPluginSupport
         catch (Exception ex)
         {
             // 探せなくても内蔵エフェクトは選べるようにする
-            _report($"VST3 プラグインを探せませんでした：{ex.Message}");
+            _report(FailureExplainer.Short("VST3 プラグインを探せませんでした", ex));
             return Array.Empty<Vst3PluginInfo>();
         }
     }
@@ -105,7 +106,7 @@ public sealed class MixerPluginSupport
         }
         catch (Exception ex)
         {
-            _report($"画面を開けませんでした：{ex.Message}");
+            _report(FailureExplainer.Short("画面を開けませんでした", ex));
         }
 
         return false;

@@ -154,6 +154,14 @@ public sealed class SequencerProject
         return project;
     }
 
+    /// <summary>
+    /// トラックの色の番号（0 から）。色を選んだトラックはその色、選んでいないトラックは並び順（<paramref name="trackIndex"/>）の色。
+    /// 範囲外の番号はそのまま返す（色は番号を色の数で割った余りで選ばれる）。
+    /// </summary>
+    /// <param name="trackIndex">トラックの位置（0 から）</param>
+    public int ColorIndexOf(int trackIndex) =>
+        trackIndex >= 0 && trackIndex < Tracks.Count && Tracks[trackIndex].Color is { } color ? color : trackIndex;
+
     /// <summary>テンポを範囲内に丸める。</summary>
     public static double ClampTempo(double tempo) => Math.Clamp(tempo, MinTempo, MaxTempo);
 
@@ -205,6 +213,11 @@ public sealed class SequencerTrack
 
     /// <summary>パン（0=左、0.5=中央、1=右）</summary>
     public float Pan { get; set; } = 0.5f;
+
+    /// <summary>
+    /// トラックの色（<see cref="MusicSoftware.Core.Theme.TrackColors"/> の 0 から数えた番号）。null なら並び順で決まる色（Issue #168。旧ファイルにはなく null）
+    /// </summary>
+    public int? Color { get; set; }
 
     /// <summary>ミキサーのグループ番号（0=なし、1～<see cref="MaxGroup"/>）。同じ番号のトラックは音量・ミュート・ソロが連動する</summary>
     public int Group { get; set; }

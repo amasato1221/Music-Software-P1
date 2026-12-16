@@ -27,6 +27,8 @@
     <EmbeddedResource Include="..\..\docs\使い方\*.md" LogicalName="UserGuide/%(Filename)%(Extension)" Link="UserGuide\%(Filename)%(Extension)" />
     <!-- 生楽器の音源（GeneralUser GS、GM 音色）。WPF 版と同じく、アプリと同じフォルダの SoundFonts に置く -->
     <Content Include="..\MusicSoftware.App\Assets\SoundFonts\**\*" Link="SoundFonts\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- 素材ブラウザの内蔵ループ（自作の合成、CC0。tools/loops/make_loops.py で作る、Issue #176）。アプリと同じフォルダの Loops に置く -->
+    <Content Include="..\MusicSoftware.App\Assets\Loops\**\*" Link="Loops\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!--

@@ -61,6 +61,8 @@ public static class WhatsNewTour
             "打点の印や音程の帯を動かしたあと、Ctrl+Z（Mac は ⌘Z）で1手ずつ戻せます（やり直しは Ctrl+Y）。「編集を確定」「最初に戻す」も直前の1回分は戻せます。プレイヤーのプレイリストの追加・削除・並べ替えも同じキーで戻せます。")),
         new WhatsNewTourItem("0.15.0.synthUnisonEffects", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthSections, "シンセサイザー：ユニゾンとエフェクト",
             "音作りの欄に「ユニゾン」（同じ音を重ねて厚くする・左右に広げる）と「エフェクト」（コーラス・ディレイ・リバーブ）が加わりました。欄が入りきらないときは ◀ ▶ で切り替えます。設定はプリセットに保存され、シーケンサーで同じ音色を使ったときも同じように鳴ります。")),
+        new WhatsNewTourItem("0.15.0.recorderClick", "0.15.0", new TourStep(ModeIds.Recorder, TourTargets.RecorderRecord, "録音：メトロノームとカウントイン",
+            "通常の録音でも、録音ボタンの下の行でメトロノームとカウントイン（1・2小節）を使えます。カウントインのあと、聞こえた1拍目から録音が始まります（メトロノームの音は録音に入りません）。「曲のテンポに合わせる」でシーケンサーの曲のテンポと拍子を取り込めます。")),
     };
 
     /// <summary>

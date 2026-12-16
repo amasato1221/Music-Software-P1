@@ -182,6 +182,25 @@
                         </Border>
                         <TextBlock Text="{Binding StateText}" VerticalAlignment="Center" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
                     </WrapPanel>
+                    <!-- 通常録音のメトロノーム・カウントイン（Issue #178）。音はスピーカーにだけ出し、録音ファイルには入れない -->
+                    <WrapPanel Margin="0,6,0,0" IsVisible="{Binding !IsTakeMode}">
+                        <WrapPanel DataContext="{Binding Click}" x:DataType="vm:RecordingClickViewModel" IsEnabled="{Binding CanEdit}">
+                            <CheckBox Content="メトロノーム" IsChecked="{Binding MetronomeEnabled}" VerticalAlignment="Center" Margin="0,0,10,0"
+                                      ToolTip.Tip="録音中もメトロノームを鳴らす（カウントインは常に鳴ります）。音は録音に入りませんが、マイクで録るときはヘッドホンを使ってください" />
+                            <TextBlock Text="カウントイン" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <ComboBox Width="60" ItemsSource="{Binding CountInOptions}" SelectedItem="{Binding CountInBars}"
+                                      ToolTip.Tip="録音の前に鳴らす小節数（0 でなし）。終わった瞬間から録音します" />
+                            <TextBlock Text="小節" VerticalAlignment="Center" Margin="2,0,10,0" />
+                            <TextBlock Text="テンポ" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <TextBox Width="52" Text="{Binding Bpm, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="BPM（40～240）" VerticalContentAlignment="Center" />
+                            <TextBlock Text="BPM" VerticalAlignment="Center" Margin="2,0,10,0" />
+                            <TextBlock Text="拍子" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <ComboBox Width="60" ItemsSource="{Binding BeatsPerBarOptions}" SelectedItem="{Binding BeatsPerBar}" ToolTip.Tip="1小節の拍数（4分音符）" />
+                            <TextBlock Text="/4" VerticalAlignment="Center" Margin="2,0,10,0" />
+                            <Button Content="曲のテンポに合わせる" Padding="6,0" Command="{Binding MatchSongTempoCommand}"
+                                    ToolTip.Tip="シーケンサーで開いている曲のテンポと拍子を取り込みます" />
+                        </WrapPanel>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 

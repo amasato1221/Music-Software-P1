@@ -8,6 +8,9 @@ namespace MusicSoftware.Sequencer.Tests;
 /// <summary>AutomationViewModel（レーンの管理・マウスでの描画・記録）のテスト。複合条件は A-MCC-4～6。</summary>
 public class AutomationViewModelTests
 {
+    // MIDI のトラックで最後に並ぶ、ペダル・ピッチベンド・モジュレーションのレーン（Issue #165）
+    private static readonly string[] MidiLanes = { MidiControllerLanes.Sustain, MidiControllerLanes.PitchBend, MidiControllerLanes.Modulation };
+
     private readonly SequencerDocument _doc = new();
     private int _grid = 120;
     private bool _playing;
@@ -37,7 +40,7 @@ public class AutomationViewModelTests
         Assert.Throws<ArgumentNullException>(() => new AutomationViewModel(_doc, () => 0, () => false, null!));
         Assert.Empty(Vm.Lanes);
         Assert.Empty(Vm.VisibleLanes);
-        Assert.Equal(new[] { "track.volume", "track.pan" }, Vm.AddableParameters.Select(p => p.Id));
+        Assert.Equal(new[] { "track.volume", "track.pan" }.Concat(MidiLanes), Vm.AddableParameters.Select(p => p.Id));
         Assert.Equal("track.volume", Vm.SelectedAddParameter!.Id);
         Assert.True(Vm.IsPanelVisible);
         Assert.False(Vm.IsWriteEnabled);
@@ -52,7 +55,7 @@ public class AutomationViewModelTests
         Assert.Throws<ArgumentNullException>(() => Vm.ParametersFor(null!));
         var mix = new AutomationParameterInfo("insert.0.mix", "1: ミックス", 0.5, AutomationParameters.FormatPercent);
         Vm.ExtraParameters = _ => new[] { mix, AutomationParameters.VolumeInfo, null! };
-        Assert.Equal(new[] { "track.volume", "track.pan", "insert.0.mix" }, Vm.ParametersFor(Track).Select(p => p.Id));
+        Assert.Equal(new[] { "track.volume", "track.pan", "insert.0.mix" }.Concat(MidiLanes), Vm.ParametersFor(Track).Select(p => p.Id));
         Assert.Same(mix, Vm.InfoFor(Track, "insert.0.mix"));
 
         // 見つからない ID はそのまま名前にする
@@ -67,19 +70,27 @@ public class AutomationViewModelTests
         AutomationLaneItem vol = AddLane();
         Assert.Equal("音量", vol.Name);
         Assert.Equal(0, vol.PointCount);
-        Assert.Equal(new[] { "track.pan" }, Vm.AddableParameters.Select(p => p.Id));
+        Assert.Equal(new[] { "track.pan" }.Concat(MidiLanes), Vm.AddableParameters.Select(p => p.Id));
         Assert.Equal("track.pan", Vm.SelectedAddParameter!.Id);
         AddLane(AutomationParameters.Pan);
+        Assert.Equal(MidiLanes, Vm.AddableParameters.Select(p => p.Id));
+
+        // MIDI のトラックはペダル・ピッチベンド・モジュレーションも加えられる（Issue #165）
+        foreach (string id in MidiLanes)
+        {
+            AddLane(id);
+        }
+
         Assert.Empty(Vm.AddableParameters);
         Assert.Null(Vm.SelectedAddParameter);
         Assert.False(Vm.AddLaneCommand.CanExecute(null));
-        Assert.Equal(2, Vm.VisibleLanes.Count);
+        Assert.Equal(5, Vm.VisibleLanes.Count);
 
         Assert.True(Vm.RemoveLaneCommand.CanExecute(vol));
         Vm.RemoveLaneCommand.Execute(vol);
-        Assert.Single(Vm.Lanes);
+        Assert.Equal(4, Vm.Lanes.Count);
         _doc.History.Undo();
-        Assert.Equal(new[] { "track.volume", "track.pan" }, Vm.Lanes.Select(l => l.Lane.ParameterId));
+        Assert.Equal(new[] { "track.volume", "track.pan" }.Concat(MidiLanes), Vm.Lanes.Select(l => l.Lane.ParameterId));
     }
 
     // MCC：選択中のトラックがある && 追加するパラメーターがある && まだレーンがない（A-MCC-4）

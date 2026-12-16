@@ -3,6 +3,7 @@ using System.Windows.Input;
 using MusicSoftware.Audio.Analysis;
 using MusicSoftware.AudioEdit.Audio;
 using MusicSoftware.AudioEdit.Pages;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.ViewModels;
 
@@ -19,10 +20,38 @@ public sealed record TimingAnalysis(OnsetEnvelope Envelope, TempoEstimate Tempo)
 public sealed record GridChoice(GridDivision Division, string Name);
 
 /// <summary>
+/// タイミングページの元に戻すための写し（音・解析結果・印・長さ・テンポ・最初の拍・感度）。
+/// グリッド・強さ・合わせたいテンポは「次の操作の設定」なので含めない。
+/// </summary>
+internal sealed record TimingState(
+    AudioClip? Clip,
+    TimingAnalysis? Analysis,
+    TimingMarker[] Markers,
+    double LengthPercent,
+    double Bpm,
+    double FirstBeatSeconds,
+    double Sensitivity)
+{
+    /// <inheritdoc />
+    public bool Equals(TimingState? other) =>
+        other is not null
+        && ReferenceEquals(Clip, other.Clip)
+        && ReferenceEquals(Analysis, other.Analysis)
+        && Markers.AsSpan().SequenceEqual(other.Markers)
+        && LengthPercent.Equals(other.LengthPercent)
+        && Bpm.Equals(other.Bpm)
+        && FirstBeatSeconds.Equals(other.FirstBeatSeconds)
+        && Sensitivity.Equals(other.Sensitivity);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => HashCode.Combine(Markers.Length, LengthPercent, Bpm, FirstBeatSeconds, Sensitivity);
+}
+
+/// <summary>
 /// ページ「タイミング」：テンポ検出（AT-01）、打点検出（AT-02）、1音ずつの移動（AT-03）、クオンタイズ（AT-04）、伸縮（AT-05）。
 /// 印の位置は伸縮をかける前のフレームで持ち、音を作るときに全体の伸縮をかける。
 /// </summary>
-public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
+public sealed class TimingPageViewModel : ObservableObject, IUndoableEditPage
 {
     /// <summary>テンポの下限</summary>
     public const double MinTempo = 20;
@@ -46,6 +75,7 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
     private readonly IStatusReporter _status;
     private readonly List<RelayCommand> _commands = new();
     private readonly HashSet<int> _selected = new();
+    private readonly PageUndoRecorder<TimingState> _undo;
     private AudioClip? _clip;
     private TimingAnalysis? _analysis;
     private TimingMarker[] _markers = Array.Empty<TimingMarker>();
@@ -87,6 +117,14 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
         ResetAllCommand = Command(ResetAll, () => HasPendingEdits);
         MatchTempoCommand = Command(MatchTempo, () => HasClip);
         ShowAllCommand = Command(ShowAll, () => HasClip);
+        _undo = new PageUndoRecorder<TimingState>(Capture, Restore);
+    }
+
+    /// <inheritdoc />
+    public UndoHistory? History
+    {
+        get => _undo.History;
+        set => _undo.History = value;
     }
 
     /// <inheritdoc />
@@ -133,6 +171,7 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
             if (SetProperty(ref _sensitivity, Math.Clamp(value, 0, 1)))
             {
                 PickMarkers();
+                _undo.Record("感度の変更", nameof(Sensitivity));
             }
         }
     }
@@ -147,6 +186,7 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
             {
                 OnPropertyChanged(nameof(ResultBpm));
                 OnPropertyChanged(nameof(Grid));
+                _undo.Record("テンポの変更", nameof(Bpm));
             }
         }
     }
@@ -160,6 +200,7 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
             if (SetProperty(ref _firstBeatSeconds, Math.Max(0, value)))
             {
                 OnPropertyChanged(nameof(Grid));
+                _undo.Record("最初の拍の変更", nameof(FirstBeatSeconds));
             }
         }
     }
@@ -213,6 +254,7 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
             {
                 OnPropertyChanged(nameof(ResultBpm));
                 OnEditsChanged();
+                _undo.Record("長さの変更", nameof(LengthPercent));
             }
         }
     }
@@ -275,8 +317,28 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
         _viewStart = 0;
         _viewEnd = clip?.FrameCount ?? 0;
         RaiseAll();
+        _undo.Reset();
         AnalysisTask = clip is null ? null : AnalyzeAsync(clip, _version);
     }
+
+    /// <inheritdoc />
+    public object CaptureSnapshot() => Capture();
+
+    /// <inheritdoc />
+    public void RestoreSnapshot(object snapshot)
+    {
+        if (snapshot is TimingState state)
+        {
+            Restore(state);
+            _undo.Reset();
+        }
+    }
+
+    /// <summary>印のドラッグを始める（離すまで履歴に積まない）。</summary>
+    public void BeginMarkerDrag() => _undo.BeginGesture();
+
+    /// <summary>印のドラッグを終える（動かしていれば「打点の移動」を1手として積む）。</summary>
+    public void EndMarkerDrag() => _undo.EndGesture("打点の移動");
 
     /// <inheritdoc />
     public Func<AudioClip, AudioClip> CreateRenderer()
@@ -332,6 +394,7 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
         {
             _markers[index] = _markers[index] with { TargetFrame = target };
             OnMarkersChanged();
+            _undo.Record("打点の移動");
         }
 
         return target;
@@ -343,10 +406,16 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
         // 前へ動かすときは前の印から、後ろへ動かすときは後ろの印から順に動かす（ぶつからないように）
         IEnumerable<int> order = milliseconds < 0 ? _selected.OrderBy(i => i) : _selected.OrderByDescending(i => i);
         int delta = (int)Math.Round(milliseconds * AudioClip.SampleRate / 1000);
-        foreach (int i in order.ToArray())
+        using (_undo.Suspend())
         {
-            MoveMarker(i, _markers[i].TargetFrame + delta);
+            foreach (int i in order.ToArray())
+            {
+                MoveMarker(i, _markers[i].TargetFrame + delta);
+            }
         }
+
+        // 矢印キーを続けて押したときは1手にまとめる
+        _undo.Record("打点を少し動かす", nameof(NudgeSelected));
     }
 
     /// <summary>印を足す（その位置で動かしていない印）。前後の印に近すぎるときは足さない。</summary>
@@ -385,6 +454,7 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
         _selected.Add(index);
         OnMarkersChanged();
         OnSelectionChanged();
+        _undo.Record("打点の追加");
         return index;
     }
 
@@ -445,6 +515,7 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
             _firstBeatSeconds = analysis.Tempo.FirstBeatSeconds;
             _targetBpm = _bpm;
             PickMarkers();
+            _undo.Reset();   // 解析の結果は操作ではないので積まない（ここが元に戻せる最初の状態）
             _status.Report(string.Create(CultureInfo.InvariantCulture, $"テンポ {_bpm:0.0} BPM、打点 {_markers.Length} 個を検出しました"));
         }
         catch (Exception ex)
@@ -453,8 +524,12 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
         }
         finally
         {
-            IsAnalyzing = false;
-            RaiseAll();
+            // 解析の間に別の音・写しへ切り替わっていたら、その解析中の表示は消さない
+            if (version == _version)
+            {
+                IsAnalyzing = false;
+                RaiseAll();
+            }
         }
     }
 
@@ -476,8 +551,13 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
 
     private void Redetect()
     {
-        Bpm = _analysis!.Tempo.Bpm;
-        FirstBeatSeconds = _analysis.Tempo.FirstBeatSeconds;
+        using (_undo.Suspend())
+        {
+            Bpm = _analysis!.Tempo.Bpm;
+            FirstBeatSeconds = _analysis.Tempo.FirstBeatSeconds;
+        }
+
+        _undo.Record("検出したテンポに戻す");
     }
 
     private void Quantize()
@@ -493,6 +573,7 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
             _clip!.FrameCount,
             AudioClip.SampleRate);
         OnMarkersChanged();
+        _undo.Record("クオンタイズ");
         _status.Report(isTarget is null ? "全部の打点をクオンタイズしました" : "選んだ打点をクオンタイズしました");
     }
 
@@ -502,6 +583,7 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
         _selected.Clear();
         OnMarkersChanged();
         OnSelectionChanged();
+        _undo.Record("打点の削除");
     }
 
     private void ResetSelected()
@@ -512,6 +594,7 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
         }
 
         OnMarkersChanged();
+        _undo.Record("選んだ打点を元の位置に");
     }
 
     private void ResetAll()
@@ -521,6 +604,7 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
         OnPropertyChanged(nameof(LengthPercent));
         OnPropertyChanged(nameof(ResultBpm));
         OnMarkersChanged();
+        _undo.Record("タイミングをすべて元に戻す");
     }
 
     private void MatchTempo()
@@ -539,6 +623,41 @@ public sealed class TimingPageViewModel : ObservableObject, IAudioEditPage
         _viewEnd = _clip!.FrameCount;
         OnPropertyChanged(nameof(ViewStart));
         OnPropertyChanged(nameof(ViewEnd));
+    }
+
+    private TimingState Capture() =>
+        new(_clip, _analysis, _markers.ToArray(), _lengthPercent, _bpm, _firstBeatSeconds, _sensitivity);
+
+    private void Restore(TimingState state)
+    {
+        // 解析の途中なら、その結果は捨てる（写しの解析結果を使う）
+        _version++;
+        bool sameClip = ReferenceEquals(_clip, state.Clip);
+        bool sameCount = _markers.Length == state.Markers.Length;
+        _clip = state.Clip;
+        _analysis = state.Analysis;
+        _markers = state.Markers.ToArray();
+        _lengthPercent = state.LengthPercent;
+        _bpm = state.Bpm;
+        _firstBeatSeconds = state.FirstBeatSeconds;
+        _sensitivity = state.Sensitivity;
+
+        // 別の音になった・印の数が変わった（番号がずれる）ときは選択を外す。同じ音で数も同じなら選んだまま
+        if (!sameClip || !sameCount)
+        {
+            _selected.Clear();
+        }
+
+        if (!sameClip)
+        {
+            _viewStart = 0;
+            _viewEnd = _clip?.FrameCount ?? 0;
+        }
+
+        IsAnalyzing = false;
+        OnPropertyChanged(nameof(Sensitivity));
+        RaiseAll();
+        AnalysisTask = _clip is not null && _analysis is null ? AnalyzeAsync(_clip, _version) : null;
     }
 
     private void SetView(double start, double width)

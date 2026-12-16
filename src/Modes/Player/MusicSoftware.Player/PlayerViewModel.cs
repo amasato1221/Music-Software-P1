@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Assets;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.ViewModels;
@@ -185,6 +186,12 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     /// <summary>曲の一覧</summary>
     public ObservableCollection<Track> Tracks => Playlist.Tracks;
+
+    /// <summary>
+    /// プレイリストの元に戻す・やり直しの履歴（Issue #171）。曲の追加・削除・並べ替え・全削除・プレイリストを開くを積む。
+    /// 戻すのは曲の並びだけで、再生している曲がなくなったときは止める（戻しても再生は再開しない）。
+    /// </summary>
+    public UndoHistory History { get; } = new();
 
     /// <summary>再生中（または最後に再生した）曲</summary>
     public Track? CurrentTrack => Playlist.Current;
@@ -599,7 +606,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
                 StatusNotice.ListDetail(skipped.Select(Path.GetFileName).OfType<string>()));
         }
 
+        Track[] before = Tracks.ToArray();
         int first = Playlist.Add(tracks);
+        RecordPlaylist("曲の追加", before);
         LoadTagsInBackground(tracks);
         if (playNow && first >= 0 && OutputDeviceCheck.EnsureReady(_context))
         {
@@ -628,14 +637,25 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     public void RemoveAt(int index)
     {
         bool wasCurrent = index == Playlist.CurrentIndex;
-        if (Playlist.RemoveAt(index) && wasCurrent)
+        Track[] before = Tracks.ToArray();
+        if (Playlist.RemoveAt(index))
         {
-            CloseCurrent();
+            RecordPlaylist("曲の削除", before);
+            if (wasCurrent)
+            {
+                CloseCurrent();
+            }
         }
     }
 
     /// <summary>曲を移動する（ドラッグ＆ドロップ用）。</summary>
-    public bool MoveTrack(int from, int to) => Playlist.Move(from, to);
+    public bool MoveTrack(int from, int to)
+    {
+        Track[] before = Tracks.ToArray();
+        bool moved = Playlist.Move(from, to);
+        RecordPlaylist("曲の移動", before);
+        return moved;
+    }
 
     /// <summary>検索文字に合う曲か（画面の絞り込み用）。</summary>
     public bool Matches(Track track)
@@ -1078,7 +1098,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             return;
         }
 
+        Track[] before = Tracks.ToArray();
         Playlist.Clear();
+        RecordPlaylist("プレイリストを空にする", before);
         SelectedTrack = null;
         CloseCurrent();
     }
@@ -1088,11 +1110,42 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         int index = _selectedTrack is null ? -1 : Tracks.IndexOf(_selectedTrack);
         if (index >= 0)
         {
+            Track[] before = Tracks.ToArray();
             Playlist.Move(index, index + offset);
+            RecordPlaylist("曲の移動", before);
         }
     }
 
-    private void Sort(TrackSortKey key) => Playlist.Sort(TrackComparers.For(key), descending: false);
+    private void Sort(TrackSortKey key)
+    {
+        Track[] before = Tracks.ToArray();
+        Playlist.Sort(TrackComparers.For(key), descending: false);
+        RecordPlaylist("並べ替え", before);
+    }
+
+    /// <summary>曲の並びが変わっていれば、前の並びに戻す操作として履歴に積む。</summary>
+    private void RecordPlaylist(string name, Track[] before)
+    {
+        Track[] after = Tracks.ToArray();
+        if (!before.SequenceEqual(after))
+        {
+            History.Record(new DelegateEditCommand(name, () => RestorePlaylist(after), () => RestorePlaylist(before)));
+        }
+    }
+
+    /// <summary>曲の並びを戻す。再生している曲が並びからなくなったら止める。</summary>
+    private void RestorePlaylist(Track[] tracks)
+    {
+        if (!Playlist.RestoreOrder(tracks))
+        {
+            CloseCurrent();
+        }
+
+        if (_selectedTrack is not null && !Tracks.Contains(_selectedTrack))
+        {
+            SelectedTrack = null;
+        }
+    }
 
     /// <summary>開いたり保存したりした曲・プレイリスト（「最近使ったファイル」に記録する）</summary>
     public event EventHandler<string>? FileUsed;
@@ -1166,10 +1219,12 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
 
         // 開いたプレイリストで置き換える
+        Track[] before = Tracks.ToArray();
         Playlist.Clear();
         SelectedTrack = null;
         CloseCurrent();
         Playlist.Add(tracks);
+        RecordPlaylist("プレイリストを開く", before);
         LoadTagsInBackground(tracks);
         _context.Status.Report($"プレイリストを開きました（{tracks.Count} 曲）");
         return true;

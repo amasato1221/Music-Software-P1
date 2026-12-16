@@ -3,7 +3,9 @@
     Windows 用の OS ごとの部品のテスト（Windows の機能を使うので Windows の CI でだけ実行する）。
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- メディア操作（MusicSoftware.Platform.Windows.Media）も確かめるため Windows の版を指定する -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <IsPackable>false</IsPackable>
     <IsTestProject Condition="'$(OS)' == 'Windows_NT'">true</IsTestProject>
@@ -21,5 +23,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/MusicSoftware.Platform.Windows/MusicSoftware.Platform.Windows.csproj" />
+    <ProjectReference Include="../../src/MusicSoftware.Platform.Windows.Media/MusicSoftware.Platform.Windows.Media.csproj" />
   </ItemGroup>
 </Project>

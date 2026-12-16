@@ -273,7 +273,7 @@ public sealed class AudioRecordingViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             _context.Logger.Warn("録音のファイルを作れませんでした", ex);
-            _context.Status.ReportError($"録音のファイルを作れませんでした（{ex.Message}）。");
+            _context.Status.ReportError(FailureExplainer.Short("録音のファイルを作れませんでした。", ex), FailureExplainer.TechnicalDetail(ex));
             CloseInput();
             return false;
         }
@@ -309,7 +309,7 @@ public sealed class AudioRecordingViewModel : ObservableObject, IDisposable
         {
             if (_recorder.Failure is { } failure)
             {
-                _context.Status.ReportError($"録音を保存できませんでした（{failure.Message}）。");
+                _context.Status.ReportError(FailureExplainer.Short("録音を保存できませんでした。", failure), FailureExplainer.TechnicalDetail(failure));
             }
             else
             {

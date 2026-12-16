@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
+using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
 
@@ -12,12 +13,15 @@ namespace MusicSoftware.Shared.Avalonia.Services;
 public sealed class AvaloniaDialogService : IDialogService
 {
     private readonly Func<Window?> _owner;
+    private readonly IAppLogger _logger;
 
     /// <summary>作成する。</summary>
     /// <param name="owner">ダイアログの親ウィンドウを返す処理</param>
-    public AvaloniaDialogService(Func<Window?> owner)
+    /// <param name="logger">失敗のエラーを出したときに残すログ（null なら残さない）</param>
+    public AvaloniaDialogService(Func<Window?> owner, IAppLogger? logger = null)
     {
         _owner = owner ?? throw new ArgumentNullException(nameof(owner));
+        _logger = logger ?? NullLogger.Instance;
     }
 
     /// <summary>ファイルの種類の絞り込みを Avalonia の形にする。</summary>
@@ -110,4 +114,16 @@ public sealed class AvaloniaDialogService : IDialogService
     /// <inheritdoc />
     public void ShowError(string title, string message) =>
         ModalRunner.Run(() => MessageWindow.ShowAsync(_owner(), title, message, MessageKind.Error));
+
+    /// <inheritdoc />
+    public void ShowError(string title, string message, Exception error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+
+        // 画面には日本語の原因と対処だけを出すので、元の失敗は必ずログに残す（呼ぶ側が残していなくても調べられるように）
+        _logger.Warn($"エラーを表示しました：{title}：{message}", error);
+        string text = FailureExplainer.Compose(message, error);
+        string detail = FailureExplainer.TechnicalDetail(error);
+        ModalRunner.Run(() => MessageWindow.ShowAsync(_owner(), title, text, MessageKind.Error, detail));
+    }
 }

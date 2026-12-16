@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using MusicSoftware.App.Avalonia.Views;
+using MusicSoftware.Browser;
 using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Settings;
@@ -36,7 +37,8 @@ public class WhatsNewTourUiTests
             else
             {
                 Assert.True(overlay.Highlight is not null, $"{steps[i].TargetId} が見つからない");
-                if (steps[i].ModeId is not null)
+                // 素材ブラウザは左のパネルなので、モード画面は切り替えずにパネルを出して囲む（機能ツアーのテストと同じ）
+                if (steps[i].ModeId is not null && steps[i].ModeId != BrowserMode.Id)
                 {
                     Assert.Equal(steps[i].ModeId, f.Shell.CurrentModeId);
                 }

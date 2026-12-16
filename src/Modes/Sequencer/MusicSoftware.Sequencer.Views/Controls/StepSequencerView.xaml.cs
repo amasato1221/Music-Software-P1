@@ -119,17 +119,13 @@ public partial class StepSequencerView : UserControl
 
     private void OnMiniNotesClick(object sender, MouseButtonEventArgs e) => OnRowNameClick(sender, e);
 
-    private void OnRemoveRowClick(object sender, RoutedEventArgs e)
+    /// <summary>行の名前の右クリック：トラック一覧と同じメニュー（先頭に「ピアノロールで開く」）を出す（Issue #168）。</summary>
+    private void OnRowNameRightClick(object sender, MouseButtonEventArgs e)
     {
-        if (ViewModel is not { } vm || RowOf(sender) is not { } row)
+        if (ViewModel is { } vm && RowOf(sender) is { } row && sender is FrameworkElement element)
         {
-            return;
-        }
-
-        vm.SelectedTrack = row.Track;
-        if (!vm.RemoveTrack())
-        {
-            MessageBox.Show(Window.GetWindow(this), "最後の1つのトラックは削除できません。", "シーケンサー");
+            e.Handled = true;
+            TrackContextMenu.Open(element, TrackMenu.Build(vm, row.Track, openInPianoRoll: true));
         }
     }
 

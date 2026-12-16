@@ -5,6 +5,7 @@
     <Project Path="src/MusicSoftware.Audio.Separation/MusicSoftware.Audio.Separation.csproj" />
     <Project Path="src/MusicSoftware.Core/MusicSoftware.Core.csproj" />
     <Project Path="src/MusicSoftware.Platform.Mac/MusicSoftware.Platform.Mac.csproj" />
+    <Project Path="src/MusicSoftware.Platform.Windows.Media/MusicSoftware.Platform.Windows.Media.csproj" />
     <Project Path="src/MusicSoftware.Platform.Windows/MusicSoftware.Platform.Windows.csproj" />
     <Project Path="src/MusicSoftware.Shared.Avalonia/MusicSoftware.Shared.Avalonia.csproj" />
     <Project Path="src/MusicSoftware.App.Avalonia/MusicSoftware.App.Avalonia.csproj" />

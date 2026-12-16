@@ -70,11 +70,39 @@
         <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Margin="0,4,0,0" />
         <TextBlock Text="{Binding ModelStatusText}" Foreground="{x:Static t:ThemeBrushes.TextDim}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
 
-        <!-- 2. パートごとに聞く -->
+        <!-- 2. 分離済みの曲（保存先の中から探す。選んで開くか、ダブルクリックで開く） -->
+        <Separator Margin="0,10" />
+        <TextBlock Text="分離済みの曲" FontWeight="Bold" />
+        <TextBlock Text="まだありません。分離すると、ここから選ぶだけで開き直せます。" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasResults}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+        <ListBox x:Name="ResultList" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" MaxHeight="140" Margin="0,4,0,0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" MouseDoubleClick="OnResultDoubleClick"
+                 AutomationProperties.Name="分離済みの曲"
+                 Visibility="{Binding HasResults, Converter={StaticResource BoolToVisibility}}">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Folder}" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <WrapPanel>
+            <Button Content="選んだ曲を開く" Command="{Binding OpenSelectedResultCommand}" ToolTip="一覧で選んだ曲の分離結果を読み込みます（ダブルクリックでも開けます）" />
+        </WrapPanel>
+
+        <!-- 3. パートごとに聞く -->
         <Separator Margin="0,10" />
         <DockPanel>
             <TextBlock Text="パートごとに聞く" FontWeight="Bold" VerticalAlignment="Center" />
-            <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="分離したフォルダを開く…" Command="{Binding OpenResultCommand}" ToolTip="前に分離した結果（drums.wav などがあるフォルダ）を読み込みます" />
+            <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="分離したフォルダを開く…" Command="{Binding OpenResultCommand}" ToolTip="保存先以外にある分離結果（drums.wav などがあるフォルダ）を読み込みます" />
         </DockPanel>
         <TextBlock Text="分離するか、分離したフォルダを開くと、ここでパートごとに鳴らし分けられます。" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap">
             <TextBlock.Style>

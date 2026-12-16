@@ -49,6 +49,9 @@ public sealed class FakeOutput : IAudioOutputDevice
     /// <inheritdoc />
     public TimeSpan Latency => TimeSpan.FromMilliseconds(10);
 
+    /// <summary>音声処理の負荷（null は測らない出力）</summary>
+    public MusicSoftware.Audio.Mixing.AudioLoadMeter? Load { get; set; }
+
     /// <inheritdoc />
     public IDisposable AddSource(ISampleProvider source, string name) => new Nothing();
 

@@ -3,7 +3,7 @@ using MusicSoftware.Core.Services;
 namespace MusicSoftware.Core.ViewModels;
 
 /// <summary>
-/// 時間のかかる処理の進み具合（Issue #181、詳細設計書 2.31）。実行中の処理をステータスバーの共通の場所と
+/// 時間のかかる処理の進み具合（Issue #181、詳細設計書 2.32）。実行中の処理をステータスバーの共通の場所と
 /// タスクバー（Mac は Dock）に出し、終わったら設定がオンならタスクバーの点滅（Mac は Dock が跳ねる）で知らせる（終わった文はモードがお知らせで出し、履歴に残る）。
 /// </summary>
 public sealed partial class ShellViewModel

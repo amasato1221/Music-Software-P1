@@ -3,8 +3,10 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Platform;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Shared.Avalonia.Controls;
 using MusicSoftware.Shared.Avalonia.Modes;
 using MusicSoftware.Synth.Avalonia.Controls;
@@ -240,6 +242,42 @@ public sealed class SynthViewTests : IDisposable
         vm.ReverbMix = 40;
         TestWindow.Flush();
         Assert.Equal(40, Knob("リバーブのミックス").Value, 3);
+        w.Render();
+    });
+
+    [Fact]
+    public void SA26_操作_演奏を残す_音を録る_送るのボタン() => Ui.Run(() =>
+    {
+        string folder = System.IO.Path.Combine(_dir.Path, "rec");
+        var send = new SynthSendTargets(new TrackImportSinkProxy(), SynthSendTargets.None().Navigator, new AudioSendService(), folder);
+        var vm = new SynthViewModel(_engine, new PresetRepository(_dir.Path), _s.Dialogs, _s.Status, _s.Dispatcher, _s.MidiInput, null, null, send);
+        var view = new SynthView(vm);
+        using var w = new TestWindow(view);
+        Button keep = view.KeepPhraseButton;
+        Button record = view.RecordButton;
+        Button sendButton = view.SendButton;
+
+        // シーケンサーがないので「演奏を残す」は押せない。まだ録っていないので「送る ▾」も押せない
+        Assert.False(keep.IsEffectivelyEnabled);
+        Assert.False(sendButton.IsEffectivelyEnabled);
+        Assert.Equal("⏺ 音を録る", record.Content);
+
+        record.Command!.Execute(null);
+        TestWindow.Flush();
+        Assert.Equal("■ 録音を止める", record.Content);
+        _engine.SetPatch(new SynthPatch { AmpAttack = 0.001 });
+        vm.PressKey(60);
+        _engine.Read(new float[9600]);
+        record.Command.Execute(null);
+        TestWindow.Flush();
+        Assert.Equal("⏺ 音を録る", record.Content);
+        Assert.True(sendButton.IsEffectivelyEnabled);
+
+        // 送り先がないときは選べない項目を1つ出す
+        ContextMenu menu = view.OpenSendMenu();
+        MenuItem item = Assert.Single(menu.Items.OfType<MenuItem>());
+        Assert.Equal(AudioSendService.NoTargetLabel, item.Header);
+        menu.Close();
         w.Render();
     });
 

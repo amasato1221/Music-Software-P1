@@ -9,7 +9,7 @@ namespace MusicSoftware.App.Views;
 
 /// <summary>
 /// 時間のかかる処理の進み具合をタスクバーのアイコンに出し、終わったらアプリが手前になければタスクバーのボタンを点滅させる
-/// （Issue #181、詳細設計書 2.31）。点滅はアプリを手前にすると止まる。
+/// （Issue #181、詳細設計書 2.32）。点滅はアプリを手前にすると止まる。
 /// </summary>
 internal static class TaskbarTaskProgress
 {

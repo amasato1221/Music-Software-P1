@@ -112,6 +112,8 @@
                           ToolTip="ループ範囲はルーラーを Shift+ドラッグで指定" />
                 <TextBlock Text="テンポ" />
                 <TextBox Text="{Binding Tempo, UpdateSourceTrigger=LostFocus}" Width="52" VerticalAlignment="Center" ToolTip="20～300 BPM" />
+                <Button Content="タップ" Command="{Binding TapTempoCommand}" Padding="4,0" Margin="2,0,0,0" VerticalAlignment="Center"
+                        ToolTip="拍に合わせて4回以上押すと、その間隔でテンポを決めます" />
                 <TextBlock Text="拍子" />
                 <TextBox Text="{Binding Numerator, UpdateSourceTrigger=LostFocus}" Width="28" VerticalAlignment="Center" />
                 <TextBlock Text="/" Margin="2,0" />

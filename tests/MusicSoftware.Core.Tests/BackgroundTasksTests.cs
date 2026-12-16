@@ -8,7 +8,7 @@ using MusicSoftware.Core.ViewModels;
 namespace MusicSoftware.Core.Tests;
 
 /// <summary>
-/// 時間のかかる処理の進み具合（BackgroundTaskList・TaskProgressSummary・シェルの表示と完了の知らせ、Issue #181、詳細設計書 2.31）のテスト。
+/// 時間のかかる処理の進み具合（BackgroundTaskList・TaskProgressSummary・シェルの表示と完了の知らせ、Issue #181、詳細設計書 2.32）のテスト。
 /// 判定「進み具合が分かるか」「処理が2つ以上か」「同じ値か」「終わったあとか」「最後まで終わったか」「知らせる設定か」の真・偽を確かめる。
 /// </summary>
 public class BackgroundTasksTests

@@ -1067,7 +1067,7 @@ public sealed class MainWindow : Window
         load.Children.Add(BufferAdviceButton);
         load.Children.Add(AudioLoadText);
 
-        // 時間のかかる処理の進み具合（詳細設計書 2.31、Issue #181）。どのモードにいても見られ、Dock のアイコンにも出す
+        // 時間のかかる処理の進み具合（詳細設計書 2.32、Issue #181）。どのモードにいても見られ、Dock のアイコンにも出す
         TaskProgressBar = new ProgressBar { Width = 80, Height = 8, MinHeight = 8, Minimum = 0, Maximum = 100, VerticalAlignment = VerticalAlignment.Center };
         TaskProgressText = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         TaskProgressPanel = new StackPanel { Orientation = global::Avalonia.Layout.Orientation.Horizontal, Spacing = 6, Margin = new Thickness(8, 0), IsVisible = false };

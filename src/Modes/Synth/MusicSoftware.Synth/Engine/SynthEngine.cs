@@ -46,6 +46,7 @@ public sealed class SynthEngine : ISynthesizer, IArpTarget
     private float _lastArpVelocity = 0.8f;
     private volatile string _presetName = string.Empty;
     private volatile bool _disposed;
+    private volatile ISampleTap? _tap;
 
     /// <summary>作成する。</summary>
     /// <param name="presets">プリセットの取り出し元（null ならプリセットなし）</param>
@@ -92,6 +93,13 @@ public sealed class SynthEngine : ISynthesizer, IArpTarget
 
     /// <summary>アルペジエーター（確認用）</summary>
     internal Arpeggiator Arpeggiator => _arp;
+
+    /// <summary>出力の写しを渡す先（WAV の録音。null なら渡さない）。音声スレッドから呼ばれる。</summary>
+    public ISampleTap? Tap
+    {
+        get => _tap;
+        set => _tap = value;
+    }
 
     /// <summary>エフェクト（確認用）</summary>
     internal SynthEffects Effects => _effects;
@@ -218,6 +226,8 @@ public sealed class SynthEngine : ISynthesizer, IArpTarget
         {
             buffer[i] = 0;
         }
+
+        _tap?.Write(buffer[..(frames * 2)]);
 
         return buffer.Length;
     }

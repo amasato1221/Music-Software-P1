@@ -2,7 +2,7 @@ namespace MusicSoftware.Core.Services;
 
 /// <summary>
 /// 時間のかかる処理（書き出し・エフェクト適用・変換・URL 取り込み・パート分離・AI モデルの取得）の進み具合を
-/// ステータスバーとタスクバー（Mac は Dock）にまとめて出す窓口（Issue #181、詳細設計書 2.31）。
+/// ステータスバーとタスクバー（Mac は Dock）にまとめて出す窓口（Issue #181、詳細設計書 2.32）。
 /// 画面のスレッドから呼ぶ（進み具合はモードが画面のスレッドへ渡してから知らせる）。
 /// </summary>
 public interface IBackgroundTasks

@@ -156,7 +156,7 @@
                         </TextBlock>
                     </Button>
                 </StatusBarItem>
-                <!-- 時間のかかる処理の進み具合（詳細設計書 2.31、Issue #181）。書き出し・パート分離などを、どのモードにいても見られる。
+                <!-- 時間のかかる処理の進み具合（詳細設計書 2.32、Issue #181）。書き出し・パート分離などを、どのモードにいても見られる。
                      タスクバーのアイコンにも同じ進み具合を出す（MainWindow.xaml.cs） -->
                 <StatusBarItem x:Name="TaskProgressItem" DockPanel.Dock="Right"
                                Visibility="{Binding HasTaskProgress, Converter={StaticResource BoolToVisibility}}">

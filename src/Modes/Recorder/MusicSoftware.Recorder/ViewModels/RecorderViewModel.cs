@@ -4,6 +4,7 @@ using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Assets;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.ViewModels;
@@ -53,6 +54,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private double _rightPeakLevel;
     private string _inputCheckText = "";
     private bool _clippedWhileRecording;
+    private RecordingSpaceMonitor? _spaceMonitor;
     private RecordingState _state = RecordingState.Stopped;
     private string _elapsedText = "00:00:00";
     private bool _isMonitorOn;
@@ -78,6 +80,11 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     private bool _isActive;
     private bool _isTakeMode;
     private bool _disposed;
+    private RecordingClickSettings? _clickSettings;
+    private int _clickRate;
+    private volatile bool _countingIn;
+    private int _countInBeatPosted = -1;
+    private string? _countInText;
 
     /// <summary>作成する。</summary>
     public RecorderViewModel(ModeContext context, RecorderPlatform platform)
@@ -109,9 +116,10 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         _context.AudioInput.DataAvailable += OnInputData;
         _context.AudioInput.Stopped += OnInputStopped;
         TakeComp = new TakeCompViewModel(context, platform, new TakeCompHost(this));
+        Click = new RecordingClickViewModel(context);
 
         RecordCommand = new RelayCommand(Record, () => _state != RecordingState.Recording && !TakeComp.IsLoopRecording);
-        PauseCommand = new RelayCommand(Pause, () => _state == RecordingState.Recording);
+        PauseCommand = new RelayCommand(Pause, () => _state == RecordingState.Recording && !_countingIn);
         StopCommand = new RelayCommand(() => RunSafe(StopRecordingAsync), () => _state != RecordingState.Stopped);
         ToggleMonitorCommand = new RelayCommand(ToggleMonitor);
         RefreshDevicesCommand = new RelayCommand(RefreshDevices);
@@ -142,6 +150,12 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
 
     /// <summary>テイク録音（ループ録音・テイクフォルダ・コンピング）</summary>
     public TakeCompViewModel TakeComp { get; }
+
+    /// <summary>通常録音のメトロノーム・カウントイン・テンポ（Issue #178）</summary>
+    public RecordingClickViewModel Click { get; }
+
+    /// <summary>カウントイン中か（ファイルにはまだ書いていない）</summary>
+    public bool IsCountingIn => _countingIn;
 
     /// <summary>「テイク録音」を表示しているか（false なら通常の録音）</summary>
     public bool IsTakeMode
@@ -384,6 +398,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(IsRecording));
             OnPropertyChanged(nameof(IsPaused));
             OnPropertyChanged(nameof(StateText));
+            Click.SetBusy(value != RecordingState.Stopped);
             RaiseAllCanExecuteChanged();
         }
     }
@@ -395,7 +410,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
     public bool IsPaused => _state == RecordingState.Paused;
 
     /// <summary>状態の表示</summary>
-    public string StateText => _state switch
+    public string StateText => _countInText ?? _state switch
     {
         RecordingState.Recording => "録音中",
         RecordingState.Paused => "一時停止中",
@@ -762,6 +777,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         _settings.RecordingFolder = _library.Folder;
         _context.Settings.Save(ModeIds.Recorder, _settings);
         TakeComp.SaveState();
+        Click.SaveState();
     }
 
     /// <summary>
@@ -866,6 +882,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         SetMonitor(false);
         _chain.DisposeEffects();
         _session.Dispose();
+        Click.Dispose();
         TakeComp.Dispose();
         if (_context.AudioInput.IsRunning)
         {
@@ -964,6 +981,11 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
 
         ReadOnlySpan<float> samples = e.Samples.AsSpan(0, e.Count);
         _session.Write(samples);
+        if (_countingIn)
+        {
+            TrackCountIn();
+        }
+
         TakeComp.OnInput(samples);
         _monitorBuffer?.Write(samples);
         if (_tunerEnabled)
@@ -981,6 +1003,7 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
                 if (_state != RecordingState.Stopped)
                 {
                     ElapsedText = FormatElapsed(elapsed);
+                    CheckSpace(elapsed);
                 }
             });
         }
@@ -1044,6 +1067,11 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         if (_state == RecordingState.Paused)
         {
             _session.Resume();
+
+            // 再開はカウントインなしですぐ録る。メトロノームがオンなら再開の瞬間から鳴らし直す
+            // （一時停止中なら、録音を始めたときの設定が必ず入っている）
+            Click.ResumeSound(_clickSettings!, _clickRate);
+
             State = RecordingState.Recording;
             _context.Status.Report("録音を再開しました。");
             return;
@@ -1055,16 +1083,42 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // 長さは分からないので 10 分ぶんを目安に、足りないおそれがあれば始める前に尋ねる（Issue #183）
+        RecordingFormat format = CurrentFormat;
+        if (!FreeSpaceCheck.ConfirmEnough(_context.FreeSpace, _context.Dialogs, "録音", "録音（10 分）",
+                _library.Folder, format.BytesPerSecond * (long)FreeSpaceCheck.UnknownLengthSeconds))
+        {
+            StopInputIfIdle();
+            return;
+        }
+
         try
         {
             string path = _library.CreateNewFilePath(_platform.Clock());
             int inputChannels = _context.AudioInput.CurrentFormat?.Channels ?? _selectedChannels;
-            _session.Start(path, CurrentFormat, inputChannels);
+            int rate = _context.AudioInput.CurrentFormat?.SampleRate ?? _selectedSampleRate;
+            RecordingClickSettings click = Click.Snapshot();
+            double latencyMs = _context.AudioOutput.Latency.TotalMilliseconds + _context.AudioInput.Latency.TotalMilliseconds;
+            long leadIn = click.LeadInFrames(rate, latencyMs);
+            _session.Start(path, format, inputChannels, leadIn);
+            _spaceMonitor = new RecordingSpaceMonitor(_context.FreeSpace, path, format.BytesPerSecond);
+            _clickSettings = click;
+            _clickRate = rate;
             _clippedWhileRecording = false;
             ElapsedText = FormatElapsed(TimeSpan.Zero);
+            bool countIn = click.CountInBars > 0;
+            _countInBeatPosted = countIn ? 0 : -1;
+            _countInText = countIn ? "カウントイン 1-1" : null;
+            _countingIn = leadIn > 0;
+
+            // メトロノームは録音の開始と同時に鳴らす（聞こえるまでの遅れは頭を捨てる分に含めてある）
+            Click.StartSound(click, rate);
             State = RecordingState.Recording;
             OnPropertyChanged(nameof(CurrentFilePath));
-            _context.Status.Report($"録音を開始しました: {Path.GetFileName(path)}");
+            OnPropertyChanged(nameof(IsCountingIn));
+            _context.Status.Report(countIn
+                ? $"カウントインのあと録音します: {Path.GetFileName(path)}"
+                : $"録音を開始しました: {Path.GetFileName(path)}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -1075,8 +1129,15 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
 
     private void Pause()
     {
-        // ここに来るのは録音中だけ（PauseCommand の条件）
+        // ここに来るのは録音中だけ（PauseCommand の条件。キーからも録音中だけ呼ぶ）
+        if (_countingIn)
+        {
+            _context.Status.Report("カウントイン中は一時停止できません。止めるときは停止を押してください。");
+            return;
+        }
+
         _session.Pause();
+        Click.StopSound();
         State = RecordingState.Paused;
         _context.Status.Report("録音を一時停止しました。");
     }
@@ -1089,7 +1150,23 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
             return;
         }
 
+        bool cancelled = _countingIn && _session.Elapsed == TimeSpan.Zero;
+        Click.StopSound();
         string? path = await _session.StopAsync();
+        _spaceMonitor = null;
+        EndCountIn();
+        if (cancelled && path is not null)
+        {
+            // カウントイン中に止めた：中身のないファイルは残さない
+            _clippedWhileRecording = false;
+            TryDeleteEmptyRecording(path);
+            State = RecordingState.Stopped;
+            ElapsedText = FormatElapsed(TimeSpan.Zero);
+            _context.Status.Report("カウントイン中に止めたため、録音は残していません。");
+            StopInputIfIdle();
+            return;
+        }
+
         State = RecordingState.Stopped;
         ElapsedText = FormatElapsed(_session.Elapsed);
         bool clipped = _clippedWhileRecording && path is not null;
@@ -1118,6 +1195,109 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         }
 
         StopInputIfIdle();
+    }
+
+    /// <summary>
+    /// カウントインの進み具合を見る（入力スレッド）。拍が変わったら表示を、頭を捨て終わったら録音中の表示に戻す。
+    /// </summary>
+    private void TrackCountIn()
+    {
+        // カウントイン中なら、録音を始めたときの設定が必ず入っている（設定してからカウントイン中にする）
+        RecordingClickSettings click = _clickSettings!;
+        long remaining = _session.LeadInRemainingFrames;
+        if (remaining <= 0)
+        {
+            _countingIn = false;
+            _context.Dispatcher.Post(OnCountInFinished);
+            return;
+        }
+
+        if (click.CountInBars == 0)
+        {
+            return;   // 遅れの分だけ捨てているとき（表示は変えない）
+        }
+
+        long elapsed = _session.LeadInFrames - remaining;
+        (int bar, int beat) = click.CountInPosition(elapsed, _clickRate);
+        int index = ((bar - 1) * click.BeatsPerBar) + beat - 1;
+        if (index != _countInBeatPosted)
+        {
+            _countInBeatPosted = index;
+            string text = $"カウントイン {bar}-{beat}";
+            _context.Dispatcher.Post(() => SetCountInText(text));
+        }
+    }
+
+    private void SetCountInText(string text)
+    {
+        if (_state == RecordingState.Stopped)
+        {
+            return;   // 止めた後に届いた表示は使わない
+        }
+
+        _countInText = text;
+        OnPropertyChanged(nameof(StateText));
+    }
+
+    private void OnCountInFinished()
+    {
+        if (_state == RecordingState.Stopped)
+        {
+            return;
+        }
+
+        EndCountIn();
+        _context.Status.Report("録音を開始しました。");
+    }
+
+    private void EndCountIn()
+    {
+        _countingIn = false;
+        _countInBeatPosted = -1;
+        _countInText = null;
+        OnPropertyChanged(nameof(IsCountingIn));
+        OnPropertyChanged(nameof(StateText));
+        PauseCommand.RaiseCanExecuteChanged();
+    }
+
+    private void TryDeleteEmptyRecording(string path)
+    {
+        try
+        {
+            if (_platform.FileSystem.FileExists(path))
+            {
+                _platform.FileSystem.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _context.Logger.Warn("カウントイン中に止めた録音ファイルを消せませんでした", ex);
+        }
+    }
+
+    /// <summary>録音中の空き容量を確かめる（UI スレッド）。少なくなったら知らせ、ほとんど無くなったら止めて保存する。</summary>
+    private void CheckSpace(TimeSpan elapsed)
+    {
+        if (_spaceMonitor is not { } monitor)
+        {
+            return;
+        }
+
+        switch (monitor.Check(elapsed))
+        {
+            case RecordingSpaceSignal.Low:
+                _context.Status.ReportWarning(monitor.LowMessage("録音"));
+                break;
+            case RecordingSpaceSignal.Critical:
+                RunSafe(StopForLowSpaceAsync);
+                break;
+        }
+    }
+
+    private async Task StopForLowSpaceAsync()
+    {
+        await StopRecordingAsync();
+        _context.Dialogs.ShowError("録音", RecordingSpaceMonitor.CriticalMessage("録音"));
     }
 
     private void OnWriteFailed(object? sender, Exception e) =>

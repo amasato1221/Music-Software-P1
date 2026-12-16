@@ -7,7 +7,7 @@ using MusicSoftware.Core.Settings;
 
 namespace MusicSoftware.App.Avalonia.Tests;
 
-/// <summary>時間のかかる処理の進み具合（ステータスバー・Dock）と終わったときの知らせ、設定（Mac 版、Issue #181、詳細設計書 2.31）。</summary>
+/// <summary>時間のかかる処理の進み具合（ステータスバー・Dock）と終わったときの知らせ、設定（Mac 版、Issue #181、詳細設計書 2.32）。</summary>
 public class TaskProgressUiTests
 {
     [Fact]

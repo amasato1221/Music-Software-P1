@@ -1,0 +1,26 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MusicSoftware.Sequencer.Avalonia.TimeChangeWindow"
+        Title="テンポ・拍子の変化" SizeToContent="WidthAndHeight" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <!-- D-13 テンポ・拍子の変化（Issue #164、WPF 版と同じ） -->
+  <Grid Margin="16" ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+    <TextBlock x:Name="TitleText" Grid.ColumnSpan="2" FontWeight="Bold" Margin="0,0,0,10" />
+    <CheckBox x:Name="TempoCheck" Grid.Row="1" Content="テンポを変える" VerticalAlignment="Center" Margin="0,0,12,6" />
+    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,6">
+      <TextBox x:Name="BpmBox" Width="72" MinWidth="0" AutomationProperties.Name="テンポ（BPM）" />
+      <TextBlock Text="BPM（20～300）" VerticalAlignment="Center" Margin="6,0,0,0" />
+    </StackPanel>
+    <CheckBox x:Name="MeterCheck" Grid.Row="2" Content="拍子を変える" VerticalAlignment="Center" Margin="0,0,12,6" />
+    <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,6">
+      <TextBox x:Name="NumeratorBox" Width="48" MinWidth="0" AutomationProperties.Name="拍子の分子" />
+      <TextBlock Text="/" VerticalAlignment="Center" Margin="4,0" />
+      <ComboBox x:Name="DenominatorBox" Width="64" AutomationProperties.Name="拍子の分母" />
+    </StackPanel>
+    <TextBlock x:Name="NoteText" Grid.Row="3" Grid.ColumnSpan="2" Foreground="Gray" TextWrapping="Wrap" MaxWidth="320" Margin="0,4,0,12" />
+    <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button x:Name="OkButton" Content="OK" Width="80" IsDefault="True" Click="OnOk" Margin="0,0,6,0" HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Content="キャンセル" Width="80" IsCancel="True" Click="OnCancel" HorizontalContentAlignment="Center" />
+    </StackPanel>
+  </Grid>
+</Window>

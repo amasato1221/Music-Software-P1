@@ -173,6 +173,9 @@ internal sealed class AppHost : IDisposable
             message => options.Dispatcher.Post(() => bridge.Report(message)));
         context.SamplerImport.Connect(factories.Select(f => f.Module));
 
+        // 録音の「曲のテンポに合わせる」がシーケンサーの曲のテンポを読めるようにする（Issue #178）
+        context.SongTempo.Connect(factories.Select(f => f.Module));
+
         // 更新の系統は設定画面で変えられるので、確認のたびに今の設定を読む（シェルを作る前は安定版）
         ShellViewModel? shellForUpdate = null;
         var updater = new UpdateCoordinator(options.CreateUpdateClient(() => shellForUpdate?.AppSettings.UpdateChannel ?? UpdateChannel.Stable));

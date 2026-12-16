@@ -8,8 +8,13 @@ namespace MusicSoftware.Sequencer.Model;
 /// <summary>シーケンサーのソングデータ（.msproj に保存する内容）。</summary>
 public sealed class SequencerProject
 {
-    /// <summary>ファイル形式の版数（2：音声トラックを追加）</summary>
-    public const int CurrentVersion = 2;
+    /// <summary>ファイル形式の版数（2：音声トラックを追加、3：テンポ・拍子の変化点を追加）</summary>
+    public const int CurrentVersion = 3;
+
+    /// <summary>
+    /// テンポ・拍子の変化点がない曲を保存するときの版数（Issue #164）。変化点がなければ版 2 のアプリでもそのまま開けるので 2 のままにする。
+    /// </summary>
+    public const int VersionWithoutTimeChanges = 2;
 
     /// <summary>4分音符あたりのティック数（固定）</summary>
     public const int Ppq = 480;
@@ -24,16 +29,22 @@ public sealed class SequencerProject
     public const double MaxTempo = 300;
 
     /// <summary>ファイル形式の版数</summary>
-    public int Version { get; set; } = CurrentVersion;
+    public int Version { get; set; } = VersionWithoutTimeChanges;
 
-    /// <summary>テンポ（BPM）</summary>
+    /// <summary>曲の最初のテンポ（BPM）。途中の変化は <see cref="TempoChanges"/></summary>
     public double Tempo { get; set; } = 120;
 
-    /// <summary>拍子の分子</summary>
+    /// <summary>曲の最初の拍子の分子。途中の変化は <see cref="MeterChanges"/></summary>
     public int Numerator { get; set; } = 4;
 
-    /// <summary>拍子の分母（2,4,8,16）</summary>
+    /// <summary>曲の最初の拍子の分母（2,4,8,16）</summary>
     public int Denominator { get; set; } = 4;
+
+    /// <summary>曲の途中のテンポの変化点（位置の順、位置は 1 以上。Issue #164。旧ファイルでは空）</summary>
+    public List<TempoChange> TempoChanges { get; set; } = new();
+
+    /// <summary>曲の途中の拍子の変化点（小節の順、番号は 1 以上。Issue #164。旧ファイルでは空）</summary>
+    public List<MeterChange> MeterChanges { get; set; } = new();
 
     /// <summary>4分音符あたりのティック数</summary>
     public int TicksPerQuarter { get; set; } = Ppq;
@@ -65,25 +76,74 @@ public sealed class SequencerProject
     /// </summary>
     public int Swing { get; set; }
 
-    /// <summary>1拍のティック数（分母が8なら8分音符が1拍）</summary>
+    /// <summary>曲の最初の 1 拍のティック数（分母が8なら8分音符が1拍）。途中で拍子が変わる曲では <see cref="BuildTimeline"/> で位置ごとに求める</summary>
     public long TicksPerBeat => (long)TicksPerQuarter * 4 / Denominator;
 
-    /// <summary>1小節のティック数</summary>
+    /// <summary>曲の最初の 1 小節のティック数。途中で拍子が変わる曲では <see cref="BuildTimeline"/> で位置ごとに求める</summary>
     public long TicksPerBar => TicksPerBeat * Numerator;
 
-    /// <summary>最後のノート・音声クリップの終わりのティック（どちらもなければ 0）</summary>
-    public long EndTick => Math.Max(
-        Tracks.SelectMany(t => t.Notes).Select(n => n.EndTick).DefaultIfEmpty(0).Max(),
-        Tracks.SelectMany(t => t.Clips).Select(ClipEndTick).DefaultIfEmpty(0).Max());
+    /// <summary>テンポ・拍子の変化点があるか（あれば版 3 で保存する）</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasTimeChanges => TempoChanges.Count > 0 || MeterChanges.Count > 0;
 
-    /// <summary>秒をいまのテンポのティックにする（音声クリップはテンポで伸び縮みしないため、長さのティックはテンポで変わる）。</summary>
-    public double SecondsToTicks(double seconds) => seconds * ClampTempo(Tempo) / 60.0 * TicksPerQuarter;
+    /// <summary>保存するときの版数（変化点があれば <see cref="CurrentVersion"/>、なければ <see cref="VersionWithoutTimeChanges"/>）</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int RequiredVersion => HasTimeChanges ? CurrentVersion : VersionWithoutTimeChanges;
+
+    /// <summary>最後のノート・音声クリップの終わりのティック（どちらもなければ 0）</summary>
+    public long EndTick
+    {
+        get
+        {
+            long notes = Tracks.SelectMany(t => t.Notes).Select(n => n.EndTick).DefaultIfEmpty(0).Max();
+            if (!Tracks.Any(t => t.Clips.Count > 0))
+            {
+                return notes;
+            }
+
+            TempoMap map = BuildTempoMap();
+            return Math.Max(notes, Tracks.SelectMany(t => t.Clips).Select(c => ClipEndTick(c, map)).Max());
+        }
+    }
+
+    /// <summary>テンポの変化点を含めたティックと秒の換算を作る（作った後の変更は反映されない）。</summary>
+    public TempoMap BuildTempoMap() => TempoMap.For(this);
+
+    /// <summary>拍子の変化点を含めた小節とティックの換算を作る（作った後の変更は反映されない）。</summary>
+    public Arrangement.BarTimeline BuildTimeline() => Arrangement.BarTimeline.For(this);
+
+    /// <summary>
+    /// 位置から秒数だけ進んだところまでのティック数（音声クリップはテンポで伸び縮みしないため、長さのティックは位置とテンポで変わる）。
+    /// </summary>
+    public double SecondsToTicks(long fromTick, double seconds)
+    {
+        TempoMap map = BuildTempoMap();
+        return map.TickAfter(fromTick, seconds) - fromTick;
+    }
+
+    /// <summary>2 つの位置の間の秒数（テンポの変化点を含めて数える）。</summary>
+    public double TicksToSeconds(long fromTick, double toTick) => BuildTempoMap().SecondsBetween(fromTick, toTick);
+
+    /// <summary>
+    /// 位置から秒数の間の、1 ティックあたりの平均の秒数（波形を描くため）。間でテンポが変わらなければその位置のテンポの値になる。
+    /// 秒数が 0 以下ならその位置のテンポの値。
+    /// </summary>
+    public double SecondsPerTick(long startTick, double durationSeconds)
+    {
+        TempoMap map = BuildTempoMap();
+        double ticks = map.TickAfter(startTick, Math.Max(0, durationSeconds)) - startTick;
+        return durationSeconds > 0 ? durationSeconds / ticks : 1 / map.TicksPerSecondAt(startTick);
+    }
 
     /// <summary>音声クリップの終わりのティック（切り上げ）。</summary>
-    public long ClipEndTick(AudioClipRegion clip)
+    public long ClipEndTick(AudioClipRegion clip) => ClipEndTick(clip, BuildTempoMap());
+
+    /// <summary>音声クリップの終わりのティック（切り上げ、作っておいた換算を使う）。</summary>
+    public static long ClipEndTick(AudioClipRegion clip, TempoMap map)
     {
         ArgumentNullException.ThrowIfNull(clip);
-        return clip.StartTick + (long)Math.Ceiling(SecondsToTicks(Math.Max(0, clip.DurationSeconds)));
+        ArgumentNullException.ThrowIfNull(map);
+        return (long)Math.Ceiling(map.TickAfter(clip.StartTick, Math.Max(0, clip.DurationSeconds)) - 1e-6);
     }
 
     /// <summary>トラック1つの新しいプロジェクトを作る。</summary>

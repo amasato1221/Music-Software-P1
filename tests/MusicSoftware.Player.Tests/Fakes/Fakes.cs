@@ -382,12 +382,16 @@ public sealed class PlayerFixture
         ProblemReporter = Problems,
         AudioSend = AudioSend,
         MediaSession = Media,
+        FreeSpace = FreeSpace,
     };
 
     /// <summary>OS のメディア操作の窓口（偽物）</summary>
     public FakeMediaSession Media { get; } = new();
 
     public RecordingProblemReporter Problems { get; } = new();
+
+    /// <summary>空き容量（既定は「分からない」＝確かめない）</summary>
+    public FakeFreeSpace FreeSpace { get; } = new();
 
     /// <summary>「送る ▾」の窓口（テストで送り先をつなぐ）</summary>
     public MusicSoftware.Core.Assets.AudioSendService AudioSend { get; } = new();
@@ -521,4 +525,18 @@ public sealed class FakeMediaSession : MusicSoftware.Audio.Platform.IMediaSessio
     public void Raise(MusicSoftware.Audio.Platform.MediaCommand command) => CommandReceived?.Invoke(this, command);
 
     public void Update(MusicSoftware.Audio.Platform.NowPlayingInfo info) => Updates.Add(info);
+}
+
+/// <summary>空き容量を決めておける調べ方（聞かれた場所を覚える）。</summary>
+public sealed class FakeFreeSpace : MusicSoftware.Core.DataStorage.IFreeSpaceProbe
+{
+    public long? Free { get; set; }
+
+    public List<string> Paths { get; } = new();
+
+    public long? FreeBytes(string path)
+    {
+        Paths.Add(path);
+        return Free;
+    }
 }

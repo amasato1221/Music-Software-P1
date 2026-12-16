@@ -140,6 +140,20 @@ public sealed class FakeAudioOutput : IAudioOutput
     }
 }
 
+/// <summary>空き容量を決めておける調べ方（聞かれた場所を覚える）。</summary>
+public sealed class FakeFreeSpace : MusicSoftware.Core.DataStorage.IFreeSpaceProbe
+{
+    public long? Free { get; set; }
+
+    public List<string> Paths { get; } = new();
+
+    public long? FreeBytes(string path)
+    {
+        Paths.Add(path);
+        return Free;
+    }
+}
+
 public sealed class FakeDialogs : IDialogService
 {
     public Queue<IReadOnlyList<string>> OpenResults { get; } = new();
@@ -373,6 +387,9 @@ public sealed class TestEnvironment
 
     public FakeAudioInput Input { get; } = new();
 
+    /// <summary>空き容量（既定は「分からない」＝確かめない）</summary>
+    public FakeFreeSpace FreeSpace { get; } = new();
+
     /// <summary>VST3 ホスト（既定は使えない扱い）</summary>
     public MusicSoftware.Audio.Plugins.IVst3Host Vst3Host { get; set; } = MusicSoftware.Audio.Plugins.UnsupportedVst3Host.Instance;
 
@@ -391,6 +408,7 @@ public sealed class TestEnvironment
         SynthesizerFactory = Factory,
         PlaylistSink = Playlist,
         Vst3Host = Vst3Host,
+        FreeSpace = FreeSpace,
     };
 }
 

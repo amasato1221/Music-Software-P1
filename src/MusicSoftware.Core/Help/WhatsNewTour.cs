@@ -87,6 +87,8 @@ public static class WhatsNewTour
             "3つ目のページ「切り貼り」で、録音の前後を切る・一部を消して詰める・無音にする・フェード・音量をそろえるができます。「前後の無音を切る」で自動でも切れます。録音・エフェクトの録音一覧で「編集…」を押すと、このページで開きます。")),
         new WhatsNewTourItem("0.15.0.synthCapture", "0.15.0", new TourStep(ModeIds.Synth, TourTargets.SynthCapture, "シンセサイザー：演奏を残す・音を録る",
             "「演奏を残す」で、録音していなくても直前に弾いたフレーズを同じ音色の新しいトラックとしてシーケンサーへ送れます。「⏺ 音を録る」で音を WAV に録り、「送る ▾」でサンプラーのパッドや録音の一覧などへ送れます。")),
+        new WhatsNewTourItem("0.15.0.stemsPractice", "0.15.0", new TourStep(ModeIds.Player, TourTargets.PlayerStems, "パート分離：速度・キー・A-B で練習",
+            "分離の窓の「パートごとに聞く」で、プレイヤーと同じ速度・キーの変更と A-B リピートを使えます。ギターだけ消して遅くし、難しい所をくり返す、といった練習ができます。")),
     };
 
     /// <summary>

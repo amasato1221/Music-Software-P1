@@ -19,6 +19,7 @@ using Dock.Model.Controls;
 using Dock.Model.Core;
 using Dock.Model.Core.Events;
 using MusicSoftware.App.Avalonia.Docking;
+using MusicSoftware.Audio.Mixing;
 using MusicSoftware.Core.Changelog;
 using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Diagnostics;
@@ -195,7 +196,7 @@ public sealed class MainWindow : Window
         RefreshStatus();
 
         // ステータスメッセージを一定時間で消すためのタイマー
-        _statusTimer.Tick += (_, _) => _shell.ClearExpiredStatus();
+        _statusTimer.Tick += (_, _) => OnStatusTick();
         _statusTimer.Start();
 
         // MIDI の信号が来たら丸を光らせ、しばらく来なければ消す（詳細設計書 2.27）
@@ -260,6 +261,12 @@ public sealed class MainWindow : Window
 
     /// <summary>出力デバイスのボタン（押すと一覧を出す）</summary>
     internal Button OutputDeviceButton { get; private set; } = null!;
+
+    /// <summary>ステータスバーの音声処理の負荷</summary>
+    internal TextBlock AudioLoadText { get; private set; } = null!;
+
+    /// <summary>ステータスバーの「バッファを大きく…」（音切れが起きたときだけ）</summary>
+    internal Button BufferAdviceButton { get; private set; } = null!;
 
     /// <summary>ステータスバーの「再生中: ○○」（押すとそのモードへ移る。詳細設計書 2.21）</summary>
     internal Button SoundingModeButton { get; private set; } = null!;
@@ -1028,6 +1035,16 @@ public sealed class MainWindow : Window
         SoundingPanel.Children.Add(SoundingModeButton);
         SoundingPanel.Children.Add(StopAllSoundButton);
 
+        // 音声処理の負荷と、音切れが起きたときの設定への案内（Issue #189）
+        AudioLoadText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0) };
+        ToolTip.SetTip(AudioLoadText, "音声処理の負荷（100% に近いと音が途切れます）");
+        BufferAdviceButton = new Button { Content = "バッファを大きく…", Classes = { "small" }, IsVisible = false };
+        ToolTip.SetTip(BufferAdviceButton, "音が途切れました。設定を開いてバッファを大きくしてください");
+        BufferAdviceButton.Click += (_, _) => _shell.OpenBufferSettings();
+        var load = new StackPanel { Orientation = global::Avalonia.Layout.Orientation.Horizontal, Spacing = 4 };
+        load.Children.Add(BufferAdviceButton);
+        load.Children.Add(AudioLoadText);
+
         // お知らせ（詳細設計書 2.26）。情報は5秒で消え、注意・失敗は色と記号を変えて × で閉じるまで残す。
         // 文を押すとお知らせの履歴を開く。履歴をまだ開いていない注意・失敗の件数を「⚠ 2」で出す
         StatusIconText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
@@ -1083,11 +1100,13 @@ public sealed class MainWindow : Window
         var panel = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(update, global::Avalonia.Controls.Dock.Right);
         DockPanel.SetDock(OutputDeviceButton, global::Avalonia.Controls.Dock.Right);
+        DockPanel.SetDock(load, global::Avalonia.Controls.Dock.Right);
         DockPanel.SetDock(MidiDeviceButton, global::Avalonia.Controls.Dock.Right);
         DockPanel.SetDock(SoundingPanel, global::Avalonia.Controls.Dock.Right);
         panel.Children.Add(update);
         panel.Children.Add(OutputDeviceButton);
         panel.Children.Add(MidiDeviceButton);
+        panel.Children.Add(load);
         panel.Children.Add(SoundingPanel);
         panel.Children.Add(notice);
         return new Border
@@ -1098,6 +1117,17 @@ public sealed class MainWindow : Window
             BorderBrush = ThemeBrushes.Border,
             BorderThickness = new Thickness(0, 1, 0, 0),
         };
+    }
+
+    /// <summary>1 秒ごと：表示時間を過ぎたメッセージを消し、音声処理の負荷と音切れを入れる（Issue #189）。</summary>
+    internal void OnStatusTick()
+    {
+        _shell.ClearExpiredStatus();
+        if (_services.AudioOutput.Load is { } meter)
+        {
+            AudioLoadReading reading = meter.Take();
+            _shell.UpdateAudioLoad(reading.Load, reading.Dropouts);
+        }
     }
 
     // シェルの状態を画面に写す（WPF 版のバインディングに当たる）
@@ -1134,6 +1164,9 @@ public sealed class MainWindow : Window
         ReleaseNotesButton.IsVisible = _shell.HasReleaseNotes;
         ApplyUpdateButton.IsVisible = _shell.CanApplyUpdate;
         OutputDeviceButton.Content = $"出力: {_shell.OutputDeviceName} ▾";
+        AudioLoadText.Text = _shell.AudioLoadText;
+        AudioLoadText.Foreground = _shell.IsAudioLoadHigh ? ThemeBrushes.Warning : ThemeBrushes.TextDim;
+        BufferAdviceButton.IsVisible = _shell.ShowBufferAdvice;
         MidiDeviceText.Text = $"{_shell.MidiStatusText} ▾";
         ToolTip.SetTip(MidiDeviceButton, _shell.MidiToolTip);
         AutomationProperties.SetName(MidiDeviceButton, _shell.MidiStatusText);

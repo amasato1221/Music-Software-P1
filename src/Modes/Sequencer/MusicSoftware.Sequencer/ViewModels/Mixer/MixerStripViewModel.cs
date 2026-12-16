@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.Mixing;
@@ -29,6 +30,11 @@ public sealed class MixerStripViewModel : ObservableObject
     private readonly SequencerTrack? _track;
     private readonly MixerBus? _bus;
     private double _meter;
+    private readonly PeakHoldMeter _peak = new();
+    private double _peakLevel;
+    private bool _isEditingVolume;
+    private string _volumeInput = "";
+    private string _lufsText = ShortTermLoudness.Format(double.NegativeInfinity);
 
     /// <summary>作成する。</summary>
     /// <param name="owner">ミキサー</param>
@@ -44,6 +50,10 @@ public sealed class MixerStripViewModel : ObservableObject
         AddInsertCommand = new RelayCommand(p => AddInsert(p as string), _ => CanAddInsert);
         AddPluginInsertCommand = new RelayCommand(p => AddPluginInsert(p as Vst3PluginInfo), p => CanAddInsert && p is Vst3PluginInfo && _owner.IsVst3Available);
         RemoveBusCommand = new RelayCommand(RemoveBus, () => Kind == MixerStripKind.Bus);
+        BeginEditVolumeCommand = new RelayCommand(BeginEditVolume);
+        CommitVolumeCommand = new RelayCommand(() => CommitVolumeInput());
+        CancelEditVolumeCommand = new RelayCommand(() => IsEditingVolume = false);
+        ClearPeakCommand = new RelayCommand(ClearPeak);
     }
 
     /// <summary>種類</summary>
@@ -152,6 +162,56 @@ public sealed class MixerStripViewModel : ObservableObject
     /// <summary>音量の表示（「-6.0 dB」）</summary>
     public string VolumeText => MixerMath.FormatDb(Volume);
 
+    /// <summary>音量の数値を入力しているか（数値をダブルクリックしたとき true。確定・取り消しで false）</summary>
+    public bool IsEditingVolume
+    {
+        get => _isEditingVolume;
+        set => SetProperty(ref _isEditingVolume, value);
+    }
+
+    /// <summary>入力中の音量（dB の数値。例「-6」「-6.5 dB」「-∞」）</summary>
+    public string VolumeInput
+    {
+        get => _volumeInput;
+        set => SetProperty(ref _volumeInput, value ?? "");
+    }
+
+    /// <summary>音量の数値の入力を始める（今の値を入れておく）</summary>
+    public RelayCommand BeginEditVolumeCommand { get; }
+
+    /// <summary>入力した数値で音量を決める（Enter・入力欄から出たとき）</summary>
+    public RelayCommand CommitVolumeCommand { get; }
+
+    /// <summary>入力を取り消す（Esc）</summary>
+    public RelayCommand CancelEditVolumeCommand { get; }
+
+    private void BeginEditVolume()
+    {
+        double db = MixerMath.VolumeToDb(Volume);
+        VolumeInput = db <= MixerMath.MinDb ? "-∞" : db.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        IsEditingVolume = true;
+    }
+
+    /// <summary>
+    /// 入力した数値で音量を決めて入力を終える。読めない数値なら音量を変えずに入力を続け、false を返す。
+    /// 入力していないときは何もしないで false（Enter と入力欄から出たときの両方で呼ばれても 1 回だけ効く）。
+    /// </summary>
+    public bool CommitVolumeInput()
+    {
+        if (!_isEditingVolume)
+        {
+            return false;
+        }
+
+        if (!MixerMath.TryParseDb(_volumeInput, out double db))
+        {
+            return false;
+        }
+
+        IsEditingVolume = false;
+        Volume = MixerMath.DbToVolume(db);
+        return true;
+    }
     /// <summary>パン（0～1、マスターは常に中央）</summary>
     public double Pan
     {
@@ -274,6 +334,63 @@ public sealed class MixerStripViewModel : ObservableObject
         private set => SetProperty(ref _meter, value);
     }
 
+    /// <summary>保持しているピーク（0～1。メーターの細い線）</summary>
+    public double PeakLevel
+    {
+        get => _peakLevel;
+        private set => SetProperty(ref _peakLevel, value);
+    }
+
+    /// <summary>ピークの数値（例「-3.2」。0 dB を超えたら「+1.5」、無音は「-∞」）</summary>
+    public string PeakText => FormatPeak(_peak.PeakDb);
+
+    /// <summary>0 dB に達して音が割れたか。false を入れると印を消す（メーターか数値を押したとき）。true は入れても変えない</summary>
+    public bool IsClipped
+    {
+        get => _peak.IsClipped;
+        set
+        {
+            if (!value && _peak.IsClipped)
+            {
+                _peak.ClearClip();
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>印とピークの数値を消す（ピークの数値を押したとき）</summary>
+    public RelayCommand ClearPeakCommand { get; }
+
+    /// <summary>印とピークの数値を消す（ピークの数値を押したとき）</summary>
+    public void ClearPeak()
+    {
+        _peak.ClearClip();
+        _peak.ResetPeak();
+        PeakLevel = 0;
+        OnPropertyChanged(nameof(IsClipped));
+        OnPropertyChanged(nameof(PeakText));
+    }
+
+    /// <summary>マスターの再生中のラウドネス（直近 3 秒。マスター以外は使わない）</summary>
+    public string LufsText
+    {
+        get => _lufsText;
+        private set => SetProperty(ref _lufsText, value);
+    }
+
+    /// <summary>ピーク（dB）を数値の表示にする（小数 1 桁。下限は「-∞」、0 より大きいときは「+」を付ける）。</summary>
+    public static string FormatPeak(float db)
+    {
+        if (db <= LevelMeter.FloorDb)
+        {
+            return "-∞";
+        }
+
+        return db > 0
+            ? "+" + db.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+            : db.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     /// <summary>インサート（上から順）</summary>
     public ObservableCollection<InsertSlotViewModel> Inserts { get; } = new();
 
@@ -344,8 +461,31 @@ public sealed class MixerStripViewModel : ObservableObject
         OnPropertyChanged(string.Empty);
     }
 
-    /// <summary>メーターに新しいピークを入れる。</summary>
-    internal void SetMeter(float peak) => Meter = MixerViewModel.NextMeter(_meter, peak);
+    /// <summary>メーターに新しいピークを入れる（ピーク保持・音割れの印も更新する）。</summary>
+    /// <param name="peak">前回からのピーク（振幅）</param>
+    /// <param name="seconds">前回からの秒数</param>
+    /// <returns>音割れの印が新しく点いたら true</returns>
+    internal bool SetMeter(float peak, double seconds)
+    {
+        Meter = MixerViewModel.NextMeter(_meter, peak);
+        float before = _peak.PeakDb;
+        bool clipped = _peak.Update(LevelMeter.ToDb(peak), seconds);
+        PeakLevel = _peak.PeakRatio;
+        if (_peak.PeakDb != before)
+        {
+            OnPropertyChanged(nameof(PeakText));
+        }
+
+        if (clipped)
+        {
+            OnPropertyChanged(nameof(IsClipped));
+        }
+
+        return clipped;
+    }
+
+    /// <summary>ラウドネスの表示を更新する（マスター用）。</summary>
+    internal void SetLufs(double lufs) => LufsText = ShortTermLoudness.Format(lufs);
 
     /// <summary>
     /// インサートの並びの変更（追加・削除・並べ替え）を履歴に積む。

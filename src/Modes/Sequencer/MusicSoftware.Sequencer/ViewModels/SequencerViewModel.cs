@@ -129,6 +129,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
             ExtraParameters = MixerAutomationParameters,
         };
         Mixer.KnobChanged += (_, e) => Automation.OnKnobChanged(e.Track, e.ParameterId, e.Normalized);
+        Mixer.Clipped += (_, _) => _context.Status.Report(MixerViewModel.ClipWarningText);
         _selectedGrid = Quantizer.Grids[Math.Clamp(_settings.GridIndex, 0, Quantizer.Grids.Count - 1)];
         PianoRoll.GridTicks = _selectedGrid.Ticks;
         Score = new ScoreViewModel(Document, PianoRoll) { IsNoteAllowed = IsNoteAllowed };

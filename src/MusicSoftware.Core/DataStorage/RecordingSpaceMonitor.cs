@@ -14,7 +14,7 @@ public enum RecordingSpaceSignal
 }
 
 /// <summary>
-/// 録音中に空き容量を見張る（詳細設計書 2.29）。画面のタイマーなどから録音した長さを渡して呼ぶ。
+/// 録音中に空き容量を見張る（詳細設計書 2.30）。画面のタイマーなどから録音した長さを渡して呼ぶ。
 /// ドライブを調べるのは <see cref="Interval"/> ごと（録音した長さで数えるので、一時停止中は調べない）。
 /// </summary>
 public sealed class RecordingSpaceMonitor

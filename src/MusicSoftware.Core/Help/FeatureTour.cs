@@ -117,6 +117,8 @@ public static class TourTargets
     /// <summary>シーケンサーの「チャンネルラック」</summary>
     public const string SequencerChannelRack = "sequencer.channelRack";
 
+    /// <summary>シーケンサーの「ミキサー」の切り替え</summary>
+    public const string SequencerMixer = "sequencer.mixer";
     /// <summary>シーケンサー：アレンジ画面への切り替え（Issue #160）</summary>
     public const string SequencerArrange = "sequencer.arrange";
 

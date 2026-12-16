@@ -46,6 +46,9 @@ public sealed class PortAudioOutput : IAudioOutputDevice
     public string DeviceName { get; private set; } = "（未接続）";
 
     /// <inheritdoc />
+    public MusicSoftware.Audio.Mixing.AudioLoadMeter? Load => _mixer.Load;
+
+    /// <inheritdoc />
     public TimeSpan Latency => TimeSpan.FromMilliseconds(_bufferMs);
 
     /// <inheritdoc />

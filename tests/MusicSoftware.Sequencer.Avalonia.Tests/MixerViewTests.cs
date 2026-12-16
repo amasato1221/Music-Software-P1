@@ -1,4 +1,7 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
+using w_LevelMeter = MusicSoftware.Shared.Avalonia.Controls.LevelMeterView;
 using Avalonia.LogicalTree;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -184,6 +187,70 @@ public class MixerViewTests
 
         // マスターは右端に出る
         Assert.Same(vm.Mixer.Master, view.FindControl<ContentControl>("MasterHost")!.Content);
+    });
+
+    [Fact]
+    public void 音量の数値をダブルクリックで入力し_EnterとEscと離れたときに決める() => Ui.Run(() =>
+    {
+        SequencerViewModel vm = CreateVm();
+        var view = new MixerView { DataContext = vm.Mixer };
+        using var w = new TestWindow(view, 1400, 900);
+        w.Render();
+        MixerStripViewModel track = vm.Mixer.Strips[0];
+        Border lcd = Find<Border>(view, b => b.DataContext == track && b.Classes.Contains("lcd"));
+        TextBox input = Find<TextBox>(view, t => t.DataContext == track && AutomationProperties.GetName(t) == "音量（dB）");
+        Assert.False(input.IsVisible);
+
+        // ダブルクリックで入力欄が出て、Enter で決める
+        lcd.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
+        TestWindow.Flush();
+        Assert.True(input.IsVisible);
+        input.Text = "-12";
+        input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        Assert.False(track.IsEditingVolume);
+        Assert.Equal("-12.0 dB", track.VolumeText);
+
+        // Esc で取り消す
+        track.BeginEditVolumeCommand.Execute(null);
+        input.Text = "-3";
+        input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+        Assert.False(track.IsEditingVolume);
+        Assert.Equal("-12.0 dB", track.VolumeText);
+
+        // ほかのキーは何もしない
+        track.BeginEditVolumeCommand.Execute(null);
+        var other = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.A };
+        input.RaiseEvent(other);
+        Assert.False(other.Handled);
+        Assert.True(track.IsEditingVolume);
+
+        // 離れたら決める。読めない数値なら取り消す
+        input.Text = "-6";
+        input.RaiseEvent(new RoutedEventArgs(InputElement.LostFocusEvent));
+        Assert.Equal("-6.0 dB", track.VolumeText);
+        track.BeginEditVolumeCommand.Execute(null);
+        input.Text = "だめ";
+        input.RaiseEvent(new RoutedEventArgs(InputElement.LostFocusEvent));
+        Assert.False(track.IsEditingVolume);
+        Assert.Equal("-6.0 dB", track.VolumeText);
+    });
+
+    [Fact]
+    public void ピークの数値を押すと印が消え_マスターにラウドネスが出る() => Ui.Run(() =>
+    {
+        SequencerViewModel vm = CreateVm();
+        var view = new MixerView { DataContext = vm.Mixer };
+        using var w = new TestWindow(view, 1400, 900);
+        vm.Mixer.UpdateMeters(new MusicSoftware.Sequencer.Mixing.MixerMeters(new[] { 1.1f, 0f }, new[] { 0f }, 0.5f, 0.1, -10));
+        w.Render();
+        MixerStripViewModel track = vm.Mixer.Strips[0];
+        Assert.True(track.IsClipped);
+        Assert.True(Find<w_LevelMeter>(view, m => m.DataContext == track).IsClipped);
+        Button peak = Find<Button>(view, b => b.DataContext == track && b.Command == track.ClearPeakCommand);
+        peak.Command!.Execute(null);
+        TestWindow.Flush();
+        Assert.False(track.IsClipped);
+        Assert.Contains(view.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "-10.0 LUFS" && t.IsVisible);
     });
 
     [Fact]

@@ -81,6 +81,8 @@ public static class WhatsNewTour
             "フェーダーの下の数値をダブルクリックすると音量を dB で入力できます。メーターにはいちばん大きかった値と、0 dB を超えたときの赤い印（押すと消える）が出ます。マスターには再生中のラウドネス（LUFS）が出ます。")),
         new WhatsNewTourItem("0.15.0.audioLoad", "0.15.0", new TourStep(null, TourTargets.StatusBar, "ステータスバー：音声処理の負荷",
             "右下に音声処理の負荷（%）が出ます。処理が追いつかず音が途切れたときは「バッファを大きく…」が出て、押すと設定を開けます。")),
+        new WhatsNewTourItem("0.15.0.trackMenu", "0.15.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerTracks, "シーケンサー：トラックの複製・並べ替え・色",
+            "トラックを右クリックすると、名前の変更・複製・上下への移動・色・設定・削除ができます（チャンネルラック・ミキサーでも同じメニューです）。左の番号の色帯を上下にドラッグすると並べ替え、F2 でその場で名前を変えられます。")),
         new WhatsNewTourItem("0.15.0.freeSpace", "0.15.0", new TourStep(ModeIds.Recorder, TourTargets.RecorderRecord, "録音：空き容量の確認",
             "録音・書き出し・パート分離・YouTube 取り込みを始める前に、保存先の空き容量が足りないおそれがあればお知らせします。録音中に空きが少なくなるとステータスバーでお知らせし、ほとんど無くなったら録音を止めてそこまでを保存します。")),
     };

@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Sequencer.Avalonia.Controls;
@@ -61,6 +62,9 @@ public partial class SequencerView : UserControl
         ShowTrackSettings = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
         ShowExport = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
         ShowRelink = dialog => TopLevel.GetTopLevel(this) is Window owner ? dialog.ShowDialog<bool>(owner) : Task.FromResult(false);
+
+        // トラックの右クリックメニュー（チャンネルラック・ミキサーからも）の「設定…」
+        viewModel.TrackSettingsRequested += (_, track) => _ = OpenTrackSettingsAsync(track);
 
         // D-08 書き出し（ロジックは同期で結果を待つので、ダイアログが閉じるまで画面の処理を回して待つ）
         viewModel.ExportDialogHandler = dialog => ModalRunner.Run(() => ShowExport(new ExportWindow(dialog, viewModel.Mp3Encoder.IsAvailable)));
@@ -428,5 +432,146 @@ public partial class SequencerView : UserControl
         Dispatcher.UIThread.Post(UpdateScrollBars, DispatcherPriority.Loaded);
     }
 
-    private void OnTrackDoubleTapped(object? sender, TappedEventArgs e) => _ = OpenTrackSettingsAsync(ViewModel.SelectedTrack);
+    internal void OnTrackDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        // 名前を変えている欄の中のダブルクリック（文字の選択）では開かない
+        if (e.Source is Visual source && source.FindAncestorOfType<TextBox>(includeSelf: true) is not null)
+        {
+            return;
+        }
+
+        _ = OpenTrackSettingsAsync(ViewModel.SelectedTrack);
+    }
+
+    /// <summary>トラック一覧の行の右クリック：その行を選んでメニューを出す（Issue #168）。</summary>
+    internal void OnTrackContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (sender is Control { DataContext: TrackViewModel track } control)
+        {
+            e.Handled = true;
+            ViewModel.SelectedTrack = track;
+            TrackContextMenu.Open(control, TrackMenu.Build(ViewModel, track));
+        }
+    }
+
+    /// <summary>F2：選んでいるトラックの名前をその場で変える。</summary>
+    internal void OnTrackListKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F2 && ViewModel.SelectedTrack is { IsRenaming: false } track)
+        {
+            e.Handled = true;
+            ViewModel.BeginRenameTrack(track);
+        }
+    }
+
+    /// <summary>名前の欄：出たら文字を全部選んで入力できるようにする。</summary>
+    private void OnRenameBoxLoaded(object? sender, RoutedEventArgs e)
+    {
+        // 一覧の行の入力欄だけにつないでいる
+        var box = (TextBox)sender!;
+        box.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == IsVisibleProperty && box.IsVisible)
+            {
+                FocusRenameBox(box);
+            }
+        };
+        if (box.IsVisible)
+        {
+            FocusRenameBox(box);
+        }
+    }
+
+    private static void FocusRenameBox(TextBox box) => Dispatcher.UIThread.Post(() =>
+    {
+        box.Focus();
+        box.SelectAll();
+    }, DispatcherPriority.Input);
+
+    /// <summary>名前の欄：Enter で決める、Esc でやめる。</summary>
+    internal void OnRenameBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (sender is not Control { DataContext: TrackViewModel track })
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            ViewModel.CommitRenameTrack(track);
+            TrackList.Focus();
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            track.CancelRename();
+            TrackList.Focus();
+        }
+    }
+
+    /// <summary>名前の欄から離れたら決める。</summary>
+    internal void OnRenameBoxLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: TrackViewModel track })
+        {
+            ViewModel.CommitRenameTrack(track);
+        }
+    }
+
+    private TrackViewModel? _dragTrack;
+
+    /// <summary>番号の色帯を押した：並べ替えのドラッグを始める。</summary>
+    private void OnTrackHandlePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Control { DataContext: TrackViewModel track } control && e.GetCurrentPoint(control).Properties.IsLeftButtonPressed && e.ClickCount == 1)
+        {
+            BeginTrackDrag(track);
+            e.Pointer.Capture(control);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>番号の色帯を離した：離した位置の行へ動かす。</summary>
+    private void OnTrackHandleReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        e.Pointer.Capture(null);
+        e.Handled |= EndTrackDrag(e.GetPosition(TrackList).Y);
+    }
+
+    /// <summary>並べ替えのドラッグを始める（そのトラックを選ぶ）。</summary>
+    internal void BeginTrackDrag(TrackViewModel track)
+    {
+        _dragTrack = track;
+        ViewModel.SelectedTrack = track;
+    }
+
+    /// <summary>並べ替えのドラッグを終え、一覧の上の位置 <paramref name="y"/> にある行へ動かす。ドラッグ中でなければ false。</summary>
+    internal bool EndTrackDrag(double y)
+    {
+        if (_dragTrack is not { } track)
+        {
+            return false;
+        }
+
+        _dragTrack = null;
+        ViewModel.MoveTrackTo(track, TrackIndexAt(y));
+        return true;
+    }
+
+    /// <summary>トラック一覧の上下の位置にある行の番号（最初の行より上は先頭、最後の行より下は最後）。</summary>
+    internal int TrackIndexAt(double y)
+    {
+        int count = TrackList.ItemCount;
+        for (int i = 0; i < count; i++)
+        {
+            // 画面の外の行は部品がない（作られていない）ので飛ばす
+            if (TrackList.ContainerFromIndex(i) is { } item && item.TranslatePoint(default, TrackList) is { } top && y < top.Y + item.Bounds.Height)
+            {
+                return i;
+            }
+        }
+
+        return count - 1;
+    }
 }

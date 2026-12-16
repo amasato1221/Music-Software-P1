@@ -117,6 +117,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
             report => new DispatcherProgress(context, report),
             ex => context.Logger.Warn("マスタリング試聴の解析に失敗", ex));
         Mixer.MasteringPreview = MasteringPreview;
+        Mixer.TrackMenuProvider = index => index >= 0 && index < Tracks.Count ? TrackMenu.Build(this, Tracks[index]) : Array.Empty<PianoRollMenuItem>();
         PianoRoll = new PianoRollViewModel(Document);
         PianoRoll.PreviewRequested += (_, e) => PreviewNote(e);
         PianoRoll.PlacementRejected += (_, message) => _context.Status.Report(message);

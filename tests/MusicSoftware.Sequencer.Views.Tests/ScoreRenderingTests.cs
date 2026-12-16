@@ -114,6 +114,40 @@ public class ScoreRenderingTests
         });
     }
 
+    [Fact]
+    public void PDFに書き出せる_A4で印刷と同じページ数_譜面がなければ例外()
+    {
+        RunSta(() =>
+        {
+            var (score, _, track) = CreateSample(ClefMode.Auto);
+            score.View = ScoreView.ScoreAndTab;
+            for (int i = 0; i < 640; i++)
+            {
+                track.Notes.Add(new NoteEvent(1920 * 4 + (i * 480), 480, 60 + (i % 12), 100));
+            }
+
+            score.Rebuild();
+            var ms = new MemoryStream();
+            int pages = ScorePdfExporter.Write(score, "テスト － トラック 1", ms);
+            int printed = ScorePrinter.CreateDocument(score, "テスト － トラック 1", ScorePdfExporter.A4)!.Pages.Count;
+            Assert.Equal(printed, pages);
+            Assert.True(pages >= 2);
+            string text = System.Text.Encoding.Latin1.GetString(ms.ToArray());
+            Assert.StartsWith("%PDF-1.4", text);
+            Assert.Contains($"/Count {pages}", text);
+            Assert.Contains("/Width 2481 /Height 3508", text);
+            Assert.True(ms.CanWrite);
+            Directory.CreateDirectory(OutputDir);
+            File.WriteAllBytes(Path.Combine(OutputDir, "score.pdf"), ms.ToArray());
+
+            track.IsDrum = true;
+            score.Rebuild();
+            Assert.Throws<InvalidDataException>(() => ScorePdfExporter.Write(score, "x", new MemoryStream()));
+            Assert.Throws<ArgumentNullException>(() => ScorePdfExporter.Write(null!, "x", new MemoryStream()));
+            Assert.Throws<ArgumentNullException>(() => ScorePdfExporter.Write(score, "x", null!));
+        });
+    }
+
     private static (ScoreViewModel Score, PianoRollViewModel Roll, SequencerTrack Track) CreateSample(ClefMode clef)
     {
         var doc = new SequencerDocument();

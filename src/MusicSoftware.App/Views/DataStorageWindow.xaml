@@ -1,0 +1,72 @@
+<Window x:Class="MusicSoftware.App.Views.DataStorageWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
+        Title="データと容量" Width="600" Height="680" MinWidth="460" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <!-- 設定 → データと容量…（Issue #183）。Mac 版の DataStorageWindow.axaml と同じ項目 -->
+    <DockPanel Margin="16">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <Button DockPanel.Dock="Right" Content="閉じる" IsCancel="True" Padding="16,4" />
+            <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,12,0" />
+        </DockPanel>
+
+        <!-- 横スクロールは使わない（全画面共通の決まり） -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <GroupBox Header="データの置き場所と容量" Padding="8">
+                    <StackPanel>
+                        <ItemsControl ItemsSource="{Binding Rows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{x:Static t:ThemeBrushes.Border}" BorderThickness="0,0,0,1" Padding="0,6">
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,0,0,0">
+                                                <Button Content="フォルダを開く" Command="{Binding OpenCommand}" Padding="8,2" />
+                                                <Button Content="削除…" Command="{Binding DeleteCommand}" Padding="8,2" Margin="6,0,0,0"
+                                                        Visibility="{Binding CanDelete, Converter={StaticResource BoolToVisibility}}" />
+                                            </StackPanel>
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" Margin="8,0,0,0" />
+                                                    <TextBlock Text="{Binding Name}" FontWeight="Bold" />
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding Folder}" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Description}" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <DockPanel Margin="0,8,0,0">
+                            <Button DockPanel.Dock="Right" Content="数え直す" Command="{Binding RefreshCommand}" Padding="8,2" />
+                            <StackPanel>
+                                <TextBlock Text="{Binding TotalText}" FontWeight="Bold" />
+                                <TextBlock Text="{Binding FreeSpaceText}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="録音・曲・パート分離など自分で作ったデータは、ここでは消しません。いらないものは「フォルダを開く」から選んで消してください。各画面で保存先を変えた場合、その場所の分は含みません。" />
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="設定の初期化・持ち出し" Padding="8" Margin="0,8,0,0">
+                    <StackPanel>
+                        <WrapPanel>
+                            <Button Content="設定を初期値に戻す…" Command="{Binding ResetCommand}" Padding="8,2" Margin="0,0,8,4" />
+                            <Button Content="設定を書き出す…" Command="{Binding ExportCommand}" Padding="8,2" Margin="0,0,8,4" />
+                            <Button Content="設定を読み込む…" Command="{Binding ImportCommand}" Padding="8,2" Margin="0,0,8,4" />
+                        </WrapPanel>
+                        <TextBlock Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Text="書き出すと、設定・キー割り当て・シンセとエフェクトの音色・サンプラーとドラムのキットを 1 つの .zip にまとめます。別の PC で読み込めば同じ設定で使えます（出力デバイスなど、PC ごとに違う設定は入れません）。初期値に戻す・読み込むは、次にアプリを起動したときに反映します。" />
+                        <DockPanel Margin="0,8,0,0" Visibility="{Binding HasPending, Converter={StaticResource BoolToVisibility}}">
+                            <Button DockPanel.Dock="Right" Content="取り消す" Command="{Binding CancelPendingCommand}" Padding="8,2" Margin="8,0,0,0" />
+                            <TextBlock Text="{Binding PendingText}" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="Bold" />
+                        </DockPanel>
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

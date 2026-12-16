@@ -17,6 +17,12 @@ public interface IAudioInput
     /// <summary>入力中の形式（停止中は null）</summary>
     WaveFormat? CurrentFormat { get; }
 
+    /// <summary>
+    /// 入力の遅延（音が鳴ってからアプリに届くまで）。停止中や分からない実装では 0。
+    /// 録音した音の位置を補正するのに使う。
+    /// </summary>
+    TimeSpan Latency => TimeSpan.Zero;
+
     /// <summary>入力デバイスの一覧</summary>
     IReadOnlyList<AudioDeviceInfo> GetDevices();
 

@@ -113,7 +113,7 @@ public sealed class SampleSongTests : IDisposable
         Assert.True(Vm.Document.IsDirty);
         _env.Dialogs.ConfirmResults.Enqueue(discard);
         Assert.Equal(discard, Vm.OpenSampleSong());
-        Assert.Equal("保存していない変更を破棄しますか？", _env.Dialogs.Confirms[^1]);
+        Assert.Equal("「無題」への変更を保存しますか？\n保存しないと変更は失われます。", _env.Dialogs.Confirms[^1]);
         Assert.Equal(discard ? 6 : 7, Vm.Tracks.Count);
     }
 

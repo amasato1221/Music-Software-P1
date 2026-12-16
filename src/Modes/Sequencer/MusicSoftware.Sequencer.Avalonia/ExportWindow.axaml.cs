@@ -16,7 +16,7 @@ public partial class ExportWindow : Window
 
     /// <summary>作成する。</summary>
     /// <param name="viewModel">書き出しの設定</param>
-    /// <param name="mp3Available">MP3 に変換できるか（できなければ形式の選択肢に出さない）</param>
+    /// <param name="mp3Available">MP3 に変換できるか（できなければ形式の選択肢に出さず、理由の注記を出す）</param>
     public ExportWindow(ExportDialogViewModel viewModel, bool mp3Available)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
@@ -29,6 +29,7 @@ public partial class ExportWindow : Window
         }
 
         FormatBox.ItemsSource = formats;
+        Mp3Note.IsVisible = !mp3Available;
         DataContext = viewModel;
     }
 

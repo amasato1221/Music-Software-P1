@@ -1,3 +1,4 @@
+using MusicSoftware.Core.Settings;
 using NAudio.Wave;
 
 namespace MusicSoftware.Audio.Abstractions;
@@ -22,6 +23,12 @@ public interface IAudioOutput
 
     /// <summary>出力の遅延</summary>
     TimeSpan Latency { get; }
+
+    /// <summary>低遅延（排他モード）で鳴らしているか。排他モードがない OS・実装では常に false。</summary>
+    bool IsExclusive => false;
+
+    /// <summary>実際に鳴らしている方式（選んだ方式で開けなかった場合は標準になる）</summary>
+    AudioOutputMode ActiveMode => IsExclusive ? AudioOutputMode.Exclusive : AudioOutputMode.Shared;
 
     /// <summary>
     /// 出力デバイスを開いていて、音を鳴らせる状態か。

@@ -843,17 +843,13 @@ public class PlayerViewModelTests
     }
 
     [Fact]
-    public void キー_CtrlOで追加_CtrlSで保存_Ctrlなしは処理しない()
+    public void キー_CtrlOとCtrlSはファイルメニュー側で扱うのでモードでは処理しない()
     {
+        // 曲を追加・プレイリストを保存は、シェルのファイルメニュー（開く・保存）から PlayerModeModule を通して行う（PlayerFileCommandTests）
         PlayerViewModel vm = _f.CreateViewModel();
-        _f.Dialogs.OpenResults.Enqueue([Song(0)]);
-        Assert.True(vm.HandleKey(Key("O", ctrl: true)));
-        Assert.Single(vm.Tracks);
-        Assert.Equal(SupportedFormats.AudioFilter, _f.Dialogs.OpenFilters[0]);
-
-        _f.Dialogs.SaveResult = Path.Combine(TestPaths.Root, "s.m3u8");
-        Assert.True(vm.HandleKey(Key("S", ctrl: true)));
-        Assert.True(_f.Files.Exists(_f.Dialogs.SaveResult));
+        Assert.False(vm.HandleKey(Key("O", ctrl: true)));
+        Assert.False(vm.HandleKey(Key("S", ctrl: true)));
+        Assert.Empty(_f.Dialogs.OpenFilters);
 
         Assert.False(vm.HandleKey(Key("O")));
         Assert.False(vm.HandleKey(Key("S")));

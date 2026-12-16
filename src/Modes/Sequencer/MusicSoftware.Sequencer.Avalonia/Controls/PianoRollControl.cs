@@ -1,14 +1,17 @@
 using System.Globalization;
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using MusicSoftware.Audio.Music;
+using MusicSoftware.Core.Accessibility;
 using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Theme;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.ViewModels;
+using MusicSoftware.Shared.Avalonia.Automation;
 using MusicSoftware.Shared.Avalonia.Input;
 using MusicSoftware.Shared.Avalonia.Theme;
 using static MusicSoftware.Sequencer.Avalonia.Controls.PianoRollLayout;
@@ -56,6 +59,9 @@ public sealed class PianoRollControl : Control
         Focusable = true;
         ClipToBounds = true;
     }
+
+    /// <summary>読み上げソフト用（「ピアノロール」という名前で見せる。音符ごとの読み上げはしない。Issue #126）</summary>
+    protected override AutomationPeer OnCreateAutomationPeer() => new NamedControlAutomationPeer(this, AccessibleName.PianoRoll);
 
     /// <summary>表示範囲が変わった（スクロールバーの更新用）</summary>
     public event EventHandler? ViewChanged;

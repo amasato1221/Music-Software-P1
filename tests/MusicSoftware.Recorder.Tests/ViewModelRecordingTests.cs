@@ -549,13 +549,6 @@ public class ViewModelRecordingTests : ViewModelTestBase
     }
 
     [Fact]
-    public void キー入力_割り当てない()
-    {
-        using RecorderViewModel vm = Create();
-        Assert.False(vm.HandleKey(new KeyInput("R", true, false, false, false, false)));
-    }
-
-    [Fact]
     public void 破棄_録音とモニターと試聴を止めて入力を閉じる_二度目は何もしない()
     {
         string wav = MakeWav("試聴.wav");

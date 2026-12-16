@@ -37,6 +37,13 @@ public class BrowserModeTests
         Assert.Equal("前回", vm.SearchText);
         module.OnActivated();
         module.OnDeactivated();
+
+        // 試聴は短い音なので「再生中」には出さない。すべての音を止めるでは試聴を止める（鳴っていなくても失敗しない）
+        var source = Assert.IsAssignableFrom<ISoundSourceMode>(module);
+        source.SoundingChanged += (_, _) => throw new InvalidOperationException("知らせは来ない");
+        source.SoundingChanged -= (_, _) => { };
+        Assert.False(source.IsSounding);
+        source.StopSound();
         vm.SearchText = "次回";
         module.SaveState();
         Assert.Equal("次回", ((BrowserSettings)fakes.Settings.Values[BrowserMode.Id]).SearchText);

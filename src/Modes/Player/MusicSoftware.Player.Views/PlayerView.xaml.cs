@@ -5,11 +5,14 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using MusicSoftware.Player.Models;
+using MusicSoftware.Player.Separation;
+using MusicSoftware.Shared.Wpf.Controls;
 
 namespace MusicSoftware.Player.Views;
 
 /// <summary>
 /// プレイヤー画面。表示と操作は ViewModel にバインドし、ここではドラッグ＆ドロップと絞り込みだけを扱う。
+/// プレイリストの曲は、右クリックの「送る」やドラッグでほかのモードへも渡せる（Issue #114）。
 /// </summary>
 public partial class PlayerView : UserControl
 {
@@ -29,6 +32,11 @@ public partial class PlayerView : UserControl
         DataContext = viewModel;
         YouTubeButton.Visibility = viewModel.YouTubeImport is null ? Visibility.Collapsed : Visibility.Visible;
         StemSeparationButton.Visibility = viewModel.StemSeparation is null ? Visibility.Collapsed : Visibility.Visible;
+        if (viewModel.StemSeparation is { } separation)
+        {
+            // 窓を閉じている間に分離が終わり「開く」を選んだら、窓を開く（分離する曲は変えない）
+            separation.ShowWindowRequested += (_, _) => ShowStemWindow(separation);
+        }
 
         // 検索文字で一覧を絞り込む
         ICollectionView view = CollectionViewSource.GetDefaultView(viewModel.Tracks);
@@ -39,6 +47,20 @@ public partial class PlayerView : UserControl
             {
                 view.Refresh();
             }
+        };
+
+        // 右クリックの「送る」：開くたびにその時点の送り先で作り直す
+        var sendMenu = new MenuItem { Header = "送る" };
+        TrackList.ContextMenu = new ContextMenu { Items = { sendMenu } };
+        TrackList.ContextMenuOpening += (_, _) =>
+        {
+            sendMenu.Items.Clear();
+            foreach (MenuItem item in AudioSendUi.CreateMenuItems(_viewModel.CreateSendMenu()))
+            {
+                sendMenu.Items.Add(item);
+            }
+
+            sendMenu.IsEnabled = _viewModel.SelectedTrack is not null;
         };
     }
 
@@ -75,6 +97,12 @@ public partial class PlayerView : UserControl
         }
 
         separation.SetSource(SelectedOrCurrentPath());
+        ShowStemWindow(separation);
+    }
+
+    /// <summary>「パート分離」の窓を開く。開いていれば前に出す。</summary>
+    private void ShowStemWindow(StemSeparationViewModel separation)
+    {
         if (_stemWindow is not null)
         {
             _stemWindow.Activate();
@@ -90,15 +118,24 @@ public partial class PlayerView : UserControl
 
     private void OnDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy
-            : e.Data.GetDataPresent(TrackDragFormat) ? DragDropEffects.Move
+        // 並べ替えの曲はファイルの形も持つ（ほかのモードへ渡すため）ので、曲の形を先に調べる
+        e.Effects = e.Data.GetDataPresent(TrackDragFormat) ? DragDropEffects.Move
+            : e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy
             : DragDropEffects.None;
         e.Handled = true;
     }
 
     private void OnDrop(object sender, DragEventArgs e)
     {
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] dropped)
+        if (e.Data.GetData(TrackDragFormat) is Track moving)
+        {
+            Track? target = FindTrack(e.OriginalSource as DependencyObject);
+            int from = _viewModel.Tracks.IndexOf(moving);
+            int to = target is null ? _viewModel.Tracks.Count - 1 : _viewModel.Tracks.IndexOf(target);
+            _viewModel.MoveTrack(from, to);
+            _viewModel.SelectedTrack = moving;
+        }
+        else if (e.Data.GetData(DataFormats.FileDrop) is string[] dropped)
         {
             // フォルダは中の曲を下の階層まで追加する
             var files = new List<string>();
@@ -116,14 +153,6 @@ public partial class PlayerView : UserControl
             }
 
             _viewModel.AddFiles(files, playNow: false);
-        }
-        else if (e.Data.GetData(TrackDragFormat) is Track moving)
-        {
-            Track? target = FindTrack(e.OriginalSource as DependencyObject);
-            int from = _viewModel.Tracks.IndexOf(moving);
-            int to = target is null ? _viewModel.Tracks.Count - 1 : _viewModel.Tracks.IndexOf(target);
-            _viewModel.MoveTrack(from, to);
-            _viewModel.SelectedTrack = moving;
         }
 
         e.Handled = true;
@@ -152,7 +181,10 @@ public partial class PlayerView : UserControl
 
         Track track = _dragTrack;
         _dragTrack = null;
-        DragDrop.DoDragDrop(TrackList, new DataObject(TrackDragFormat, track), DragDropEffects.Move);
+        // 並べ替え用の曲に加えて、ほかのモードの画面へ落とせるようにファイルの形も入れる
+        DataObject data = AudioSendUi.CreateDragData(new[] { track.Path });
+        data.SetData(TrackDragFormat, track);
+        DragDrop.DoDragDrop(TrackList, data, DragDropEffects.Move | DragDropEffects.Copy);
     }
 
     private void OnListDoubleClick(object sender, MouseButtonEventArgs e)

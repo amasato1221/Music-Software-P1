@@ -44,7 +44,7 @@ public static class FeatureTour
         new TourStep(ModeIds.Sequencer, TourTargets.SequencerChannelRack, "シーケンサー：チャンネルラック",
             "ドラムをマス目で打ち込む画面に切り替えます。ミキサーや楽譜・TAB 譜の表示もこの並びから選べます。"),
         new TourStep(ModeIds.Sequencer, TourTargets.SequencerExport, "シーケンサー：書き出し",
-            "できた曲を WAV などの音声ファイルにします。曲そのものは「保存」で .msproj に残します。"),
+            "「ファイル ▾」の「音声に書き出し…」で、できた曲を WAV などの音声ファイルにします。曲そのものは同じ一覧の「保存」で .msproj に残します。"),
         new TourStep(ModeIds.Recorder, TourTargets.RecorderRecord, "録音・エフェクト：録音",
             "入力デバイスを選んで「⏺ 録音」で録音します。録音は一覧に入り、再生・名前の変更・MP3 への変換ができます。"),
         new TourStep(ModeIds.Recorder, TourTargets.RecorderEffects, "録音・エフェクト：エフェクト",
@@ -72,6 +72,15 @@ public static class TourTargets
     /// <summary>ヘルプのメニュー</summary>
     public const string Help = "app.help";
 
+    /// <summary>ファイルのメニュー（新機能ツアー 0.14.0）</summary>
+    public const string FileMenu = "app.fileMenu";
+
+    /// <summary>ツールのメニュー（設定。新機能ツアー 0.14.0）</summary>
+    public const string ToolsMenu = "app.toolsMenu";
+
+    /// <summary>メイン画面のステータスバー（再生中・すべての音を止める・出力デバイス。新機能ツアー 0.14.0）</summary>
+    public const string StatusBar = "app.statusBar";
+
     /// <summary>プレイヤーの「＋ 曲」</summary>
     public const string PlayerAdd = "player.add";
 
@@ -87,6 +96,12 @@ public static class TourTargets
     /// <summary>シンセの鍵盤</summary>
     public const string SynthKeyboard = "synth.keyboard";
 
+    /// <summary>シーケンサーの「入力補助」の開閉つまみ（新機能ツアー 0.14.0）</summary>
+    public const string SequencerAssist = "sequencer.assist";
+
+    /// <summary>シーケンサーのトラック一覧（新機能ツアー 0.14.0）</summary>
+    public const string SequencerTracks = "sequencer.tracks";
+
     /// <summary>シーケンサーの「＋トラック」</summary>
     public const string SequencerAddTrack = "sequencer.addTrack";
 
@@ -96,7 +111,7 @@ public static class TourTargets
     /// <summary>シーケンサーの「チャンネルラック」</summary>
     public const string SequencerChannelRack = "sequencer.channelRack";
 
-    /// <summary>シーケンサーの「書き出し…」</summary>
+    /// <summary>シーケンサーの「ファイル ▾」（音声に書き出し…を含むまとめボタン）</summary>
     public const string SequencerExport = "sequencer.export";
 
     /// <summary>録音の「⏺ 録音」</summary>

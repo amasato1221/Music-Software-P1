@@ -99,6 +99,23 @@ internal sealed class FakeDialogs : IDialogService
     }
 
     public void ShowError(string title, string message) => Errors.Add(message);
+
+    /// <summary>3択の確認の答え（空なら Confirm の答えで「はい」＝保存しない、「いいえ」＝キャンセル）</summary>
+    public Queue<SaveChoice> SaveAnswers { get; } = new();
+
+    /// <summary>3択の確認で出したメッセージ</summary>
+    public List<string> SaveQuestions { get; } = new();
+
+    public SaveChoice AskSave(string title, string message)
+    {
+        if (SaveAnswers.Count == 0)
+        {
+            return Confirm(title, message) ? SaveChoice.DontSave : SaveChoice.Cancel;
+        }
+
+        SaveQuestions.Add(message);
+        return SaveAnswers.Dequeue();
+    }
 }
 
 internal sealed class FakeSettings : ISettingsStore

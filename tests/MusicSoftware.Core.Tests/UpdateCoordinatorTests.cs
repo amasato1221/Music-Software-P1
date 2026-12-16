@@ -102,7 +102,7 @@ public class UpdateCoordinatorTests
         var client = new FakeUpdateClient { Result = NewVersion };
         var c = new UpdateCoordinator(client);
         await c.CheckAndDownloadAsync(true, true);
-        c.ApplyNow();
+        c.OnAppExit(restart: true);
         Assert.Equal(UpdateState.Applying, await c.CheckAndDownloadAsync(true, true));
         Assert.Equal(1, client.CheckCount);
     }
@@ -120,21 +120,29 @@ public class UpdateCoordinatorTests
         Assert.Equal(1, client.CheckCount);
     }
 
-    [Fact]
-    public async Task 今すぐ適用_準備完了なら再起動()
+    /// <summary>判定「準備完了か」×「再起動するか」の組み合わせ（複数条件網羅）。</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task 終了時_準備完了なら終了後に適用を予約_再起動は指定どおり(bool ready, bool restart)
     {
-        var client = new FakeUpdateClient { Result = NewVersion };
+        var client = new FakeUpdateClient { Result = ready ? NewVersion : null };
         var c = new UpdateCoordinator(client);
-        Assert.False(c.ApplyNow());
         await c.CheckAndDownloadAsync(true, true);
-        Assert.True(c.ApplyNow());
-        Assert.Equal(1, client.ApplyAndRestartCount);
-        Assert.Equal(UpdateState.Applying, c.State);
-        Assert.Contains("再起動", c.StatusText);
+        UpdateState before = c.State;
+
+        Assert.Equal(ready, c.OnAppExit(restart));
+
+        Assert.Equal(ready ? 1 : 0, client.ApplyOnExitCount);
+        Assert.Equal(ready ? restart : null, client.LastApplyOnExitRestart);
+        Assert.Equal(0, client.ApplyAndRestartCount);   // 終了処理を通らない「すぐ再起動」は使わない
+        Assert.Equal(ready && restart ? UpdateState.Applying : before, c.State);
     }
 
     [Fact]
-    public async Task 終了時_準備完了なら終了後に適用を予約()
+    public async Task 終了時_引数なしは再起動しない()
     {
         var client = new FakeUpdateClient { Result = NewVersion };
         var c = new UpdateCoordinator(client);
@@ -142,6 +150,17 @@ public class UpdateCoordinatorTests
         await c.CheckAndDownloadAsync(true, true);
         Assert.True(c.OnAppExit());
         Assert.Equal(1, client.ApplyOnExitCount);
+        Assert.False(client.LastApplyOnExitRestart);
+        Assert.Equal(UpdateState.ReadyToApply, c.State);
+    }
+
+    [Fact]
+    public async Task 終了時に再起動_適用中の説明になる()
+    {
+        var c = new UpdateCoordinator(new FakeUpdateClient { Result = NewVersion });
+        await c.CheckAndDownloadAsync(true, true);
+        c.OnAppExit(restart: true);
+        Assert.Contains("再起動", c.StatusText);
     }
 
     [Fact]

@@ -5,6 +5,7 @@ using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
+using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sampler.Engine;
 using MusicSoftware.Sampler.IO;
 using MusicSoftware.Sampler.Kits;
@@ -18,7 +19,7 @@ namespace MusicSoftware.Sampler;
 /// <see cref="IAssetProvider"/> と <see cref="IAssetLoadTarget"/> も実装しているため、
 /// 素材ブラウザにキットの一覧を知らせ、素材ブラウザからキット・音声ファイルを読み込める。
 /// </summary>
-public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizerFactory, IAssetProvider, IAssetLoadTarget, IAudioImportTarget
+public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizerFactory, IAssetProvider, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode, IUnsavedChangesMode, IFileCommandMode
 {
     private readonly ModeContext _context;
     private readonly KitRepository _kits;
@@ -104,11 +105,51 @@ public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizer
         SamplerViewModel.StopRecordingIfNeeded();
     }
 
+    /// <summary>
+    /// キットはアプリが決めた場所に名前で保存するため、「最近使ったファイル」には記録しない（いつも発生しない）。
+    /// </summary>
+    public event EventHandler<string>? FileUsed
+    {
+        add { }
+        remove { }
+    }
+
+    /// <inheritdoc />
+    public string? FileCommandName(FileCommand command) => command switch
+    {
+        FileCommand.New or FileCommand.Save => "キット",
+        FileCommand.Open => "選んだキット",
+        _ => null,
+    };
+
+    /// <inheritdoc />
+    public bool CanExecuteFileCommand(FileCommand command) => KitCommand(command).CanExecute(null);
+
+    /// <inheritdoc />
+    public void ExecuteFileCommand(FileCommand command) => KitCommand(command).Execute(null);
+
+    /// <inheritdoc />
+    public bool OpenRecentFile(string path) => false;
+
     /// <inheritdoc />
     public bool HandleKey(KeyInput key) => SamplerViewModel.HandleKey(key);
 
+    // 新規・開く（一覧で選んだキット）・保存は、画面のボタンと同じコマンドを使う（録音中は押せない）
+    private RelayCommand KitCommand(FileCommand command) => command switch
+    {
+        FileCommand.New => SamplerViewModel.NewKitCommand,
+        FileCommand.Open => SamplerViewModel.LoadKitCommand,
+        _ => SamplerViewModel.SaveKitCommand,
+    };
+
     /// <inheritdoc />
-    public Task<bool> CanCloseAsync() => Task.FromResult(SamplerViewModel.ConfirmClose());
+    public Task<bool> CanCloseAsync() => Task.FromResult(SamplerViewModel.ConfirmSaveChanges());
+
+    /// <inheritdoc />
+    public string? UnsavedName => SamplerViewModel.UnsavedName;
+
+    /// <inheritdoc />
+    public Task<bool> SaveChangesAsync() => Task.FromResult(SamplerViewModel.SaveCurrentKit());
 
     /// <inheritdoc />
     public void SaveState() => _context.Settings.Save(SamplerMode.Id, SamplerViewModel.CreateSettings());
@@ -158,6 +199,23 @@ public sealed class SamplerModeModule : IModeModule, IUndoableMode, ISynthesizer
         }
 
         return AssetKinds.IsAudio(asset.Kind) && asset.FilePath is not null && SamplerViewModel.LoadFileToSelectedPad(asset.FilePath);
+    }
+
+    /// <summary>鍵盤・パッドを押している間だけ鳴る音なので、ステータスバーの「再生中」には出さない（詳細設計書 2.21）。</summary>
+    public bool IsSounding => false;
+
+    /// <inheritdoc />
+    public event EventHandler? SoundingChanged
+    {
+        add { }
+        remove { }
+    }
+
+    /// <inheritdoc />
+    public void StopSound()
+    {
+        // 押しているキー・パッドと鳴っている音をすべて止める。サンプルの録音は止めない
+        SamplerViewModel.ReleaseAll();
     }
 
     /// <inheritdoc />

@@ -12,10 +12,12 @@ public class OnnxStemModelTests
     [Fact]
     public void 正しい形のモデルを開いて区間を分離できる()
     {
-        using OnnxStemModel model = OnnxStemModel.Open(Data("dummy_ok.onnx"), 4);
+        using OnnxStemModel model = OnnxStemModel.Open(Data("dummy_ok.onnx"), 4, OnnxComputeOptions.CpuOnly);
 
         Assert.Equal(1024, model.SegmentLength);
         Assert.Equal(4, model.StemCount);
+        Assert.Equal(OnnxAccelerator.Cpu, model.Accelerator);
+        Assert.Null(model.FallbackReason);
 
         var mix = new float[2 * 1024];
         for (int i = 0; i < mix.Length; i++)
@@ -40,9 +42,28 @@ public class OnnxStemModelTests
     }
 
     [Fact]
+    public void 自動でもこの_PC_で動く装置で同じ結果になる()
+    {
+        // Windows は DirectML、Apple シリコンの Mac は CoreML を試し、使えなければ CPU（Linux は CPU）
+        using OnnxStemModel model = OnnxStemModel.Open(Data("dummy_ok.onnx"), 4, new OnnxComputeOptions(AiDevice.Auto, AiThreadMode.Background));
+        var mix = Enumerable.Repeat(1f, 2 * 1024).ToArray();
+        var stems = new float[4 * 2 * 1024];
+
+        model.Run(mix, stems);
+
+        Assert.Equal(0.1f, stems[0], 5);
+        Assert.Equal(0.4f, stems[3 * 2048 + 2047], 5);
+        Assert.Contains(model.Accelerator, OnnxCompute.PlanForThisMachine(AiDevice.Auto));
+    }
+
+    [Fact]
+    public void 計算のしかたが_null_なら例外() =>
+        Assert.Throws<ArgumentNullException>(() => OnnxStemModel.Open(Data("dummy_ok.onnx"), 4, null!));
+
+    [Fact]
     public void 入力や出力先の長さが違えば例外()
     {
-        using OnnxStemModel model = OnnxStemModel.Open(Data("dummy_ok.onnx"), 4);
+        using OnnxStemModel model = OnnxStemModel.Open(Data("dummy_ok.onnx"), 4, OnnxComputeOptions.CpuOnly);
 
         Assert.Throws<ArgumentException>(() => model.Run(new float[10], new float[4 * 2 * 1024]));
         Assert.Throws<ArgumentException>(() => model.Run(new float[2 * 1024], new float[10]));
@@ -51,18 +72,18 @@ public class OnnxStemModelTests
     [Fact]
     public void 壊れたファイルは開けない()
     {
-        var ex = Assert.Throws<InvalidDataException>(() => OnnxStemModel.Open(Data("broken.onnx"), 4));
+        var ex = Assert.Throws<InvalidDataException>(() => OnnxStemModel.Open(Data("broken.onnx"), 4, OnnxComputeOptions.CpuOnly));
         Assert.Contains("壊れている", ex.Message);
     }
 
     [Fact]
     public void パート数が期待と違えば開けない()
     {
-        var ex = Assert.Throws<InvalidDataException>(() => OnnxStemModel.Open(Data("dummy_3stems.onnx"), 4));
+        var ex = Assert.Throws<InvalidDataException>(() => OnnxStemModel.Open(Data("dummy_3stems.onnx"), 4, OnnxComputeOptions.CpuOnly));
         Assert.Contains("パート数が 3", ex.Message);
 
         // 期待が 3 なら開ける
-        using OnnxStemModel model = OnnxStemModel.Open(Data("dummy_3stems.onnx"), 3);
+        using OnnxStemModel model = OnnxStemModel.Open(Data("dummy_3stems.onnx"), 3, OnnxComputeOptions.CpuOnly);
         Assert.Equal(3, model.StemCount);
     }
 
@@ -80,13 +101,13 @@ public class OnnxStemModelTests
     [InlineData("dummy_lenmismatch.onnx", "形")]     // 出力の長さが入力と違う
     public void 入出力の形が違うモデルは開けない(string file, string word)
     {
-        var ex = Assert.Throws<InvalidDataException>(() => OnnxStemModel.Open(Data(file), 4));
+        var ex = Assert.Throws<InvalidDataException>(() => OnnxStemModel.Open(Data(file), 4, OnnxComputeOptions.CpuOnly));
         Assert.Contains(word, ex.Message);
     }
 
     [Fact]
     public void パスが空なら例外()
     {
-        Assert.Throws<ArgumentException>(() => OnnxStemModel.Open(" ", 4));
+        Assert.Throws<ArgumentException>(() => OnnxStemModel.Open(" ", 4, OnnxComputeOptions.CpuOnly));
     }
 }

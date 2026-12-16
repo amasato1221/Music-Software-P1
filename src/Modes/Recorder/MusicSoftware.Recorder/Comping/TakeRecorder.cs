@@ -80,7 +80,8 @@ public sealed class TakeRecorder : IDisposable
     /// <param name="settings">ループの設定（Normalized 済み）</param>
     /// <param name="format">ファイルの形式</param>
     /// <param name="inputChannels">入力のチャンネル数</param>
-    public void Start(string folder, LoopSettings settings, RecordingFormat format, int inputChannels)
+    /// <param name="autoLatencyMs">自動で補正する遅れ（出力の遅れ＋入力の遅れ、ミリ秒）。設定で自動補正がオフなら使わない</param>
+    public void Start(string folder, LoopSettings settings, RecordingFormat format, int inputChannels, double autoLatencyMs = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
         ArgumentNullException.ThrowIfNull(settings);
@@ -97,7 +98,7 @@ public sealed class TakeRecorder : IDisposable
             _sink = new WavTakeSink(_files, folder, format, inputChannels);
             _splitter = new TakeSplitter(
                 inputChannels,
-                settings.CountInFrames(rate) + settings.LatencyFrames(rate),
+                settings.CountInFrames(rate) + settings.LatencyFrames(rate, autoLatencyMs),
                 settings.LoopFrames(rate),
                 MaxTakes,
                 settings.BeatFrames(rate),

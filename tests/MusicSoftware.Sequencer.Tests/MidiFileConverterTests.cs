@@ -74,6 +74,28 @@ public class MidiFileConverterTests
         Assert.Equal(1, channels[15]);
     }
 
+    [Fact]
+    public void 保存_上限のトラック数でもチャンネルは1から16の範囲で順に使い回す()
+    {
+        // MIDI のチャンネルは 16 しかないため、ドラム以外が 15 本を超えると先頭から共有する（Issue #117）
+        var p = new SequencerProject();
+        for (int i = 0; i < SequencerProject.MaxTracks; i++)
+        {
+            p.Tracks.Add(new SequencerTrack { Name = $"T{i}", IsDrum = i == 0 });
+            p.Tracks[i].Notes.Add(new NoteEvent(0, 10, 60, 100));
+        }
+
+        var ms = new MemoryStream();
+        MidiFileConverter.Export(p, ms);
+        var file = new MidiFile(new MemoryStream(ms.ToArray()), false);
+        Assert.Equal(SequencerProject.MaxTracks + 1, file.Tracks);
+        int[] channels = Enumerable.Range(1, SequencerProject.MaxTracks).Select(t => file.Events[t].OfType<NoteOnEvent>().First().Channel).ToArray();
+        Assert.Equal(MidiFileConverter.DrumChannel, channels[0]);
+        Assert.All(channels, ch => Assert.InRange(ch, 1, 16));
+        Assert.DoesNotContain(MidiFileConverter.DrumChannel, channels.Skip(1));
+        Assert.Equal(channels[1], channels[16]); // 16 本目のドラム以外（ドラム以外の 16 本目）で先頭のチャンネルに戻る
+    }
+
     // GM 音色の音色番号（プログラムチェンジ）の書き出し。
     // 条件: A=GM の音色名か、B=GM のドラムキットか、C=トラックのドラムの印（IsDrum）
     // ドラムのチャンネル = C || (A && B)、音色番号を書く = A && (B == ドラムのチャンネル)
@@ -170,12 +192,12 @@ public class MidiFileConverterTests
     }
 
     [Fact]
-    public void 読み込み_16トラックを超えた分は読まない()
+    public void 読み込み_上限のトラック数を超えた分は読まない()
     {
         var c = new MidiEventCollection(1, 480);
         c.AddTrack();
         End(c, 0, 10);
-        for (int t = 1; t <= 18; t++)
+        for (int t = 1; t <= SequencerProject.MaxTracks + 2; t++)
         {
             c.AddTrack();
             AddNote(c, t, 0, 1, 60, 100, 10);
@@ -183,8 +205,26 @@ public class MidiFileConverterTests
         }
 
         MidiImportResult r = MidiFileConverter.Import(Write(c));
-        Assert.Equal(16, r.Project.Tracks.Count);
+        Assert.Equal(SequencerProject.MaxTracks, r.Project.Tracks.Count);
         Assert.Equal(2, r.SkippedTracks);
+    }
+
+    [Fact]
+    public void 読み込み_上限ちょうどならすべて読む()
+    {
+        var c = new MidiEventCollection(1, 480);
+        c.AddTrack();
+        End(c, 0, 10);
+        for (int t = 1; t <= SequencerProject.MaxTracks; t++)
+        {
+            c.AddTrack();
+            AddNote(c, t, 0, 1, 60, 100, 10);
+            End(c, t, 10);
+        }
+
+        MidiImportResult r = MidiFileConverter.Import(Write(c));
+        Assert.Equal(SequencerProject.MaxTracks, r.Project.Tracks.Count);
+        Assert.Equal(0, r.SkippedTracks);
     }
 
     [Fact]

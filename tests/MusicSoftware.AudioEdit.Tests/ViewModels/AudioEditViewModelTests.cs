@@ -3,6 +3,7 @@ using MusicSoftware.AudioEdit.Pages;
 using MusicSoftware.AudioEdit.Tests.Fakes;
 using MusicSoftware.AudioEdit.ViewModels;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.AudioEdit.Tests.ViewModels;
 
@@ -77,11 +78,11 @@ public sealed class AudioEditViewModelTests : IDisposable
         Assert.False(vm.ApplyCommand.CanExecute(null));
         Assert.False(vm.RevertCommand.CanExecute(null));
         Assert.False(vm.SeekCommand.CanExecute(0.5));
-        Assert.True(vm.ConfirmClose());
+        Assert.Null(vm.UnsavedName);
     }
 
     [Fact]
-    public void 音がないときの操作は何もしない()
+    public async Task 音がないときの操作は何もしない()
     {
         AudioEditViewModel vm = Create();
         vm.PlayOriginal();
@@ -90,7 +91,9 @@ public sealed class AudioEditViewModelTests : IDisposable
         vm.RefreshPosition();
         Assert.True(vm.ApplyAsync().IsCompleted);
         Assert.True(vm.PlayEditedAsync().IsCompleted);
-        Assert.True(vm.SaveAsAsync().IsCompleted);
+        Task<bool> saving = vm.SaveAsAsync();
+        Assert.True(saving.IsCompleted);
+        Assert.False(await saving);
         Assert.False(vm.IsPlaying);
         Assert.Null(_player.Clip);
         Assert.Empty(_s.Dialogs.Confirms);
@@ -390,13 +393,13 @@ public sealed class AudioEditViewModelTests : IDisposable
         _page1.Render = _ => edited;
         _page1.HasPendingEdits = true;
 
-        await vm.SaveAsAsync(); // キャンセル
+        Assert.False(await vm.SaveAsAsync()); // キャンセル
         Assert.Equal("a_編集.wav", _s.Dialogs.LastSaveDefaultName);
         Assert.Same(_clip, vm.Clip);
 
         string path = Path.Combine(_dir.Path, "out.wav");
         _s.Dialogs.SaveResult = path;
-        await vm.SaveAsAsync();
+        Assert.True(await vm.SaveAsAsync());
         Assert.True(File.Exists(path));
         Assert.Same(edited, vm.Clip);
         Assert.Equal(path, vm.FilePath);
@@ -411,7 +414,7 @@ public sealed class AudioEditViewModelTests : IDisposable
     {
         AudioEditViewModel vm = await CreateOpenedAsync();
         _s.Dialogs.SaveResult = Path.Combine(_dir.Path, "no-such-dir", "x.wav");
-        await vm.SaveAsAsync();
+        Assert.False(await vm.SaveAsAsync());
         Assert.Same(_clip, vm.Clip);
         Assert.Equal("a.wav", vm.FilePath);
         Assert.Single(_s.Dialogs.Errors);
@@ -459,7 +462,9 @@ public sealed class AudioEditViewModelTests : IDisposable
         vm.PlayOriginal();
         Assert.False(vm.IsPlaying);
         Assert.True(vm.ApplyAsync().IsCompleted);
-        Assert.True(vm.SaveAsAsync().IsCompleted);
+        Task<bool> saving = vm.SaveAsAsync();
+        Assert.True(saving.IsCompleted);
+        Assert.False(await saving);
         vm.Revert();
         Assert.Null(_s.Dialogs.LastSaveDefaultName);
         Assert.Empty(_s.Dialogs.Confirms);
@@ -525,15 +530,55 @@ public sealed class AudioEditViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task 終了時の確認()
+    public async Task 終了時の確認_編集がなければ聞かない()
     {
         AudioEditViewModel vm = await CreateOpenedAsync();
-        Assert.True(vm.ConfirmClose());
+        Assert.Null(vm.UnsavedName);
+        Assert.True(await vm.ConfirmSaveChangesAsync());
+        Assert.Empty(_s.Dialogs.SaveQuestions);
+        Assert.Empty(_s.Dialogs.Confirms);
+    }
+
+    /// <summary>
+    /// 保存していない編集があるときの3択（docs/tests/保存確認_テスト仕様書.md の表 A）。
+    /// 「保存する」は保存先を選んだか・書けたかで結果が変わる。
+    /// </summary>
+    [Theory]
+    [InlineData(SaveChoice.Cancel, null, false, false)]
+    [InlineData(SaveChoice.DontSave, null, true, false)]
+    [InlineData(SaveChoice.Save, null, false, false)]           // 保存先を選ばなかった
+    [InlineData(SaveChoice.Save, "no-such-dir/x.wav", false, false)] // 書けなかった
+    [InlineData(SaveChoice.Save, "out.wav", true, true)]
+    public async Task 終了時の確認_3択(SaveChoice choice, string? saveTo, bool expected, bool saved)
+    {
+        AudioEditViewModel vm = await CreateOpenedAsync();
         _page2.HasPendingEdits = true;
-        _s.Dialogs.ConfirmAnswers.Enqueue(false);
-        Assert.False(vm.ConfirmClose());
-        _s.Dialogs.ConfirmAnswers.Enqueue(true);
-        Assert.True(vm.ConfirmClose());
+        Assert.Equal("a.wav", vm.UnsavedName);
+        _s.Dialogs.SaveAnswers.Enqueue(choice);
+        _s.Dialogs.SaveResult = saveTo is null ? null : Path.Combine(_dir.Path, saveTo);
+
+        Assert.Equal(expected, await vm.ConfirmSaveChangesAsync());
+        Assert.Equal("「a.wav」への変更を保存しますか？\n保存しないと変更は失われます。", Assert.Single(_s.Dialogs.SaveQuestions));
+        Assert.Equal(saved, File.Exists(Path.Combine(_dir.Path, "out.wav")));
+        Assert.Equal(!saved, vm.IsDirty);
+    }
+
+    [Fact]
+    public async Task 開く前の確認_保存してから開く_キャンセルなら開かない()
+    {
+        AudioEditViewModel vm = await CreateOpenedAsync();
+        _page1.HasPendingEdits = true;
+        _s.Dialogs.OpenResult.Add("a.wav");
+
+        _s.Dialogs.SaveAnswers.Enqueue(SaveChoice.Cancel);
+        await vm.OpenAsync();
+        Assert.Single(_page1.Loaded);
+
+        _s.Dialogs.SaveAnswers.Enqueue(SaveChoice.Save);
+        _s.Dialogs.SaveResult = Path.Combine(_dir.Path, "b.wav");
+        await vm.OpenAsync();
+        Assert.True(File.Exists(_s.Dialogs.SaveResult));
+        Assert.Equal(3, _page1.Loaded.Count); // 保存で1回、開いて1回
     }
 
     [Fact]

@@ -9,7 +9,7 @@ namespace MusicSoftware.Sequencer.IO;
 
 /// <summary>MIDI ファイル読み込みの結果。</summary>
 /// <param name="Project">読み込んだプロジェクト</param>
-/// <param name="SkippedTracks">トラック数の上限（16）を超えたため読み込まなかったトラックの数</param>
+/// <param name="SkippedTracks">トラック数の上限（<see cref="SequencerProject.MaxTracks"/>）を超えたため読み込まなかったトラックの数</param>
 public sealed record MidiImportResult(SequencerProject Project, int SkippedTracks);
 
 /// <summary>
@@ -23,6 +23,25 @@ public static class MidiFileConverter
 
     /// <summary>ドラム以外のトラックに順に割り当てるチャンネル</summary>
     internal static readonly int[] MelodicChannels = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 };
+
+    /// <summary>
+    /// MIDI に書き出すとき、ほかのトラックとチャンネルを共有することになるトラックの数。
+    /// MIDI のチャンネルは 16 しかないため、ドラム以外の MIDI トラックが <see cref="MelodicChannels"/> の数（15）を超えた分は
+    /// 先頭のチャンネルから使い回す（トラック上限 32 本、Issue #117）。他のソフトでは音色が混ざることがある。
+    /// </summary>
+    public static int SharedChannelTrackCount(SequencerProject project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        int melodic = project.Tracks.Count(t => !t.IsAudio && !UsesDrumChannel(t));
+        return Math.Max(0, melodic - MelodicChannels.Length);
+    }
+
+    /// <summary>
+    /// 書き出しでドラムのチャンネル（10）を使うか。
+    /// GM のドラムキットを選んだトラックは、ドラムの印が無くてもドラムのチャンネルにする。
+    /// </summary>
+    private static bool UsesDrumChannel(SequencerTrack track) =>
+        track.IsDrum || (GmPresets.TryParse(track.InstrumentPreset, out GmPreset gm) && gm.IsDrumKit);
 
     /// <summary>MIDI ファイルを読み込む。</summary>
     /// <exception cref="InvalidDataException">形式が対応外、または壊れている</exception>
@@ -116,9 +135,7 @@ public static class MidiFileConverter
         {
             SequencerTrack track = midiTracks[i];
             bool hasGm = GmPresets.TryParse(track.InstrumentPreset, out GmPreset gm);
-
-            // GM のドラムキットを選んだトラックは、ドラムの印が無くてもドラムのチャンネルにする
-            bool drumChannel = track.IsDrum || (hasGm && gm.IsDrumKit);
+            bool drumChannel = UsesDrumChannel(track);
             int channel = drumChannel ? DrumChannel : MelodicChannels[melodic++ % MelodicChannels.Length];
             int index = i + 1;
             collection.AddTrack();

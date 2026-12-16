@@ -9,6 +9,7 @@ public sealed class TrackViewModel : ObservableObject
 {
     private readonly UndoHistory _history;
     private int _number;
+    private bool _isArmed;
 
     /// <summary>作成する。</summary>
     /// <param name="model">トラック</param>
@@ -73,6 +74,31 @@ public sealed class TrackViewModel : ObservableObject
         get => Model.Pan;
         set => Update("パンの変更", Model.Pan, (float)Math.Clamp(value, 0, 1), v => Model.Pan = v);
     }
+
+    /// <summary>
+    /// 「録音待ち」の切り替えを頼まれたときに呼ぶ処理（シーケンサーがつなぐ）。
+    /// 実際の状態は呼ばれた側が <see cref="SetArmed"/> で決める（音声トラック以外・録音中は変わらない）。
+    /// </summary>
+    public Action<TrackViewModel, bool>? ArmRequested { get; set; }
+
+    /// <summary>録音待ちか（⏺ 録音でこの音声トラックへ入力の音を録る）。元に戻すの対象にはしない</summary>
+    public bool IsArmed
+    {
+        get => _isArmed;
+        set
+        {
+            if (value != _isArmed)
+            {
+                ArmRequested?.Invoke(this, value);
+            }
+
+            // 頼んだとおりにならなかったときも、ボタンの表示を今の状態に戻す
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>録音待ちの状態を決める（シーケンサーから呼ぶ）。</summary>
+    public void SetArmed(bool armed) => SetProperty(ref _isArmed, armed, nameof(IsArmed));
 
     /// <summary>すべての表示を更新する。</summary>
     public void Refresh() => OnPropertyChanged(string.Empty);

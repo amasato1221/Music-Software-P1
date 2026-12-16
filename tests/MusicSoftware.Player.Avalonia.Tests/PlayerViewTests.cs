@@ -7,7 +7,9 @@ using Avalonia.Headless;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using MusicSoftware.Player.Avalonia;
+using MusicSoftware.Core.Assets;
 using MusicSoftware.Player.Models;
+using MusicSoftware.Shared.Avalonia.Controls;
 
 namespace MusicSoftware.Player.Avalonia.Tests;
 
@@ -154,6 +156,50 @@ public sealed class PlayerViewTests
         Assert.Equal(DragDropEffects.None, PlayerView.EffectsFor(text));
     });
 
+    // 判定条件：曲（ファイルの形も持つ）を先に見る・アプリの中のファイル（Issue #114）
+    [Fact]
+    public void ドラッグ中のデータ_曲はファイルの形も持つが移動_アプリの中のファイルは追加() => Ui.Run(() =>
+    {
+        DataTransfer both = AudioSendUi.CreateDragData(new[] { "a.mp3" });
+        both.Add(DataTransferItem.Create(PlayerView.TrackFormat, new Track("a.mp3")));
+        Assert.Equal(DragDropEffects.Move, PlayerView.EffectsFor(both));
+        Assert.Equal(DragDropEffects.Copy, PlayerView.EffectsFor(AudioSendUi.CreateDragData(new[] { "a.mp3" })));
+    });
+
+    [Fact]
+    public void ウィンドウへのドロップ_ほかのモードの一覧から運んだファイルを追加する() => Ui.Run(() =>
+    {
+        using PlayerViewModel vm = new PlayerTestSetup(false, false).CreateViewModel(1);
+        var view = new PlayerView(vm);
+        using var window = new TestWindow(view, 1200, 800);
+        Point list = view.TrackList.TranslatePoint(new Point(20, 200), window.Window)!.Value;
+        Drop(window, list, AudioSendUi.CreateDragData(new[] { Path.Combine(Path.GetTempPath(), "rec.wav") }));
+        Assert.Equal(2, vm.Tracks.Count);
+        Assert.EndsWith("rec.wav", vm.Tracks[1].Path, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void 右クリックの送る_開くたびに送り先を作り直し_曲を選んでいなければ押せない() => Ui.Run(() =>
+    {
+        var setup = new PlayerTestSetup(false, false);
+        using PlayerViewModel vm = setup.CreateViewModel(2);
+        var view = new PlayerView(vm);
+        using var window = new TestWindow(view, 1200, 800);
+        Assert.Contains(view.SendMenu, (IEnumerable<MenuItem>)view.TrackList.ContextMenu!.ItemsSource!);
+
+        vm.SelectedTrack = null;
+        view.RefreshSendMenu();
+        Assert.False(view.SendMenu.IsEnabled);
+        Assert.Equal(AudioSendService.NoTargetLabel, Assert.Single((IEnumerable<MenuItem>)view.SendMenu.ItemsSource!).Header);
+
+        vm.SelectedTrack = vm.Tracks[1];
+        view.TrackList.RaiseEvent(new ContextRequestedEventArgs()); // 右クリックで開くと作り直す
+        TestWindow.Flush();
+        Assert.True(view.TrackList.ContextMenu.IsOpen);
+        Assert.True(view.SendMenu.IsEnabled);
+        view.TrackList.ContextMenu.Close();
+    });
+
     [Fact]
     public void ウィンドウへのドロップ_ファイルは追加_曲は移動_それ以外は何もしない() => Ui.Run(() =>
     {
@@ -298,6 +344,43 @@ public sealed class PlayerViewTests
         opened.Close();
         TestWindow.Flush();
         Assert.Null(view.StemWindow);
+    });
+
+    [Fact]
+    public void パート分離の窓_閉じている間に分離が終わり開くを選ぶと窓を開く_曲は変えない() => Ui.Run(() =>
+    {
+        var setup = new PlayerTestSetup(false, true);
+        setup.Stems!.InstallModel();
+        setup.Stems.AddSong(SeparationFixture.Song, 300);
+        using PlayerViewModel vm = setup.CreateViewModel(2);
+        var view = new PlayerView(vm);
+        using var window = new TestWindow(view, 1200, 800);
+        vm.SelectedTrack = vm.Tracks[1];
+        MusicSoftware.Player.Separation.StemSeparationViewModel separation = vm.StemSeparation!;
+
+        // 窓を開いて分離を始め、窓を閉じる（窓が開いている間は尋ねない）
+        view.OpenStemSeparation();
+        Assert.True(separation.IsWindowOpen);
+        view.StemWindow!.Close();
+        TestWindow.Flush();
+        Assert.False(separation.IsWindowOpen);
+        Assert.Null(view.StemWindow);
+
+        separation.SetSource(SeparationFixture.Song);
+        Assert.True(separation.SeparateAsync().IsCompleted);
+        TestWindow.Flush();
+
+        Assert.Equal(1, setup.Player.Dialogs.ConfirmCount);
+        Assert.NotNull(view.StemWindow);
+        Assert.True(separation.IsWindowOpen);
+        Assert.Equal(SeparationFixture.Song, separation.SourcePath);   // 選んでいる曲（Tracks[1]）に変えない
+
+        // 開いていれば、もう一度呼んでも同じ窓
+        StemSeparationWindow opened = view.StemWindow!;
+        view.ShowStemWindow(separation);
+        Assert.Same(opened, view.StemWindow);
+        opened.Close();
+        TestWindow.Flush();
     });
 
     /// <summary>ドラッグして入り、動かし、落とす（ヘッドレスは入ってからでないと落とせない）。</summary>

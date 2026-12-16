@@ -9,7 +9,7 @@
             <Run Text="バージョン " /><Run Text="{Binding AvailableVersion, Mode=OneWay}" /><Run Text=" の更新内容" />
         </TextBlock>
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button Content="再起動して更新" Command="{Binding ApplyUpdateCommand}" IsDefault="True" FontWeight="Bold" />
+            <Button Content="再起動して更新" Command="{Binding ApplyUpdateCommand}" Click="OnApply" IsDefault="True" FontWeight="Bold" />
             <Button Content="あとで" IsCancel="True" />
         </StackPanel>
         <TextBlock DockPanel.Dock="Bottom" Foreground="{x:Static t:ThemeBrushes.TextDim}" Margin="0,8,0,0" TextWrapping="Wrap"

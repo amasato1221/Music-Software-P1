@@ -22,6 +22,12 @@ public sealed class ConverterTests
         Assert.Equal(text, PlayerConverters.StemPlayPauseText.Convert(playing, typeof(string), null, System.Globalization.CultureInfo.InvariantCulture));
     }
 
+    [Theory]
+    [InlineData(true, "一時停止")]
+    [InlineData(false, "再生")]
+    public void 再生中かで読み上げ用の名前が変わる(bool playing, string name) =>
+        Assert.Equal(name, PlayerConverters.PlayPauseName.Convert(playing, typeof(string), null, System.Globalization.CultureInfo.InvariantCulture));
+
     [Fact]
     public void 形式は表示名になる()
     {

@@ -78,6 +78,9 @@ public sealed class EffectParameterViewModel : ObservableObject
         OnPropertyChanged(nameof(ValueText));
     }
 
+    /// <summary>つまみで数値を入力できるか（選択肢のパラメーターは名前で表示するため入力しない）</summary>
+    public bool AcceptsNumberInput => Parameter.Labels is not { Count: > 0 };
+
     /// <summary>ホイール1回で動く量（範囲に対する割合）。選択肢があるときは1つ分、ないときは 10%。</summary>
     public double SmallChange => Parameter.Labels is { Count: > 1 } labels ? 1.0 / (labels.Count - 1) : 0.1;
 

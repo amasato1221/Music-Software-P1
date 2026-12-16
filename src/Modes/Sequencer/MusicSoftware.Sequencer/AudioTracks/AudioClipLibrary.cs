@@ -1,3 +1,4 @@
+using MusicSoftware.Audio.Dsp;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 
@@ -145,7 +146,8 @@ public sealed class AudioClipLibrary
         ISampleProvider stereo = channels == 1 ? new MonoToStereoSampleProvider(source) : source;
         if (stereo.WaveFormat.SampleRate != sampleRate)
         {
-            stereo = new WdlResamplingSampleProvider(stereo, sampleRate);
+            // 高音が削れないよう高音質の変換を使う（Issue #129）
+            stereo = new HighQualityResampler(stereo, sampleRate);
         }
 
         long limit = (long)(MaxSeconds * sampleRate) * 2;

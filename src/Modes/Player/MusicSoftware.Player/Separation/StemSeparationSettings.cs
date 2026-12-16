@@ -12,6 +12,12 @@ public sealed class StemSeparationSettings
     /// <summary>分ける細かさ（4パート・6パート）。前回選んだものを次も使う。</summary>
     public StemLayout Layout { get; set; } = StemLayout.Four;
 
+    /// <summary>AI の計算に使う装置（自動・CPU だけ）。分離と採譜の両方に使う。</summary>
+    public AiDevice Device { get; set; } = AiDevice.Auto;
+
+    /// <summary>CPU で計算するときのスレッド数の決め方（速さ優先・ほかの作業優先）</summary>
+    public AiThreadMode Threads { get; set; } = AiThreadMode.Fast;
+
     /// <summary>トラックに変換するときに音符を揃えるグリッド（拍。0 は揃えない）</summary>
     public double TrackGridBeats { get; set; } = 0.25;
 
@@ -20,4 +26,9 @@ public sealed class StemSeparationSettings
 
     /// <summary>トラックに変換するとき、元のパートも音声トラックで重ねるか</summary>
     public bool TrackIncludeOriginal { get; set; }
+
+    /// <summary>計算のしかた（設定ファイルの値がおかしければ既定に戻す）</summary>
+    public OnnxComputeOptions ToComputeOptions() => new(
+        Enum.IsDefined(Device) ? Device : AiDevice.Auto,
+        Enum.IsDefined(Threads) ? Threads : AiThreadMode.Fast);
 }

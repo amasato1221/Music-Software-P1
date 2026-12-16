@@ -14,16 +14,16 @@ public sealed class OnnxStemModel : IStemModel
     /// <summary>出力の名前</summary>
     public const string OutputName = "stems";
 
-    private readonly InferenceSession _session;
+    private readonly OnnxSessionRunner _runner;
     private readonly float[] _input;
     private readonly long[] _inputShape;
     private readonly string[] _inputNames = [InputName];
     private readonly string[] _outputNames = [OutputName];
     private readonly RunOptions _runOptions = new();
 
-    private OnnxStemModel(InferenceSession session, int segmentLength, int stemCount)
+    private OnnxStemModel(OnnxSessionRunner runner, int segmentLength, int stemCount)
     {
-        _session = session;
+        _runner = runner;
         SegmentLength = segmentLength;
         StemCount = stemCount;
         _input = new float[2 * segmentLength];
@@ -36,20 +36,27 @@ public sealed class OnnxStemModel : IStemModel
     /// <inheritdoc />
     public int StemCount { get; }
 
+    /// <inheritdoc />
+    public OnnxAccelerator Accelerator => _runner.Accelerator;
+
+    /// <inheritdoc />
+    public Exception? FallbackReason => _runner.FallbackReason;
+
     /// <summary>
     /// モデルのファイルを開き、入出力の形を確かめる。
     /// </summary>
     /// <param name="path">.onnx ファイル</param>
     /// <param name="expectedStems">期待するパート数（HTDemucs は 4）</param>
+    /// <param name="options">計算のしかた（装置・スレッド数）</param>
     /// <exception cref="InvalidDataException">壊れている、または形が違う</exception>
-    public static OnnxStemModel Open(string path, int expectedStems)
+    public static OnnxStemModel Open(string path, int expectedStems, OnnxComputeOptions options)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        InferenceSession session;
+        ArgumentNullException.ThrowIfNull(options);
+        OnnxSessionRunner runner;
         try
         {
-            using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL };
-            session = new InferenceSession(path, options);
+            runner = OnnxSessionRunner.OpenFile(path, options);
         }
         catch (OnnxRuntimeException ex)
         {
@@ -58,17 +65,17 @@ public sealed class OnnxStemModel : IStemModel
 
         try
         {
-            (int segment, int stems) = Validate(session.InputMetadata, session.OutputMetadata);
+            (int segment, int stems) = Validate(runner.Session.InputMetadata, runner.Session.OutputMetadata);
             if (stems != expectedStems)
             {
                 throw new InvalidDataException($"パート分離のモデルのパート数が {stems} です（{expectedStems} のモデルが必要です）。");
             }
 
-            return new OnnxStemModel(session, segment, stems);
+            return new OnnxStemModel(runner, segment, stems);
         }
         catch
         {
-            session.Dispose();
+            runner.Dispose();
             throw;
         }
     }
@@ -116,7 +123,8 @@ public sealed class OnnxStemModel : IStemModel
 
         mix.CopyTo(_input);
         using OrtValue inputValue = OrtValue.CreateTensorValueFromMemory(_input, _inputShape);
-        using IDisposableReadOnlyCollection<OrtValue> results = _session.Run(_runOptions, _inputNames, [inputValue], _outputNames);
+        using IDisposableReadOnlyCollection<OrtValue> results =
+            _runner.Run(session => session.Run(_runOptions, _inputNames, [inputValue], _outputNames));
         results[0].GetTensorDataAsSpan<float>().CopyTo(stems);
     }
 
@@ -124,6 +132,6 @@ public sealed class OnnxStemModel : IStemModel
     public void Dispose()
     {
         _runOptions.Dispose();
-        _session.Dispose();
+        _runner.Dispose();
     }
 }

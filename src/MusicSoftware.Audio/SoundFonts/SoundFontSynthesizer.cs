@@ -7,8 +7,9 @@ namespace MusicSoftware.Audio.SoundFonts;
 /// <summary>
 /// SoundFont の GM 音色で鳴らす楽器（48kHz・ステレオ・float）。中身は MeltySynth。
 /// 楽器の音色はチャンネル1、ドラムキットはチャンネル10で鳴らす。
-/// 音源の波形は、音色を読み込んだとき（または最初の NoteOn）に読む。それまでは無音を返す。
-/// NoteOn などは別スレッドから呼ばれるため、ロックで保護する。
+/// 音源の波形は、音色を読み込んだとき（または最初の NoteOn）に裏のスレッドで読み始める。
+/// 読み込みが終わるまでは待たずに無音を返し、その間の NoteOn は鳴らさない（再生や画面を止めないため）。
+/// NoteOn などは別スレッド（音を作る処理）から呼ばれるため、ロックで保護する。
 /// </summary>
 public sealed class SoundFontSynthesizer : ISynthesizer
 {
@@ -70,7 +71,7 @@ public sealed class SoundFontSynthesizer : ISynthesizer
         }
     }
 
-    /// <summary>音源の波形を読み込み済みで、音が出せる状態か。</summary>
+    /// <summary>音源の波形を読み込み済みで、音が出せる状態か（読み込みが終わった後、最初の操作か Read で true になる）。</summary>
     public bool IsLoaded
     {
         get
@@ -189,7 +190,9 @@ public sealed class SoundFontSynthesizer : ISynthesizer
     {
         lock (_lock)
         {
-            if (_engine is null)
+            // 裏の読み込みが終わっていれば、ここで鳴らす準備をする（待たない）
+            Synthesizer? engine = EnsureLoadedEngine();
+            if (engine is null)
             {
                 buffer.Clear();
                 return buffer.Length;
@@ -204,7 +207,7 @@ public sealed class SoundFontSynthesizer : ISynthesizer
 
             Span<float> left = _left.AsSpan(0, frames);
             Span<float> right = _right.AsSpan(0, frames);
-            _engine.Render(left, right);
+            engine.Render(left, right);
             for (int i = 0; i < frames; i++)
             {
                 buffer[2 * i] = left[i];
@@ -231,6 +234,7 @@ public sealed class SoundFontSynthesizer : ISynthesizer
 
     private static bool IsMidiValue(int value) => value is >= 0 and <= 127;
 
+    /// <summary>鳴らす準備をする。波形がまだなら裏で読み込みを始め、待たずに null を返す。</summary>
     private Synthesizer? EnsureEngine()
     {
         if (_engine is not null || _disposed)
@@ -238,7 +242,20 @@ public sealed class SoundFontSynthesizer : ISynthesizer
             return _engine;
         }
 
-        SoundFont? soundFont = _bank.GetSoundFont();
+        // 読み込みを始める（始めていれば何もしない。読めなかったときも読み直さない）。終わるのは待たない
+        _ = _bank.LoadAsync();
+        return EnsureLoadedEngine();
+    }
+
+    /// <summary>波形が読み込み済みなら鳴らす準備をする。読み込みは始めない。</summary>
+    private Synthesizer? EnsureLoadedEngine()
+    {
+        if (_engine is not null || _disposed)
+        {
+            return _engine;
+        }
+
+        SoundFont? soundFont = _bank.TryGetSoundFont();
         if (soundFont is null)
         {
             return null;

@@ -70,6 +70,16 @@ public sealed class SamplerViewTests : IDisposable
         Control view = factory.CreateView();
         Assert.IsType<SamplerView>(view);
         Assert.Same(module.ViewModel, view.DataContext);
+        Assert.True(DragDrop.GetAllowDrop(view)); // ほかのモードの一覧・Finder からのドロップを受け付ける（Issue #114）
+    });
+
+    [Fact]
+    public void SPA02b_作成_知らせ先がなくてもPCのファイルのドロップは受け付ける() => Ui.Run(() =>
+    {
+        // ほかのモードからの受け取り口（Issue #114）はつながないが、PC のファイルを落として読み込む口（Issue #113）は画面が持つ
+        using IModeModule module = new SamplerModeViewFactory(_s.CreateContext()).Module;
+        Control view = new SamplerModeViewFactory(module).CreateView();
+        Assert.True(DragDrop.GetAllowDrop(view));
     });
 
     [Fact]

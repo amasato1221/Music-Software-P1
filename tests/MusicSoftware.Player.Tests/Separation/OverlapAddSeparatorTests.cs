@@ -211,6 +211,33 @@ public class OverlapAddSeparatorTests
         Assert.InRange(left.Length, 43000, 45200);
     }
 
+    /// <summary>Issue #129：48kHz の曲を変換しても高音（16kHz）が削れず、長さもちょうど 44100 フレームになる。</summary>
+    [Fact]
+    public void 周波数の変換で高音が削れない()
+    {
+        var samples = new float[48000 * 2];
+        for (int f = 0; f < 48000; f++)
+        {
+            samples[f * 2] = samples[f * 2 + 1] = (float)(0.5 * Math.Sin(2 * Math.PI * 16000 * f / 48000));
+        }
+
+        var source = new SampleProviderStereoSource(new ArrayDecoder(samples, 48000, 2), 44100);
+        float[] left = ReadAll(source, 4096, out float[] right);
+
+        Assert.Equal(44100, left.Length);
+        foreach (float[] channel in new[] { left, right })
+        {
+            double sum = 0;
+            for (int i = 11025; i < 33075; i++)
+            {
+                sum += channel[i] * channel[i];
+            }
+
+            double db = 20 * Math.Log10(Math.Sqrt(sum / 22050) / (0.5 / Math.Sqrt(2)));
+            Assert.InRange(db, -0.2, 0.2);   // 旧 WDL 既定では約 -11dB
+        }
+    }
+
     [Fact]
     public void 入力の変換は空の引数や0以下の周波数を受け付けない()
     {

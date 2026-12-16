@@ -23,5 +23,8 @@ public static class Program
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
             .UsePlatformDetect()
+
+            // Mac のアプリ名のメニューは自前で日本語の項目を出す（Avalonia が足す英語の Quit などは出さない。Issue #123）
+            .With(new MacOSPlatformOptions { DisableDefaultApplicationMenuItems = true })
             .LogToTrace();
 }

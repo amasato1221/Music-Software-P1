@@ -89,13 +89,16 @@ public class SequencerViewTests
         using var w = new TestWindow(view, 1400, 900);
         Grid grid = view.FindControl<Grid>("RollGrid")!;
         grid.ColumnDefinitions[0].Width = new GridLength(300);
+        vm.IsAssistPanelOpen = true;
+        w.Render();
+        Assert.True(view.FindControl<Border>("AssistPanel")!.IsVisible);
 
         Assert.True(vm.ToggleFullScreen());
         w.Render();
         Assert.False(view.FindControl<Border>("MainToolbar")!.IsVisible);
-        Assert.False(view.FindControl<WrapPanel>("ViewBar")!.IsVisible);
-        Assert.False(view.FindControl<WrapPanel>("ChordBar")!.IsVisible);
-        Assert.False(view.FindControl<Expander>("AccompanimentPanel")!.IsVisible);
+        Assert.False(view.FindControl<WrapPanel>("ViewBar")!.IsEffectivelyVisible);
+        Assert.False(view.FindControl<Border>("AssistPanel")!.IsVisible);
+        Assert.False(view.FindControl<ToggleButton>("AssistPanelToggle")!.IsVisible);
         Assert.False(view.FindControl<DockPanel>("TrackPanel")!.IsVisible);
         Assert.False(view.FindControl<GridSplitter>("TrackSplitter")!.IsVisible);
         Assert.True(view.FindControl<Border>("FullScreenBar")!.IsVisible);
@@ -111,6 +114,7 @@ public class SequencerViewTests
         w.Render();
         Assert.True(view.FindControl<Border>("MainToolbar")!.IsVisible);
         Assert.True(view.FindControl<DockPanel>("TrackPanel")!.IsVisible);
+        Assert.True(view.FindControl<Border>("AssistPanel")!.IsVisible);
         Assert.False(view.FindControl<Border>("FullScreenBar")!.IsVisible);
         Assert.Equal(300, grid.ColumnDefinitions[0].Width.Value);
         Assert.Equal(SequencerView.TrackPanelMinWidth, grid.ColumnDefinitions[0].MinWidth);
@@ -273,7 +277,9 @@ public class SequencerViewTests
         var factory = new SequencerModeViewFactory(context);
         var vm = Assert.IsType<SequencerViewModel>(factory.Module.ViewModel);
         Assert.IsType<PlatformMp3Encoder>(vm.Mp3Encoder);
-        Assert.IsType<SequencerView>(factory.CreateView());
+        Control created = factory.CreateView();
+        Assert.IsType<SequencerView>(created);
+        Assert.True(global::Avalonia.Input.DragDrop.GetAllowDrop(created)); // ほかのモードからのドロップを受け付ける（Issue #114）
 
         var placeholder = new SequencerModeViewFactory(new PlaceholderModeModule("seq", "シーケンサー", "説明", 30), context);
         Assert.IsType<PlaceholderView>(placeholder.CreateView());

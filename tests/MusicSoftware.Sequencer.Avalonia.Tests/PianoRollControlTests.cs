@@ -37,6 +37,15 @@ public class PianoRollControlTests
     }
 
     [Fact]
+    public void 読み上げソフトにはピアノロールという名前で見える() => Ui.Run(() =>
+    {
+        global::Avalonia.Automation.Peers.AutomationPeer peer =
+            global::Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(new PianoRollControl());
+        Assert.Equal("ピアノロール", peer.GetName());
+        Assert.Equal(global::Avalonia.Automation.Peers.AutomationControlType.Custom, peer.GetAutomationControlType());
+    });
+
+    [Fact]
     public void ViewModelがなくても小さくても描ける() => Ui.Run(() =>
     {
         var roll = new PianoRollControl();

@@ -1,0 +1,154 @@
+using MusicSoftware.Core.Changelog;
+using MusicSoftware.Core.Modes;
+
+namespace MusicSoftware.Core.Help;
+
+/// <summary>
+/// 新機能ツアーの1か所。ある版で追加・変更された機能を、機能ツアーと同じコーチマークで案内する。
+/// </summary>
+/// <param name="Id">案内の名前（「見た」と記録するための、ほかと重ならない文字列。例 "0.14.0.statusBar"）</param>
+/// <param name="Version">追加・変更した版（CHANGELOG.md の見出しと同じ本体の版数。例 "0.14.0"）</param>
+/// <param name="Step">案内する場所と文</param>
+public sealed record WhatsNewTourItem(string Id, string Version, TourStep Step);
+
+/// <summary>
+/// 更新して最初の起動のときに、その版で追加・変更された場所だけを案内する「新機能ツアー」（docs/02_詳細設計書.md 2.24）。
+/// 案内の定義は <see cref="Items"/> に版ごとに持ち、画面に見える機能を足す・変える PR はここへ項目を足す（docs/新機能ツアーの決まり.md）。
+/// </summary>
+public static class WhatsNewTour
+{
+    /// <summary>最初の案内（吹き出しを中央に出す）の見出し</summary>
+    public const string IntroTitle = "新しい機能・変更点";
+
+    /// <summary>版ごとの案内（古い版から順に。同じ版の中は案内する順）</summary>
+    public static IReadOnlyList<WhatsNewTourItem> Items { get; } = new[]
+    {
+        new WhatsNewTourItem("0.14.0.statusBar", "0.14.0", new TourStep(null, TourTargets.StatusBar, "ステータスバー：再生中・すべての音を止める",
+            "音が鳴っているモードを「再生中: プレイヤー、シーケンサー」のように出し、押すとそのモードへ移ります。■（Ctrl+.、Mac は ⌘.）で録音以外の音をまとめて止められます。")),
+        new WhatsNewTourItem("0.14.0.fileMenu", "0.14.0", new TourStep(null, TourTargets.FileMenu, "ファイルメニュー",
+            "「新規」「開く」「保存」「名前を付けて保存」「書き出し」と「最近使ったファイル」（モードをまたいで 10 件）をまとめました。Ctrl+N／O／S はどのモードでも同じ働きです。曲ファイル（.msproj）はダブルクリックやドラッグ＆ドロップでも開けます。")),
+        new WhatsNewTourItem("0.14.0.settings", "0.14.0", new TourStep(null, TourTargets.ToolsMenu, "設定：表示の大きさ・低遅延・自動保存",
+            "「ツール → 設定」で、画面の表示の大きさ（90〜150%）、音の遅れが少ない「低遅延（排他モード）」、自動保存の間隔を選べます。自動保存した作業は、アプリが途中で終わっても次の起動で元に戻せます。")),
+        new WhatsNewTourItem("0.14.0.stemsGpu", "0.14.0", new TourStep(ModeIds.Player, TourTargets.PlayerStems, "パート分離：GPU で速く",
+            "パート分離が GPU でも動くようになりました。分離の窓の「計算」で「自動」か「CPU だけ」を選べます。分離中に窓を閉じても、進み具合はステータスバーに出ます。")),
+        new WhatsNewTourItem("0.14.0.sequencerAssist", "0.14.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerAssist, "シーケンサー：入力補助・定番の進行",
+            "右端の「入力補助」で、コード・キーの入力、番号で入力、コードトラック・自動伴奏のパネルが開きます。「定番の進行」で王道進行・小室進行など 10 種類を今のキーで入れられます。")),
+        new WhatsNewTourItem("0.14.0.sequencerTracks", "0.14.0", new TourStep(ModeIds.Sequencer, TourTargets.SequencerTracks, "シーケンサー：トラック・音声の録音と編集",
+            "トラックを 32 本まで使えます（「縮小」で 1 行表示）。音声トラックは行の ⏺ で録音待ちにして伴奏を聴きながら録れ、クリップは端のドラッグで縮める・Ctrl+T で分割・フェード・音量の変更ができます。")),
+        new WhatsNewTourItem("0.14.0.manual", "0.14.0", new TourStep(null, TourTargets.Help, "ヘルプ：説明書（PDF）",
+            "「ヘルプ → 説明書（PDF）」で画面の写真付きの説明書を開けます。この案内は「ヘルプ → この版の新機能ツアー」でいつでも見直せます。")),
+    };
+
+    /// <summary>
+    /// 更新して最初の起動で案内する項目を選ぶ（<see cref="WhatsNewPolicy.SelectEntries"/> と同じ版の範囲から、まだ見ていないものだけ。古い版から順）。
+    /// <list type="bullet">
+    /// <item>今の版が読めない → 出さない</item>
+    /// <item>前に見た版の記録がない → 以前に使っていたなら今の版の本体と同じ版の項目。初めての起動なら出さない（初回の機能ツアーで全体を見るため）</item>
+    /// <item>前に見た版の記録がある → 読めない、または今の版より新しくない（同じ・古い）なら出さない。
+    /// それ以外は「前に見た版より新しく、今の版の本体以下」の項目</item>
+    /// <item>どの場合も、版が読めない項目と、見たと記録した項目は出さない（開発者版を続けて更新しても同じ案内を繰り返さない）</item>
+    /// </list>
+    /// </summary>
+    /// <param name="items">案内の定義</param>
+    /// <param name="lastSeenVersion">前に変更点を見た版（記録がなければ null）</param>
+    /// <param name="usedBefore">以前に起動したことがあるか</param>
+    /// <param name="currentVersion">今の版</param>
+    /// <param name="seenIds">見たと記録した案内の名前（null は記録なし）</param>
+    public static IReadOnlyList<WhatsNewTourItem> Select(
+        IReadOnlyList<WhatsNewTourItem> items, string? lastSeenVersion, bool usedBefore, string currentVersion, IReadOnlyCollection<string>? seenIds)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        if (!AppVersionNumber.TryParse(currentVersion, out AppVersionNumber current))
+        {
+            return Array.Empty<WhatsNewTourItem>();
+        }
+
+        Func<AppVersionNumber, bool> inRange;
+        if (lastSeenVersion is null)
+        {
+            if (!usedBefore)
+            {
+                return Array.Empty<WhatsNewTourItem>();
+            }
+
+            inRange = v => v.Release == current.Release;
+        }
+        else
+        {
+            if (!AppVersionNumber.TryParse(lastSeenVersion, out AppVersionNumber lastSeen) || current.CompareTo(lastSeen) <= 0)
+            {
+                return Array.Empty<WhatsNewTourItem>();
+            }
+
+            inRange = v => v.CompareTo(lastSeen) > 0 && v.Release <= current.Release;
+        }
+
+        return items
+            .Select(item => (item, ok: AppVersionNumber.TryParse(item.Version, out AppVersionNumber v), v))
+            .Where(x => x.ok && inRange(x.v) && (seenIds is null || !seenIds.Contains(x.item.Id)))
+            .OrderBy(x => x.v)
+            .Select(x => x.item)
+            .ToList();
+    }
+
+    /// <summary>
+    /// 「ヘルプ → この版の新機能ツアー」で見せる項目：今の版の本体以下で、項目がある最も新しい版の項目（定義の順）。なければ空。
+    /// </summary>
+    public static IReadOnlyList<WhatsNewTourItem> Latest(IReadOnlyList<WhatsNewTourItem> items, string currentVersion)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        if (!AppVersionNumber.TryParse(currentVersion, out AppVersionNumber current))
+        {
+            return Array.Empty<WhatsNewTourItem>();
+        }
+
+        var candidates = items
+            .Select(item => (item, ok: AppVersionNumber.TryParse(item.Version, out AppVersionNumber v), v))
+            .Where(x => x.ok && x.v.Release <= current.Release)
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            return Array.Empty<WhatsNewTourItem>();
+        }
+
+        Version newest = candidates.Max(x => x.v.Release)!;
+        return candidates.Where(x => x.v.Release == newest).Select(x => x.item).ToList();
+    }
+
+    /// <summary>
+    /// 初めての起動で「見た」ことにする項目の名前（今の版の本体以下のもの）。
+    /// 初回の機能ツアーで全体を見るので、あとで開発者版を更新したときに、入れた時点からあった案内を出さないようにする。
+    /// </summary>
+    public static IReadOnlyList<string> KnownAtFirstLaunch(IReadOnlyList<WhatsNewTourItem> items, string currentVersion)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        if (!AppVersionNumber.TryParse(currentVersion, out AppVersionNumber current))
+        {
+            return Array.Empty<string>();
+        }
+
+        return items
+            .Where(item => AppVersionNumber.TryParse(item.Version, out AppVersionNumber v) && v.Release <= current.Release)
+            .Select(item => item.Id)
+            .ToList();
+    }
+
+    /// <summary>
+    /// 案内する場所の並びを作る：最初に「新しい機能・変更点」（吹き出しを中央に出す）を置き、そのあとに各項目。項目がなければ空。
+    /// </summary>
+    public static IReadOnlyList<TourStep> BuildSteps(IReadOnlyList<WhatsNewTourItem> selected)
+    {
+        ArgumentNullException.ThrowIfNull(selected);
+        if (selected.Count == 0)
+        {
+            return Array.Empty<TourStep>();
+        }
+
+        string first = selected[0].Version;
+        string last = selected[^1].Version;
+        string versions = first == last ? $"バージョン {first}" : $"バージョン {first}～{last}";
+        var intro = new TourStep(null, null, IntroTitle,
+            $"{versions} で追加・変更された {selected.Count} か所を順に案内します（「次へ」または → キー）。いつでも「スキップ」（Esc）で終われます。\nこの案内は「ヘルプ → この版の新機能ツアー」で見直せます。");
+        return new[] { intro }.Concat(selected.Select(item => item.Step)).ToList();
+    }
+}

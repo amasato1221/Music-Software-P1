@@ -4,6 +4,8 @@
   Mac 版アプリ（.app）の Info.plist のひな形。build/mac/make-info-plist.sh が __VERSION__・__BUNDLE_VERSION__（数字だけの版数）・__EXECUTABLE__ を
   置き換えて作り、vpk pack の plist 指定で使う（設計書 05 の 3.9・6.1）。
   NSMicrophoneUsageDescription がないと、macOS がマイクの許可を求めず録音できない。
+  CFBundleDocumentTypes・UTExportedTypeDeclarations で、曲ファイル（.msproj）をこのアプリの書類として登録する（Finder でダブルクリックすると開く）。
+  音声ファイルは「このアプリケーションで開く」の候補に出すだけ（LSHandlerRank を Alternate にし、既定のアプリは変えない）。
 -->
 <plist version="1.0">
 <dict>
@@ -37,6 +39,56 @@
   <string>NSApplication</string>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Music Software P1 の曲</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>io.github.amasato1221.MusicSoftwareP1.project</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>音声ファイル</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.audio</string>
+      </array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>io.github.amasato1221.MusicSoftwareP1.project</string>
+      <key>UTTypeDescription</key>
+      <string>Music Software P1 の曲</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.json</string>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeIconFile</key>
+      <string>MusicSoftware.icns</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>msproj</string>
+        </array>
+      </dict>
+    </dict>
+  </array>
   <key>NSMicrophoneUsageDescription</key>
   <string>録音（録音・エフェクト、テイク録音、サンプラーの録音）でマイクやオーディオインターフェースの音を使います。</string>
 </dict>

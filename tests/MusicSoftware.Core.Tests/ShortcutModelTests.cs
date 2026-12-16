@@ -1,4 +1,5 @@
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Shortcuts;
 
 namespace MusicSoftware.Core.Tests;
@@ -202,5 +203,38 @@ public class ShortcutModelTests
         Assert.Contains(catalog.Reserved, r => r.Scope == ShortcutCatalog.SamplerScope && r.Contains(new KeyChord("D1")));
         Assert.Contains(catalog.Reserved, r => r.Scope == ModeIds.App && r.Contains(new KeyChord("F4", Alt: true)));
         Assert.Contains(catalog.Reserved, r => r.Scope == ModeIds.App && r.Contains(new KeyChord("T", Alt: true)));
+    }
+
+    // Issue #123：使えないキーを OS ごとに切り替える（Mac は ⌘Q・⌘W・⌘H、Windows・その他は Alt+F4 とメニューの Alt+文字）
+    [Theory]
+    [InlineData(OsKind.Windows, "F4", false, true, "Windows の「閉じる」に使います")]
+    [InlineData(OsKind.Windows, "F", false, true, "メニューを開くのに使います")]
+    [InlineData(OsKind.Windows, "Q", true, false, null)]
+    [InlineData(OsKind.Other, "F4", false, true, "Windows の「閉じる」に使います")]
+    [InlineData(OsKind.Other, "W", true, false, null)]
+    [InlineData(OsKind.MacOS, "Q", true, false, "Mac の「終了」（⌘Q）に使います")]
+    [InlineData(OsKind.MacOS, "W", true, false, "Mac の「ウィンドウを閉じる」（⌘W）に使います")]
+    [InlineData(OsKind.MacOS, "H", true, false, "Mac の「隠す」（⌘H）に使います")]
+    [InlineData(OsKind.MacOS, "F4", false, true, null)]
+    [InlineData(OsKind.MacOS, "F", false, true, null)]
+    [InlineData(OsKind.MacOS, "Q", false, false, null)]
+    public void カタログ_アプリ全体の使えないキーはOSごと(OsKind os, string key, bool ctrl, bool alt, string? expected)
+    {
+        ShortcutCatalog catalog = ShortcutCatalog.Create(Modes, os);
+        var chord = new KeyChord(key, ctrl, false, alt);
+        Assert.Equal(expected, catalog.Reserved.FirstOrDefault(r => r.Scope == ModeIds.App && r.Contains(chord))?.Reason);
+
+        // 鍵盤の予約とコマンドは OS で変えない
+        Assert.Contains(catalog.Reserved, r => r.Scope == ModeIds.Synth && r.Contains(new KeyChord("P")));
+        Assert.Equal(ShortcutCatalog.Create(Modes).Commands.Count, catalog.Commands.Count);
+    }
+
+    [Fact]
+    public void カタログ_OSを渡さなければWindowsと同じ()
+    {
+        Assert.Equal(
+            ShortcutCatalog.Create(Modes, OsKind.Windows).Reserved.Select(r => r.Reason),
+            ShortcutCatalog.Create(Modes).Reserved.Select(r => r.Reason));
+        Assert.Throws<ArgumentNullException>(() => ShortcutCatalog.Create(null!, OsKind.MacOS));
     }
 }

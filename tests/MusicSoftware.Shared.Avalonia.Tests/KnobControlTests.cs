@@ -1,3 +1,5 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
 using MusicSoftware.Shared.Avalonia.Controls;
 
@@ -115,5 +117,229 @@ public class KnobControlTests
         w.Window.Content = null; // 画面から外すとつかみが外れる
         TestWindow.Flush();
         Assert.False(knob.IsDragging);
+    });
+
+    // ---- キーボード操作・数値入力・フォーカスの枠（Issue #127、共通基盤テスト仕様書 3.23） ----
+
+    private static void Press(TestWindow w, Key key, RawInputModifiers modifiers = RawInputModifiers.None)
+    {
+        w.Window.KeyPress(key, modifiers, PhysicalKey.None, null);
+        TestWindow.Flush();
+    }
+
+    private static (KnobControl Knob, TestWindow Window) ShowFocused(double value = 0.5, bool input = true)
+    {
+        var knob = new KnobControl { Value = value, DefaultValue = 0.25, SmallChange = 0.1, IsValueInputEnabled = input };
+        var w = new TestWindow(knob);
+        knob.Focus();
+        TestWindow.Flush();
+        return (knob, w);
+    }
+
+    [Fact]
+    public void 数値入力は指定がなければ使えない() => Ui.Run(() =>
+    {
+        var knob = new KnobControl();
+        Assert.False(knob.IsValueInputEnabled);
+        Assert.False(knob.IsEditing);
+        Assert.Null(knob.InputBox);
+        Assert.Null(knob.FocusAdorner);
+    });
+
+    [Theory]
+    [InlineData(Key.Up, RawInputModifiers.None, 0.6)]
+    [InlineData(Key.Right, RawInputModifiers.None, 0.6)]
+    [InlineData(Key.Down, RawInputModifiers.None, 0.4)]
+    [InlineData(Key.Left, RawInputModifiers.None, 0.4)]
+    [InlineData(Key.Up, RawInputModifiers.Shift, 0.51)]
+    [InlineData(Key.PageUp, RawInputModifiers.None, 0.6)]
+    [InlineData(Key.PageDown, RawInputModifiers.None, 0.4)]
+    [InlineData(Key.Home, RawInputModifiers.None, 0.25)]
+    [InlineData(Key.Up, RawInputModifiers.Control, 0.5)] // Ctrl 付きはショートカットに回す
+    [InlineData(Key.A, RawInputModifiers.None, 0.5)] // 扱わないキー
+    public void フォーカス中のキーで値が変わる(Key key, RawInputModifiers modifiers, double expected) => Ui.Run(() =>
+    {
+        (KnobControl knob, TestWindow w) = ShowFocused();
+        using (w)
+        {
+            Press(w, key, modifiers);
+            Assert.Equal(expected, knob.Value, 6);
+        }
+    });
+
+    [Fact]
+    public void ほかの部品が先に処理したキーは扱わない() => Ui.Run(() =>
+    {
+        (KnobControl knob, TestWindow w) = ShowFocused();
+        using (w)
+        {
+            w.Window.AddHandler(InputElement.KeyDownEvent, (_, e) => e.Handled = true, global::Avalonia.Interactivity.RoutingStrategies.Tunnel);
+            Press(w, Key.Up);
+            Assert.Equal(0.5, knob.Value, 6);
+        }
+    });
+
+    [Theory]
+    [InlineData(Key.Up, KeyModifiers.None, false, true)]
+    [InlineData(Key.Home, KeyModifiers.Shift, false, true)]
+    [InlineData(Key.Up, KeyModifiers.Alt, false, false)]
+    [InlineData(Key.Enter, KeyModifiers.None, true, true)]
+    [InlineData(Key.Enter, KeyModifiers.None, false, false)]
+    [InlineData(Key.Space, KeyModifiers.None, true, false)]
+    public void メイン画面より優先するキーか(Key key, KeyModifiers modifiers, bool input, bool expected) => Ui.Run(() =>
+        Assert.Equal(expected, new KnobControl { IsValueInputEnabled = input }.HandlesKey(key, modifiers)));
+
+    [Fact]
+    public void Enterで入力欄を出し数値で確定する() => Ui.Run(() =>
+    {
+        var knob = new KnobControl { Minimum = -24, Maximum = 6, Value = 0, IsValueInputEnabled = true };
+        using var w = new TestWindow(knob);
+        knob.Focus();
+        TestWindow.Flush();
+        Press(w, Key.Enter);
+        Assert.True(knob.IsEditing);
+        Assert.Equal("0", knob.InputBox!.Text);
+        Assert.True(knob.InputBox.IsFocused);
+
+        knob.InputBox.Text = "-6 dB";
+        knob.InputBox.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        TestWindow.Flush();
+        Assert.False(knob.IsEditing);
+        Assert.Equal(-6, knob.Value, 6);
+        Assert.True(knob.IsFocused); // つまみにフォーカスが戻り、続けて矢印キーで動かせる
+        w.Render(); // フォーカスの枠を描く
+    });
+
+    [Fact]
+    public void F2でも入力欄を出し範囲外は端に合わせる() => Ui.Run(() =>
+    {
+        (KnobControl knob, TestWindow w) = ShowFocused();
+        using (w)
+        {
+            Press(w, Key.F2);
+            Assert.True(knob.IsEditing);
+            knob.InputBox!.Text = "99";
+            Assert.True(knob.CommitValueInput());
+            Assert.Equal(1, knob.Value);
+        }
+    });
+
+    [Fact]
+    public void Escで取り消すと値は変わらない() => Ui.Run(() =>
+    {
+        (KnobControl knob, TestWindow w) = ShowFocused();
+        using (w)
+        {
+            knob.BeginValueInput();
+            knob.InputBox!.Text = "0.9";
+            knob.InputBox.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+            TestWindow.Flush();
+            Assert.False(knob.IsEditing);
+            Assert.Equal(0.5, knob.Value);
+            Assert.True(knob.IsFocused);
+        }
+    });
+
+    [Fact]
+    public void 入力欄のほかのキーは閉じない() => Ui.Run(() =>
+    {
+        (KnobControl knob, TestWindow w) = ShowFocused();
+        using (w)
+        {
+            knob.BeginValueInput();
+            knob.InputBox!.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.D5 });
+            Assert.True(knob.IsEditing);
+            knob.CancelValueInput();
+        }
+    });
+
+    [Fact]
+    public void 読めない文字では値を変えずに閉じる() => Ui.Run(() =>
+    {
+        (KnobControl knob, TestWindow w) = ShowFocused();
+        using (w)
+        {
+            knob.BeginValueInput();
+            knob.InputBox!.Text = "abc";
+            Assert.False(knob.CommitValueInput());
+            Assert.False(knob.IsEditing);
+            Assert.Equal(0.5, knob.Value);
+        }
+    });
+
+    [Fact]
+    public void 入力欄からフォーカスが外れると確定する() => Ui.Run(() =>
+    {
+        var other = new Button();
+        var knob = new KnobControl { Value = 0.5, IsValueInputEnabled = true };
+        using var w = new TestWindow(new StackPanel { Children = { knob, other } });
+        knob.BeginValueInput();
+        TestWindow.Flush();
+        knob.InputBox!.Text = "0.7";
+        other.Focus();
+        TestWindow.Flush();
+        Assert.False(knob.IsEditing);
+        Assert.Equal(0.7, knob.Value, 6);
+        Assert.True(other.IsFocused); // フォーカスを移した先から奪わない
+    });
+
+    [Fact]
+    public void 入力欄が外から閉じられても確定する() => Ui.Run(() =>
+    {
+        (KnobControl knob, TestWindow w) = ShowFocused();
+        using (w)
+        {
+            knob.BeginValueInput();
+            knob.InputBox!.Text = "0.3";
+            var popup = (global::Avalonia.Controls.Primitives.Popup)knob.InputBox.Parent!;
+            popup.IsOpen = false; // 欄の外をクリックしたときと同じ閉じ方
+            TestWindow.Flush();
+            Assert.False(knob.IsEditing);
+            Assert.Equal(0.3, knob.Value, 6);
+
+            // 2 回目は同じ欄を使い回す
+            knob.BeginValueInput();
+            Assert.Same(popup, knob.InputBox.Parent);
+            Assert.Equal("0.3", knob.InputBox.Text);
+            knob.CancelValueInput();
+        }
+    });
+
+    [Fact]
+    public void 使えないときや入力中は入力欄を出し直さない() => Ui.Run(() =>
+    {
+        (KnobControl knob, TestWindow w) = ShowFocused(input: false);
+        using (w)
+        {
+            Press(w, Key.Enter);
+            knob.BeginValueInput();
+            Assert.False(knob.IsEditing);
+            Assert.Null(knob.InputBox);
+
+            knob.IsValueInputEnabled = true;
+            knob.BeginValueInput();
+            knob.InputBox!.Text = "0.8";
+            knob.BeginValueInput(); // 入力中にもう一度出しても文字は消えない
+            Assert.Equal("0.8", knob.InputBox.Text);
+            knob.CancelValueInput();
+        }
+    });
+
+    [Fact]
+    public void 入力していないときの確定と取り消しは何もしない() => Ui.Run(() =>
+    {
+        var knob = new KnobControl { Value = 0.4 };
+        Assert.False(knob.CommitValueInput());
+        knob.CancelValueInput();
+        Assert.Equal(0.4, knob.Value);
+    });
+
+    [Fact]
+    public void フォーカスがないときも描ける() => Ui.Run(() =>
+    {
+        var knob = new KnobControl { Value = 0.4 };
+        using var w = new TestWindow(knob);
+        Assert.False(knob.IsFocused);
+        w.Render();
     });
 }

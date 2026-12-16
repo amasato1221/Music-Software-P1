@@ -177,6 +177,23 @@ public sealed class FakeDialogs : IDialogService
     }
 
     public void ShowError(string title, string message) => Errors.Add(message);
+
+    /// <summary>3択の確認の答え（空なら Confirm の答えで「はい」＝保存しない、「いいえ」＝キャンセル）</summary>
+    public Queue<SaveChoice> SaveAnswers { get; } = new();
+
+    /// <summary>3択の確認で出したメッセージ</summary>
+    public List<string> SaveQuestions { get; } = new();
+
+    public SaveChoice AskSave(string title, string message)
+    {
+        if (SaveAnswers.Count == 0)
+        {
+            return Confirm(title, message) ? SaveChoice.DontSave : SaveChoice.Cancel;
+        }
+
+        SaveQuestions.Add(message);
+        return SaveAnswers.Dequeue();
+    }
 }
 
 public sealed class FakeSettings : ISettingsStore
@@ -261,6 +278,73 @@ public sealed class FakeMidiInput : IMidiInput
     public void Raise(MidiMessage message) => MessageReceived?.Invoke(this, message);
 }
 
+/// <summary>偽の録音デバイス（音声トラックへの録音のテスト用）。</summary>
+public sealed class FakeAudioInput : IAudioInput
+{
+    public event EventHandler<AudioInputEventArgs>? DataAvailable;
+
+    public event EventHandler<Exception?>? Stopped;
+
+    public List<AudioDeviceInfo> Devices { get; } = new();
+
+    public Exception? DevicesError { get; set; }
+
+    public Exception? StartError { get; set; }
+
+    public List<(string? DeviceId, WaveFormat Format)> Starts { get; } = new();
+
+    public int StopCount { get; private set; }
+
+    /// <summary>Start で実際に開く形式を変えたいとき（null なら頼まれたとおり）</summary>
+    public WaveFormat? ForcedFormat { get; set; }
+
+    public bool IsRunning { get; private set; }
+
+    public WaveFormat? CurrentFormat { get; set; }
+
+    public int DataSubscribers => DataAvailable?.GetInvocationList().Length ?? 0;
+
+    public IReadOnlyList<AudioDeviceInfo> GetDevices() => DevicesError is null ? Devices : throw DevicesError;
+
+    public void Start(string? deviceId, WaveFormat requestedFormat)
+    {
+        if (StartError is not null)
+        {
+            throw StartError;
+        }
+
+        Starts.Add((deviceId, requestedFormat));
+        IsRunning = true;
+        CurrentFormat = KeepFormatNull ? null : ForcedFormat ?? requestedFormat;
+    }
+
+    /// <summary>Start 後も CurrentFormat を null のままにする（形式が分からない場合の再現）</summary>
+    public bool KeepFormatNull { get; set; }
+
+    /// <summary>ほかのモードが開いている状態にする（Starts には数えない）</summary>
+    public void OpenByOther(WaveFormat format)
+    {
+        IsRunning = true;
+        CurrentFormat = format;
+    }
+
+    public void Stop()
+    {
+        StopCount++;
+        IsRunning = false;
+        CurrentFormat = null;
+    }
+
+    public void Raise(float[] samples) => DataAvailable?.Invoke(this, new AudioInputEventArgs(samples, samples.Length));
+
+    public void RaiseStopped(Exception? error)
+    {
+        IsRunning = false;
+        CurrentFormat = null;
+        Stopped?.Invoke(this, error);
+    }
+}
+
 /// <summary>テスト用の共通サービス一式。</summary>
 public sealed class TestEnvironment
 {
@@ -284,6 +368,8 @@ public sealed class TestEnvironment
 
     public FakeMidiInput Midi { get; } = new();
 
+    public FakeAudioInput Input { get; } = new();
+
     /// <summary>VST3 ホスト（既定は使えない扱い）</summary>
     public MusicSoftware.Audio.Plugins.IVst3Host Vst3Host { get; set; } = MusicSoftware.Audio.Plugins.UnsupportedVst3Host.Instance;
 
@@ -296,7 +382,7 @@ public sealed class TestEnvironment
         Status = Status,
         Navigator = Navigator,
         AudioOutput = Output,
-        AudioInput = null!,
+        AudioInput = Input,
         MidiInput = Midi,
         SynthesizerFactory = Factory,
         PlaylistSink = Playlist,

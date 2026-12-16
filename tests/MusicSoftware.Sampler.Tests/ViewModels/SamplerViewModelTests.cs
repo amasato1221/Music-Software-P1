@@ -1,5 +1,6 @@
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Sampler.Engine;
 using MusicSoftware.Sampler.Kits;
 using MusicSoftware.Sampler.Tests.Fakes;
@@ -556,7 +557,9 @@ public sealed class SamplerViewModelTests : IDisposable
         Assert.True(vm.IsDirty);
         vm.NewKitCommand.Execute(null);
         Assert.Empty(_s.Dialogs.Confirms);
-        Assert.True(vm.ConfirmClose());
+        Assert.Null(vm.UnsavedName);
+        Assert.True(vm.ConfirmSaveChanges());
+        Assert.Empty(_s.Dialogs.SaveQuestions);
     }
 
     [Fact]
@@ -664,10 +667,58 @@ public sealed class SamplerViewModelTests : IDisposable
     {
         SamplerViewModel vm = CreateWithSample();
         _s.Dialogs.ConfirmAnswers.Enqueue(false);
-        Assert.False(vm.ConfirmClose());
+        Assert.False(vm.ConfirmSaveChanges());
         _s.Dialogs.ConfirmAnswers.Enqueue(true);
-        Assert.True(vm.ConfirmClose());
-        Assert.True(Create().ConfirmClose());
+        Assert.True(vm.ConfirmSaveChanges());
+        Assert.True(Create().ConfirmSaveChanges());
+        Assert.Null(Create().UnsavedName);
+    }
+
+    /// <summary>
+    /// 保存していないキットの3択（docs/tests/保存確認_テスト仕様書.md の表 A）。
+    /// 「保存する」はキットの名前があるか（保存できるか）で結果が変わる。
+    /// </summary>
+    [Theory]
+    [InlineData(SaveChoice.Cancel, "ドラム", false, false)]
+    [InlineData(SaveChoice.DontSave, "ドラム", true, false)]
+    [InlineData(SaveChoice.Save, "", false, false)]        // 名前がなく保存できない
+    [InlineData(SaveChoice.Save, "ドラム", true, true)]
+    public void 終了の確認_3択(SaveChoice choice, string kitName, bool expected, bool saved)
+    {
+        SamplerViewModel vm = CreateWithSample();
+        vm.KitName = kitName;
+        _s.Dialogs.SaveAnswers.Enqueue(choice);
+        Assert.Equal(expected, vm.ConfirmSaveChanges());
+        string shown = kitName.Length > 0 ? kitName : "無題のキット";
+        Assert.Equal($"「{shown}」への変更を保存しますか？\n保存しないと変更は失われます。", Assert.Single(_s.Dialogs.SaveQuestions));
+        Assert.Equal(saved, _kits.Exists("ドラム"));
+        Assert.Equal(!saved, vm.IsDirty);
+        Assert.Equal(choice == SaveChoice.Save && kitName.Length == 0 ? 1 : 0, _s.Dialogs.Errors.Count); // 名前がないことを知らせる
+    }
+
+    [Fact]
+    public void 未保存の名前_入力中の名前_開いているキット_無題の順()
+    {
+        SamplerViewModel vm = CreateWithSample();
+        Assert.Equal("無題のキット", vm.UnsavedName);
+        vm.KitName = " k ";
+        Assert.Equal("k", vm.UnsavedName);
+        Assert.True(vm.SaveCurrentKit());
+        Assert.Null(vm.UnsavedName); // 保存したので変更なし
+        vm.KitName = string.Empty;
+        vm.Volume = vm.Volume / 2;
+        Assert.Equal("k", vm.UnsavedName); // 名前を消しても開いているキットの名前
+    }
+
+    [Fact]
+    public void 新規の前の確認_保存してから空にする()
+    {
+        SamplerViewModel vm = CreateWithSample();
+        vm.KitName = "k";
+        _s.Dialogs.SaveAnswers.Enqueue(SaveChoice.Save);
+        vm.NewKitCommand.Execute(null);
+        Assert.True(_kits.Exists("k"));
+        Assert.False(vm.Pads[0].HasSample);
     }
 
     [Fact]

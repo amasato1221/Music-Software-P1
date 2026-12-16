@@ -14,8 +14,8 @@ public sealed class SequencerProject
     /// <summary>4分音符あたりのティック数（固定）</summary>
     public const int Ppq = 480;
 
-    /// <summary>トラック数の上限</summary>
-    public const int MaxTracks = 16;
+    /// <summary>トラック数の上限（Issue #117 で 16 から 32 に変更。MIDI チャンネルに縛られない内部の音源のため）</summary>
+    public const int MaxTracks = 32;
 
     /// <summary>テンポの下限</summary>
     public const double MinTempo = 20;
@@ -38,7 +38,7 @@ public sealed class SequencerProject
     /// <summary>4分音符あたりのティック数</summary>
     public int TicksPerQuarter { get; set; } = Ppq;
 
-    /// <summary>トラック（1～16）</summary>
+    /// <summary>トラック（1～<see cref="MaxTracks"/>）</summary>
     public List<SequencerTrack> Tracks { get; set; } = new();
 
     /// <summary>ループ範囲</summary>

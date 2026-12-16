@@ -104,13 +104,13 @@ public sealed class PlayerModeViewFactory : IModeViewFactory, IDisposable
                 Environment.SystemDirectory,
                 VcRuntimeLoader.LoadedPath(VcRuntimeCheck.DllName))
             : () => null,
-        TrackConversion = CreateTrackConversion(),
+        TrackConversion = CreateTrackConversion(context),
     };
 
     /// <summary>
     /// パートをトラックに変える部品。採譜の AI モデル（Basic Pitch）はアプリのフォルダの Models/BasicPitch に同梱。
     /// </summary>
-    private static (StemTrackConverterRegistry, TranscriptionServices) CreateTrackConversion()
+    private static (StemTrackConverterRegistry, TranscriptionServices) CreateTrackConversion(ModeContext context)
     {
         string modelPath = Path.Combine(AppContext.BaseDirectory, "Models", "BasicPitch", BasicPitch.ModelFileName);
         // 生楽器の音源（App が楽器の作成元につなぐものと同じファイル）。見出しだけを読むので軽い。読めなければ内蔵の音色にする
@@ -118,7 +118,7 @@ public sealed class PlayerModeViewFactory : IModeViewFactory, IDisposable
             Path.Combine(AppContext.BaseDirectory, "SoundFonts", "GeneralUser-GS.sf2"));
         var services = new TranscriptionServices
         {
-            OpenNoteModel = () => OnnxBasicPitchModel.Open(modelPath),
+            OpenNoteModel = () => OnnxBasicPitchModel.Open(modelPath, StemSeparationViewModel.LoadComputeOptions(context)),
             IsPresetAvailable = soundFont.Contains,
         };
         return (StemTrackConverterRegistry.CreateDefault(services), services);

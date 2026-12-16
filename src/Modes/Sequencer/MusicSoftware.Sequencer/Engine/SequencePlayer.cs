@@ -364,9 +364,9 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
             foreach (PlaybackClip clip in track.Clips)
             {
                 double offset = _clock.TicksToSeconds(_position - clip.StartTick);
-                if (offset < clip.Data.DurationSeconds && offset + bufferSeconds > 0)
+                if (offset < clip.LengthSeconds && offset + bufferSeconds > 0)
                 {
-                    clip.Data.MixInto(buffer, offset, _clock.SampleRate);
+                    clip.Data.MixRegion(buffer, offset, _clock.SampleRate, clip.Envelope);
                 }
             }
         }

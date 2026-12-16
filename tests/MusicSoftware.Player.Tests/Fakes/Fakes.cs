@@ -356,9 +356,13 @@ public sealed class PlayerFixture
         SynthesizerFactory = null!,
         PlaylistSink = null!,
         ProblemReporter = Problems,
+        AudioSend = AudioSend,
     };
 
     public RecordingProblemReporter Problems { get; } = new();
+
+    /// <summary>「送る ▾」の窓口（テストで送り先をつなぐ）</summary>
+    public MusicSoftware.Core.Assets.AudioSendService AudioSend { get; } = new();
 
     public PlayerDependencies Deps => new()
     {

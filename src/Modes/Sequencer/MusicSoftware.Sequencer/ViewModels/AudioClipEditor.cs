@@ -3,19 +3,62 @@ using MusicSoftware.Sequencer.Model;
 
 namespace MusicSoftware.Sequencer.ViewModels;
 
+/// <summary>押した場所がクリップのどこか（ドラッグで何をするか）。</summary>
+public enum ClipPart
+{
+    /// <summary>クリップの外</summary>
+    None,
+
+    /// <summary>本体（左右に動かす）</summary>
+    Move,
+
+    /// <summary>左端（始まりを縮める・戻す）</summary>
+    TrimStart,
+
+    /// <summary>右端（終わりを縮める・戻す）</summary>
+    TrimEnd,
+
+    /// <summary>上端のフェードインのつまみ</summary>
+    FadeIn,
+
+    /// <summary>上端のフェードアウトのつまみ</summary>
+    FadeOut,
+
+    /// <summary>上端（つまみ以外。上下に動かして音量）</summary>
+    Gain,
+}
+
 /// <summary>
-/// 音声トラックの打ち込み欄（波形の表示）でのクリップの選択・移動・削除。
+/// 音声トラックの打ち込み欄（波形の表示）でのクリップの選択・移動・端の伸縮・フェード・音量・分割・削除。
 /// 時間軸（表示位置・拡大率・グリッド）はピアノロールと共通にする。
-/// 移動・削除は元に戻せる（<see cref="SequencerDocument.History"/> に積む）。
+/// どの操作も元に戻せる（<see cref="SequencerDocument.History"/> に積む）。音声ファイルは書き換えない。
 /// </summary>
 public sealed class AudioClipEditor
 {
+    /// <summary>打ち込み欄の上端からクリップの上端までの余白（ピクセル）</summary>
+    public const double ClipTop = 6;
+
+    /// <summary>クリップの上端のうち、フェード・音量の操作に使う帯の高さ（ピクセル）</summary>
+    public const double TopBandPixels = 12;
+
+    /// <summary>端・つまみをつかめる幅（左右それぞれ、ピクセル）</summary>
+    public const double HandlePixels = 6;
+
+    /// <summary>音量のドラッグで1ピクセルあたりに変わる量（dB）</summary>
+    public const double DbPerPixel = 0.25;
+
+    /// <summary>端を縮めて残す最短の長さ（秒）</summary>
+    public const double MinClipSeconds = 0.01;
+
     private readonly SequencerDocument _doc;
     private readonly PianoRollViewModel _roll;
     private AudioClipRegion? _selected;
     private AudioClipRegion? _dragging;
+    private ClipPart _part;
     private double _dragOriginTick;
-    private long _dragPreviewTick;
+    private double _dragOriginY;
+    private AudioClipState _origin;
+    private AudioClipState _preview;
 
     /// <summary>作成する。</summary>
     /// <param name="document">編集中のデータ</param>
@@ -30,6 +73,12 @@ public sealed class AudioClipEditor
 
     /// <summary>表示を描き直す必要がある</summary>
     public event EventHandler? Invalidated;
+
+    /// <summary>
+    /// クリップのファイルの長さ（秒）を返す（読めなければ null）。右端を元の長さより伸ばすときの上限に使う。
+    /// 設定がない・読めないときは、右端は今の長さまでしか伸ばせない。
+    /// </summary>
+    public Func<AudioClipRegion, double?>? SourceSeconds { get; set; }
 
     /// <summary>選択中のトラックが音声トラックならそのトラック（それ以外は null）</summary>
     public SequencerTrack? Track => _doc.SelectedTrack is { IsAudio: true } track ? track : null;
@@ -51,18 +100,23 @@ public sealed class AudioClipEditor
     /// <summary>ドラッグ中か</summary>
     public bool IsDragging => _dragging is not null;
 
+    /// <summary>ドラッグ中の操作（ドラッグしていなければ None）</summary>
+    public ClipPart DraggingPart => _dragging is null ? ClipPart.None : _part;
+
+    /// <summary>表示する値。ドラッグ中のクリップはドラッグ先、それ以外は保存されている値。</summary>
+    public AudioClipState Display(AudioClipRegion clip)
+    {
+        ArgumentNullException.ThrowIfNull(clip);
+        return ReferenceEquals(clip, _dragging) ? _preview : clip.State;
+    }
+
     /// <summary>
     /// 表示する開始位置。ドラッグ中のクリップはドラッグ先（グリッドに合わせた位置）、それ以外は保存されている位置。
     /// </summary>
-    public long DisplayStartTick(AudioClipRegion clip)
-    {
-        ArgumentNullException.ThrowIfNull(clip);
-        return ReferenceEquals(clip, _dragging) ? _dragPreviewTick : clip.StartTick;
-    }
+    public long DisplayStartTick(AudioClipRegion clip) => Display(clip).StartTick;
 
     /// <summary>表示する終わりの位置（ドラッグ中はドラッグ先からの長さ）。</summary>
-    public long DisplayEndTick(AudioClipRegion clip) =>
-        DisplayStartTick(clip) + (_doc.Project.ClipEndTick(clip) - clip.StartTick);
+    public long DisplayEndTick(AudioClipRegion clip) => EndTick(Display(clip));
 
     /// <summary>
     /// 画面の x（時間軸の左端から）にあるクリップ。重なっていたら後に置いた（上に描く）ものを返す。なければ null。
@@ -87,43 +141,56 @@ public sealed class AudioClipEditor
         return null;
     }
 
-    /// <summary>押した。クリップの上なら選んでドラッグを始め、何もないところなら選択を外す。</summary>
+    /// <summary>
+    /// 画面の位置（x は時間軸の左端から、y は打ち込み欄の上端から）がクリップのどこか。
+    /// 上端の帯（<see cref="ClipTop"/>＋<see cref="TopBandPixels"/> より上）はフェードのつまみ（インを先に見る）か音量、
+    /// それより下は、十分な幅があれば左右の端、それ以外は本体。クリップの外なら None。
+    /// </summary>
+    public ClipPart PartAt(double x, double y) => HitTest(x) is { } clip ? PartOf(clip, x, y) : ClipPart.None;
+
+    /// <summary>押した。クリップの上なら選んで本体のドラッグ（移動）を始め、何もないところなら選択を外す。</summary>
     /// <returns>クリップを押したら true</returns>
-    public bool MouseDown(double x)
-    {
-        _dragging = null;
-        AudioClipRegion? hit = HitTest(x);
-        _selected = hit;
-        if (hit is not null)
-        {
-            _dragging = hit;
-            _dragOriginTick = _roll.XToTick(x);
-            _dragPreviewTick = hit.StartTick;
-        }
+    public bool MouseDown(double x) => Press(x, double.NaN, ClipPart.Move);
 
-        Invalidate();
-        return hit is not null;
-    }
+    /// <summary>
+    /// 押した。クリップの上なら選び、押した場所（<see cref="PartAt"/>）に応じたドラッグを始める。
+    /// 何もないところなら選択を外す。
+    /// </summary>
+    /// <returns>クリップを押したら true</returns>
+    public bool MouseDown(double x, double y) => Press(x, y, ClipPart.None);
 
-    /// <summary>ドラッグ中なら、動かした量をグリッドに合わせてドラッグ先を決める（0より前には行かない）。</summary>
-    public void MouseMove(double x)
+    /// <summary>
+    /// ドラッグ中なら、ドラッグ先を決める（移動・端はグリッドに合わせる。フェードは合わせない。音量は上下の動き）。
+    /// </summary>
+    public void MouseMove(double x) => MouseMove(x, _dragOriginY);
+
+    /// <summary>ドラッグ中なら、ドラッグ先を決める（y は音量のドラッグで使う）。</summary>
+    public void MouseMove(double x, double y)
     {
-        if (_dragging is not { } clip)
+        if (_dragging is null)
         {
             return;
         }
 
-        long moved = clip.StartTick + (long)Math.Round(_roll.XToTick(x) - _dragOriginTick);
-        long snapped = Math.Max(0, Quantizer.Round(moved, _roll.GridTicks));
-        if (snapped != _dragPreviewTick)
+        double tick = _roll.XToTick(x);
+        AudioClipState next = _part switch
         {
-            _dragPreviewTick = snapped;
+            ClipPart.Move => _origin with { StartTick = Math.Max(0, Quantizer.Round(_origin.StartTick + (long)Math.Round(tick - _dragOriginTick), _roll.GridTicks)) },
+            ClipPart.TrimStart => TrimStart(tick),
+            ClipPart.TrimEnd => TrimEnd(tick),
+            ClipPart.FadeIn => _origin with { FadeInSeconds = Math.Clamp((tick - _origin.StartTick) * SecondsPerTick, 0, _origin.DurationSeconds - _origin.FadeOutSeconds) },
+            ClipPart.FadeOut => _origin with { FadeOutSeconds = Math.Clamp(((_origin.StartTick + _doc.Project.SecondsToTicks(_origin.DurationSeconds)) - tick) * SecondsPerTick, 0, _origin.DurationSeconds - _origin.FadeInSeconds) },
+            _ => _origin with { GainDb = Math.Clamp(Math.Round((_origin.GainDb + ((_dragOriginY - y) * DbPerPixel)) * 10) / 10, AudioClipRegion.MinGainDb, AudioClipRegion.MaxGainDb) },
+        };
+        if (next != _preview)
+        {
+            _preview = next;
             Invalidate();
         }
     }
 
-    /// <summary>離した。位置が変わっていれば移動を確定する（元に戻せる）。</summary>
-    /// <returns>移動したら true</returns>
+    /// <summary>離した。値が変わっていれば確定する（元に戻せる）。</summary>
+    /// <returns>変わったら true</returns>
     public bool MouseUp()
     {
         if (_dragging is not { } clip)
@@ -132,17 +199,19 @@ public sealed class AudioClipEditor
         }
 
         _dragging = null;
-        bool moved = _dragPreviewTick != clip.StartTick && Track?.Clips.Contains(clip) == true;
-        if (moved)
+        bool changed = _preview != clip.State && Track?.Clips.Contains(clip) == true;
+        if (changed)
         {
-            _doc.History.Execute(new MoveClipCommand(clip, clip.StartTick, _dragPreviewTick));
+            _doc.History.Execute(_part == ClipPart.Move
+                ? new MoveClipCommand(clip, clip.StartTick, _preview.StartTick)
+                : new ChangeClipCommand(clip, clip.State, _preview, CommandName(_part)));
         }
 
         Invalidate();
-        return moved;
+        return changed;
     }
 
-    /// <summary>ドラッグをやめる（位置は変えない）。</summary>
+    /// <summary>ドラッグをやめる（値は変えない）。</summary>
     public void CancelDrag()
     {
         if (_dragging is not null)
@@ -150,6 +219,60 @@ public sealed class AudioClipEditor
             _dragging = null;
             Invalidate();
         }
+    }
+
+    /// <summary>
+    /// ダブルクリックした。クリップの音量の帯なら、そのクリップを選んで音量を 0 dB に戻す（元に戻せる）。
+    /// </summary>
+    /// <returns>音量を戻したら true</returns>
+    public bool DoubleClick(double x, double y)
+    {
+        if (HitTest(x) is not { } clip || PartOf(clip, x, y) != ClipPart.Gain)
+        {
+            return false;
+        }
+
+        CancelDrag();
+        _selected = clip;
+        Invalidate();
+        if (clip.GainDb == 0)
+        {
+            return false;
+        }
+
+        _doc.History.Execute(new ChangeClipCommand(clip, clip.State, clip.State with { GainDb = 0 }, CommandName(ClipPart.Gain)));
+        return true;
+    }
+
+    /// <summary>
+    /// 位置 tick でクリップを2つに分ける（元に戻せる）。選択中のクリップが tick をまたいでいればそれを、
+    /// なければ tick をまたぐクリップ（重なっていたら上に描くもの）を分け、後半を選ぶ。
+    /// tick がクリップの端ちょうど・クリップの外なら何もしない。
+    /// </summary>
+    /// <returns>分けたら true</returns>
+    public bool SplitAt(long tick)
+    {
+        if (Track is not { } track)
+        {
+            return false;
+        }
+
+        AudioClipRegion? target = Selected is { } selected && Inside(selected, tick)
+            ? selected
+            : track.Clips.LastOrDefault(c => Inside(c, tick));
+        if (target is null)
+        {
+            return false;
+        }
+
+        // 終わりのティックは切り上げなので、tick が終わりより前なら分ける位置は必ず使う長さより前になる
+        double seconds = (tick - target.StartTick) * SecondsPerTick;
+        CancelDrag();
+        var command = new SplitClipCommand(track, target, tick, seconds);
+        _doc.History.Execute(command);
+        _selected = command.Right;
+        Invalidate();
+        return true;
     }
 
     /// <summary>選択中のクリップを削除する（元に戻せる。ファイルは消さない）。</summary>
@@ -177,6 +300,115 @@ public sealed class AudioClipEditor
 
     /// <summary>描き直しを知らせる。</summary>
     public void Invalidate() => Invalidated?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>操作の名前（履歴に出す）。</summary>
+    internal static string CommandName(ClipPart part) => part switch
+    {
+        ClipPart.TrimStart or ClipPart.TrimEnd => "音声クリップの長さ変更",
+        ClipPart.FadeIn or ClipPart.FadeOut => "音声クリップのフェード",
+        _ => "音声クリップの音量",
+    };
+
+    private double SecondsPerTick => 1 / _doc.Project.SecondsToTicks(1);
+
+    private long EndTick(AudioClipState state) =>
+        state.StartTick + (long)Math.Ceiling(_doc.Project.SecondsToTicks(Math.Max(0, state.DurationSeconds)));
+
+    private bool Inside(AudioClipRegion clip, long tick) => tick > clip.StartTick && tick < EndTick(clip.State);
+
+    private ClipPart PartOf(AudioClipRegion clip, double x, double y)
+    {
+        AudioClipState state = Display(clip);
+        double x1 = _roll.TickToX(state.StartTick);
+        double x2 = _roll.TickToX(EndTick(state));
+        if (y < ClipTop + TopBandPixels)
+        {
+            double pixelsPerSecond = _doc.Project.SecondsToTicks(1) * _roll.PixelsPerTick;
+            if (Math.Abs(x - (x1 + (state.FadeInSeconds * pixelsPerSecond))) <= HandlePixels)
+            {
+                return ClipPart.FadeIn;
+            }
+
+            if (Math.Abs(x - (x2 - (state.FadeOutSeconds * pixelsPerSecond))) <= HandlePixels)
+            {
+                return ClipPart.FadeOut;
+            }
+
+            return ClipPart.Gain;
+        }
+
+        bool wide = x2 - x1 > HandlePixels * 3;
+        if (wide && x - x1 <= HandlePixels)
+        {
+            return ClipPart.TrimStart;
+        }
+
+        if (wide && x2 - x <= HandlePixels)
+        {
+            return ClipPart.TrimEnd;
+        }
+
+        return ClipPart.Move;
+    }
+
+    private bool Press(double x, double y, ClipPart forced)
+    {
+        _dragging = null;
+        AudioClipRegion? hit = HitTest(x);
+        _selected = hit;
+        if (hit is not null)
+        {
+            // 押した場所はドラッグを始める前の値で決める
+            _part = forced == ClipPart.None ? PartOf(hit, x, y) : forced;
+            _dragging = hit;
+            _dragOriginTick = _roll.XToTick(x);
+            _dragOriginY = y;
+            _origin = hit.State;
+            _preview = _origin;
+        }
+
+        Invalidate();
+        return hit is not null;
+    }
+
+    /// <summary>
+    /// 左端のドラッグ先。グリッドに合わせ、ファイルの頭より前・0 より前・終わりから最短の長さより後には行かない。
+    /// 終わりの位置は変えず、使い始めと長さを動かした分だけ変える。
+    /// </summary>
+    private AudioClipState TrimStart(double tick)
+    {
+        long start = Quantizer.Round(_origin.StartTick + (long)Math.Round(tick - _dragOriginTick), _roll.GridTicks);
+        long lower = Math.Max(0, _origin.StartTick - (long)Math.Floor(_doc.Project.SecondsToTicks(_origin.OffsetSeconds)));
+        long upper = _origin.StartTick + (long)Math.Floor(_doc.Project.SecondsToTicks(Math.Max(0, _origin.DurationSeconds - MinClipSeconds)));
+        start = Math.Clamp(start, Math.Min(lower, upper), upper);
+        double delta = (start - _origin.StartTick) * SecondsPerTick;
+        return WithFadesClamped(_origin with
+        {
+            StartTick = start,
+            OffsetSeconds = Math.Max(0, _origin.OffsetSeconds + delta),
+            DurationSeconds = _origin.DurationSeconds - delta,
+        });
+    }
+
+    /// <summary>
+    /// 右端のドラッグ先。グリッドに合わせ、最短の長さより短くならず、ファイルの残り（分からなければ今の長さ）より長くならない。
+    /// </summary>
+    private AudioClipState TrimEnd(double tick)
+    {
+        double originEnd = _origin.StartTick + _doc.Project.SecondsToTicks(_origin.DurationSeconds);
+        long end = Quantizer.Round((long)Math.Round(originEnd + (tick - _dragOriginTick)), _roll.GridTicks);
+        double max = SourceSeconds?.Invoke(_dragging!) is double source ? source - _origin.OffsetSeconds : _origin.DurationSeconds;
+        max = Math.Max(max, _origin.DurationSeconds);
+        double duration = Math.Max(Math.Min((end - _origin.StartTick) * SecondsPerTick, max), Math.Min(MinClipSeconds, _origin.DurationSeconds));
+        return WithFadesClamped(_origin with { DurationSeconds = duration });
+    }
+
+    private static AudioClipState WithFadesClamped(AudioClipState state)
+    {
+        var temp = new AudioClipRegion { State = state };
+        temp.ClampFades();
+        return temp.State;
+    }
 
     private void Reset()
     {

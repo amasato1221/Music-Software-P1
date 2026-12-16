@@ -1,0 +1,36 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
+        xmlns:vm="using:MusicSoftware.Sequencer.ViewModels"
+        x:Class="MusicSoftware.Sequencer.Avalonia.RelinkWindow"
+        x:DataType="vm:ClipRelinkViewModel"
+        Title="ファイルの探し直し" Width="560" Height="420" MinWidth="380" MinHeight="260"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <!-- D-12 ファイルの探し直し（Issue #109、WPF 版と同じ）：見つからない音声ファイルの一覧と「場所を指定…」。横スクロールなし（パスは折り返す） -->
+  <DockPanel Margin="14">
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+      <Button x:Name="OkButton" Content="反映" Width="96" IsDefault="True" Click="OnOk" IsEnabled="{Binding CanApply}" Margin="0,0,6,0"
+              HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Content="キャンセル" Width="96" IsCancel="True" Click="OnCancel" HorizontalContentAlignment="Center" />
+    </StackPanel>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <ItemsControl x:Name="ItemsList" ItemsSource="{Binding Items}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:MissingClipItem">
+            <Border BorderBrush="{x:Static t:ThemeBrushes.Border}" BorderThickness="0,0,0,1" Padding="0,6">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="場所を指定…" Command="{Binding LocateCommand}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                <StackPanel>
+                  <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding OriginalPath}" Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

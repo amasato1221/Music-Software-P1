@@ -543,9 +543,23 @@ public sealed class SynthViewModel : ObservableObject
         }
     }
 
-    /// <summary>PC キーボードの入力を処理する。シンセで使ったキーなら true。</summary>
+    /// <summary>
+    /// PC キーボードの入力を処理する。シンセで使ったキーなら true。
+    /// 鍵盤のほか、PageUp（Prior）／PageDown（Next）で前／次のプリセットへ切り替える（Issue #122）。
+    /// </summary>
     public bool HandleKey(KeyInput key)
     {
+        ArgumentNullException.ThrowIfNull(key);
+        if (PresetStepOf(key) is int step)
+        {
+            if (key.IsDown && !key.IsRepeat)
+            {
+                StepPreset(step);
+            }
+
+            return true;
+        }
+
         KeyAction action = _mapper.Handle(key);
         switch (action.Type)
         {
@@ -623,6 +637,39 @@ public sealed class SynthViewModel : ObservableObject
                 _dispatcher.Post(() => SelectPresetByIndex(message.Data1));
                 break;
         }
+    }
+
+    /// <summary>
+    /// 一覧の並びで前（step=-1）・次（step=+1）のプリセットへ切り替える。端では反対の端へ回る。
+    /// 今のプリセットが一覧にないとき（消した直後など）は先頭から数える。
+    /// </summary>
+    public void StepPreset(int step)
+    {
+        int count = PresetNames.Count;
+        if (count == 0)
+        {
+            return;
+        }
+
+        int current = PresetNames.IndexOf(_selectedPreset!);   // ないとき（null も）は -1
+        int from = current < 0 ? (step > 0 ? -1 : 0) : current;
+        SelectedPreset = PresetNames[(((from + step) % count) + count) % count];
+    }
+
+    // プリセット切り替えのキーなら、進む向き（-1 か +1）。それ以外は null（修飾キー付きはシェルのショートカット用に残す）
+    private static int? PresetStepOf(KeyInput key)
+    {
+        if (key.Ctrl || key.Alt || key.Shift)
+        {
+            return null;
+        }
+
+        return key.Key switch
+        {
+            "Prior" => -1,
+            "Next" => +1,
+            _ => null,
+        };
     }
 
     /// <summary>番号（0 から）でプリセットを選ぶ。範囲外なら何もしない。</summary>

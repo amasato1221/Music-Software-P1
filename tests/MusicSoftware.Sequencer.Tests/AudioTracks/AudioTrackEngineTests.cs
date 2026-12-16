@@ -397,11 +397,11 @@ public sealed class AudioTrackEngineTests : IDisposable
 
     // ───────── 再生データ・再生 ─────────
 
-    private static SequencerProject AudioSong(long clipStart, out SequencerTrack audio)
+    private static SequencerProject AudioSong(long clipStart, out SequencerTrack audio, double seconds = 0.1)
     {
         SequencerProject p = SequencerProject.CreateDefault();
         audio = new SequencerTrack { Name = "音声", Kind = TrackKind.Audio, Volume = 1f };
-        audio.Clips.Add(new AudioClipRegion("a.wav", clipStart, 0.1));
+        audio.Clips.Add(new AudioClipRegion("a.wav", clipStart, seconds));
         p.Tracks[0] = audio;
         return p;
     }
@@ -428,9 +428,9 @@ public sealed class AudioTrackEngineTests : IDisposable
         Assert.Empty(PlaybackSnapshot.Build(p, new ISynthesizer[] { new FakeSynth() }, clipData: Get).Tracks[0].Clips);
     }
 
-    private static (SequencePlayer Player, SequencerProject Project) AudioPlayer(long clipStart, AudioClipData data, bool mute = false)
+    private static (SequencePlayer Player, SequencerProject Project) AudioPlayer(long clipStart, AudioClipData data, bool mute = false, double seconds = 0.1)
     {
-        SequencerProject p = AudioSong(clipStart, out SequencerTrack audio);
+        SequencerProject p = AudioSong(clipStart, out SequencerTrack audio, seconds);
         audio.Mute = mute;
         var player = new SequencePlayer(new TransportClock());
         player.SetSnapshot(PlaybackSnapshot.Build(p, new ISynthesizer[] { new SilentSynthesizer() }, clipData: _ => data));
@@ -467,7 +467,7 @@ public sealed class AudioTrackEngineTests : IDisposable
             stereo[f * 2] = f / 48000f;
         }
 
-        (SequencePlayer player, _) = AudioPlayer(0, new AudioClipData(stereo, 48000));
+        (SequencePlayer player, _) = AudioPlayer(0, new AudioClipData(stereo, 48000), seconds: 1);
         player.Start(480); // 0.5秒の位置
         var buf = new float[4];
         player.Read(buf);

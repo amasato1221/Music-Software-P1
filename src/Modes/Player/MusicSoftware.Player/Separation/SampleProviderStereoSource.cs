@@ -1,3 +1,4 @@
+using MusicSoftware.Audio.Dsp;
 using MusicSoftware.Player.Playback;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
@@ -30,7 +31,8 @@ public sealed class SampleProviderStereoSource : IStereoSource
         };
         if (stereo.WaveFormat.SampleRate != sampleRate)
         {
-            stereo = new WdlResamplingSampleProvider(stereo, sampleRate);
+            // 高音が削れないよう高音質の変換を使う（Issue #129）
+            stereo = new HighQualityResampler(stereo, sampleRate);
         }
 
         _stereo = stereo;

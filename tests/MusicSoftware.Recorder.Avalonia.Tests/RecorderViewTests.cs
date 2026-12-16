@@ -4,6 +4,7 @@ using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using MusicSoftware.Audio.Plugins;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Recorder.Avalonia;
 using MusicSoftware.Recorder.Avalonia.Controls;
 using MusicSoftware.Recorder.ViewModels;
@@ -74,6 +75,26 @@ public sealed class RecorderViewTests : IDisposable
         Assert.Throws<ArgumentNullException>(() => new RecorderModeViewFactory((IModeModule)null!));
     }
 
+    // ───── 「送る ▾」（Issue #114） ─────
+
+    [Fact]
+    public void 送るメニュー_押すと自分以外の送り先が並ぶ_選ぶと送る() => Ui.Run(() =>
+    {
+        RecorderViewModel vm = CreateViewModel();
+        var view = new RecorderView { DataContext = vm };
+        using var window = new TestWindow(view, 1200, 800);
+        ContextMenu menu = view.OpenSendMenu()!;
+        TestWindow.Flush();
+        Assert.True(menu.IsOpen);
+        var items = ((IEnumerable<MenuItem>)menu.ItemsSource!).ToArray();
+        Assert.Equal(new object[] { "プレイヤーで再生", "サンプラーのパッドへ" }, items.Select(i => i.Header!));
+        Assert.False(items[0].Command!.CanExecute(null)); // 録音を選んでいない
+        menu.Close();
+
+        view.DataContext = null;
+        Assert.Null(view.OpenSendMenu());
+    });
+
     // ───── 画面 ─────
 
     [Fact]
@@ -109,13 +130,18 @@ public sealed class RecorderViewTests : IDisposable
     });
 
     [Fact]
-    public void 画面_VST3が使えないとき_VST3の欄を出さない() => Ui.Run(() =>
+    public void 画面_VST3が使えないとき_欄を灰色で出し理由を添える() => Ui.Run(() =>
     {
-        // Mac と同じ：VST3 が使えない
+        // Mac と同じ：VST3 が使えない。欄は消さずに押せない表示にし、注記とツールチップで理由を出す（Issue #124）
         _env.Vst3Host = UnsupportedVst3Host.Instance;
         var view = new RecorderView { DataContext = CreateViewModel() };
         using var window = new TestWindow(view, 1200, 800);
-        Assert.False(Find<WrapPanel>(view, "Vst3Row").IsVisible);
+        WrapPanel row = Find<WrapPanel>(view, "Vst3Row");
+        Assert.True(row.IsVisible);
+        Assert.False(row.IsEnabled);
+        Assert.Equal(PlatformLimitNotice.Vst3, ToolTip.GetTip(row));
+        Assert.True(ToolTip.GetShowOnDisabled(row));
+        Assert.True(Find<TextBlock>(view, "Vst3Note").IsVisible);
     });
 
     [Fact]
@@ -128,7 +154,11 @@ public sealed class RecorderViewTests : IDisposable
         vm.Activate(); // 画面に出たときにプラグインを探す
         var view = new RecorderView { DataContext = vm };
         using var window = new TestWindow(view, 1200, 800);
-        Assert.True(Find<WrapPanel>(view, "Vst3Row").IsVisible);
+        WrapPanel row = Find<WrapPanel>(view, "Vst3Row");
+        Assert.True(row.IsVisible);
+        Assert.True(row.IsEnabled);
+        Assert.Null(ToolTip.GetTip(row));
+        Assert.False(Find<TextBlock>(view, "Vst3Note").IsVisible);
 
         vm.SelectedVst3Plugin = vm.Vst3Plugins.Single();
         vm.AddVst3Command.Execute(null);
@@ -153,7 +183,12 @@ public sealed class RecorderViewTests : IDisposable
         var view = new RecorderView { DataContext = vm };
         using var window = new TestWindow(view, 1200, 800);
         Assert.Equal(available, vm.IsMp3Available);
-        Assert.Equal(available, Find<Button>(view, "Mp3Button").IsEnabled);
+        Button button = Find<Button>(view, "Mp3Button");
+        Assert.Equal(available, button.IsEnabled);
+
+        // 使えないときだけ理由のツールチップを出す（押せない状態でも出す）（Issue #124）
+        Assert.Equal(available ? null : PlatformLimitNotice.Mp3Convert, ToolTip.GetTip(button));
+        Assert.True(ToolTip.GetShowOnDisabled(button));
     });
 
     [Fact]

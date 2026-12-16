@@ -2,6 +2,7 @@ using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Sequencer.Editing;
 using MusicSoftware.Sequencer.Export;
 using MusicSoftware.Sequencer.Harmony;
@@ -182,28 +183,28 @@ public sealed class SequencerViewModelTests : IDisposable
     // ───── トラック ─────
 
     [Fact]
-    public void トラック_追加は16まで_削除は1つ残す()
+    public void トラック_追加は上限まで_削除は1つ残す()
     {
         Assert.False(Vm.RemoveTrackCommand.CanExecute(null));
         Assert.False(Vm.RemoveTrack());
-        for (int i = 1; i < 16; i++)
+        for (int i = 1; i < SequencerProject.MaxTracks; i++)
         {
             Assert.True(Vm.AddTrack());
         }
 
-        Assert.Equal(16, Vm.Tracks.Count);
-        Assert.Same(Vm.Tracks[15], Vm.SelectedTrack);
-        Assert.Equal("トラック 16", Vm.Tracks[15].Name);
+        Assert.Equal(SequencerProject.MaxTracks, Vm.Tracks.Count);
+        Assert.Same(Vm.Tracks[^1], Vm.SelectedTrack);
+        Assert.Equal($"トラック {SequencerProject.MaxTracks}", Vm.Tracks[^1].Name);
         Assert.False(Vm.AddTrackCommand.CanExecute(null));
         Assert.False(Vm.AddTrack());
-        Assert.Contains("16 個まで", _env.Status.Messages[^1]);
+        Assert.Contains("32 個まで", _env.Status.Messages[^1]);
 
         Assert.True(Vm.RemoveTrack());
-        Assert.Equal(15, Vm.Tracks.Count);
-        Assert.Equal(16, _env.Factory.Created.Count);
-        Assert.True(_env.Factory.Created[15].Disposed);
+        Assert.Equal(SequencerProject.MaxTracks - 1, Vm.Tracks.Count);
+        Assert.Equal(SequencerProject.MaxTracks, _env.Factory.Created.Count);
+        Assert.True(_env.Factory.Created[^1].Disposed);
         Vm.Undo();
-        Assert.Equal(16, Vm.Tracks.Count);
+        Assert.Equal(SequencerProject.MaxTracks, Vm.Tracks.Count);
     }
 
     [Fact]
@@ -289,8 +290,55 @@ public sealed class SequencerViewModelTests : IDisposable
         _env.Dialogs.ConfirmResults.Enqueue(true);
         Assert.True(Vm.New());
         Assert.Empty(Vm.Document.SelectedTrack!.Notes);
-        Assert.Equal("保存していない変更を破棄しますか？", _env.Dialogs.Confirms[^1]);
+        Assert.Equal("「無題」への変更を保存しますか？\n保存しないと変更は失われます。", _env.Dialogs.Confirms[^1]);
         Assert.True(Vm.New());
+    }
+
+    /// <summary>
+    /// 保存していない変更があるときの3択（docs/tests/保存確認_テスト仕様書.md の表 A）。
+    /// 「保存する」は保存先を選んだかで結果が変わる。続けられたときだけ新しいプロジェクトになる。
+    /// </summary>
+    [Theory]
+    [InlineData(SaveChoice.Cancel, false, false, false)]
+    [InlineData(SaveChoice.DontSave, false, true, false)]
+    [InlineData(SaveChoice.Save, false, false, false)]   // 保存先を選ばなかった
+    [InlineData(SaveChoice.Save, true, true, true)]
+    public void 新規_保存する_保存しない_キャンセル(SaveChoice choice, bool pickPath, bool expected, bool saved)
+    {
+        AddNote();
+        string path = _dir.File("a.msproj");
+        _env.Dialogs.SaveAnswers.Enqueue(choice);
+        if (pickPath)
+        {
+            _env.Dialogs.SaveResults.Enqueue(path);
+        }
+
+        Assert.Equal(expected, Vm.New());
+        Assert.Equal(saved, File.Exists(path));
+        Assert.Equal(expected ? 0 : 1, Vm.Document.SelectedTrack!.Notes.Count);
+        Assert.Single(_env.Dialogs.SaveQuestions);
+    }
+
+    [Fact]
+    public void 未保存の名前_無題かファイル名_変更がなければnull()
+    {
+        Assert.Null(Vm.UnsavedName);
+        Assert.True(Vm.ConfirmSaveChanges());
+        Assert.Empty(_env.Dialogs.Confirms);
+        AddNote();
+        Assert.Equal("無題", Vm.UnsavedName);
+        string path = _dir.File("曲A.msproj");
+        _env.Dialogs.SaveResults.Enqueue(path);
+        Assert.True(Vm.Save());
+        Assert.Null(Vm.UnsavedName);
+        AddNote(960);
+        Assert.Equal("曲A", Vm.UnsavedName);
+
+        // 保存先が決まっていれば「保存する」でそのまま上書きする
+        _env.Dialogs.SaveAnswers.Enqueue(SaveChoice.Save);
+        Assert.True(Vm.ConfirmSaveChanges());
+        Assert.Equal("「曲A」への変更を保存しますか？\n保存しないと変更は失われます。", _env.Dialogs.SaveQuestions[^1]);
+        Assert.Null(Vm.UnsavedName);
     }
 
     [Fact]
@@ -362,20 +410,21 @@ public sealed class SequencerViewModelTests : IDisposable
         _env.Dialogs.SaveResults.Enqueue(path);
         Assert.True(Vm.ExportMidi());
         Assert.Contains("MIDI に書き出しました", _env.Status.Messages[^1]);
+        Assert.DoesNotContain("共有", _env.Status.Messages[^1]);
 
         _env.Dialogs.ConfirmResults.Enqueue(true);
         _env.Dialogs.OpenResults.Enqueue(new[] { path });
         Assert.True(Vm.ImportMidi());
         Assert.Equal(64, Vm.Document.SelectedTrack!.Notes[0].Note);
         Assert.Null(Vm.Document.FilePath);
-        Assert.DoesNotContain("上限16", _env.Status.Messages[^1]);
+        Assert.DoesNotContain("上限", _env.Status.Messages[^1]);
     }
 
     [Fact]
-    public void MIDI_読み込み_16を超えたトラックは知らせる()
+    public void MIDI_読み込み_上限を超えたトラックは知らせる()
     {
         var p = new SequencerProject();
-        for (int i = 0; i < 17; i++)
+        for (int i = 0; i < SequencerProject.MaxTracks + 1; i++)
         {
             p.Tracks.Add(new SequencerTrack());
             p.Tracks[i].Notes.Add(new NoteEvent(0, 10, 60, 100));
@@ -876,7 +925,7 @@ public sealed class SequencerViewModelTests : IDisposable
         Assert.Equal(2, Vm.Document.SelectedTrack!.Notes.Count);
         Assert.True(Vm.HandleKey(Key("X", ctrl: true)));
         Assert.Single(Vm.Document.SelectedTrack!.Notes);
-        Assert.True(Vm.HandleKey(Key("S", ctrl: true)));
+        Assert.False(Vm.HandleKey(Key("S", ctrl: true)));   // 保存はシェルのファイルメニュー（Ctrl+S）から SequencerModule を通して行う
         Assert.False(Vm.HandleKey(Key("Q", ctrl: true)));
         Assert.False(Vm.HandleKey(Key("Z", down: false, ctrl: true)));
     }

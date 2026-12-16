@@ -5,6 +5,7 @@ using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Layout;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.Shortcuts;
@@ -16,7 +17,7 @@ namespace MusicSoftware.Core.ViewModels;
 /// メイン画面（シェル）の状態と操作。タブによるモード切替、キー入力の振り分け、
 /// ステータスバー、自動更新の表示、終了処理を受け持つ。
 /// </summary>
-public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNavigator
+public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, IModeNavigator
 {
     /// <summary>ステータスメッセージを表示しておく時間</summary>
     public static readonly TimeSpan StatusDuration = TimeSpan.FromSeconds(5);
@@ -27,6 +28,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     private readonly IAppLogger _logger;
     private readonly TimeProvider _time;
     private AppSettings _appSettings = new();
+    private IReadOnlyList<WhatsNewTourItem> _pendingWhatsNewTour = Array.Empty<WhatsNewTourItem>();
     private int _selectedIndex = -1;
     private string _statusMessage = string.Empty;
     private DateTimeOffset _statusExpiry;
@@ -38,6 +40,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     private volatile ShortcutRouter _router;
     private UndoHistory? _observedHistory;
     private readonly HashSet<string> _visiblePanels = new(StringComparer.Ordinal);
+    private string _soundingText = string.Empty;
 
     /// <summary>作成する。</summary>
     public ShellViewModel(
@@ -71,7 +74,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         AppVersion = appVersion;
 
         // キー割り当て。読み込むまでは初期値で動かす
-        ShortcutCatalog = ShortcutCatalog.Create(Modes.Select(m => (m.Id, m.DisplayName)).ToList());
+        ShortcutCatalog = ShortcutCatalog.Create(Modes.Select(m => (m.Id, m.DisplayName)).ToList(), OsInfo.Current);
         _shortcuts = new ShortcutBindings(ShortcutCatalog);
         _router = new ShortcutRouter(_shortcuts);
         MidiShortcuts = new MidiShortcutFilter(() => CurrentModeId, () => _router, id => _dispatcher.Post(() => ExecuteShortcut(id)));
@@ -84,21 +87,35 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
             fullScreen.FullScreenChanged += OnModeFullScreenChanged;
         }
 
-        ApplyUpdateCommand = new RelayCommand(() => _updater.ApplyNow(), () => CanApplyUpdate);
+        // 音を出すモードの再生状態の変化を受け取り、ステータスバーの「再生中: ○○」を作り直す（音声のスレッドから来てもよいよう画面スレッドへ回す）
+        foreach (ISoundSourceMode source in Modes.OfType<ISoundSourceMode>())
+        {
+            source.SoundingChanged += (_, _) => _dispatcher.Post(RefreshSounding);
+        }
+
+        ApplyUpdateCommand = new RelayCommand(RequestUpdateRestart, () => CanApplyUpdate);
         CheckUpdateCommand = new RelayCommand(() => _ = CheckForUpdateAsync(manual: true));
         ShowReleaseNotesCommand = new RelayCommand(() => ReleaseNotesRequested?.Invoke(this, EventArgs.Empty), () => HasReleaseNotes);
         OpenSettingsCommand = new RelayCommand(() => SettingsRequested?.Invoke(this, EventArgs.Empty));
         OpenAboutCommand = new RelayCommand(() => AboutRequested?.Invoke(this, EventArgs.Empty));
         ShowChangelogCommand = new RelayCommand(() => ChangelogRequested?.Invoke(this, EventArgs.Empty));
         ShowUserGuideCommand = new RelayCommand(() => UserGuideRequested?.Invoke(this, EventArgs.Empty));
+        OpenManualCommand = new RelayCommand(() => ManualRequested?.Invoke(this, EventArgs.Empty));
         ShowWelcomeCommand = new RelayCommand(() => WelcomeRequested?.Invoke(this, EventArgs.Empty));
         ShowTourCommand = new RelayCommand(() => TourRequested?.Invoke(this, EventArgs.Empty));
+        ShowWhatsNewTourCommand = new RelayCommand(
+            () => WhatsNewTourRequested?.Invoke(this, EventArgs.Empty),
+            () => WhatsNewTour.Latest(WhatsNewTourItems, AppVersion).Count > 0);
         ExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty));
         SwitchModeCommand = new RelayCommand(p => SwitchTo(p as string ?? string.Empty), _ => true);
         OpenKeyAssignCommand = new RelayCommand(() => KeyAssignRequested?.Invoke(this, EventArgs.Empty));
         UndoCommand = new RelayCommand(() => Undo(), () => CurrentHistory?.CanUndo == true);
         RedoCommand = new RelayCommand(() => Redo(), () => CurrentHistory?.CanRedo == true);
         ResetLayoutCommand = new RelayCommand(() => ResetLayoutRequested?.Invoke(this, EventArgs.Empty));
+        StopAllSoundCommand = new RelayCommand(() => StopAllSound());
+        ShowSoundingModeCommand = new RelayCommand(() => ShowSoundingMode(), () => HasSoundingMode);
+        RefreshSounding();
+        InitializeFileCommands();
     }
 
     /// <summary>パネル（素材ブラウザなど）を表示して前に出す要求。引数はモードID。</summary>
@@ -180,11 +197,17 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     /// <summary>使い方の手引きを開く要求</summary>
     public event EventHandler? UserGuideRequested;
 
+    /// <summary>説明書（PDF）を開く要求（開き方は画面側。Core の UserManual.Open を使う）</summary>
+    public event EventHandler? ManualRequested;
+
     /// <summary>ようこそ画面を開く要求</summary>
     public event EventHandler? WelcomeRequested;
 
     /// <summary>機能ツアーを始める要求</summary>
     public event EventHandler? TourRequested;
+
+    /// <summary>この版の新機能ツアーを始める要求（案内する場所は <see cref="LatestWhatsNewTourSteps"/>）</summary>
+    public event EventHandler? WhatsNewTourRequested;
 
     /// <summary>モードの一覧（タブの並び順）</summary>
     public IReadOnlyList<IModeModule> Modes { get; }
@@ -200,8 +223,11 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     /// <summary>アプリ全体の設定（読み込み後）</summary>
     public AppSettings AppSettings => _appSettings;
 
-    /// <summary>今すぐ再起動して更新</summary>
+    /// <summary>再起動して更新（普通に閉じて保存したあと、更新を適用して起動し直す）</summary>
     public RelayCommand ApplyUpdateCommand { get; }
+
+    /// <summary>「再起動して更新」が押され、終了後に更新して起動し直す予定か（閉じるのをやめたら false に戻る）</summary>
+    public bool RestartAfterExit { get; private set; }
 
     /// <summary>手動で更新を確認</summary>
     public RelayCommand CheckUpdateCommand { get; }
@@ -227,11 +253,23 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     /// <summary>使い方の手引きを表示（「ヘルプ → 使い方」）</summary>
     public RelayCommand ShowUserGuideCommand { get; }
 
+    /// <summary>説明書（PDF）を開く（「ヘルプ → 説明書（PDF）」）</summary>
+    public RelayCommand OpenManualCommand { get; }
+
     /// <summary>ようこそ画面を表示（「ヘルプ → ようこそ画面」）</summary>
     public RelayCommand ShowWelcomeCommand { get; }
 
     /// <summary>機能ツアーを始める（「ヘルプ → 機能ツアー」）</summary>
     public RelayCommand ShowTourCommand { get; }
+
+    /// <summary>この版の新機能ツアーを始める（「ヘルプ → この版の新機能ツアー」。案内がない版では押せない）</summary>
+    public RelayCommand ShowWhatsNewTourCommand { get; }
+
+    /// <summary>新機能ツアーの定義（既定は <see cref="WhatsNewTour.Items"/>。テストで差し替える）</summary>
+    public IReadOnlyList<WhatsNewTourItem> WhatsNewTourItems { get; set; } = WhatsNewTour.Items;
+
+    /// <summary>「ヘルプ → この版の新機能ツアー」で案内する場所（最初の「新しい機能・変更点」を含む。なければ空）</summary>
+    public IReadOnlyList<TourStep> LatestWhatsNewTourSteps => WhatsNewTour.BuildSteps(WhatsNewTour.Latest(WhatsNewTourItems, AppVersion));
 
     /// <summary>使い方の手引きのページ（docs/使い方/ の順）。<see cref="LoadUserGuide"/> で読み込む。</summary>
     public IReadOnlyList<UserGuidePage> UserGuide { get; private set; } = Array.Empty<UserGuidePage>();
@@ -309,6 +347,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
             OnPropertyChanged(nameof(CurrentModeId));
             OnPropertyChanged(nameof(IsFullScreen));
             ObserveHistory();
+            RefreshFileCommands();
         }
     }
 
@@ -349,6 +388,43 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         get => _outputDeviceName;
         set => SetProperty(ref _outputDeviceName, value);
     }
+
+    /// <summary>すべての音を止める（Ctrl+.、ステータスバー・メニュー用）</summary>
+    public RelayCommand StopAllSoundCommand { get; }
+
+    /// <summary>音を出しているモードへ移る（ステータスバーの「再生中: ○○」を押したとき）</summary>
+    public RelayCommand ShowSoundingModeCommand { get; }
+
+    /// <summary>音を出しているモード（タブの並び順）。<see cref="ISoundSourceMode.IsSounding"/> が true のもの。</summary>
+    public IReadOnlyList<IModeModule> SoundingModes =>
+        Modes.Where(m => m is ISoundSourceMode { IsSounding: true }).ToList();
+
+    /// <summary>ステータスバーに出す「再生中: プレイヤー、シーケンサー」。鳴っていなければ空文字。</summary>
+    public string SoundingText
+    {
+        get => _soundingText;
+        private set
+        {
+            if (SetProperty(ref _soundingText, value))
+            {
+                OnPropertyChanged(nameof(HasSoundingMode));
+                ShowSoundingModeCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>ステータスバーの ■ のツールチップ（今のキー割り当てを添える。キーがなければ名前だけ）</summary>
+    public string StopAllSoundToolTip
+    {
+        get
+        {
+            string key = KeyTextOf(StopAllSoundId);
+            return key.Length == 0 ? "すべての音を止める" : $"すべての音を止める（{key}）";
+        }
+    }
+
+    /// <summary>音を出しているモードがあるか（ステータスバーの表示切り替え用）</summary>
+    public bool HasSoundingMode => _soundingText.Length > 0;
 
     /// <summary>自動更新の状態表示</summary>
     public string UpdateStatus
@@ -395,6 +471,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     public void Initialize()
     {
         _appSettings = _settings.Load<AppSettings>(ModeIds.App);
+        LoadRecentFiles(_appSettings);
         var bindings = new ShortcutBindings(ShortcutCatalog);
         int invalid = bindings.Load(_appSettings.KeyBindings, _appSettings.MidiBindings);
         if (invalid > 0)
@@ -478,6 +555,30 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
                 }
 
                 return target.HandleKey(key);
+            case KeyRouteKind.AppCommand when route.CommandId == StopAllSoundId:
+                // すべての音を止めるは、鍵盤に使うモードでも必ず効くよう、モードより先に処理する（詳細設計書 2.21）。
+                // 離したときはモードへそのまま渡す
+                if (key.IsDown)
+                {
+                    StopAllSound();
+                    return true;
+                }
+
+                return target.HandleKey(key);
+            case KeyRouteKind.AppCommand when FileCommandOf(route.CommandId!) is { } fileCommand:
+                // ファイルの操作も、パッドや鍵盤に使う文字キー（S・O など）より先に処理する。表示中のモードが
+                // 対応していないとき・離したときはモードへそのまま渡す。押しっぱなしの繰り返しでは画面を何度も開かない
+                if (key.IsDown && CanExecuteFile(fileCommand))
+                {
+                    if (!key.IsRepeat)
+                    {
+                        ExecuteFile(fileCommand);
+                    }
+
+                    return true;
+                }
+
+                return target.HandleKey(key);
             case KeyRouteKind.AppCommand:
                 // これまでどおり先にモードへ渡し、処理されなければ押したときだけ動かす（押しっぱなしの繰り返しでも動く）
                 return target.HandleKey(key) || (key.IsDown && ExecuteAppCommand(route.CommandId!));
@@ -541,6 +642,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     {
         _shortcuts = bindings;
         _router = new ShortcutRouter(bindings);
+        OnPropertyChanged(nameof(StopAllSoundToolTip));
         ShortcutsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -560,6 +662,61 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         while (DockPlan.IsPanel(Modes[index].Id));
 
         return index;
+    }
+
+    /// <summary>「すべての音を止める」のコマンドID</summary>
+    internal const string StopAllSoundId = "App.StopAllSound";
+
+    /// <summary>
+    /// すべてのモードの音を止める（<see cref="ISoundSourceMode.StopSound"/>）。録音は止めない。
+    /// 1つのモードで失敗しても、ほかのモードは止める。
+    /// </summary>
+    /// <returns>常に true（キーを処理したことを表す）</returns>
+    public bool StopAllSound()
+    {
+        foreach (ISoundSourceMode source in Modes.OfType<ISoundSourceMode>())
+        {
+            try
+            {
+                source.StopSound();
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"モード「{((IModeModule)source).DisplayName}」の音を止められませんでした", ex);
+            }
+        }
+
+        RefreshSounding();
+        Report("すべての音を止めました");
+        return true;
+    }
+
+    /// <summary>
+    /// 音を出しているモードへ移る。今のモードより後ろ（端では先頭へ回る）で最初に鳴っているモードを選ぶので、
+    /// 押すたびに鳴っているモードを順に回れる。今のモードしか鳴っていない・どれも鳴っていなければ何もしない。
+    /// </summary>
+    /// <returns>移ったなら true</returns>
+    public bool ShowSoundingMode()
+    {
+        // タブを選ぶ前（-1）は先頭から探す。今のモードは最後に回ってくるので飛ばす
+        for (int step = 1; step <= Modes.Count; step++)
+        {
+            int index = (_selectedIndex + step) % Modes.Count;
+            if (index != _selectedIndex && Modes[index] is ISoundSourceMode { IsSounding: true })
+            {
+                SwitchTo(Modes[index].Id);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>ステータスバーの「再生中: ○○」を作り直す（画面スレッドで呼ぶ）。</summary>
+    internal void RefreshSounding()
+    {
+        IReadOnlyList<IModeModule> sounding = SoundingModes;
+        SoundingText = sounding.Count == 0 ? string.Empty : "再生中: " + string.Join("、", sounding.Select(m => m.DisplayName));
     }
 
     private static bool IsEditCommand(string commandId) => commandId is "Edit.Undo" or "Edit.Redo";
@@ -586,7 +743,14 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
             case "App.KeyAssign":
                 KeyAssignRequested?.Invoke(this, EventArgs.Empty);
                 return true;
+            case StopAllSoundId:
+                return StopAllSound();
             default:
+                if (FileCommandOf(commandId) is { } fileCommand)
+                {
+                    return ExecuteFile(fileCommand);
+                }
+
                 if (commandId.StartsWith(modePrefix, StringComparison.Ordinal))
                 {
                     SwitchTo(commandId[modePrefix.Length..]);
@@ -663,20 +827,62 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     /// </summary>
     public IReadOnlyList<ChangelogEntry> TakeWhatsNew()
     {
+        bool usedBefore = _appSettings.LastModeId is not null;
         IReadOnlyList<ChangelogEntry> entries = WhatsNewPolicy.SelectEntries(
             Changelog,
             _appSettings.LastSeenVersion,
-            usedBefore: _appSettings.LastModeId is not null,
+            usedBefore,
             AppVersion);
+
+        // 新機能ツアーで案内する項目も、見た版を書き換える前に選んでおく（TakeWhatsNewTour で受け取る）
+        _pendingWhatsNewTour = WhatsNewTour.Select(WhatsNewTourItems, _appSettings.LastSeenVersion, usedBefore, AppVersion, _appSettings.SeenWhatsNewTourIds);
 
         if (_appSettings.LastSeenVersion != AppVersion)
         {
+            if (_appSettings.LastSeenVersion is null && !usedBefore)
+            {
+                // 初めての起動：初回の機能ツアーで全体を見るので、今の版までの案内は見たことにする
+                MarkWhatsNewTourSeen(WhatsNewTour.KnownAtFirstLaunch(WhatsNewTourItems, AppVersion));
+            }
+
             _appSettings.LastSeenVersion = AppVersion;
             _settings.Save(ModeIds.App, _appSettings);
             _settings.Flush();
         }
 
         return entries;
+    }
+
+    /// <summary>
+    /// <see cref="TakeWhatsNew"/> のあと（変更点の画面を閉じたあと）に呼ぶ。更新して最初の起動なら、新機能ツアーで案内する場所を返す
+    /// （最初の「新しい機能・変更点」を含む。出さないときは空）。返した項目は見たと記録し、次からは出さない。
+    /// </summary>
+    public IReadOnlyList<TourStep> TakeWhatsNewTour()
+    {
+        IReadOnlyList<WhatsNewTourItem> selected = _pendingWhatsNewTour;
+        _pendingWhatsNewTour = Array.Empty<WhatsNewTourItem>();
+        if (selected.Count == 0)
+        {
+            return Array.Empty<TourStep>();
+        }
+
+        MarkWhatsNewTourSeen(selected.Select(item => item.Id));
+        _settings.Save(ModeIds.App, _appSettings);
+        _settings.Flush();
+        return WhatsNewTour.BuildSteps(selected);
+    }
+
+    // 見た新機能ツアーの項目を設定に足す（保存は呼び出し側）
+    private void MarkWhatsNewTourSeen(IEnumerable<string> ids)
+    {
+        List<string> seen = _appSettings.SeenWhatsNewTourIds ??= new List<string>();
+        foreach (string id in ids)
+        {
+            if (!seen.Contains(id))
+            {
+                seen.Add(id);
+            }
+        }
     }
 
     /// <summary>使い方の手引き（docs/使い方/*.md の中身、ファイル名の順）を読み込む。null や読めないものは飛ばす。</summary>
@@ -791,10 +997,45 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
     }
 
     /// <summary>すべてのモードに終了してよいかを確認する。</summary>
-    public async Task<bool> CanCloseAsync()
+    public Task<bool> CanCloseAsync() => CanCloseAsync(null);
+
+    /// <summary>
+    /// すべてのモードに終了してよいかを確認する。<paramref name="dialogs"/> を渡すと、保存していない変更
+    /// （<see cref="IUnsavedChangesMode"/>）を先にまとめて1回だけ確認し、そのモードの CanCloseAsync は呼ばない。
+    /// </summary>
+    /// <param name="dialogs">まとめて確認するときのダイアログ。null なら各モードが順に確認する</param>
+    public async Task<bool> CanCloseAsync(IDialogService? dialogs)
     {
+        bool canClose = false;
+        try
+        {
+            canClose = await CanCloseCoreAsync(dialogs).ConfigureAwait(true);
+            return canClose;
+        }
+        finally
+        {
+            // 閉じるのをやめたとき（キャンセル・例外）は「再起動して更新」も取りやめる。次に × で閉じたときに再起動しないように
+            if (!canClose)
+            {
+                RestartAfterExit = false;
+            }
+        }
+    }
+
+    private async Task<bool> CanCloseCoreAsync(IDialogService? dialogs)
+    {
+        if (dialogs is not null && !await UnsavedChangesPrompt.ConfirmAsync(Modes, dialogs, SwitchTo).ConfigureAwait(true))
+        {
+            return false;
+        }
+
         foreach (IModeModule mode in Modes)
         {
+            if (dialogs is not null && mode is IUnsavedChangesMode)
+            {
+                continue;
+            }
+
             if (!await mode.CanCloseAsync().ConfigureAwait(true))
             {
                 SwitchTo(mode.Id);
@@ -803,6 +1044,19 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// 「再起動して更新」。すぐには再起動せず、× で閉じるときと同じ流れ（保存の確認 → 各モードの設定・プレイリストの保存）で
+    /// 画面を閉じ、<see cref="Shutdown"/> で更新の適用と再起動を予約する。以前は終了処理を通らずに再起動していたため、
+    /// プレイリストなどが保存されず消えていた。画面を閉じる依頼（<see cref="ExitRequested"/>）は、更新内容の小窓から
+    /// 押されたときに小窓が閉じきってから届くよう、画面スレッドへ回して出す。
+    /// </summary>
+    private void RequestUpdateRestart()
+    {
+        // 押せるのは更新の準備ができているときだけ（ApplyUpdateCommand の CanExecute が CanApplyUpdate）
+        RestartAfterExit = true;
+        _dispatcher.Post(() => ExitRequested?.Invoke(this, EventArgs.Empty));
     }
 
     /// <summary>
@@ -834,7 +1088,7 @@ public sealed class ShellViewModel : ObservableObject, IStatusReporter, IModeNav
         _settings.Save(ModeIds.App, _appSettings);
         _settings.Flush();
 
-        _updater.OnAppExit();
+        _updater.OnAppExit(RestartAfterExit);
 
         foreach (IModeModule mode in Modes)
         {

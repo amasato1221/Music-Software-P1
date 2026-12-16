@@ -65,7 +65,7 @@ public sealed class StemModelDownloader
             }
 
             // モデルとして開けるか（形も含めて）確かめる
-            _deps.OpenModel(part, _spec.StemCount).Dispose();
+            _deps.OpenModel(part, _spec.StemCount, OnnxComputeOptions.CpuOnly).Dispose();   // ファイルの確認だけなので GPU は使わない
             _deps.MoveFile(part, target);
         }
         catch

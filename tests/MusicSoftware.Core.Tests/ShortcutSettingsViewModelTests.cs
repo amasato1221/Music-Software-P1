@@ -39,7 +39,7 @@ public class ShortcutSettingsViewModelTests
         ShortcutSettingsViewModel vm = Create();
         Assert.NotSame(_current, vm.Bindings);
         Assert.Equal(_current.Catalog.Commands.Count, vm.Rows.Count);
-        Assert.Equal(new[] { "すべて", "アプリ全体", "プレイヤー", "シーケンサー", "audioedit" }, vm.ScopeChoices.Select(c => c.Name));   // 渡していないモードは ID のまま
+        Assert.Equal(new[] { "すべて", "アプリ全体", "プレイヤー", "シーケンサー", "audioedit", "recorder", "synth", "sampler" }, vm.ScopeChoices.Select(c => c.Name));   // 渡していないモードは ID のまま
         Assert.False(vm.HasSelection);
         Assert.Equal("一覧から操作を選んでください", vm.SelectionHint);
         Assert.False(vm.CaptureKeyCommand.CanExecute(null));
@@ -119,12 +119,12 @@ public class ShortcutSettingsViewModelTests
 
         Assert.True(vm.SubmitKey(new KeyChord("LeftCtrl", Ctrl: true)));
         Assert.True(vm.IsCapturingKey);
-        Assert.True(vm.SubmitKey(new KeyChord("N", Ctrl: true)));
+        Assert.True(vm.SubmitKey(new KeyChord("B", Ctrl: true)));   // Ctrl+N はファイルの「新規」が使う
         Assert.False(vm.IsCapturingKey);
-        Assert.Equal("Ctrl+N", Row(vm, "Player.Mute").KeyText);
+        Assert.Equal("Ctrl+B", Row(vm, "Player.Mute").KeyText);
         Assert.Equal("●", Row(vm, "Player.Mute").ChangedMark);
         Assert.True(Row(vm, "Player.Mute").IsCustomized);
-        Assert.Equal("「ミュート」に Ctrl+N を割り当てました", vm.Message);
+        Assert.Equal("「ミュート」に Ctrl+B を割り当てました", vm.Message);
         Assert.Equal(new[] { new KeyChord("M") }, _current.KeysOf("Player.Mute"));   // 元は変えない
     }
 

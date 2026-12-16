@@ -270,10 +270,12 @@ public class MixerViewModelTests
         Assert.Equal(1, gain.Value);
         Assert.Equal("0", insert.Parameters[1].ValueText); // 単位なし
         Assert.Null(gain.Labels);
+        Assert.True(gain.AcceptsNumberInput); // 選択肢がないつまみは数値で入力できる（Issue #127）
 
         // 選択肢のあるつまみ：値は添字に丸め、表示は名前
         InsertParameterViewModel mode = insert.Parameters[2];
         Assert.Equal(new[] { "A", "B", "C" }, mode.Labels);
+        Assert.False(mode.AcceptsNumberInput); // 選択肢は名前で表示するので数値入力しない
         Assert.Equal("A", mode.ValueText);
         mode.Value = 1.4;
         Assert.Equal(1, mode.Value);

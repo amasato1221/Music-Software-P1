@@ -21,6 +21,9 @@ public sealed class SequencerSettings
     /// <summary>ピアノロールの下にチャンネルラックを並べて表示するか</summary>
     public bool ShowRackBelowRoll { get; set; } = true;
 
+    /// <summary>トラック一覧を縮小表示にするか（音量・パンの行を隠して1トラック1行にする。Issue #117）</summary>
+    public bool CompactTrackList { get; set; }
+
     /// <summary>ピアノロールの下のチャンネルラックの高さ（画面の単位）</summary>
     public double RackHeight { get; set; } = 180;
 
@@ -56,4 +59,13 @@ public sealed class SequencerSettings
 
     /// <summary>再生中にマスタリング補助を試聴するか（ミキサー画面の上の行。設定は上の3つを書き出しと共有）</summary>
     public bool MasteringPreviewEnabled { get; set; }
+
+    /// <summary>音声トラックへの録音に使う入力デバイスの ID（null は既定のデバイス）</summary>
+    public string? AudioInputDeviceId { get; set; }
+
+    /// <summary>音声トラックへの録音をステレオにするか（false はモノラル）</summary>
+    public bool AudioRecordStereo { get; set; }
+
+    /// <summary>音声トラックへの録音の遅れの補正（ミリ秒、0～500）</summary>
+    public int AudioRecordLatencyMs { get; set; }
 }

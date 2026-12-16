@@ -8,8 +8,25 @@
     <ProjectReference Include="..\..\..\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- パート分離の AI モデルを動かす（版数は Directory.Packages.props） -->
-    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
+    <!--
+      パート分離・採譜の AI モデルを動かす（版数は Directory.Packages.props）。
+      Windows は GPU（DirectML）も使える版、それ以外（Mac・Linux）は通常版（Apple シリコンの Mac は CoreML を含む）
+    -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Condition="'$(IsWindowsTarget)' == 'true'" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Condition="'$(IsWindowsTarget)' != 'true'" />
+  </ItemGroup>
+  <!--
+    DirectML.dll をアプリのフォルダに入れる。パッケージの自動コピーは x64 を指定したプロジェクトでしか働かず、
+    アプリ（このプロジェクトを参照する側）に届かないため、ここで出力に含める（配布は win-x64 だけ）。
+    デバッグ用の DirectML.Debug.dll と .pdb は入れない
+  -->
+  <PropertyGroup Condition="'$(IsWindowsTarget)' == 'true'">
+    <Microsoft_AI_DirectML_SkipLibraryCopy>true</Microsoft_AI_DirectML_SkipLibraryCopy>
+    <Microsoft_AI_DirectML_SkipDebugLayerCopy>true</Microsoft_AI_DirectML_SkipDebugLayerCopy>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsWindowsTarget)' == 'true'">
+    <PackageReference Include="Microsoft.AI.DirectML" GeneratePathProperty="true" />
+    <None Include="$(PkgMicrosoft_AI_DirectML)\bin\x64-win\DirectML.dll" Link="DirectML.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- 採譜の AI モデル Basic Pitch（Spotify、Apache-2.0）。アプリのフォルダの Models\BasicPitch に入れる -->

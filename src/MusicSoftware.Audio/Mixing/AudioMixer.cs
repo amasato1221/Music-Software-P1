@@ -1,3 +1,4 @@
+using MusicSoftware.Audio.Dsp;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 
@@ -105,7 +106,8 @@ public sealed class AudioMixer : ISampleProvider
         ISampleProvider result = source;
         if (format.SampleRate != SampleRate)
         {
-            result = new WdlResamplingSampleProvider(result, SampleRate);
+            // NAudio の WdlResamplingSampleProvider は高音が削れてこもるため使わない（Issue #129）
+            result = new HighQualityResampler(result, SampleRate);
         }
 
         if (format.Channels == 1)

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -9,6 +10,7 @@ using AvalonDock;
 using AvalonDock.Controls;
 using AvalonDock.Layout;
 using MusicSoftware.App.Docking;
+using MusicSoftware.Core.Files;
 using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Settings;
@@ -17,6 +19,7 @@ using MusicSoftware.Player;
 using MusicSoftware.Shared.Wpf.Controls;
 using MusicSoftware.Shared.Wpf.Modes;
 using MusicSoftware.Shared.Wpf.Services;
+using MusicSoftware.Shared.Wpf.Theme;
 
 namespace MusicSoftware.App.Views;
 
@@ -64,6 +67,7 @@ public partial class MainWindow : Window
         _services = services ?? throw new ArgumentNullException(nameof(services));
         InitializeComponent();
         DataContext = shell;
+        ApplyUiScale(shell.AppSettings.UiScalePercent);
 
         BuildDockItems(factories);
         _dockBuilder = new DockLayoutBuilder(shell.DockPlan, _dockItems, services.Logger);
@@ -79,8 +83,10 @@ public partial class MainWindow : Window
         shell.ReleaseNotesRequested += (_, _) => new ReleaseNotesWindow(shell) { Owner = this }.ShowDialog();
         shell.ChangelogRequested += (_, _) => new ChangelogWindow("更新履歴", shell.Changelog) { Owner = this }.ShowDialog();
         shell.UserGuideRequested += (_, _) => new UserGuideWindow(shell.UserGuide, shell.UserGuideStartIndex) { Owner = this }.ShowDialog();
+        shell.ManualRequested += (_, _) => OpenManual();
         shell.WelcomeRequested += (_, _) => new WelcomeWindow(shell) { Owner = this }.ShowDialog();
         shell.TourRequested += (_, _) => _ = RunTourAsync();
+        shell.WhatsNewTourRequested += (_, _) => _ = RunTourAsync(shell.LatestWhatsNewTourSteps);
         shell.ExitRequested += (_, _) => Close();
         shell.PropertyChanged += (_, e) =>
         {
@@ -125,7 +131,7 @@ public partial class MainWindow : Window
         bool canClose;
         try
         {
-            canClose = await _shell.CanCloseAsync();
+            canClose = await _shell.CanCloseAsync(_services.Dialogs);
         }
         catch
         {
@@ -382,6 +388,48 @@ public partial class MainWindow : Window
         KeyAssignMenuItem.InputGestureText = _shell.KeyTextOf("App.KeyAssign");
         UndoMenuItem.InputGestureText = _shell.KeyTextOf("Edit.Undo");
         RedoMenuItem.InputGestureText = _shell.KeyTextOf("Edit.Redo");
+        FileNewMenuItem.InputGestureText = _shell.KeyTextOf("File.New");
+        FileOpenMenuItem.InputGestureText = _shell.KeyTextOf("File.Open");
+        FileSaveMenuItem.InputGestureText = _shell.KeyTextOf("File.Save");
+        FileSaveAsMenuItem.InputGestureText = _shell.KeyTextOf("File.SaveAs");
+        FileExportMenuItem.InputGestureText = _shell.KeyTextOf("File.Export");
+    }
+
+    /// <summary>
+    /// 「ファイル」メニューを開いたときに、表示中のモードに合わせて見出しと押せるかを直し、最近使ったファイルを作り直す。
+    /// </summary>
+    private void OnFileMenuOpened(object sender, RoutedEventArgs e)
+    {
+        // 「最近使ったファイル」を開いたときもここへ届く（イベントが親へ伝わる）ので、ファイルメニュー自身のときだけ作り直す
+        if (!ReferenceEquals(e.OriginalSource, sender))
+        {
+            return;
+        }
+
+        FileNewMenuItem.Header = _shell.FileCommandText(FileCommand.New);
+        FileOpenMenuItem.Header = _shell.FileCommandText(FileCommand.Open);
+        FileSaveMenuItem.Header = _shell.FileCommandText(FileCommand.Save);
+        FileSaveAsMenuItem.Header = _shell.FileCommandText(FileCommand.SaveAs);
+        FileExportMenuItem.Header = _shell.FileCommandText(FileCommand.Export);
+        _shell.RefreshFileCommands();
+
+        RecentFilesMenu.Items.Clear();
+        IReadOnlyList<RecentFile> files = _shell.RecentFiles;
+        for (int i = 0; i < files.Count; i++)
+        {
+            RecentFile file = files[i];
+            var item = new MenuItem { Header = _shell.RecentFileHeader(i), ToolTip = file.Path };
+            item.Click += (_, _) => _shell.OpenRecentFile(file);
+            RecentFilesMenu.Items.Add(item);
+        }
+
+        if (files.Count > 0)
+        {
+            RecentFilesMenu.Items.Add(new Separator());
+        }
+
+        RecentFilesMenu.Items.Add(new MenuItem { Header = "一覧を消去(_C)", Command = _shell.ClearRecentFilesCommand });
+        RecentFilesMenu.IsEnabled = files.Count > 0;
     }
 
     private void OpenKeyAssign()
@@ -428,14 +476,15 @@ public partial class MainWindow : Window
     /// 機能ツアーを始め、終わる（最後まで進む・スキップ）まで待つ。場所ごとにモードを切り替え、画面が並べ終わってから部品を探して囲む。
     /// すでにツアー中なら、そのツアーが終わるのを待つだけ（Mac 版の MainWindow.RunTourAsync と同じ流れ）。
     /// </summary>
-    public Task RunTourAsync()
+    /// <param name="steps">案内する場所（null は機能ツアー全体の <see cref="FeatureTour.Steps"/>。新機能ツアーでは WhatsNewTour.BuildSteps の結果）</param>
+    public Task RunTourAsync(IReadOnlyList<TourStep>? steps = null)
     {
         if (_tourDone is not null)
         {
             return _tourDone.Task;
         }
 
-        var session = new TourSession(FeatureTour.Steps);
+        var session = new TourSession(steps ?? FeatureTour.Steps);
         var done = new TaskCompletionSource();
         _tourDone = done;
         Tour = session;
@@ -527,6 +576,12 @@ public partial class MainWindow : Window
 
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
         ModifierKeys modifiers = Keyboard.Modifiers;
+
+        // つまみにフォーカスがあるときは、つまみで使うキー（↑↓・Home など）をショートカットより優先する
+        if (isDown && Keyboard.FocusedElement is KnobControl knob && knob.HandlesKey(key, modifiers))
+        {
+            return false;
+        }
         var input = new KeyInput(
             key.ToString(),
             isDown,
@@ -595,8 +650,17 @@ public partial class MainWindow : Window
         _phoneImportWindow.Show();
     }
 
-    /// <summary>「意見・要望を送る」画面を開く。開く前のアプリの画面を撮っておき、添えるかは利用者が選ぶ。</summary>
-    private void OnFeedbackClick(object sender, RoutedEventArgs e)
+    /// <summary>「意見・要望を送る」画面を開けるか（送り先がないとき＝画面プレビューのテストなどでは開けない）</summary>
+    internal bool CanSendFeedback => _services.Feedback is not null;
+
+    /// <summary>メニューの「意見・要望を送る」</summary>
+    private void OnFeedbackClick(object sender, RoutedEventArgs e) => OpenFeedback();
+
+    /// <summary>
+    /// 「意見・要望を送る」画面を開く。開く前のアプリの画面を撮っておき、添えるかは利用者が選ぶ。
+    /// 前回の異常終了の案内からも開く（Issue #105）。
+    /// </summary>
+    internal void OpenFeedback()
     {
         if (_services.Feedback is null)
         {
@@ -626,6 +690,39 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// アプリに同梱した説明書（PDF）を既定のアプリ（Edge など）で開く。なければリリースのページを案内する（UserManual）。
+    /// </summary>
+    private void OpenManual() => UserManual.Open(
+        AppContext.BaseDirectory,
+        System.IO.File.Exists,
+        path =>
+        {
+            using Process? _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        },
+        (title, message) => MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Information));
+
+    /// <summary>
+    /// 表示の大きさ（百分率）をメイン画面全体にかける。選択肢にない値は 100%（Issue #125）。
+    /// メニューの開いた中身や切り離したウィンドウは別のウィンドウなので対象外。
+    /// </summary>
+    /// <param name="percent">表示の大きさ（90/100/125/150）</param>
+    public void ApplyUiScale(int percent) => UiScaleTransform.Apply(ScaleRoot, UiScale.ToFactor(percent));
+
+    /// <summary>ASIO ドライバーの設定画面（メーカーのもの）を開く。</summary>
+    private void ShowAsioControlPanel(string driverName)
+    {
+        try
+        {
+            _services.AudioOutput.ShowAsioControlPanel(driverName);
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("ASIO の設定画面を開けませんでした", ex);
+            MessageBox.Show(this, $"ASIO の設定画面を開けませんでした。\n{ex.Message}", "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void OpenSettings()
     {
         var devices = new List<DeviceChoice>();
@@ -640,7 +737,13 @@ public partial class MainWindow : Window
             _services.Logger.Warn("デバイスの一覧を取得できませんでした", ex);
         }
 
-        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi);
+        double? inputLatency = _services.AudioInput.IsRunning ? _services.AudioInput.Latency.TotalMilliseconds : null;
+        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi, _services.AudioOutput.GetAsioDrivers())
+        {
+            IsOutputModeSupported = _services.AudioOutput.SupportsExclusiveMode,
+            AsioControlPanel = ShowAsioControlPanel,
+            LatencyText = AudioLatencyText.Describe(_services.AudioOutput.Latency.TotalMilliseconds, inputLatency, _services.AudioOutput.ActiveMode),
+        };
         if (new SettingsWindow(vm) { Owner = this }.ShowDialog() != true)
         {
             return;
@@ -651,7 +754,11 @@ public partial class MainWindow : Window
         {
             try
             {
-                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs);
+                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs, updated.OutputMode, updated.AsioDriverName);
+                if (AudioLatencyText.FallbackMessage(updated.OutputMode, _services.AudioOutput.ActiveMode) is string fallback)
+                {
+                    MessageBox.Show(this, fallback, "設定", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
             catch (Exception ex)
             {
@@ -667,6 +774,10 @@ public partial class MainWindow : Window
 
         _shell.ApplySettings(updated);
         _services.PhoneImport.Coordinator.OnSettingsChanged();
+        if (vm.UiScaleChanged)
+        {
+            ApplyUiScale(updated.UiScalePercent);
+        }
 
         // 更新の系統（安定版／開発者版）を変えたら、新しい系統で確認し直す（自動更新が OFF なら確認しない）
         if (vm.UpdateChannelChanged)
@@ -706,7 +817,11 @@ public partial class MainWindow : Window
         _shell.ChangeOutputDevice(deviceId);
         try
         {
-            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs);
+            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs, _shell.AppSettings.OutputMode, _shell.AppSettings.AsioDriverName);
+            if (AudioLatencyText.FallbackMessage(_shell.AppSettings.OutputMode, _services.AudioOutput.ActiveMode) is string fallback)
+            {
+                _shell.Report(fallback);
+            }
         }
         catch (Exception ex)
         {

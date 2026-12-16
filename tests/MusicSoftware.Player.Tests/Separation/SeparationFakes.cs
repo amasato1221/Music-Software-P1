@@ -18,6 +18,8 @@ public sealed class FakeStemModel : IStemModel
 
     public int SegmentLength { get; }
     public int StemCount { get; }
+    public OnnxAccelerator Accelerator { get; set; } = OnnxAccelerator.Cpu;
+    public Exception? FallbackReason { get; set; }
     public int Runs { get; private set; }
     public bool Disposed { get; private set; }
 
@@ -231,6 +233,9 @@ public sealed class SeparationFixture
 
     /// <summary>モデルを開くときに期待したパート数（OpenedModels と同じ順）</summary>
     public List<int> OpenedModelStems { get; } = new();
+
+    /// <summary>モデルを開いたときの計算のしかた（開いた順）</summary>
+    public List<OnnxComputeOptions> OpenedModelCompute { get; } = new();
     public List<IAudioDecoder> Decoders { get; } = new();
 
     /// <summary>分離元の曲として開くデコーダーを作る処理（パス → デコーダー）</summary>
@@ -270,10 +275,11 @@ public sealed class SeparationFixture
         OpenDecoder = OpenDecoder,
         ModelFolder = ModelFolder,
         DefaultSaveFolder = SaveFolder,
-        OpenModel = (path, stems) =>
+        OpenModel = (path, stems, compute) =>
         {
             OpenedModels.Add(path);
             OpenedModelStems.Add(stems);
+            OpenedModelCompute.Add(compute);
             return ModelFactory(path);
         },
         CreateHttpClient = () => new HttpClient(Http ?? throw new InvalidOperationException("Http が未設定")),
@@ -382,8 +388,9 @@ public sealed class SeparationFixture
         return list.ToArray();
     }
 
-    public StemSeparationViewModel CreateViewModel(List<IReadOnlyList<string>>? added = null, Action? pause = null) =>
-        new(Context, Deps, paths => added?.Add(paths), pause ?? (() => { }));
+    /// <summary>ViewModel を作る（ふつうは窓を開いて操作するので、窓が開いている状態にする）</summary>
+    public StemSeparationViewModel CreateViewModel(List<IReadOnlyList<string>>? added = null, Action? pause = null, bool windowOpen = true) =>
+        new(Context, Deps, paths => added?.Add(paths), pause ?? (() => { })) { IsWindowOpen = windowOpen };
 
     private IAudioDecoder OpenDecoder(string path)
     {

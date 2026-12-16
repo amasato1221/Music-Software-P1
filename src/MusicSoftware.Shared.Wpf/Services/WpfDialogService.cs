@@ -1,5 +1,6 @@
 using System.Windows;
 using Microsoft.Win32;
+using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Shared.Wpf.Services;
@@ -48,6 +49,17 @@ public sealed class WpfDialogService : IDialogService
     }
 
     /// <inheritdoc />
+    public SaveChoice AskSave(string title, string message) => ShowSaveChanges(title, message, null).Choice;
+
+    /// <inheritdoc />
+    public IReadOnlyList<int>? AskSaveMany(string title, string message, IReadOnlyList<string> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        SaveChangesWindow window = ShowSaveChanges(title, message, items);
+        return UnsavedChangesPrompt.ToSelection(window.Choice, window.CheckedItems);
+    }
+
+    /// <inheritdoc />
     public void ShowError(string title, string message)
     {
         Window? owner = _owner();
@@ -59,5 +71,18 @@ public sealed class WpfDialogService : IDialogService
         {
             MessageBox.Show(owner, message, title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private SaveChangesWindow ShowSaveChanges(string title, string message, IReadOnlyList<string>? items)
+    {
+        var window = new SaveChangesWindow(title, message, items);
+        Window? owner = _owner();
+        if (owner is not null && owner.IsVisible)
+        {
+            window.Owner = owner;
+        }
+
+        window.ShowDialog();
+        return window;
     }
 }

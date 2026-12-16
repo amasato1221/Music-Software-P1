@@ -10,7 +10,9 @@ namespace MusicSoftware.Audio.SoundFonts;
 public sealed record SoundFontPresetHeader(int Bank, int Program, string Name);
 
 /// <summary>
-/// SoundFont（.sf2）1つ。音色の一覧は見出しだけを読んで作り（軽い）、音の波形は最初に鳴らすときに1回だけ読み込んで共有する。
+/// SoundFont（.sf2）1つ。音色の一覧は見出しだけを読んで作り（軽い）、音の波形は1回だけ読み込んで共有する。
+/// 波形（約32MB）の読み込みは <see cref="LoadAsync"/> で裏のスレッドで行う。音を作る処理を止めないよう、
+/// 楽器は <see cref="TryGetSoundFont"/>（待たない）で読み込み済みかを確かめて使う。
 /// 一覧に出すのは GM の楽器（バンク0）とドラムキット（バンク128）だけ。スレッド安全。
 /// </summary>
 public sealed class SoundFontBank
@@ -18,22 +20,47 @@ public sealed class SoundFontBank
     /// <summary>ドラムキットのバンク番号</summary>
     public const int DrumBank = 128;
 
+    /// <summary>読み込み中にステータスバーへ出す文</summary>
+    public const string LoadingMessage = "生楽器の音源を読み込み中…";
+
+    /// <summary>読み込みが終わったときにステータスバーへ出す文</summary>
+    public const string LoadedMessage = "生楽器の音源を読み込みました";
+
     private const int PresetHeaderSize = 38;
 
     private readonly object _lock = new();
+    private readonly object _loadGate = new();
+    private readonly Func<string, SoundFont> _loader;
+    private Task<SoundFont?>? _loadTask;
+    private bool _loadDone;
     private IReadOnlyList<GmPreset>? _presets;
     private IReadOnlyList<string>? _names;
     private HashSet<string>? _nameSet;
     private SoundFont? _soundFont;
-    private bool _loadTried;
 
     /// <summary>作成する（ファイルはまだ読まない）。</summary>
     /// <param name="path">.sf2 ファイルのパス</param>
     public SoundFontBank(string path)
+        : this(path, static p => new SoundFont(p))
+    {
+    }
+
+    /// <summary>作成する（テスト用。波形を読む処理を差し替える）。</summary>
+    /// <param name="path">.sf2 ファイルのパス</param>
+    /// <param name="loader">パスから波形まで読み込む処理</param>
+    internal SoundFontBank(string path, Func<string, SoundFont> loader)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentNullException.ThrowIfNull(loader);
         FilePath = path;
+        _loader = loader;
     }
+
+    /// <summary>波形の読み込みを始めたとき（1回だけ。始めたスレッドで呼ぶ）。</summary>
+    public event EventHandler? LoadStarted;
+
+    /// <summary>波形の読み込みが終わったとき（成功・失敗とも1回だけ。読み込んだ裏のスレッドで呼ぶ）。</summary>
+    public event EventHandler? LoadFinished;
 
     /// <summary>.sf2 ファイルのパス</summary>
     public string FilePath { get; }
@@ -64,6 +91,21 @@ public sealed class SoundFontBank
     /// <summary>音色が1つ以上あり、使えるか。</summary>
     public bool IsAvailable => Presets.Count > 0;
 
+    /// <summary>波形の読み込みが終わり、使える状態か。</summary>
+    public bool IsLoaded => Volatile.Read(ref _loadDone) && _soundFont is not null;
+
+    /// <summary>波形を読み込み中か（始めていて、まだ終わっていない）。</summary>
+    public bool IsLoading
+    {
+        get
+        {
+            lock (_loadGate)
+            {
+                return _loadTask is not null && !Volatile.Read(ref _loadDone);
+            }
+        }
+    }
+
     /// <summary>この音源にある音色名か。</summary>
     public bool Contains(string? presetName)
     {
@@ -71,27 +113,63 @@ public sealed class SoundFontBank
         return presetName is not null && _nameSet!.Contains(presetName);
     }
 
-    /// <summary>音の波形まで読み込んだ SoundFont（2回目以降は同じもの）。読めなければ null（理由は <see cref="LastError"/>）。</summary>
-    public SoundFont? GetSoundFont()
+    /// <summary>
+    /// 音の波形まで読み込んだ SoundFont（2回目以降は同じもの）。読み込みが終わるまで待つ。
+    /// 読めなければ null（理由は <see cref="LastError"/>）。音を作る処理の中では使わず <see cref="TryGetSoundFont"/> を使う。
+    /// </summary>
+    public SoundFont? GetSoundFont() => LoadAsync().GetAwaiter().GetResult();
+
+    /// <summary>
+    /// 読み込みが終わっていれば SoundFont を返す（読めなかったときも null）。待たない・読み込みも始めない。
+    /// </summary>
+    public SoundFont? TryGetSoundFont() => Volatile.Read(ref _loadDone) ? _soundFont : null;
+
+    /// <summary>
+    /// 波形の読み込みを裏のスレッドで始める（すでに始めていれば同じ処理を返す。何度呼んでも読むのは1回）。
+    /// </summary>
+    /// <returns>読み込んだ SoundFont（読めなければ null）を返す処理</returns>
+    public Task<SoundFont?> LoadAsync()
     {
-        lock (_lock)
+        Task<SoundFont?> task;
+        lock (_loadGate)
         {
-            if (!_loadTried)
+            if (_loadTask is not null)
             {
-                _loadTried = true;
-                try
-                {
-                    _soundFont = new SoundFont(FilePath);
-                }
-                catch (Exception ex) when (IsReadError(ex))
-                {
-                    LastError = ex.Message;
-                }
+                return _loadTask;
             }
 
-            return _soundFont;
+            task = new Task<SoundFont?>(Load);
+            _loadTask = task;
         }
+
+        // 「読み込み中」を先に知らせてから始める（終わりの知らせが先に来ないように）
+        try
+        {
+            LoadStarted?.Invoke(this, EventArgs.Empty);
+        }
+        finally
+        {
+            task.Start(TaskScheduler.Default);
+        }
+
+        return task;
     }
+
+    /// <summary>
+    /// 読み込みの始まりと終わりを、ステータスバーに出す文で知らせるようにする。
+    /// 始まりは <see cref="LoadingMessage"/>、終わりは <see cref="LoadedMessage"/> か読めなかった理由。
+    /// </summary>
+    /// <param name="report">文を受け取る処理（別スレッドから呼ばれる。画面へは UI スレッドに移して出すこと）</param>
+    public void ReportLoadingTo(Action<string> report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        LoadStarted += (_, _) => report(LoadingMessage);
+        LoadFinished += (_, _) => report(LoadResultMessage());
+    }
+
+    /// <summary>読み込みが終わったときの文（読めたか、読めなかった理由）。</summary>
+    internal string LoadResultMessage() =>
+        IsLoaded ? LoadedMessage : $"生楽器の音源を読み込めませんでした: {LastError ?? "原因不明"}";
 
     /// <summary>
     /// SoundFont の音色の見出し（phdr）だけを読む。波形（sdta）は読み飛ばす。
@@ -185,6 +263,25 @@ public sealed class SoundFontBank
 
     internal static bool IsReadError(Exception ex) =>
         ex is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException or ArgumentException;
+
+    private SoundFont? Load()
+    {
+        try
+        {
+            _soundFont = _loader(FilePath);
+        }
+        catch (Exception ex) when (IsReadError(ex))
+        {
+            LastError = ex.Message;
+        }
+        finally
+        {
+            Volatile.Write(ref _loadDone, true);
+        }
+
+        LoadFinished?.Invoke(this, EventArgs.Empty);
+        return _soundFont;
+    }
 
     private void EnsureHeaders()
     {

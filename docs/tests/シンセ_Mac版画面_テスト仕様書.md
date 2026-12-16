@@ -3,7 +3,7 @@
 | 項目 | 内容 |
 |---|---|
 | 対象 | `src/Modes/Synth/MusicSoftware.Synth.Avalonia`（`SynthModeViewFactory`・`SynthView`・`PresetNameWindow`・`ScopeView`）。Mac対応 段階3 PR 3 |
-| 版数 | 1.0 |
+| 版数 | 1.1（2026-12-11 Issue #124 で SA24 を追加、SA06 を変更） |
 | 実施日 | 2026-12-09 |
 | 実行環境 | .NET SDK 10.0.115（Linux）/ xUnit v2 / Avalonia.Headless 12.2.1（Skia で実際に描く）/ coverlet。環境変数 `AVALONIA_TELEMETRY_OPTOUT=1` |
 | 実行コマンド | `dotnet test tests/MusicSoftware.Synth.Avalonia.Tests --collect:"XPlat Code Coverage"` |
@@ -12,7 +12,7 @@
 ## 1. 範囲と WPF 版との違い
 
 - WPF 版（`MusicSoftware.Synth.Views`）と同じ並び・同じ操作の画面を Avalonia で作った。WPF 版のファイルと ViewModel は変えていない。
-- VST3 楽器の欄（プラグインの選択・画面・内蔵に戻す）は出さない（Mac では VST3 を使えないため。Mac対応設計書 4章。Windows での扱いは段階5で決める）。
+- VST3 楽器の欄（プラグインの選択・画面・内蔵に戻す）は使えない（Mac では VST3 を使えないため。Mac対応設計書 4章。Windows での扱いは段階5で決める）。代わりに、押せない灰色の欄と「（Mac 版では使えません）」の注記・理由のツールチップを出す（Issue #124、Mac版の使えない機能_テスト仕様書）。
 - プリセット名の入力画面（D-03）は、Avalonia の非同期のダイアログを `ModalRunner` で閉じるまで待つ形にした（ViewModel の `PresetNamePrompt` が同期のため）。
 - オシロスコープの更新（約30回／秒）は、画面に出ている間だけ動く（WPF 版の Loaded／Unloaded の代わりに、画面への追加／取り外しで開始・停止）。
 
@@ -31,10 +31,10 @@
 
 | テストクラス | No | 件数 | 成功 | 失敗 |
 |---|---|---:|---:|---:|
-| `SynthViewTests`（モードの作成、画面の表示、ボタン・つまみ・選択欄・鍵盤と ViewModel のつながり、オシロスコープ、保存の流れ） | SA01〜SA14 | 14 | 14 | 0 |
+| `SynthViewTests`（モードの作成、画面の表示、ボタン・つまみ・選択欄・鍵盤と ViewModel のつながり、オシロスコープ、保存の流れ） | SA01〜SA14、SA24 | 17 | 17 | 0 |
 | `PresetNameWindowTests`（初めの名前・全選択、親の有無 × OK／キャンセル、Esc、閉じる、Ask の待ち方） | SA15〜SA19 | 8 | 8 | 0 |
 | `ScopeViewTests`（ゼロをまたぐ位置、縦の位置、サンプル数と大きさごとの描画） | SA20〜SA23 | 8 | 8 | 0 |
-| 合計 | | 30 | 30 | 0 |
+| 合計 | | 33 | 33 | 0 |
 
 - 行（C0）100%、分岐（C1）は自作のコードすべてで 100%。
 - `dotnet build MusicSoftware.slnx --no-incremental -warnaserror` で警告 0。既存のテストに失敗なし。
@@ -49,7 +49,7 @@
 | SA03 | 準備中のモードを渡す | 「準備中」の画面 |
 | SA04 | シンセでも準備中でもない ViewModel | InvalidOperationException |
 | SA05 | ViewModel が null／設計用の作成 | 例外／オシロスコープは動かない |
-| SA06 | 表示 | 6つの欄、つまみ22個、選んだプリセット、オクターブ、鍵盤（3オクターブ）。VST3 楽器の欄はない。描ける |
+| SA06 | 表示 | 6つの欄、つまみ22個、選んだプリセット、オクターブ、鍵盤（3オクターブ）。VST3 楽器は灰色の欄と理由を出す。描ける |
 | SA07 | 音を変える | 「＊編集中」が出る |
 | SA08 | オクターブの −／＋ をクリック | オクターブと鍵盤の左端が変わる |
 | SA09 | コード演奏のオン／オフ、コードと転回形を選ぶ | オフでは選択欄が使えない。選んだ値が ViewModel へ入る |
@@ -67,6 +67,7 @@
 | SA21 | サンプルを縦の位置に直す | +1 が上、範囲外は端に寄せる |
 | SA22 | サンプル数（1024／1／0）・幅 0・高さ 0 で描く | どれも例外なく描ける |
 | SA23 | サンプルが null | 描ける |
+| SA24 | VST3 楽器：Plugin なし／使えない／使える（3通り） | 使えないときだけ灰色の欄（押せない選択欄・ボタン）と注記・理由のツールチップを出す |
 
 ## 4. 判定条件・複合条件の網羅
 
@@ -115,6 +116,7 @@
 | オシロスコープのタイマー | 画面に出ているか | 出す前・出した後・外した後（SA13） |
 | 「削除」の使えるか | `CanDeletePreset`（ViewModel） | 組み込み（使えない）（SA11）。使える場合は ViewModel のテストで確認済み |
 | `EnteredName` | `Text ?? ""` | 文字あり・null（SA15） |
+| VST3 楽器の灰色の欄の `IsVisible` | `!ShowPlugin`（`Plugin?.IsAvailable == true`） | Plugin なし・使えない（出す）、使える（出さない）（SA24） |
 
 ## 5. 手動テスト（Mac 実機、PR 1b で外枠に組み込んだ後）
 

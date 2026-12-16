@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -17,6 +19,7 @@ using Dock.Model.Core.Events;
 using MusicSoftware.App.Avalonia.Docking;
 using MusicSoftware.Core.Changelog;
 using MusicSoftware.Core.Diagnostics;
+using MusicSoftware.Core.Files;
 using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
@@ -118,6 +121,9 @@ public sealed class MainWindow : Window
         DockHost.Layout = _root;
 
         MainMenu = BuildMenu();
+
+        // Mac はウィンドウ内のメニューを隠し、画面上部のメニューバーに出す（中身は UpdateMenuGestures で作る）
+        MainMenu.IsVisible = _os != OsKind.MacOS;
         StatusBar = BuildStatusBar();
         FullScreenHost = new ContentControl { IsVisible = false, Focusable = false };
         var body = new Grid();
@@ -131,13 +137,17 @@ public sealed class MainWindow : Window
         root.Children.Add(body);
         CoachMark.SetId(MainMenu, TourTargets.Menu);
         CoachMark.SetId(DockHost, TourTargets.Modes);
+        CoachMark.SetId(StatusBar, TourTargets.StatusBar);
 
         // 機能ツアーのコーチマークは画面全体（メニューも含む）に重ねる
         TourOverlay = new CoachMarkOverlay();
         var layers = new Grid();
         layers.Children.Add(root);
         layers.Children.Add(TourOverlay);
-        Content = layers;
+        // 表示の大きさ（設定）は一番外側にかける（RenderScaling ではなく LayoutTransformControl。Issue #125）
+        ScaleHost = new LayoutTransformControl { Child = layers };
+        Content = ScaleHost;
+        ApplyUiScale(shell.AppSettings.UiScalePercent);
 
         _factory.ActiveDockableChanged += OnActiveDockableChanged;
         _factory.DockableHidden += (_, e) => SyncPanelVisible(e.Dockable);
@@ -155,8 +165,10 @@ public sealed class MainWindow : Window
         shell.ReleaseNotesRequested += (_, _) => _ = new ReleaseNotesWindow(shell).ShowDialog<bool>(this);
         shell.ChangelogRequested += (_, _) => _ = new ChangelogWindow("更新履歴", shell.Changelog).ShowDialog<bool>(this);
         shell.UserGuideRequested += (_, _) => _ = new UserGuideWindow(shell.UserGuide, shell.UserGuideStartIndex).ShowDialog<bool>(this);
+        shell.ManualRequested += (_, _) => OpenManual();
         shell.WelcomeRequested += (_, _) => _ = new WelcomeWindow(shell).ShowDialog<bool>(this);
         shell.TourRequested += (_, _) => _ = RunTourAsync();
+        shell.WhatsNewTourRequested += (_, _) => _ = RunTourAsync(shell.LatestWhatsNewTourSteps);
         shell.ExitRequested += (_, _) => Close();
         shell.PropertyChanged += (_, e) =>
         {
@@ -191,6 +203,16 @@ public sealed class MainWindow : Window
     /// <summary>全画面表示の間だけ表示中のモード画面を置く場所</summary>
     internal ContentControl FullScreenHost { get; }
 
+    /// <summary>表示の大きさをかける入れ物（メイン画面の一番外側）</summary>
+    internal LayoutTransformControl ScaleHost { get; }
+
+    /// <summary>
+    /// 表示の大きさ（百分率）をメイン画面全体にかける。選択肢にない値は 100%（Issue #125）。
+    /// メニューの開いた中身や切り離したウィンドウは別の表示なので対象外。
+    /// </summary>
+    /// <param name="percent">表示の大きさ（90/100/125/150）</param>
+    internal void ApplyUiScale(int percent) => UiScaleTransform.Apply(ScaleHost, UiScale.ToFactor(percent));
+
     /// <summary>メニュー</summary>
     internal Menu MainMenu { get; }
 
@@ -211,6 +233,15 @@ public sealed class MainWindow : Window
 
     /// <summary>出力デバイスのボタン（押すと一覧を出す）</summary>
     internal Button OutputDeviceButton { get; private set; } = null!;
+
+    /// <summary>ステータスバーの「再生中: ○○」（押すとそのモードへ移る。詳細設計書 2.21）</summary>
+    internal Button SoundingModeButton { get; private set; } = null!;
+
+    /// <summary>ステータスバーの「すべての音を止める」（■）</summary>
+    internal Button StopAllSoundButton { get; private set; } = null!;
+
+    /// <summary>「再生中」と ■ をまとめた部分（鳴っているモードがあるときだけ出す）</summary>
+    internal StackPanel SoundingPanel { get; private set; } = null!;
 
     /// <summary>出力デバイスの一覧（開いている間）</summary>
     internal ContextMenu? OutputDeviceMenu { get; private set; }
@@ -239,6 +270,18 @@ public sealed class MainWindow : Window
     /// <summary>意見・要望を送る</summary>
     internal MenuItem FeedbackMenuItem { get; private set; } = null!;
 
+    /// <summary>ファイルメニュー</summary>
+    internal MenuItem FileMenu { get; private set; } = null!;
+
+    /// <summary>バージョン情報</summary>
+    internal MenuItem AboutMenuItem { get; private set; } = null!;
+
+    /// <summary>Mac の画面上部のメニューバー（ウィンドウのメニュー。Mac 以外は null）</summary>
+    internal NativeMenu? MacWindowMenu { get; private set; }
+
+    /// <summary>Mac のアプリ名のメニュー（Mac 以外は null）</summary>
+    internal NativeMenu? MacAppMenu { get; private set; }
+
     /// <summary>今の配置</summary>
     internal IRootDock Layout => _root;
 
@@ -248,7 +291,10 @@ public sealed class MainWindow : Window
     /// <summary>全画面表示中か</summary>
     internal bool IsInFullScreen => _isFullScreen;
 
-    /// <summary>更新して最初の起動なら、前に見た版から今の版までの変更点を見せる（失敗してもログに残すだけ）。</summary>
+    /// <summary>
+    /// 更新して最初の起動なら、前に見た版から今の版までの変更点を見せ、閉じたらその版で追加・変更された場所を新機能ツアーで案内する
+    /// （失敗してもログに残すだけ）。
+    /// </summary>
     public async Task ShowWhatsNewAsync()
     {
         try
@@ -257,6 +303,12 @@ public sealed class MainWindow : Window
             if (entries.Count > 0)
             {
                 await new ChangelogWindow("新しいバージョンの変更点", entries).ShowDialog<bool>(this);
+            }
+
+            IReadOnlyList<TourStep> tour = _shell.TakeWhatsNewTour();
+            if (tour.Count > 0)
+            {
+                await RunTourAsync(tour);
             }
         }
         catch (Exception ex)
@@ -289,14 +341,15 @@ public sealed class MainWindow : Window
     /// 機能ツアーを始め、終わる（最後まで進む・スキップ）まで待つ。場所ごとにモードを切り替え、画面が描かれてから部品を探して囲む。
     /// すでにツアー中なら、そのツアーが終わるのを待つだけ。
     /// </summary>
-    public Task RunTourAsync()
+    /// <param name="steps">案内する場所（null は機能ツアー全体の <see cref="FeatureTour.Steps"/>。新機能ツアーでは WhatsNewTour.BuildSteps の結果）</param>
+    public Task RunTourAsync(IReadOnlyList<TourStep>? steps = null)
     {
         if (_tourDone is not null)
         {
             return _tourDone.Task;
         }
 
-        var session = new TourSession(FeatureTour.Steps);
+        var session = new TourSession(steps ?? FeatureTour.Steps);
         var done = new TaskCompletionSource();
         _tourDone = done;
         Tour = session;
@@ -407,7 +460,7 @@ public sealed class MainWindow : Window
         bool canClose;
         try
         {
-            canClose = await _shell.CanCloseAsync();
+            canClose = await _shell.CanCloseAsync(_services.Dialogs);
         }
         catch (Exception ex)
         {
@@ -610,7 +663,37 @@ public sealed class MainWindow : Window
     {
         var menu = new Menu();
 
+        // 新規・開く・保存・名前を付けて保存・書き出しは表示中のモードへ渡す（対応していないモードでは押せない）。
+        // 見出し（モードごとの名前）と最近使ったファイルは、開いたときに作り直す
         var file = new MenuItem { Header = "ファイル(_F)" };
+        CoachMark.SetId(file, TourTargets.FileMenu);
+        FileMenu = file;
+        FileMenuItems = new Dictionary<FileCommand, MenuItem>
+        {
+            [FileCommand.New] = new MenuItem { Command = _shell.FileNewCommand },
+            [FileCommand.Open] = new MenuItem { Command = _shell.FileOpenCommand },
+            [FileCommand.Save] = new MenuItem { Command = _shell.FileSaveCommand },
+            [FileCommand.SaveAs] = new MenuItem { Command = _shell.FileSaveAsCommand },
+            [FileCommand.Export] = new MenuItem { Command = _shell.FileExportCommand },
+        };
+        RecentFilesMenu = new MenuItem { Header = "最近使ったファイル(_R)" };
+        file.Items.Add(FileMenuItems[FileCommand.New]);
+        file.Items.Add(FileMenuItems[FileCommand.Open]);
+        file.Items.Add(RecentFilesMenu);
+        file.Items.Add(new Separator());
+        file.Items.Add(FileMenuItems[FileCommand.Save]);
+        file.Items.Add(FileMenuItems[FileCommand.SaveAs]);
+        file.Items.Add(FileMenuItems[FileCommand.Export]);
+        file.Items.Add(new Separator());
+        file.SubmenuOpened += (_, e) =>
+        {
+            // 「最近使ったファイル」を開いたときもここへ届く（イベントが親へ伝わる）ので、ファイルメニュー自身のときだけ作り直す
+            if (ReferenceEquals(e.Source, file))
+            {
+                RefreshFileMenu();
+            }
+        };
+        RefreshFileMenu();
         file.Items.Add(new MenuItem
         {
             Header = "終了(_X)",
@@ -623,7 +706,7 @@ public sealed class MainWindow : Window
         EditMenu = new MenuItem { Header = "編集(_E)" };
         UndoMenuItem = new MenuItem { Command = _shell.UndoCommand };
         RedoMenuItem = new MenuItem { Command = _shell.RedoCommand };
-        HistoryMenu = new MenuItem { Header = "操作の履歴(_H)" };
+        HistoryMenu = new MenuItem { Header = "操作の履歴(_H)", Tag = SubmenuTag.Instance };
         EditMenu.Items.Add(UndoMenuItem);
         EditMenu.Items.Add(RedoMenuItem);
         EditMenu.Items.Add(new Separator());
@@ -645,6 +728,7 @@ public sealed class MainWindow : Window
         menu.Items.Add(ViewMenu);
 
         var tools = new MenuItem { Header = "ツール(_T)" };
+        CoachMark.SetId(tools, TourTargets.ToolsMenu);
         SettingsMenuItem = new MenuItem { Header = "設定(_S)…", Command = _shell.OpenSettingsCommand };
         KeyAssignMenuItem = new MenuItem { Header = "キー割り当て(_K)…", Command = _shell.OpenKeyAssignCommand };
         var phone = new MenuItem { Header = "スマホから取り込み(_P)…" };
@@ -661,12 +745,18 @@ public sealed class MainWindow : Window
         var guide = new MenuItem { Header = "使い方(_G)…", Command = _shell.ShowUserGuideCommand };
         ToolTip.SetTip(guide, "モードごとの操作の説明を読みます（今のモードのページから開きます）");
         help.Items.Add(guide);
+        ManualMenuItem = new MenuItem { Header = "説明書（PDF）(_M)…", Command = _shell.OpenManualCommand };
+        ToolTip.SetTip(ManualMenuItem, "画面の写真付きの説明書（PDF）を開きます（インストール・各モードの使い方・困ったとき）");
+        help.Items.Add(ManualMenuItem);
         var welcome = new MenuItem { Header = "ようこそ画面(_W)…", Command = _shell.ShowWelcomeCommand };
         ToolTip.SetTip(welcome, "初回起動のときの案内を開きます（やりたいことからモードを開く・サンプル曲を開く）");
         help.Items.Add(welcome);
         var tour = new MenuItem { Header = "機能ツアー(_T)", Command = _shell.ShowTourCommand };
         ToolTip.SetTip(tour, "画面を切り替えながら、どこで何ができるかを順に案内します");
         help.Items.Add(tour);
+        WhatsNewTourMenuItem = new MenuItem { Header = "この版の新機能ツアー(_V)", Command = _shell.ShowWhatsNewTourCommand };
+        ToolTip.SetTip(WhatsNewTourMenuItem, "この版で追加・変更された場所だけを順に囲んで案内します");
+        help.Items.Add(WhatsNewTourMenuItem);
         help.Items.Add(new Separator());
         help.Items.Add(new MenuItem { Header = "更新履歴(_H)…", Command = _shell.ShowChangelogCommand });
         help.Items.Add(new MenuItem { Header = "更新を確認(_U)", Command = _shell.CheckUpdateCommand });
@@ -681,9 +771,46 @@ public sealed class MainWindow : Window
         ToolTip.SetTip(notices, "URLから取り込み（YouTube）とパート分離の注意書きを読みます");
         notices.Click += (_, _) => _ = new UsageNoticesWindow(PlayerUsageNotices.All).ShowDialog<bool>(this);
         help.Items.Add(notices);
-        help.Items.Add(new MenuItem { Header = "バージョン情報(_A)…", Command = _shell.OpenAboutCommand });
+        AboutMenuItem = new MenuItem { Header = "バージョン情報(_A)…", Command = _shell.OpenAboutCommand };
+        help.Items.Add(AboutMenuItem);
         menu.Items.Add(help);
         return menu;
+    }
+
+    /// <summary>ファイルメニューの新規・開く・保存・名前を付けて保存・書き出し</summary>
+    internal IReadOnlyDictionary<FileCommand, MenuItem> FileMenuItems { get; private set; } = null!;
+
+    /// <summary>ファイルメニューの「最近使ったファイル」</summary>
+    internal MenuItem RecentFilesMenu { get; private set; } = null!;
+
+    /// <summary>ファイルメニューの見出しと押せるかを表示中のモードに合わせ、最近使ったファイルを作り直す。</summary>
+    internal void RefreshFileMenu()
+    {
+        foreach ((FileCommand command, MenuItem item) in FileMenuItems)
+        {
+            item.Header = _shell.FileCommandText(command);
+        }
+
+        _shell.RefreshFileCommands();
+
+        RecentFilesMenu.Items.Clear();
+        IReadOnlyList<RecentFile> files = _shell.RecentFiles;
+        for (int i = 0; i < files.Count; i++)
+        {
+            RecentFile recent = files[i];
+            var item = new MenuItem { Header = _shell.RecentFileHeader(i) };
+            ToolTip.SetTip(item, recent.Path);
+            item.Click += (_, _) => _shell.OpenRecentFile(recent);
+            RecentFilesMenu.Items.Add(item);
+        }
+
+        if (files.Count > 0)
+        {
+            RecentFilesMenu.Items.Add(new Separator());
+        }
+
+        RecentFilesMenu.Items.Add(new MenuItem { Header = "一覧を消去(_C)", Command = _shell.ClearRecentFilesCommand });
+        RecentFilesMenu.IsEnabled = files.Count > 0;
     }
 
     private void BuildViewMenu()
@@ -735,6 +862,39 @@ public sealed class MainWindow : Window
         KeyAssignMenuItem.InputGesture = GestureOf("App.KeyAssign");
         UndoMenuItem.InputGesture = GestureOf("Edit.Undo");
         RedoMenuItem.InputGesture = GestureOf("Edit.Redo");
+        foreach ((FileCommand command, MenuItem item) in FileMenuItems)
+        {
+            item.InputGesture = GestureOf($"File.{command}");
+        }
+        if (_os == OsKind.MacOS)
+        {
+            BuildMacMenus();
+        }
+    }
+
+    /// <summary>
+    /// Mac の画面上部のメニューバーを作り直す（キー割り当てが変わったときも作り直してキーを合わせる）。
+    /// アプリ名のメニューに「について・設定・キー割り当て・隠す・終了」、その右にファイル（ウィンドウを閉じる）と
+    /// ウィンドウ内のメニューの写し（編集・表示・ツール・ヘルプ。アプリ名のメニューへ移した項目は除く）を並べる。
+    /// </summary>
+    private void BuildMacMenus()
+    {
+        var moved = new HashSet<MenuItem> { FileMenu, SettingsMenuItem, KeyAssignMenuItem, AboutMenuItem };
+        NativeMenu window = MacMenuBar.Mirror(MainMenu.Items, moved);
+        // ファイルメニューは新規・開く・保存などを写し、ウィンドウを閉じるを足す（終了はアプリ名のメニューにある）
+        var exit = FileMenu.Items.OfType<MenuItem>().Where(m => ReferenceEquals(m.Command, _shell.ExitCommand)).ToHashSet();
+        window.Items.Insert(0, MacMenuBar.BuildFileMenu(Close, FileMenu, exit));
+        MacWindowMenu = window;
+        NativeMenu.SetMenu(this, window);
+
+        MacAppMenu = MacMenuBar.BuildAppMenu(
+            _shell.OpenAboutCommand,
+            _shell.OpenSettingsCommand,
+            SettingsMenuItem.InputGesture,
+            _shell.OpenKeyAssignCommand,
+            () => MacMenuBar.HideApp(MacMenuBar.EnterBackgroundOf(Application.Current!.TryGetFeature<IActivatableLifetime>())),
+            _shell.ExitCommand);
+        NativeMenu.SetMenu(Application.Current!, MacAppMenu);
     }
 
     // 操作に割り当てた先頭のキー（メニューに出す）
@@ -783,12 +943,38 @@ public sealed class MainWindow : Window
         ToolTip.SetTip(OutputDeviceButton, "クリックして出力デバイス（スピーカー）を選ぶ");
         OutputDeviceButton.Click += (_, _) => OpenOutputDeviceMenu();
 
+        // 音を出しているモード（詳細設計書 2.21）。名前を押すとそのモードへ移り、■ ですべての音を止める
+        SoundingModeButton = new Button
+        {
+            Command = _shell.ShowSoundingModeCommand,
+            Margin = new Thickness(8, 0, 2, 0),
+            Padding = new Thickness(6, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        ToolTip.SetTip(SoundingModeButton, "クリックして音を出しているモードへ移る");
+        StopAllSoundButton = new Button
+        {
+            Content = "■",
+            Command = _shell.StopAllSoundCommand,
+            Padding = new Thickness(6, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        SoundingPanel = new StackPanel { Orientation = global::Avalonia.Layout.Orientation.Horizontal };
+        SoundingPanel.Children.Add(SoundingModeButton);
+        SoundingPanel.Children.Add(StopAllSoundButton);
+
         StatusText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         var panel = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(update, global::Avalonia.Controls.Dock.Right);
         DockPanel.SetDock(OutputDeviceButton, global::Avalonia.Controls.Dock.Right);
+        DockPanel.SetDock(SoundingPanel, global::Avalonia.Controls.Dock.Right);
         panel.Children.Add(update);
         panel.Children.Add(OutputDeviceButton);
+        panel.Children.Add(SoundingPanel);
         panel.Children.Add(StatusText);
         return new Border
         {
@@ -809,6 +995,9 @@ public sealed class MainWindow : Window
         ReleaseNotesButton.IsVisible = _shell.HasReleaseNotes;
         ApplyUpdateButton.IsVisible = _shell.CanApplyUpdate;
         OutputDeviceButton.Content = $"出力: {_shell.OutputDeviceName} ▾";
+        SoundingModeButton.Content = _shell.SoundingText;
+        SoundingPanel.IsVisible = _shell.HasSoundingMode;
+        ToolTip.SetTip(StopAllSoundButton, KeyMapping.GestureText(_shell.StopAllSoundToolTip, _os));
         UndoMenuItem.Header = _shell.UndoText;
         RedoMenuItem.Header = _shell.RedoText;
     }
@@ -837,12 +1026,43 @@ public sealed class MainWindow : Window
         _shell.ChangeOutputDevice(deviceId);
         try
         {
-            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs);
+            _services.AudioOutput.Start(deviceId, _shell.AppSettings.BufferMs, _shell.AppSettings.OutputMode, _shell.AppSettings.AsioDriverName);
+            ReportOutputModeFallback(_shell.AppSettings.OutputMode);
         }
         catch (Exception ex)
         {
             _services.Logger.Error("出力デバイスを開き直せませんでした", ex);
             await MessageWindow.ShowAsync(this, "出力デバイス", $"出力デバイスを開けませんでした。\n{ex.Message}", MessageKind.Warning);
+        }
+    }
+
+    /// <summary>ASIO ドライバーの設定画面（メーカーのもの）を開く。</summary>
+    private void ShowAsioControlPanel(string driverName)
+    {
+        try
+        {
+            _services.AudioOutput.ShowAsioControlPanel(driverName);
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("ASIO の設定画面を開けませんでした", ex);
+            _shell.Report("ASIO の設定画面を開けませんでした");
+        }
+    }
+
+    /// <summary>今の音の遅れ（設定画面に出す）</summary>
+    private string DescribeLatency()
+    {
+        double? input = _services.AudioInput.IsRunning ? _services.AudioInput.Latency.TotalMilliseconds : null;
+        return AudioLatencyText.Describe(_services.AudioOutput.Latency.TotalMilliseconds, input, _services.AudioOutput.ActiveMode);
+    }
+
+    /// <summary>排他モードで開けなかったらステータスバーで知らせる。</summary>
+    private void ReportOutputModeFallback(AudioOutputMode requested)
+    {
+        if (AudioLatencyText.FallbackMessage(requested, _services.AudioOutput.ActiveMode) is string fallback)
+        {
+            _shell.Report(fallback);
         }
     }
 
@@ -876,7 +1096,12 @@ public sealed class MainWindow : Window
             midi = Array.Empty<string>();
         }
 
-        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi);
+        var vm = new SettingsViewModel(_shell.AppSettings, devices, midi, _services.AudioOutput.GetAsioDrivers())
+        {
+            IsOutputModeSupported = _services.AudioOutput.SupportsExclusiveMode,
+            AsioControlPanel = ShowAsioControlPanel,
+            LatencyText = DescribeLatency(),
+        };
         if (!await new SettingsWindow(vm).ShowDialog<bool>(this))
         {
             return;
@@ -887,7 +1112,11 @@ public sealed class MainWindow : Window
         {
             try
             {
-                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs);
+                _services.AudioOutput.Start(updated.OutputDeviceId, updated.BufferMs, updated.OutputMode, updated.AsioDriverName);
+                if (AudioLatencyText.FallbackMessage(updated.OutputMode, _services.AudioOutput.ActiveMode) is string fallback)
+                {
+                    await MessageWindow.ShowAsync(this, "設定", fallback, MessageKind.Warning);
+                }
             }
             catch (Exception ex)
             {
@@ -903,6 +1132,10 @@ public sealed class MainWindow : Window
 
         _shell.ApplySettings(updated);
         _services.PhoneImport.Coordinator.OnSettingsChanged();
+        if (vm.UiScaleChanged)
+        {
+            ApplyUiScale(updated.UiScalePercent);
+        }
 
         // 更新の系統（安定版／開発者版）を変えたら、新しい系統で確認し直す（自動更新が OFF なら確認しない）
         if (vm.UpdateChannelChanged)
@@ -959,6 +1192,24 @@ public sealed class MainWindow : Window
         await new FeedbackWindow(vm).ShowDialog<bool>(this);
     }
 
+    /// <summary>「ヘルプ → 説明書（PDF）」の項目</summary>
+    internal MenuItem ManualMenuItem { get; private set; } = null!;
+
+    /// <summary>「ヘルプ → この版の新機能ツアー」の項目</summary>
+    internal MenuItem WhatsNewTourMenuItem { get; private set; } = null!;
+
+    /// <summary>
+    /// アプリに同梱した説明書（PDF）を OS の既定のアプリ（Mac はプレビュー）で開く。なければリリースのページを案内する（UserManual）。
+    /// </summary>
+    internal UserManualOpenResult OpenManual() => UserManual.Open(
+        AppContext.BaseDirectory,
+        File.Exists,
+        path =>
+        {
+            using Process? _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        },
+        (title, message) => _ = MessageWindow.ShowAsync(this, title, message, MessageKind.Information));
+
     /// <summary>このウィンドウの中身を PNG にする（大きさがない・撮れなければ null）。ほかのアプリやデスクトップは写らない。</summary>
     internal byte[]? CaptureScreenshot() => Capture(this, Bounds.Size, RenderScaling, _services.Logger);
 
@@ -1003,6 +1254,12 @@ public sealed class MainWindow : Window
 
         // 機能ツアーの間はショートカットを使わず、コーチマークの操作（→・←・Enter・Esc）に回す
         if (Tour is not null || FocusManager.GetFocusedElement() is TextBox)
+        {
+            return false;
+        }
+
+        // つまみにフォーカスがあるときは、つまみで使うキー（↑↓・Home など）をショートカットより優先する
+        if (isDown && FocusManager.GetFocusedElement() is KnobControl knob && knob.HandlesKey(e.Key, e.KeyModifiers))
         {
             return false;
         }

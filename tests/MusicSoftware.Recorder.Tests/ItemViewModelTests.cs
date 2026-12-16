@@ -63,6 +63,17 @@ public class ItemViewModelTests
         Assert.Equal(text, vm.ValueText);
     }
 
+    // 選択肢の有無（なし・空・あり）と数値入力の可否（Issue #127）の条件網羅
+    [Theory]
+    [InlineData(null, true)]                  // 選択肢なし → 数値で入力できる
+    [InlineData(new string[0], true)]         // 空の選択肢 → 数値で入力できる
+    [InlineData(new[] { "A", "B" }, false)]   // 選択肢あり → 名前で表示するので入力しない
+    public void パラメーター_選択肢があると数値入力しない(string[]? labels, bool expected)
+    {
+        var p = new EffectParameter { Key = "k", Name = "n", Min = 0, Max = 1, Default = 0, Labels = labels };
+        Assert.Equal(expected, new EffectParameterViewModel(p).AcceptsNumberInput);
+    }
+
     [Fact]
     public void エフェクト_ONOFFを変えると通知_同じ値は通知しない()
     {

@@ -78,14 +78,16 @@ public class ProjectSerializerTests
     }
 
     [Fact]
-    public void 読み込み_トラックがなければ1つ作る_notesがnullなら空_17以上は16まで()
+    public void 読み込み_トラックがなければ1つ作る_notesがnullなら空_上限を超えた分は読まない()
     {
         SequencerProject empty = ProjectSerializer.Deserialize("{\"tracks\": null}");
         Assert.Single(empty.Tracks);
         SequencerProject noNotes = ProjectSerializer.Deserialize("{\"tracks\": [{\"notes\": null}]}");
         Assert.Empty(noNotes.Tracks[0].Notes);
-        string many = "{\"tracks\": [" + string.Join(",", Enumerable.Repeat("{}", 20)) + "]}";
-        Assert.Equal(16, ProjectSerializer.Deserialize(many).Tracks.Count);
+        string many = "{\"tracks\": [" + string.Join(",", Enumerable.Repeat("{}", SequencerProject.MaxTracks + 4)) + "]}";
+        Assert.Equal(SequencerProject.MaxTracks, ProjectSerializer.Deserialize(many).Tracks.Count);
+        string exact = "{\"tracks\": [" + string.Join(",", Enumerable.Repeat("{}", SequencerProject.MaxTracks)) + "]}";
+        Assert.Equal(SequencerProject.MaxTracks, ProjectSerializer.Deserialize(exact).Tracks.Count);
     }
 
     [Fact]

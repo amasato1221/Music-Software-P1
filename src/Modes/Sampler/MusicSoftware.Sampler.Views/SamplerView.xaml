@@ -69,8 +69,9 @@
         <!-- 中段：左にパッド、右に選んだパッドの編集 -->
         <Grid Grid.Row="1" Margin="8,0">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="340" />
-                <ColumnDefinition Width="*" />
+                <!-- 狭いときはパッドを小さくして、右の編集欄が切れないようにする -->
+                <ColumnDefinition Width="2*" MinWidth="160" MaxWidth="340" />
+                <ColumnDefinition Width="3*" MinWidth="200" />
             </Grid.ColumnDefinitions>
 
             <ItemsControl x:Name="PadGrid" Grid.Column="0" ItemsSource="{Binding Pads}" c:CoachMark.Id="sampler.pads">
@@ -167,9 +168,9 @@
             <RadioButton x:Name="KeyboardStyleRadio" Content="鍵盤（選んだパッドの音を音程を変えて演奏。A～P、Z/X でオクターブ）" Margin="12,0,0,0"
                          VerticalAlignment="Center" IsChecked="{Binding IsKeyboardStyle}" />
             <TextBlock Text="オクターブ" Style="{StaticResource Label}" Margin="24,0,6,0" />
-            <Button Content="−" Command="{Binding OctaveDownCommand}" Width="24" ToolTip="オクターブを下げる（鍵盤のとき Z）" />
+            <Button Content="−" AutomationProperties.Name="オクターブを下げる" Command="{Binding OctaveDownCommand}" Width="24" ToolTip="オクターブを下げる（鍵盤のとき Z）" />
             <TextBlock Text="{Binding Octave}" VerticalAlignment="Center" Width="20" TextAlignment="Center" />
-            <Button Content="＋" Command="{Binding OctaveUpCommand}" Width="24" ToolTip="オクターブを上げる（鍵盤のとき X）" />
+            <Button Content="＋" AutomationProperties.Name="オクターブを上げる" Command="{Binding OctaveUpCommand}" Width="24" ToolTip="オクターブを上げる（鍵盤のとき X）" />
         </WrapPanel>
 
         <c:PianoKeyboardView x:Name="Keyboard" Grid.Row="3" Margin="8,4,8,8"

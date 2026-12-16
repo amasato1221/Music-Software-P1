@@ -308,7 +308,8 @@
                     <WrapPanel DockPanel.Dock="Top" Margin="2,2,2,2">
                         <Button Content="全体を表示" Command="{Binding FitArrangeCommand}" ToolTip="曲全体が横幅に収まるように表示する" />
                         <!-- 小節の操作（Issue #163） -->
-                        <StackPanel Orientation="Horizontal" Margin="8,0,0,0">
+                        <!-- 狭い窓（800x600）でもはみ出さないよう折り返す -->
+                        <WrapPanel Margin="8,0,0,0">
                             <TextBlock Text="{Binding BarSectionText}" VerticalAlignment="Center" Margin="0,0,6,0" />
                             <Button Content="空の小節" Command="{Binding InsertBarsCommand}" ToolTip="区間と同じ長さの空の小節を区間の前に入れる（後ろはずれる）" />
                             <Button Content="消して詰める" Command="{Binding DeleteBarsCommand}" ToolTip="区間を全トラック分消して、後ろを詰める" />
@@ -316,7 +317,7 @@
                             <Button Content="切り取り" Command="{Binding CutBarsCommand}" ToolTip="区間を全トラック分切り取る（後ろを詰める）" />
                             <Button Content="コピー" Command="{Binding CopyBarsCommand}" ToolTip="区間を全トラック分コピーする" />
                             <Button Content="貼り付け" Command="{Binding PasteBarsCommand}" ToolTip="コピーした区間を再生位置の小節の前に入れる（後ろはずれる）" />
-                        </StackPanel>
+                        </WrapPanel>
                         <TextBlock Text="帯をダブルクリック：そのトラックのピアノロールを開く　Ctrl+ホイール：拡大・縮小　Shift+ホイール：横に動かす　ルーラー：クリックで再生位置、Shift+ドラッグでループ範囲、右クリックでマーカー・小節の操作　マーカーの帯：クリックでマーカーの間を区間にする"
                                    Foreground="{x:Static t:ThemeBrushes.TextDim}" TextWrapping="Wrap" />
                     </WrapPanel>

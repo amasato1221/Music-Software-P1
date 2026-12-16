@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -63,6 +65,9 @@ public sealed class MainWindow : Window
     private readonly ISettingsStore _settings;
     private readonly OsKind _os;
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _midiLampTimer = new() { Interval = TimeSpan.FromMilliseconds(MidiActivityLamp.LitMilliseconds) };
+    private static readonly IBrush MidiLampOn = new SolidColorBrush(Color.FromRgb(0x18, 0xC4, 0xDA));
+    private static readonly IBrush MidiLampOff = new SolidColorBrush(Color.FromRgb(0x4A, 0x4E, 0x56));
     private readonly WindowCloseGuard _closeGuard = new();
     private readonly KeyRepeatTracker _keyRepeat = new();
     private readonly Dictionary<string, DockItem> _dockItems = new(StringComparer.Ordinal);
@@ -193,6 +198,10 @@ public sealed class MainWindow : Window
         _statusTimer.Tick += (_, _) => _shell.ClearExpiredStatus();
         _statusTimer.Start();
 
+        // MIDI の信号が来たら丸を光らせ、しばらく来なければ消す（詳細設計書 2.27）
+        _midiLampTimer.Tick += (_, _) => TurnOffMidiLamp();
+        shell.MidiActivity += (_, _) => LightMidiLamp();
+
         AddHandler(KeyDownEvent, (_, e) => e.Handled = RouteKey(e, isDown: true), RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, (_, e) => e.Handled = RouteKey(e, isDown: false), RoutingStrategies.Tunnel);
         Deactivated += (_, _) => _keyRepeat.Reset();
@@ -260,6 +269,18 @@ public sealed class MainWindow : Window
 
     /// <summary>「再生中」と ■ をまとめた部分（鳴っているモードがあるときだけ出す）</summary>
     internal StackPanel SoundingPanel { get; private set; } = null!;
+
+    /// <summary>MIDI 機器のボタン（押すと一覧を出す。詳細設計書 2.27）</summary>
+    internal Button MidiDeviceButton { get; private set; } = null!;
+
+    /// <summary>MIDI 機器のボタンの文字</summary>
+    internal TextBlock MidiDeviceText { get; private set; } = null!;
+
+    /// <summary>MIDI の信号が来たら光る丸</summary>
+    internal Ellipse MidiLamp { get; private set; } = null!;
+
+    /// <summary>MIDI 機器の一覧（開いている間）</summary>
+    internal ContextMenu? MidiDeviceMenu { get; private set; }
 
     /// <summary>出力デバイスの一覧（開いている間）</summary>
     internal ContextMenu? OutputDeviceMenu { get; private set; }
@@ -494,6 +515,7 @@ public sealed class MainWindow : Window
         }
 
         _statusTimer.Stop();
+        _midiLampTimer.Stop();
 
         // 全画面のままだと位置が「画面いっぱい」で保存されるため、先に元の状態へ戻す
         _shell.ExitFullScreen();
@@ -515,6 +537,7 @@ public sealed class MainWindow : Window
     {
         _closeGuard.MarkClosed();
         _statusTimer.Stop();
+        _midiLampTimer.Stop();
         if (ReferenceEquals(s_current, this))
         {
             s_current = null;
@@ -964,6 +987,23 @@ public sealed class MainWindow : Window
         ToolTip.SetTip(OutputDeviceButton, "クリックして出力デバイス（スピーカー）を選ぶ");
         OutputDeviceButton.Click += (_, _) => OpenOutputDeviceMenu();
 
+        // MIDI 機器（詳細設計書 2.27）。信号が来ると丸が光る。押すと機器の一覧を出し、その場で切り替える
+        MidiLamp = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center, Fill = MidiLampOff };
+        MidiDeviceText = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        var midiContent = new StackPanel { Orientation = global::Avalonia.Layout.Orientation.Horizontal };
+        midiContent.Children.Add(MidiLamp);
+        midiContent.Children.Add(MidiDeviceText);
+        MidiDeviceButton = new Button
+        {
+            Content = midiContent,
+            Margin = new Thickness(8, 0, 0, 0),
+            Padding = new Thickness(6, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        MidiDeviceButton.Click += (_, _) => OpenMidiDeviceMenu();
+
         // 音を出しているモード（詳細設計書 2.21）。名前を押すとそのモードへ移り、■ ですべての音を止める
         SoundingModeButton = new Button
         {
@@ -1043,9 +1083,11 @@ public sealed class MainWindow : Window
         var panel = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(update, global::Avalonia.Controls.Dock.Right);
         DockPanel.SetDock(OutputDeviceButton, global::Avalonia.Controls.Dock.Right);
+        DockPanel.SetDock(MidiDeviceButton, global::Avalonia.Controls.Dock.Right);
         DockPanel.SetDock(SoundingPanel, global::Avalonia.Controls.Dock.Right);
         panel.Children.Add(update);
         panel.Children.Add(OutputDeviceButton);
+        panel.Children.Add(MidiDeviceButton);
         panel.Children.Add(SoundingPanel);
         panel.Children.Add(notice);
         return new Border
@@ -1092,11 +1134,72 @@ public sealed class MainWindow : Window
         ReleaseNotesButton.IsVisible = _shell.HasReleaseNotes;
         ApplyUpdateButton.IsVisible = _shell.CanApplyUpdate;
         OutputDeviceButton.Content = $"出力: {_shell.OutputDeviceName} ▾";
+        MidiDeviceText.Text = $"{_shell.MidiStatusText} ▾";
+        ToolTip.SetTip(MidiDeviceButton, _shell.MidiToolTip);
+        AutomationProperties.SetName(MidiDeviceButton, _shell.MidiStatusText);
         SoundingModeButton.Content = _shell.SoundingText;
         SoundingPanel.IsVisible = _shell.HasSoundingMode;
         ToolTip.SetTip(StopAllSoundButton, KeyMapping.GestureText(_shell.StopAllSoundToolTip, _os));
         UndoMenuItem.Header = _shell.UndoText;
         RedoMenuItem.Header = _shell.RedoText;
+    }
+
+    /// <summary>MIDI 機器の一覧を出す（抜き差しした機器も出るように、開くたびに一覧を取り直す）。</summary>
+    internal void OpenMidiDeviceMenu()
+    {
+        var menu = new ContextMenu { Placement = PlacementMode.Top };
+        foreach (MidiDeviceMenuItem item in Core.ViewModels.MidiDeviceMenu.Build(ReadMidiDevices(), _shell.AppSettings.MidiInputDevice))
+        {
+            var menuItem = new MenuItem
+            {
+                Header = item.Text,
+                ToggleType = item.IsEnabled ? MenuItemToggleType.CheckBox : MenuItemToggleType.None,
+                IsChecked = item.IsSelected,
+                IsEnabled = item.IsEnabled,
+            };
+            string? name = item.Name;
+            menuItem.Click += (_, _) => ChangeMidiDevice(name);
+            menu.Items.Add(menuItem);
+        }
+
+        MidiDeviceMenu = menu;
+        menu.Open(MidiDeviceButton);
+    }
+
+    // MIDI 機器の一覧を取り直す（取れなくても「すべての機器」は選べるよう、空にしてログに残す）
+    private IReadOnlyList<string> ReadMidiDevices()
+    {
+        try
+        {
+            return _services.MidiInput.GetDevices();
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("MIDI 機器の一覧を取得できませんでした", ex);
+            return Array.Empty<string>();
+        }
+    }
+
+    /// <summary>使う MIDI 機器を切り替える。同じ項目を選んだ場合も開き直す（開けなかった機器をもう一度試すため）。保存は変わったときだけ。</summary>
+    internal void ChangeMidiDevice(string? deviceName)
+    {
+        _shell.ChangeMidiInputDevice(deviceName);
+        _services.MidiInput.Open(deviceName);
+    }
+
+    /// <summary>MIDI の丸を光らせ、しばらく信号が来なければ消す。</summary>
+    internal void LightMidiLamp()
+    {
+        MidiLamp.Fill = MidiLampOn;
+        _midiLampTimer.Stop();
+        _midiLampTimer.Start();
+    }
+
+    /// <summary>MIDI の丸を消す。</summary>
+    internal void TurnOffMidiLamp()
+    {
+        _midiLampTimer.Stop();
+        MidiLamp.Fill = MidiLampOff;
     }
 
     /// <summary>出力デバイスの一覧を出す（抜き差ししたデバイスも出るように、開くたびに一覧を取り直す）。</summary>

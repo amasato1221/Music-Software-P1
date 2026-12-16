@@ -36,6 +36,9 @@ public partial class MainWindow : Window
     private readonly ShellViewModel _shell;
     private readonly AppServices _services;
     private readonly DispatcherTimer _statusTimer;
+    private readonly DispatcherTimer _midiLampTimer;
+    private static readonly System.Windows.Media.Brush MidiLampOn = Freeze(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x18, 0xC4, 0xDA)));
+    private static readonly System.Windows.Media.Brush MidiLampOff = Freeze(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x4A, 0x4E, 0x56)));
     private readonly WindowCloseGuard _closeGuard = new();
     private PhoneImportWindow? _phoneImportWindow;
 
@@ -107,6 +110,20 @@ public partial class MainWindow : Window
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _statusTimer.Tick += (_, _) => _shell.ClearExpiredStatus();
         _statusTimer.Start();
+
+        // MIDI の信号が来たら丸を光らせ、しばらく来なければ消す（詳細設計書 2.27）
+        _midiLampTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(MidiActivityLamp.LitMilliseconds) };
+        _midiLampTimer.Tick += (_, _) =>
+        {
+            _midiLampTimer.Stop();
+            MidiLamp.Fill = MidiLampOff;
+        };
+        _shell.MidiActivity += (_, _) =>
+        {
+            MidiLamp.Fill = MidiLampOn;
+            _midiLampTimer.Stop();
+            _midiLampTimer.Start();
+        };
 
         FeedbackMenuItem.Visibility = services.Feedback is null ? Visibility.Collapsed : Visibility.Visible;
 
@@ -814,6 +831,49 @@ public partial class MainWindow : Window
         });
         window = new DataStorageWindow(vm) { Owner = owner };
         window.ShowDialog();
+    }
+
+    private static System.Windows.Media.Brush Freeze(System.Windows.Media.Brush brush)
+    {
+        brush.Freeze();
+        return brush;
+    }
+
+    private void OnMidiDeviceClick(object sender, RoutedEventArgs e)
+    {
+        // 抜き差しした機器も出るように、開くたびに一覧を取り直す（一覧の取得に失敗しても空で出す）
+        IReadOnlyList<string> devices = ReadMidiDevices();
+        var menu = new ContextMenu { PlacementTarget = MidiDeviceButton, Placement = PlacementMode.Top };
+        foreach (MidiDeviceMenuItem item in MidiDeviceMenu.Build(devices, _shell.AppSettings.MidiInputDevice))
+        {
+            var menuItem = new MenuItem { Header = item.Text, IsCheckable = item.IsEnabled, IsChecked = item.IsSelected, IsEnabled = item.IsEnabled };
+            string? name = item.Name;
+            menuItem.Click += (_, _) => ChangeMidiDevice(name);
+            menu.Items.Add(menuItem);
+        }
+
+        menu.IsOpen = true;
+    }
+
+    // MIDI 機器の一覧を取り直す（取れなくても「すべての機器」は選べるよう、空にしてログに残す）
+    private IReadOnlyList<string> ReadMidiDevices()
+    {
+        try
+        {
+            return _services.MidiInput.GetDevices();
+        }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("MIDI 機器の一覧を取得できませんでした", ex);
+            return Array.Empty<string>();
+        }
+    }
+
+    private void ChangeMidiDevice(string? deviceName)
+    {
+        // 同じ項目を選んだ場合も開き直す（開けなかった機器をもう一度試すため）。保存は変わったときだけ
+        _shell.ChangeMidiInputDevice(deviceName);
+        _services.MidiInput.Open(deviceName);
     }
 
     private void OnOutputDeviceClick(object sender, RoutedEventArgs e)

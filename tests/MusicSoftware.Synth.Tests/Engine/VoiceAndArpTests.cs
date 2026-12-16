@@ -14,7 +14,7 @@ public class VoiceAndArpTests
         Modulation m = mod ?? NoMod;
         for (int i = 0; i < count; i++)
         {
-            peak = Math.Max(peak, Math.Abs(v.Render(p, m, Rate)));
+            peak = Math.Max(peak, Math.Abs(v.Render(p, m, Rate).Left));
         }
 
         return peak;
@@ -27,7 +27,7 @@ public class VoiceAndArpTests
     {
         var v = new Voice(0);
         Assert.False(v.IsActive);
-        Assert.Equal(0f, v.Render(new SynthPatch(), NoMod, Rate));
+        Assert.Equal((0f, 0f), v.Render(new SynthPatch(), NoMod, Rate));
     }
 
     [Fact]

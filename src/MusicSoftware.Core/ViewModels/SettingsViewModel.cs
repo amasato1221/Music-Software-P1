@@ -47,12 +47,13 @@ public sealed class SettingsViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(midiDevices);
 
         OutputDevices = new[] { new DeviceChoice(null, "既定のデバイス") }.Concat(outputDevices).ToList();
-        MidiDevices = new[] { new DeviceChoice(null, "自動（最初のデバイス）") }
-            .Concat(midiDevices.Select(n => new DeviceChoice(n, n))).ToList();
+        // 保存した MIDI 機器が抜かれていても選択肢に残す（保存し直しても「すべて」に変わらないように）
+        MidiDevices = MidiDeviceMenu.SettingsChoices(midiDevices, current.MidiInputDevice);
 
-        // 保存されていたデバイスが見つからない場合は「既定／自動」を選ぶ
+        // 保存されていた出力デバイスが見つからない場合は「既定」を選ぶ
         _selectedOutput = OutputDevices.FirstOrDefault(d => d.Id == current.OutputDeviceId) ?? OutputDevices[0];
-        _selectedMidi = MidiDevices.FirstOrDefault(d => d.Id == current.MidiInputDevice) ?? MidiDevices[0];
+        // MIDI は保存した機器が必ず選択肢にある（抜かれていれば「（つながっていません）」で足してある）
+        _selectedMidi = MidiDevices.First(d => d.Id == current.MidiInputDevice);
         _bufferMs = AppSettings.BufferChoices.Contains(current.BufferMs) ? current.BufferMs : 50;
         // ASIO ドライバーがなくなっていたら ASIO を選べないので標準に戻す。ドライバーは保存したものか最初のもの
         AsioDrivers = (asioDrivers ?? Array.Empty<string>()).Distinct().ToList();

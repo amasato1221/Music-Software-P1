@@ -40,6 +40,7 @@ public sealed class PitchRollView : Control
 
     private PitchEditPage? _observedPage;
     private PitchNoteViewModel? _dragging;
+    private PitchEditPage? _dragPage;
     private double _dragStartY;
     private int _dragStartShift;
 
@@ -197,7 +198,7 @@ public sealed class PitchRollView : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        _dragging = null;
+        EndDrag();
         e.Pointer.Capture(null);
     }
 
@@ -205,7 +206,7 @@ public sealed class PitchRollView : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
-        _dragging = null;
+        EndDrag();
     }
 
     /// <inheritdoc />
@@ -240,7 +241,10 @@ public sealed class PitchRollView : Control
         page.SelectedNote = note;
         if (note is not null)
         {
+            EndDrag();
             _dragging = note;
+            _dragPage = page;
+            page.BeginNoteDrag();   // 離すまでを1手として元に戻せるようにする
             _dragStartY = y;
             _dragStartShift = note.Shift;
         }
@@ -262,7 +266,13 @@ public sealed class PitchRollView : Control
     }
 
     /// <summary>ドラッグを終える。</summary>
-    internal void EndDrag() => _dragging = null;
+    internal void EndDrag()
+    {
+        _dragging = null;
+        PitchEditPage? page = _dragPage;
+        _dragPage = null;
+        page?.EndNoteDrag();
+    }
 
     /// <summary>描き直しが必要な変更か（音程の線・選択・音の解析結果）。</summary>
     internal static bool NeedsRedraw(string? propertyName) =>

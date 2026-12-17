@@ -197,6 +197,15 @@ public class WhatsNewTourTests
     }
 
     [Fact]
+    public void 定義_0_15_0に一覧が空のときの案内を録音一覧で案内する()
+    {
+        // Issue #190 の分だけを確かめる
+        WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.emptyListHints");
+        Assert.Equal(("0.15.0", ModeIds.Recorder, TourTargets.RecorderRecordings), (item.Version, item.Step.ModeId, item.Step.TargetId));
+        Assert.Contains("絞り込みを外す", item.Step.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void 定義_0_15_0にライセンス一覧をヘルプで案内する()
     {
         // ほかの Issue の PR も 0.15.0 に項目を足すので、ライセンス一覧（Issue #177）の分だけを確かめる

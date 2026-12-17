@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:t="clr-namespace:MusicSoftware.Shared.Wpf.Theme;assembly=MusicSoftware.Shared.Wpf"
              xmlns:c="clr-namespace:MusicSoftware.Sequencer.Views.Controls"
-             xmlns:w="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf">
+             xmlns:w="clr-namespace:MusicSoftware.Shared.Wpf.Controls;assembly=MusicSoftware.Shared.Wpf"
+             xmlns:h="clr-namespace:MusicSoftware.Core.Help;assembly=MusicSoftware.Core">
     <!--
       ミキサー（シーケンサーの表示の切り替えで出す）。DataContext は MixerViewModel。
       帯は画面の幅に入る数だけ並べ、入りきらない分はページで切り替える（横スクロールは使わない）。マスターは常に右端。
@@ -86,6 +87,9 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <!-- エフェクトがないときの案内（Issue #190） -->
+                        <w:EmptyListHintView Items="{Binding Inserts}" Hint="{x:Static h:EmptyListHints.Inserts}" Margin="0,1" HorizontalAlignment="Left"
+                                             TextElement.FontSize="10" />
                         <Button Content="＋エフェクト" Click="OnAddInsertClick" IsEnabled="{Binding CanAddInsert}"
                                 ToolTip="エフェクトを追加（最大4つ、上から順にかかる）" />
                     </StackPanel>

@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.SoundFonts;
+using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Sequencer.Drums;
 using MusicSoftware.Sequencer.IO;
@@ -115,6 +116,49 @@ public sealed class SampleSongTests : IDisposable
         Assert.Equal(discard, Vm.OpenSampleSong());
         Assert.Equal("「無題」への変更を保存しますか？\n保存しないと変更は失われます。", _env.Dialogs.Confirms[^1]);
         Assert.Equal(discard ? 6 : 7, Vm.Tracks.Count);
+    }
+
+    /// <summary>
+    /// ピアノロールの案内（Issue #190）：新しい曲（MIDI トラック1本・ノートなし）で出て、ボタンでサンプル曲を開くと消える。
+    /// 判定の 8 通りは Core の EmptyListHintsTests、ここは曲の中身からの値の取り方とボタンのつなぎを確かめる。
+    /// </summary>
+    [Fact]
+    public void ピアノロールの案内_空の曲で出てサンプル曲を開くと消える()
+    {
+        var changed = new List<string?>();
+        Vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.Same(EmptyListHints.PianoRoll, Vm.PianoRollHint);
+
+        Vm.OpenSampleSongCommand.Execute(null);
+        Assert.Equal(6, Vm.Tracks.Count);
+        Assert.Null(Vm.PianoRollHint);
+        Assert.Contains(nameof(SequencerViewModel.PianoRollHint), changed);
+    }
+
+    [Fact]
+    public void ピアノロールの案内_音声トラックを選んだとき_クリップがあるとき_トラックがないときは出さない()
+    {
+        var project = new SequencerProject();
+        project.Tracks.Add(new SequencerTrack { Name = "メロディ" });
+        project.Tracks.Add(new SequencerTrack { Name = "歌", Kind = TrackKind.Audio });
+        Vm.Document.Load(project, null);
+        Assert.Same(EmptyListHints.PianoRoll, Vm.PianoRollHint);
+
+        // 音声トラックを選ぶ（ピアノロールの代わりに波形を出すので案内は出さない）
+        var changed = new List<string?>();
+        Vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Vm.Document.SelectedTrackIndex = 1;
+        Assert.Null(Vm.PianoRollHint);
+        Assert.Contains(nameof(SequencerViewModel.PianoRollHint), changed);
+
+        // 音声クリップがあれば、MIDI トラックを選んでも空の曲ではない
+        project.Tracks[1].Clips.Add(new AudioClipRegion());
+        Vm.Document.SelectedTrackIndex = 0;
+        Assert.Null(Vm.PianoRollHint);
+
+        // トラックが 1 本もない（選んでいない）
+        Vm.Document.Load(new SequencerProject(), null);
+        Assert.Null(Vm.PianoRollHint);
     }
 
     [Fact]

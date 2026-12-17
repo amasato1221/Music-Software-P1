@@ -179,6 +179,8 @@ public sealed class MainWindow : Window
         shell.TourRequested += (_, _) => _ = RunTourAsync();
         shell.StatusHistoryRequested += (_, _) => _ = new StatusHistoryWindow(shell.StatusHistory).ShowDialog<bool>(this);
         shell.KeyListRequested += (_, _) => _ = new KeyListWindow(shell, _os).ShowDialog<bool>(this);
+        shell.FeatureSearchRequested += (_, _) => _ = new FeatureSearchWindow(shell, _os).ShowDialog<bool>(this);
+        shell.FeatureLocateRequested += (_, step) => _ = RunTourAsync(new[] { step });
         shell.WhatsNewTourRequested += (_, _) => _ = RunTourAsync(shell.LatestWhatsNewTourSteps);
         shell.ExitRequested += (_, _) => Close();
         shell.PropertyChanged += (_, e) =>
@@ -340,6 +342,9 @@ public sealed class MainWindow : Window
 
     /// <summary>キーの一覧（ヘルプ、Issue #182）</summary>
     internal MenuItem KeyListMenuItem { get; private set; } = null!;
+
+    /// <summary>機能を探す（ヘルプ、Issue #191）</summary>
+    internal MenuItem FeatureSearchMenuItem { get; private set; } = null!;
 
     /// <summary>意見・要望を送る</summary>
     internal MenuItem FeedbackMenuItem { get; private set; } = null!;
@@ -827,6 +832,9 @@ public sealed class MainWindow : Window
         KeyListMenuItem = new MenuItem { Header = "キーの一覧(_K)…", Command = _shell.ShowKeyListCommand };
         ToolTip.SetTip(KeyListMenuItem, "今のモードとアプリ全体で使えるキー・MIDI コマンドを一覧で読みます");
         help.Items.Add(KeyListMenuItem);
+        FeatureSearchMenuItem = new MenuItem { Header = "機能を探す(_S)…", Command = _shell.ShowFeatureSearchCommand };
+        ToolTip.SetTip(FeatureSearchMenuItem, "名前の一部を入れて機能を探し、実行するか、ある場所を示します");
+        help.Items.Add(FeatureSearchMenuItem);
         var welcome = new MenuItem { Header = "ようこそ画面(_W)…", Command = _shell.ShowWelcomeCommand };
         ToolTip.SetTip(welcome, "初回起動のときの案内を開きます（やりたいことからモードを開く・サンプル曲を開く）");
         help.Items.Add(welcome);
@@ -943,6 +951,7 @@ public sealed class MainWindow : Window
         SettingsMenuItem.InputGesture = GestureOf("App.Settings");
         KeyAssignMenuItem.InputGesture = GestureOf("App.KeyAssign");
         KeyListMenuItem.InputGesture = GestureOf("App.KeyList");
+        FeatureSearchMenuItem.InputGesture = GestureOf("App.FindFeature");
         UndoMenuItem.InputGesture = GestureOf("Edit.Undo");
         RedoMenuItem.InputGesture = GestureOf("Edit.Redo");
         foreach ((FileCommand command, MenuItem item) in FileMenuItems)

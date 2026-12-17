@@ -21,15 +21,16 @@ public class FeatureTourTests
     }
 
     [Fact]
-    public void 目印はTourTargetsの定数だけを使い_定数はすべて機能ツアーか新機能ツアーで使う()
+    public void 目印はTourTargetsの定数だけを使い_定数はすべて機能ツアーか新機能ツアーか機能を探すで使う()
     {
         string[] constants = typeof(TourTargets).GetFields(BindingFlags.Public | BindingFlags.Static)
             .Where(f => f.IsLiteral)
             .Select(f => (string)f.GetRawConstantValue()!)
             .ToArray();
-        // 新機能ツアー（WhatsNewTour）だけで使う目印もある
+        // 新機能ツアー（WhatsNewTour）・機能を探す（FeatureSearch、Issue #191）だけで使う目印もある
         string[] used = FeatureTour.Steps.Select(s => s.TargetId!)
             .Concat(WhatsNewTour.Items.Select(i => i.Step.TargetId!))
+            .Concat(FeatureSearch.Features.Select(e => e.Location!.TargetId!))
             .Distinct()
             .ToArray();
         Assert.Equal(constants.OrderBy(c => c), used.OrderBy(c => c));

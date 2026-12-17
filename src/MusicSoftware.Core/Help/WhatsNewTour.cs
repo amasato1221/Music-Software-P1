@@ -109,6 +109,8 @@ public static class WhatsNewTour
             "ボタンにマウスを乗せると、説明の後ろに今のキー（「再生・停止（Space）」など）が出ます。「ツール → キー割り当て」でキーを変えると、この表示も変わります。「ヘルプ → キーの一覧…」で、今のモードで使えるキーをまとめて見られます。")),
         new WhatsNewTourItem("0.15.0.emptyListHints", "0.15.0", new TourStep(ModeIds.Recorder, TourTargets.RecorderRecordings, "一覧が空のときの案内",
             "録音一覧・素材ブラウザ・サンプラーの保存したキット・ミキサーのエフェクト欄・ピアノロールが空のときに、次にすることを薄い文字で出すようにしました。素材ブラウザで絞り込みのせいで何も出ないときは「絞り込みを外す」、新しい曲のピアノロールでは「サンプル曲を開く」をその場で押せます。")),
+        new WhatsNewTourItem("0.15.0.findFeature", "0.15.0", new TourStep(null, TourTargets.Help, "ヘルプ：機能を探す",
+            "「ヘルプ → 機能を探す…」（Ctrl+Shift+P）で、機能を名前の一部で探せます。「書き出し」「ループ」などと入れて Enter を押すと、その場で実行するか、ボタンのある場所へ切り替えて枠で示します。")),
     };
 
     /// <summary>

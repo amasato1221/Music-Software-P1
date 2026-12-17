@@ -263,7 +263,7 @@
                                 <Button x:Name="SendButton" Content="送る ▾" Padding="6,2" Click="OnSendMenu"
                                         ToolTip.Tip="選んでいる録音をプレイヤー・シーケンサー・サンプラー・オーディオ編集へ送ります（一覧からドラッグしても渡せます）" />
                                 <!-- Mac は MP3 書き出しを外したため、押せない表示になる（IsMp3Available が false）。理由はツールチップで出す（Issue #124） -->
-                                <Button x:Name="Mp3Button" Content="MP3 に変換" Padding="6,2" Margin="4,0" Command="{Binding ConvertToMp3Command}"
+                                <Button x:Name="Mp3Button" Content="MP3 に変換" c:CoachMark.Id="recorder.convert" Padding="6,2" Margin="4,0" Command="{Binding ConvertToMp3Command}"
                                         IsEnabled="{Binding IsMp3Available}"
                                         ToolTip.Tip="{Binding IsMp3Available, Converter={x:Static c:UnavailableTip.Mp3Convert}}" ToolTip.ShowOnDisabled="True" />
                             </WrapPanel>

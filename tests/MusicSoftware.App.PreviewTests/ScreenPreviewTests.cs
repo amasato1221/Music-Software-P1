@@ -431,6 +431,21 @@ public class ScreenPreviewTests
         Assert.True(whatsNewTour.IsCompleted);
         Assert.Null(window.Tour);
 
+        // 機能を探す（Issue #191）：キーのない機能の場所をすべて囲める
+        _step = "機能を探すの場所の表示";
+        Task locate = window.RunTourAsync(MusicSoftware.Core.Help.FeatureSearch.Features.Select(f => f.Location!).ToList());
+        foreach (MusicSoftware.Core.Help.FeatureEntry feature in MusicSoftware.Core.Help.FeatureSearch.Features)
+        {
+            _step = $"機能を探す（{feature.Id}）";
+            Pump();
+            Assert.Equal(feature.Name, window.TourOverlay.TitleText.Text);
+            Assert.True(window.TourOverlay.Highlight is not null, $"{feature.Location!.TargetId} が見つからない");
+            window.TourOverlay.NextButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        }
+
+        Pump();
+        Assert.True(locate.IsCompleted);
+
         _step = "終了処理";
         window.Close();
         Pump();

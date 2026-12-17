@@ -226,6 +226,15 @@ public class WhatsNewTourTests
     }
 
     [Fact]
+    public void 定義_0_15_0に機能を探すをヘルプで案内する()
+    {
+        // Issue #191 の分だけを確かめる
+        WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.findFeature");
+        Assert.Equal(("0.15.0", null, TourTargets.Help), (item.Version, item.Step.ModeId, item.Step.TargetId));
+        Assert.Contains("機能を探す", item.Step.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void 定義_0_15_0に録音のメーターがある()
     {
         WhatsNewTourItem item = Assert.Single(WhatsNewTour.Items, i => i.Id == "0.15.0.recorderMeter");

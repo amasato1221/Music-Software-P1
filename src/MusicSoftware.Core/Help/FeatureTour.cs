@@ -96,6 +96,9 @@ public static class TourTargets
     /// <summary>プレイヤーのプレイリストの切り替え（新機能ツアー 0.15.0）</summary>
     public const string PlayerPlaylists = "player.playlists";
 
+    /// <summary>プレイヤーのプレイリストの「＋ URL」（機能を探す、Issue #191）</summary>
+    public const string PlayerUrl = "player.url";
+
     /// <summary>シンセのプリセット</summary>
     public const string SynthPreset = "synth.preset";
 
@@ -136,6 +139,9 @@ public static class TourTargets
 
     /// <summary>録音の「⏺ 録音」</summary>
     public const string RecorderRecord = "recorder.record";
+
+    /// <summary>録音一覧の「MP3 に変換」（機能を探す、Issue #191）</summary>
+    public const string RecorderConvert = "recorder.convert";
 
     /// <summary>録音のエフェクトチェーン</summary>
     public const string RecorderEffects = "recorder.effects";

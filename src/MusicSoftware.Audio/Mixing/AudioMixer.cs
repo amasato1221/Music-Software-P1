@@ -6,7 +6,8 @@ namespace MusicSoftware.Audio.Mixing;
 
 /// <summary>
 /// 共通ミキサーの本体（デバイスに依存しない部分）。
-/// 追加された音を 48kHz・ステレオに変換して足し合わせ、全体音量をかけて出力する。
+/// 追加された音を 48kHz・ステレオに変換して足し合わせ、全体音量をかけ、
+/// 0dB を超えそうな音を音割れ防止（<see cref="PeakLimiter"/>）で下げて出力する（Issue #246）。
 /// 出力デバイス側（WASAPI）はこのミキサーを ISampleProvider として読む。
 /// </summary>
 public sealed class AudioMixer : ISampleProvider
@@ -20,6 +21,7 @@ public sealed class AudioMixer : ISampleProvider
     private readonly MixingSampleProvider _mixer;
     private readonly Dictionary<MixerHandle, ISampleProvider> _inputs = new();
     private readonly object _lock = new();
+    private readonly PeakLimiter _limiter = new(SampleRate, Channels);
     private float _masterVolume = 1f;
 
     /// <summary>作成する。</summary>
@@ -39,6 +41,16 @@ public sealed class AudioMixer : ISampleProvider
     {
         get => _masterVolume;
         set => _masterVolume = Math.Clamp(value, 0f, 1f);
+    }
+
+    /// <summary>
+    /// 音割れ防止（出口のリミッター）を働かせるか（初期値 true、設定「音割れを防ぐ」）。
+    /// false にすると、0dB を超えた音は出力側（OS・デバイス）で頭が切れて割れる。
+    /// </summary>
+    public bool LimiterEnabled
+    {
+        get => _limiter.Enabled;
+        set => _limiter.Enabled = value;
     }
 
     /// <summary>今つながっている音の名前（確認用）</summary>
@@ -98,6 +110,7 @@ public sealed class AudioMixer : ISampleProvider
             }
         }
 
+        _limiter.Process(buffer[..read]);
         return read;
     }
 

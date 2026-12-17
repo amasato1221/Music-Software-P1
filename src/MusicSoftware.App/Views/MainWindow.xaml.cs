@@ -803,6 +803,7 @@ public partial class MainWindow : Window
         }
 
         AppSettings updated = vm.ToSettings();
+        _services.AudioOutput.LimiterEnabled = updated.OutputLimiter;
         if (vm.AudioChanged)
         {
             try

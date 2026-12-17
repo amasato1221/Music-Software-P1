@@ -57,6 +57,13 @@ public sealed class WasapiAudioOutput : IAudioOutputDevice
     }
 
     /// <inheritdoc />
+    public bool LimiterEnabled
+    {
+        get => _mixer.LimiterEnabled;
+        set => _mixer.LimiterEnabled = value;
+    }
+
+    /// <inheritdoc />
     public string DeviceName { get; private set; } = "（未接続）";
 
     /// <inheritdoc />

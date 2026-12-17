@@ -29,6 +29,7 @@ public sealed class SettingsViewModel : ObservableObject
     private bool _notifyWhenTaskFinished;
     private PhoneImportDestinationChoice _phoneImportDestination;
     private bool _phoneImportAlwaysOn;
+    private bool _outputLimiter;
     private AutoSaveIntervalChoice _autoSaveInterval;
     private UiScaleChoice _uiScale;
 
@@ -71,6 +72,7 @@ public sealed class SettingsViewModel : ObservableObject
         _notifyWhenTaskFinished = current.NotifyWhenTaskFinished;
         _phoneImportDestination = PhoneImportDestinationChoice.Find(current.PhoneImportDestination);
         _phoneImportAlwaysOn = current.PhoneImportAlwaysOn;
+        _outputLimiter = current.OutputLimiter;
         _autoSaveInterval = AutoSaveIntervalChoice.Find(current.AutoSaveMinutes);
         _uiScale = UiScaleChoice.Find(current.UiScalePercent);
     }
@@ -160,6 +162,13 @@ public sealed class SettingsViewModel : ObservableObject
 
     /// <summary>今の遅れを表示するか</summary>
     public bool HasLatencyText => !string.IsNullOrEmpty(LatencyText);
+
+    /// <summary>音割れを防ぐか（出口のリミッター、Issue #246）。変えるとすぐ反映し、出力デバイスは開き直さない。</summary>
+    public bool OutputLimiter
+    {
+        get => _outputLimiter;
+        set => SetProperty(ref _outputLimiter, value);
+    }
 
     /// <summary>起動時に自動で更新を確認するか</summary>
     public bool AutoUpdate
@@ -256,6 +265,7 @@ public sealed class SettingsViewModel : ObservableObject
         BufferMs = BufferMs,
         OutputMode = OutputMode.Value,
         AsioDriverName = SelectedAsioDriver ?? _original.AsioDriverName,
+        OutputLimiter = OutputLimiter,
         MidiInputDevice = SelectedMidi.Id,
         AutoUpdate = AutoUpdate,
         UpdateChannel = UpdateChannel.Value,

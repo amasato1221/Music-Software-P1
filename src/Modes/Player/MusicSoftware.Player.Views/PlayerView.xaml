@@ -71,8 +71,8 @@
 
             <!-- 操作ボタン -->
             <WrapPanel Margin="0,4,0,0">
-                <Button Style="{StaticResource TransportButton}" Content="⏮" AutomationProperties.Name="前の曲" Command="{Binding PreviousCommand}" ToolTip="前の曲（Ctrl+←）" />
-                <Button Command="{Binding PlayPauseCommand}" ToolTip="再生／一時停止（Space）">
+                <Button Style="{StaticResource TransportButton}" Content="⏮" AutomationProperties.Name="前の曲" Command="{Binding PreviousCommand}" controls:ShortcutHint.Text="前の曲" controls:ShortcutHint.Commands="Player.Previous" />
+                <Button Command="{Binding PlayPauseCommand}" controls:ShortcutHint.Text="再生／一時停止" controls:ShortcutHint.Commands="Player.PlayPause">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource TransportButton}">
                             <Setter Property="Content" Value="▶" />
@@ -87,14 +87,14 @@
                     </Button.Style>
                 </Button>
                 <Button Style="{StaticResource TransportButton}" Content="⏹" AutomationProperties.Name="停止" Command="{Binding StopCommand}" ToolTip="停止" />
-                <Button Style="{StaticResource TransportButton}" Content="⏭" AutomationProperties.Name="次の曲" Command="{Binding NextCommand}" ToolTip="次の曲（Ctrl+→）" />
+                <Button Style="{StaticResource TransportButton}" Content="⏭" AutomationProperties.Name="次の曲" Command="{Binding NextCommand}" controls:ShortcutHint.Text="次の曲" controls:ShortcutHint.Commands="Player.Next" />
                 <ToggleButton Margin="12,2,2,2" Padding="8,3" IsChecked="{Binding Shuffle}" Content="🔀 シャッフル" />
                 <Button Content="🔁 リピート" Command="{Binding CycleRepeatCommand}" ToolTip="なし → 全曲 → 1曲" />
                 <Button Content="A-B" Command="{Binding ABRepeatCommand}" ToolTip="1回目：A 地点、2回目：B 地点、3回目：解除（波形の上をドラッグしても決められます）" />
                 <TextBlock Text="音量" Margin="12,0,4,0" VerticalAlignment="Center" />
-                <Slider Width="120" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" SmallChange="0.05" LargeChange="0.2" AutomationProperties.Name="音量" ToolTip="音量（↑↓）" />
+                <Slider Width="120" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center" SmallChange="0.05" LargeChange="0.2" AutomationProperties.Name="音量" controls:ShortcutHint.Text="音量" controls:ShortcutHint.Commands="Player.VolumeUp,Player.VolumeDown" />
                 <TextBlock Text="{Binding VolumePercent, StringFormat={}{0}%}" Width="40" Margin="4,0" VerticalAlignment="Center" />
-                <ToggleButton Padding="6,3" Margin="2" IsChecked="{Binding IsMuted}" Content="🔇" AutomationProperties.Name="ミュート" ToolTip="ミュート（M）" />
+                <ToggleButton Padding="6,3" Margin="2" IsChecked="{Binding IsMuted}" Content="🔇" AutomationProperties.Name="ミュート" controls:ShortcutHint.Text="ミュート" controls:ShortcutHint.Commands="Player.Mute" />
             </WrapPanel>
             </StackPanel>
             </Border>
@@ -134,15 +134,15 @@
                 <TextBlock Text="キー：" VerticalAlignment="Center" />
                 <Slider Width="140" Minimum="-12" Maximum="12" Value="{Binding PitchSemitones}"
                         TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
-                        VerticalAlignment="Center" SmallChange="1" LargeChange="3" AutomationProperties.Name="キー" ToolTip="半音単位（テンポは変わりません）。Shift+↑↓ でも変えられます" />
+                        VerticalAlignment="Center" SmallChange="1" LargeChange="3" AutomationProperties.Name="キー" controls:ShortcutHint.Text="キー：半音単位、テンポは変わりません" controls:ShortcutHint.Commands="Player.PitchUp,Player.PitchDown" />
                 <TextBlock Text="{Binding PitchText}" Width="32" Margin="4,0" VerticalAlignment="Center" />
-                <Button Content="元に戻す" Command="{Binding ResetPitchCommand}" AutomationProperties.Name="キーを元に戻す" ToolTip="キーを元に戻す（Shift+Home）" />
+                <Button Content="元に戻す" Command="{Binding ResetPitchCommand}" AutomationProperties.Name="キーを元に戻す" controls:ShortcutHint.Text="キーを元に戻す" controls:ShortcutHint.Commands="Player.PitchReset" />
                 <TextBlock Text="速度：" Margin="16,0,0,0" VerticalAlignment="Center" />
                 <Slider Width="140" Minimum="0.5" Maximum="2" Value="{Binding Speed}"
                         TickFrequency="0.05" IsSnapToTickEnabled="True"
-                        VerticalAlignment="Center" SmallChange="0.05" LargeChange="0.25" AutomationProperties.Name="速度" ToolTip="0.5～2.0倍（キーは変わりません）。Shift+←→ でも変えられます" />
+                        VerticalAlignment="Center" SmallChange="0.05" LargeChange="0.25" AutomationProperties.Name="速度" controls:ShortcutHint.Text="速度：0.5～2.0倍、キーは変わりません" controls:ShortcutHint.Commands="Player.SpeedUp,Player.SpeedDown" />
                 <TextBlock Text="{Binding SpeedText}" Width="52" Margin="4,0" VerticalAlignment="Center" />
-                <Button Content="元に戻す" Command="{Binding ResetSpeedCommand}" AutomationProperties.Name="速度を元に戻す" ToolTip="速度を元に戻す（Shift+End）" />
+                <Button Content="元に戻す" Command="{Binding ResetSpeedCommand}" AutomationProperties.Name="速度を元に戻す" controls:ShortcutHint.Text="速度を元に戻す" controls:ShortcutHint.Commands="Player.SpeedReset" />
             </WrapPanel>
 
             <!-- 練習（区間の保存・くり返すたびに速く・曲ごとの記憶）。ふだんは閉じておく -->
@@ -243,16 +243,16 @@
                 <Button Content="消す" Command="{Binding DeletePlaylistCommand}" ToolTip="今のプレイリストを消す（曲のファイルは消えません）" />
             </WrapPanel>
             <WrapPanel DockPanel.Dock="Top">
-                <Button Content="＋ 曲" Command="{Binding AddFilesCommand}" ToolTip="ファイルを追加（Ctrl+O）" controls:CoachMark.Id="player.add" />
+                <Button Content="＋ 曲" Command="{Binding AddFilesCommand}" controls:ShortcutHint.Text="ファイルを追加" controls:ShortcutHint.Commands="File.Open" controls:CoachMark.Id="player.add" />
                 <Button Content="＋ フォルダ" Command="{Binding AddFolderCommand}" />
                 <Button x:Name="YouTubeButton" Content="＋ URL" Click="OnOpenYouTubeImport" ToolTip="YouTube のリンクから音声・動画を取り込む" />
                 <Button x:Name="StemSeparationButton" controls:CoachMark.Id="player.stems" Content="パート分離" Click="OnOpenStemSeparation" ToolTip="選んだ曲をボーカル・ドラム・ベース・その他に分ける" />
-                <Button Content="削除" Command="{Binding RemoveSelectedCommand}" ToolTip="選択中の曲を削除（Delete）。Shift・Ctrl で何曲も選べます" />
+                <Button Content="削除" Command="{Binding RemoveSelectedCommand}" controls:ShortcutHint.Text="選択中の曲を削除。Shift・Ctrl で何曲も選べます" controls:ShortcutHint.Commands="Player.Remove" />
                 <Button Content="全削除" Command="{Binding ClearCommand}" />
                 <Button Content="↑" AutomationProperties.Name="上へ" Command="{Binding MoveUpCommand}" ToolTip="上へ" />
                 <Button Content="↓" AutomationProperties.Name="下へ" Command="{Binding MoveDownCommand}" ToolTip="下へ" />
                 <Button Content="開く" Command="{Binding OpenPlaylistCommand}" ToolTip="M3U / M3U8 を開く" />
-                <Button Content="保存" Command="{Binding SavePlaylistCommand}" ToolTip="M3U8 で保存（Ctrl+S）" />
+                <Button Content="保存" Command="{Binding SavePlaylistCommand}" controls:ShortcutHint.Text="M3U8 で保存" controls:ShortcutHint.Commands="File.Save" />
             </WrapPanel>
             <DockPanel DockPanel.Dock="Top" Margin="2,4">
                 <TextBlock DockPanel.Dock="Left" Text="検索：" VerticalAlignment="Center" />

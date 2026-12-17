@@ -1,3 +1,4 @@
+using MusicSoftware.Core.Shortcuts;
 namespace MusicSoftware.Sequencer.ViewModels;
 
 /// <summary>
@@ -44,12 +45,28 @@ public static class PianoRollMenu
     /// <param name="vm">シーケンサーの画面</param>
     /// <param name="pasteTick">貼り付ける位置（右クリックした位置）</param>
     /// <param name="ctrlLabel">Ctrl キーの表示（Windows は "Ctrl"、Mac は "⌘"）</param>
-    public static IReadOnlyList<PianoRollMenuItem> Build(SequencerViewModel vm, long pasteTick, string ctrlLabel = "Ctrl")
+    /// <param name="hints">
+    /// 今のキー割り当ての表記元（Issue #182）。割り当てを持っていれば、右に出すキーを今の割り当てにする
+    /// （キーを外したコマンドは表示なし）。null や割り当て未設定のときは初期値のキーを出す。
+    /// </param>
+    public static IReadOnlyList<PianoRollMenuItem> Build(SequencerViewModel vm, long pasteTick, string ctrlLabel = "Ctrl", ShortcutHints? hints = null)
     {
         ArgumentNullException.ThrowIfNull(vm);
         PianoRollViewModel roll = vm.PianoRoll;
         bool selected = roll.Selection.Count > 0;
-        string C(string key) => $"{ctrlLabel}+{key}";
+        bool live = hints?.Bindings is not null;
+
+        // 今の割り当てのキー（割り当てがなければ初期値の表記 fallback）。Ctrl は ctrlLabel に置き換える
+        string? K(string commandId, string fallback)
+        {
+            string text = live ? hints!.KeyTextOf(commandId) : fallback;
+            if (text.Length == 0)
+            {
+                return null;
+            }
+
+            return text.StartsWith("Ctrl+", StringComparison.Ordinal) ? $"{ctrlLabel}+{text["Ctrl+".Length..]}" : text;
+        }
 
         var velocity = Velocities
             .Select(v => Item(v.ToString(System.Globalization.CultureInfo.InvariantCulture), null, () => roll.SetSelectedVelocity(v), selected))
@@ -60,18 +77,18 @@ public static class PianoRollMenu
 
         return new[]
         {
-            Item("切り取り", C("X"), () => roll.Cut(), selected),
-            Item("コピー", C("C"), () => roll.Copy(), selected),
-            Item("ここに貼り付け", C("V"), () => roll.Paste(pasteTick), roll.HasClipboard),
-            Item("複製（すぐ後ろへ）", C("D"), () => roll.Duplicate(), selected),
-            Item("削除", "Delete", () => roll.DeleteSelection(), selected),
+            Item("切り取り", K("Sequencer.Cut", "Ctrl+X"), () => roll.Cut(), selected),
+            Item("コピー", K("Sequencer.Copy", "Ctrl+C"), () => roll.Copy(), selected),
+            Item("ここに貼り付け", K("Sequencer.Paste", "Ctrl+V"), () => roll.Paste(pasteTick), roll.HasClipboard),
+            Item("複製（すぐ後ろへ）", K("Sequencer.Duplicate", "Ctrl+D"), () => roll.Duplicate(), selected),
+            Item("削除", K("Sequencer.Delete", "Delete"), () => roll.DeleteSelection(), selected),
             PianoRollMenuItem.Separator,
-            Item("クオンタイズ", "Q", () => roll.Quantize(), selected),
+            Item("クオンタイズ", K("Sequencer.Quantize", "Q"), () => roll.Quantize(), selected),
             new PianoRollMenuItem("強さ", null, null, velocity, selected),
             new PianoRollMenuItem("長さ", null, null, length, selected),
             PianoRollMenuItem.Separator,
-            Item("1オクターブ上げる", "Shift+↑", () => roll.Transpose(12), selected),
-            Item("1オクターブ下げる", "Shift+↓", () => roll.Transpose(-12), selected),
+            Item("1オクターブ上げる", K("Sequencer.OctaveUp", "Shift+↑"), () => roll.Transpose(12), selected),
+            Item("1オクターブ下げる", K("Sequencer.OctaveDown", "Shift+↓"), () => roll.Transpose(-12), selected),
         };
     }
 

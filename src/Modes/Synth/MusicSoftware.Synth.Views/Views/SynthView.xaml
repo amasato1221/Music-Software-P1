@@ -42,7 +42,7 @@
         <Border Grid.Row="0" Style="{StaticResource Theme.ToolbarBand}" Padding="8,6">
         <WrapPanel>
             <TextBlock Text="プリセット" VerticalAlignment="Center" Margin="0,0,6,0" />
-            <ComboBox ItemsSource="{Binding PresetNames}" SelectedItem="{Binding SelectedPreset}" Width="180" c:CoachMark.Id="synth.preset" />
+            <ComboBox ItemsSource="{Binding PresetNames}" c:ShortcutHint.Text="プリセット（前・次へ切り替え）" c:ShortcutHint.Commands="Synth.PreviousPreset,Synth.NextPreset" SelectedItem="{Binding SelectedPreset}" Width="180" c:CoachMark.Id="synth.preset" />
             <TextBlock Text="＊編集中" Foreground="{x:Static t:ThemeBrushes.Warning}" VerticalAlignment="Center" Margin="6,0,0,0">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">

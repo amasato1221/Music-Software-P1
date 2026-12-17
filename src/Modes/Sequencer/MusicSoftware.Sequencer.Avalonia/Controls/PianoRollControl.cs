@@ -8,6 +8,7 @@ using Avalonia.Media.Immutable;
 using MusicSoftware.Audio.Music;
 using MusicSoftware.Core.Accessibility;
 using MusicSoftware.Core.Platform;
+using MusicSoftware.Core.Shortcuts;
 using MusicSoftware.Core.Theme;
 using MusicSoftware.Sequencer.Arrangement;
 using MusicSoftware.Sequencer.Model;
@@ -342,7 +343,7 @@ public sealed class PianoRollControl : Control
         }
 
         long tick = vm.PianoRoll.PrepareContextMenu(p.X - KeyWidth, p.Y - RulerHeight);
-        OpenMenu(PianoRollMenu.Build(vm, tick));
+        OpenMenu(PianoRollMenu.Build(vm, tick, hints: ShortcutHints.Default));
     }
 
     /// <summary>メニューをマウスの位置に開く。</summary>
@@ -386,7 +387,7 @@ public sealed class PianoRollControl : Control
         return items;
     }
 
-    /// <summary>キーの表示（"Ctrl+D"、"Shift+↑" など）を Avalonia のキーの形にする。読めなければ null。</summary>
+    /// <summary>キーの表示（"Ctrl+D"、"Shift+↑"、"←" など）を Avalonia のキーの形にする。読めなければ null。</summary>
     internal static KeyGesture? ToGesture(string? text)
     {
         if (string.IsNullOrEmpty(text))
@@ -396,7 +397,8 @@ public sealed class PianoRollControl : Control
 
         try
         {
-            return KeyGesture.Parse(text.Replace("↑", "Up", StringComparison.Ordinal).Replace("↓", "Down", StringComparison.Ordinal));
+            return KeyGesture.Parse(text.Replace("↑", "Up", StringComparison.Ordinal).Replace("↓", "Down", StringComparison.Ordinal)
+                .Replace("←", "Left", StringComparison.Ordinal).Replace("→", "Right", StringComparison.Ordinal));
         }
         catch (ArgumentException)
         {

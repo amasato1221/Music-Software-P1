@@ -63,7 +63,7 @@
             <TextBlock Text="保存したキット" Style="{StaticResource Label}" Margin="24,0,6,0" />
             <!-- 保存したキットがないときは、欄の中に薄く「まだありません」を出す（くわしくはツールチップ、Issue #190） -->
             <Grid Width="160">
-                <ComboBox ItemsSource="{Binding KitNames}" SelectedItem="{Binding SelectedKitName}" ToolTip="{x:Static h:EmptyListHints.KitsDetail}" />
+                <ComboBox ItemsSource="{Binding KitNames}" SelectedItem="{Binding SelectedKitName}" c:ShortcutHint.Text="キット。パッドに音を入れて「保存」すると、ここから選んで開けます。前・次のキットを開くキー" c:ShortcutHint.Commands="Sampler.PreviousKit,Sampler.NextKit" />
                 <c:EmptyListHintView Items="{Binding KitNames}" Hint="{x:Static h:EmptyListHints.Kits}" Margin="6,0,20,0" HorizontalAlignment="Left"
                                      IsHitTestVisible="False" />
             </Grid>

@@ -1,4 +1,5 @@
 using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Shortcuts;
 using MusicSoftware.Sequencer.Model;
 using MusicSoftware.Sequencer.Tests.Fakes;
 using MusicSoftware.Sequencer.ViewModels;
@@ -275,6 +276,32 @@ public sealed class PianoRollEditingTests : IDisposable
         Assert.Equal(new[] { "127", "100", "80", "64", "40", "20" }, items[7].Children.Select(c => c.Header));
         Assert.Equal(6, items[8].Children.Count);
         Assert.Null(items[7].Click);
+    }
+
+    // キーの表示を今の割り当てにする（Issue #182）。判定：表記元が null／割り当て未設定／割り当てあり × キーあり・なし・Ctrl つき
+    [Fact]
+    public void メニュー_キーの表示は今の割り当てに追従する()
+    {
+        var bindings = new ShortcutBindings(ShortcutCatalog.Create(new[] { ("sequencer", "シーケンサー") }));
+        var hints = new ShortcutHints();
+
+        // 割り当て未設定の表記元は初期値の表示
+        Assert.Equal("Ctrl+X", PianoRollMenu.Build(Vm, 0, hints: hints)[0].Gesture);
+
+        hints.Update(bindings);
+        bindings.SetKeys("Sequencer.Cut", new[] { new KeyChord("X", Ctrl: true, Shift: true) });
+        bindings.SetKeys("Sequencer.Quantize", new[] { new KeyChord("F7") });
+        bindings.SetKeys("Sequencer.Delete", Array.Empty<KeyChord>());
+        IReadOnlyList<PianoRollMenuItem> items = PianoRollMenu.Build(Vm, 0, "⌘", hints);
+
+        Assert.Equal("⌘+Shift+X", items[0].Gesture);   // Ctrl つきは ctrlLabel に置き換える
+        Assert.Equal("⌘+C", items[1].Gesture);          // 変えていないものは初期値
+        Assert.Null(items[4].Gesture);                  // キーなし
+        Assert.Equal("F7", items[6].Gesture);           // Ctrl なしはそのまま
+        Assert.Equal("Shift+↑", items[10].Gesture);
+        Assert.Equal("Shift+↓", items[11].Gesture);
+        Assert.Equal("Ctrl+V", PianoRollMenu.Build(Vm, 0, hints: hints)[2].Gesture);
+        Assert.Equal("Ctrl+D", PianoRollMenu.Build(Vm, 0, hints: null)[3].Gesture);
     }
 
     [Fact]

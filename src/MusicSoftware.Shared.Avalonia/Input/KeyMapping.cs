@@ -40,6 +40,37 @@ public static class KeyMapping
         new(KeyName(key), IsCtrl(modifiers, os), modifiers.HasFlag(KeyModifiers.Shift), modifiers.HasFlag(KeyModifiers.Alt));
 
     /// <summary>
+    /// キー割り当ての組み合わせを、メニューに出す KeyGesture にする（Issue #182）。Mac では Ctrl を ⌘（Meta）にする。
+    /// Avalonia にないキー名は null。
+    /// </summary>
+    public static KeyGesture? ToKeyGesture(KeyChord chord, OsKind os)
+    {
+        ArgumentNullException.ThrowIfNull(chord);
+        if (!Enum.TryParse(chord.Key, ignoreCase: false, out Key key) || int.TryParse(chord.Key, out _))
+        {
+            return null;
+        }
+
+        KeyModifiers modifiers = KeyModifiers.None;
+        if (chord.Ctrl)
+        {
+            modifiers |= os == OsKind.MacOS ? KeyModifiers.Meta : KeyModifiers.Control;
+        }
+
+        if (chord.Shift)
+        {
+            modifiers |= KeyModifiers.Shift;
+        }
+
+        if (chord.Alt)
+        {
+            modifiers |= KeyModifiers.Alt;
+        }
+
+        return new KeyGesture(key, modifiers);
+    }
+
+    /// <summary>
     /// メニューなどに出すキーの表記を OS に合わせる。Mac では「Ctrl+」を ⌘、「Shift+」を ⇧、「Alt+」を ⌥ にする
     /// （例：Ctrl+Shift+Z → ⌘⇧Z）。Mac 以外はそのまま。空・null は空。
     /// </summary>

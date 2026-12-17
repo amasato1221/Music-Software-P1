@@ -1,6 +1,7 @@
 using Avalonia.Input;
 using MusicSoftware.Core.Platform;
 using MusicSoftware.Core.Shortcuts;
+using MusicSoftware.Shared.Avalonia.Input;
 
 namespace MusicSoftware.App.Avalonia.Views;
 
@@ -10,30 +11,6 @@ namespace MusicSoftware.App.Avalonia.Views;
 /// </summary>
 internal static class MenuGesture
 {
-    /// <summary>変換する。</summary>
-    public static KeyGesture? From(KeyChord? chord, OsKind os)
-    {
-        if (chord is null || !Enum.TryParse(chord.Key, ignoreCase: false, out Key key) || int.TryParse(chord.Key, out _))
-        {
-            return null;
-        }
-
-        KeyModifiers modifiers = KeyModifiers.None;
-        if (chord.Ctrl)
-        {
-            modifiers |= os == OsKind.MacOS ? KeyModifiers.Meta : KeyModifiers.Control;
-        }
-
-        if (chord.Shift)
-        {
-            modifiers |= KeyModifiers.Shift;
-        }
-
-        if (chord.Alt)
-        {
-            modifiers |= KeyModifiers.Alt;
-        }
-
-        return new KeyGesture(key, modifiers);
-    }
+    /// <summary>変換する（中身は共通部品の <see cref="KeyMapping.ToKeyGesture"/>。モードの画面のメニューと同じ変換にする）。</summary>
+    public static KeyGesture? From(KeyChord? chord, OsKind os) => chord is null ? null : KeyMapping.ToKeyGesture(chord, os);
 }

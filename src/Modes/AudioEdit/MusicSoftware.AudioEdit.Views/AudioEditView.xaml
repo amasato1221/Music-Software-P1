@@ -171,7 +171,7 @@
 
         <!-- 試聴と確定 -->
         <WrapPanel Grid.Row="2" Margin="8,6">
-            <Button Content="▶ 試聴（編集後）" Command="{Binding PlayCommand}" ToolTip="今のページの編集をかけた音を鳴らす（Space）" />
+            <Button Content="▶ 試聴（編集後）" Command="{Binding PlayCommand}" c:ShortcutHint.Text="今のページの編集をかけた音を鳴らす" c:ShortcutHint.Commands="AudioEdit.PlayStop" />
             <Button Content="▶ 試聴（編集前）" Command="{Binding PlayOriginalCommand}" ToolTip="編集をかける前の音を鳴らす" />
             <Button Content="■ 停止" Command="{Binding StopCommand}" />
             <TextBlock Text="{Binding PositionText}" VerticalAlignment="Center" Margin="8,0,0,0" />

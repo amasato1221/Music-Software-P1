@@ -43,7 +43,7 @@
                     <TextBlock Text="{Binding LoopInfoText}" Foreground="{x:Static t:ThemeBrushes.TextDim}" VerticalAlignment="Center" Margin="12,0,0,0" />
                 </WrapPanel>
                 <WrapPanel Margin="0,8,0,0">
-                    <Button Content="⏺ ループ録音" Width="110" Command="{Binding StartCommand}" Foreground="{x:Static t:ThemeBrushes.Error}" FontWeight="Bold" />
+                    <Button Content="⏺ ループ録音" c:ShortcutHint.Text="ループ録音の開始／停止" c:ShortcutHint.Commands="Recorder.RecordStop" Width="110" Command="{Binding StartCommand}" Foreground="{x:Static t:ThemeBrushes.Error}" FontWeight="Bold" />
                     <Button Content="⏹ 停止" Width="80" Margin="4,0" Command="{Binding StopCommand}" />
                     <TextBlock Text="{Binding StatusText}" FontSize="18" Margin="12,0,0,0" VerticalAlignment="Center" />
                 </WrapPanel>

@@ -143,6 +143,9 @@ public static class TourTargets
     /// <summary>録音のレベルメーター（L・R の帯と数字、入力の判定）</summary>
     public const string RecorderMeter = "recorder.meter";
 
+    /// <summary>録音の「録音一覧」の枠（空のときの案内を含む、Issue #190）</summary>
+    public const string RecorderRecordings = "recorder.recordings";
+
     /// <summary>サンプラーのパッド</summary>
     public const string SamplerPads = "sampler.pads";
 

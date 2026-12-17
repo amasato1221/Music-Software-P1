@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
              xmlns:c="using:MusicSoftware.Shared.Avalonia.Controls"
+             xmlns:h="using:MusicSoftware.Core.Help"
              xmlns:p="using:MusicSoftware.Core.Platform"
              xmlns:vm="using:MusicSoftware.Recorder.ViewModels"
              xmlns:local="using:MusicSoftware.Recorder.Avalonia"
@@ -244,7 +245,7 @@
 
                 <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" ResizeDirection="Columns" IsVisible="{Binding !IsTakeMode}" />
 
-                <GroupBox x:Name="RecordingsGroup" Grid.Column="2" Padding="6" IsVisible="{Binding !IsTakeMode}">
+                <GroupBox x:Name="RecordingsGroup" c:CoachMark.Id="recorder.recordings" Grid.Column="2" Padding="6" IsVisible="{Binding !IsTakeMode}">
                     <GroupBox.Header>
                         <TextBlock>
                             <Run Text="録音一覧（フォルダ: " /><Run Text="{Binding RecordingFolder, Mode=OneWay}" /><Run Text="）" />
@@ -284,21 +285,25 @@
                             <TextBlock Grid.Column="3" Text="更新日時" FontWeight="Bold" />
                             <TextBlock Grid.Column="4" Text="割れ" FontWeight="Bold" />
                         </Grid>
-                        <ListBox x:Name="RecordingList" ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:RecordingItemViewModel">
-                                    <Grid ColumnDefinitions="*,60,70,120,60">
-                                        <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="1" Text="{Binding DurationText}" />
-                                        <TextBlock Grid.Column="2" Text="{Binding SizeText}" />
-                                        <TextBlock Grid.Column="3" Text="{Binding ModifiedText}" />
-                                        <!-- 録音中に音が割れた録音に「割れあり」 -->
-                                        <TextBlock Grid.Column="4" Text="{Binding ClipText}" Foreground="{x:Static t:ThemeBrushes.MeterHigh}" FontWeight="Bold" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+                        <!-- 録音一覧が空のときは、次にすることを重ねて出す（Issue #190） -->
+                        <Grid>
+                            <ListBox x:Name="RecordingList" ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:RecordingItemViewModel">
+                                        <Grid ColumnDefinitions="*,60,70,120,60">
+                                            <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Text="{Binding DurationText}" />
+                                            <TextBlock Grid.Column="2" Text="{Binding SizeText}" />
+                                            <TextBlock Grid.Column="3" Text="{Binding ModifiedText}" />
+                                            <!-- 録音中に音が割れた録音に「割れあり」 -->
+                                            <TextBlock Grid.Column="4" Text="{Binding ClipText}" Foreground="{x:Static t:ThemeBrushes.MeterHigh}" FontWeight="Bold" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <c:EmptyListHintView Items="{Binding Recordings}" Hint="{x:Static h:EmptyListHints.Recordings}" />
+                        </Grid>
                     </DockPanel>
                 </GroupBox>
 

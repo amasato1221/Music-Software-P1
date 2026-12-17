@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
              xmlns:w="using:MusicSoftware.Shared.Avalonia.Controls"
+             xmlns:h="using:MusicSoftware.Core.Help"
              xmlns:m="using:MusicSoftware.Sequencer.ViewModels.Mixer"
              xmlns:vm="using:MusicSoftware.Sequencer.ViewModels"
              xmlns:c="using:MusicSoftware.Sequencer.Avalonia.Controls"
@@ -84,6 +85,9 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <!-- エフェクトがないときの案内（Issue #190） -->
+            <w:EmptyListHintView Items="{Binding Inserts}" Hint="{x:Static h:EmptyListHints.Inserts}" Margin="0,1" HorizontalAlignment="Left"
+                                 TextElement.FontSize="10" />
             <Button Content="＋エフェクト" Click="OnAddInsertClick" IsEnabled="{Binding CanAddInsert}" HorizontalAlignment="Stretch"
                     ToolTip.Tip="エフェクトを追加（最大4つ、上から順にかかる）" />
           </StackPanel>

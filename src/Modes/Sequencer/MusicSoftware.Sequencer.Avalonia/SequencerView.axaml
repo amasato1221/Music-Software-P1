@@ -401,6 +401,8 @@
             <c:PianoRollControl x:Name="Roll" Grid.Row="1" sc:CoachMark.Id="sequencer.pianoRoll" />
             <!-- 音声トラックを選んでいるときは、ピアノロールの代わりに波形を出す（ピアノロールは大きさを保つため見えなくするだけ） -->
             <c:AudioClipLaneControl x:Name="AudioLane" Grid.Row="1" Grid.ColumnSpan="2" IsVisible="False" />
+            <!-- 新しい曲でノートが1つもないときの案内（Issue #190。文の周りはピアノロールへのクリックがそのまま届く） -->
+            <sc:EmptyListHintView Grid.Row="1" Hint="{Binding PianoRollHint}" Command="{Binding OpenSampleSongCommand}" />
             <ScrollBar x:Name="VerticalBar" Grid.Row="1" Grid.Column="1" Orientation="Vertical" AllowAutoHide="False" />
             <!-- 横のスクロールバーと、横の拡大・縮小・全体を表示のボタン（Issue #167） -->
             <DockPanel Grid.Row="2">

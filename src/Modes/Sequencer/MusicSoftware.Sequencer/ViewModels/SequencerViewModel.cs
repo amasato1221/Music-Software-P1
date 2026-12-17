@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Text.Json;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Core.DataStorage;
+using MusicSoftware.Core.Help;
 using MusicSoftware.Audio.Effects;
 using MusicSoftware.Audio.Midi;
 using MusicSoftware.Audio.Music;
@@ -146,6 +147,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         Document.History.Applied += (_, _) => RefreshSettingProperties();
         Document.SelectedTrackChanged += (_, _) => SyncSelectedTrack();
 
+        OpenSampleSongCommand = new RelayCommand(() => OpenSampleSong());
         NewCommand = new RelayCommand(() => New());
         OpenCommand = new RelayCommand(() => Open());
         SaveCommand = new RelayCommand(() => Save());
@@ -338,6 +340,17 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
 
     /// <summary>選択中のトラックが音声トラックか（打ち込み欄をピアノロールの代わりに波形の表示にする）</summary>
     public bool IsAudioTrackSelected => Document.SelectedTrack?.IsAudio == true;
+
+    /// <summary>
+    /// ピアノロールに重ねて出す案内（Issue #190）。MIDI トラックを選んでいて、曲にノートも音声クリップも1つもないときだけ出す（ほかは null）。
+    /// </summary>
+    public EmptyListHint? PianoRollHint => EmptyListHints.ShouldShowPianoRollHint(
+        Document.SelectedNoteTrack is not null,
+        Document.Project.Tracks.Exists(t => t.Notes.Count > 0),
+        Document.Project.Tracks.Exists(t => t.Clips.Count > 0)) ? EmptyListHints.PianoRoll : null;
+
+    /// <summary>サンプル曲を開く（ピアノロールの案内のボタン）</summary>
+    public RelayCommand OpenSampleSongCommand { get; }
 
     /// <summary>音声ファイルを選んで音声トラックとして追加する</summary>
     public RelayCommand AddAudioTrackCommand { get; }
@@ -2942,6 +2955,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         AddAudioTrackCommand.RaiseCanExecuteChanged();
         RemoveTrackCommand.RaiseCanExecuteChanged();
         OnPropertyChanged(nameof(IsAudioTrackSelected));
+        OnPropertyChanged(nameof(PianoRollHint));
         OnPropertyChanged(nameof(BarSectionText));
         AudioClipEditor.Invalidate();
     }
@@ -3102,6 +3116,7 @@ public sealed partial class SequencerViewModel : ObservableObject, IDisposable
         UpdateInputSynth();
         Steps.UpdateSelection();
         OnPropertyChanged(nameof(IsAudioTrackSelected));
+        OnPropertyChanged(nameof(PianoRollHint));
         int index = Document.SelectedTrackIndex;
         TrackViewModel? selected = index >= 0 && index < Tracks.Count ? Tracks[index] : null;
         if (!ReferenceEquals(selected, _selectedTrack))

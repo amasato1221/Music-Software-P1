@@ -58,13 +58,23 @@ public sealed class SingleInstanceChannel : IDisposable
     /// </summary>
     public static bool TrySend(string name, IReadOnlyList<string> files, TimeSpan timeout)
     {
-        ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(files);
+        return TrySendRequest(name, new LaunchRequest(files, null), timeout);
+    }
+
+    /// <summary>
+    /// 先に起動しているアプリへ「開く」頼み（ファイルとモードの指定）を渡す。渡せたら true。
+    /// 相手がまだ待ち受けを始めていないときは、<paramref name="timeout"/> まで待つ。
+    /// </summary>
+    public static bool TrySendRequest(string name, LaunchRequest request, TimeSpan timeout)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(request);
         try
         {
             using var client = new NamedPipeClientStream(".", name, PipeDirection.Out, PipeOptions.CurrentUserOnly);
             client.Connect((int)Math.Clamp(timeout.TotalMilliseconds, 0, int.MaxValue));
-            byte[] data = Encoding.UTF8.GetBytes(SingleInstanceMessage.Encode(files));
+            byte[] data = Encoding.UTF8.GetBytes(SingleInstanceMessage.EncodeRequest(request));
             client.Write(data, 0, data.Length);
             client.Flush();
             return true;
@@ -82,6 +92,16 @@ public sealed class SingleInstanceChannel : IDisposable
     public void StartListening(Action<IReadOnlyList<string>> received)
     {
         ArgumentNullException.ThrowIfNull(received);
+        StartListeningForRequests(request => received(request.Files));
+    }
+
+    /// <summary>
+    /// 待ち受けを始める。届いた「開く」頼み（ファイルとモードの指定）を <paramref name="received"/> へ渡す。
+    /// <paramref name="received"/> は裏のスレッドから呼ばれるので、画面の操作は呼ぶ側で UI スレッドへ移す。
+    /// </summary>
+    public void StartListeningForRequests(Action<LaunchRequest> received)
+    {
+        ArgumentNullException.ThrowIfNull(received);
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_listening is not null)
         {
@@ -92,7 +112,7 @@ public sealed class SingleInstanceChannel : IDisposable
         _listening = Task.Run(() => ListenAsync(received, token), CancellationToken.None);
     }
 
-    private async Task ListenAsync(Action<IReadOnlyList<string>> received, CancellationToken token)
+    private async Task ListenAsync(Action<LaunchRequest> received, CancellationToken token)
     {
         while (true)
         {
@@ -102,9 +122,9 @@ public sealed class SingleInstanceChannel : IDisposable
                     _pipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 await server.WaitForConnectionAsync(token).ConfigureAwait(false);
                 string text = await ReadLimitedAsync(server, token).ConfigureAwait(false);
-                if (SingleInstanceMessage.Decode(text) is { } files)
+                if (SingleInstanceMessage.DecodeRequest(text) is { } request)
                 {
-                    received(files);
+                    received(request);
                 }
             }
             catch (OperationCanceledException)

@@ -1774,6 +1774,82 @@ public sealed class RecorderViewModel : ObservableObject, IDisposable
         _context.Status.Report($"録音一覧に「{Path.GetFileName(last)}」を加えました");
     }
 
+    /// <summary>
+    /// ほかのアプリから渡されたファイル（DJ1 で録ったミックスなど）を録音フォルダへ写し、一覧で選ぶ。元のファイルは残す。
+    /// すでに録音フォルダにあるファイルは写さずに選ぶ。写すのは裏で行う（大きいファイルでも画面を止めない）。
+    /// 録音中は一覧に加えるが選択は変えない。
+    /// </summary>
+    /// <param name="filePaths">開くファイル（WAV または MP3）</param>
+    /// <returns>一覧に加えた（または選んだ）ファイルの数</returns>
+    public async Task<int> OpenCopiesAsync(IReadOnlyList<string> filePaths)
+    {
+        ArgumentNullException.ThrowIfNull(filePaths);
+        if (filePaths.Count == 0)
+        {
+            return 0;
+        }
+
+        string folder = _library.Folder;
+        var added = new List<string>();
+        using IBackgroundTask task = _context.Tasks.Start("録音フォルダへ写す");
+        foreach (string source in filePaths)
+        {
+            if (IsInFolder(source, folder))
+            {
+                added.Add(Path.GetFullPath(source));
+                continue;
+            }
+
+            _context.Status.Report($"「{Path.GetFileName(source)}」を録音フォルダへ写しています…");
+            try
+            {
+                string destination = await Task.Run(() =>
+                {
+                    _platform.FileSystem.CreateDirectory(folder);
+                    string path = _library.MakeUniquePath(folder, Path.GetFileNameWithoutExtension(source), Path.GetExtension(source).ToLowerInvariant());
+                    _platform.FileSystem.Copy(source, path);
+                    return path;
+                });
+                added.Add(destination);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _context.Logger.Warn("渡されたファイルを録音フォルダへ写せませんでした", ex);
+                _context.Status.ReportError($"「{Path.GetFileName(source)}」を録音フォルダへ写せませんでした。");
+            }
+        }
+
+        task.Complete();
+        if (added.Count == 0)
+        {
+            return 0;
+        }
+
+        _context.Dispatcher.Post(() => ShowOpened(added[^1], added.Count));
+        return added.Count;
+    }
+
+    /// <summary>写し終えたファイルを一覧に出して選び、知らせる（UI スレッド）。</summary>
+    private void ShowOpened(string last, int count)
+    {
+        RefreshRecordings();
+        if (_state == RecordingState.Stopped)
+        {
+            SelectedRecording = Recordings.FirstOrDefault(r => string.Equals(r.FilePath, last, StringComparison.OrdinalIgnoreCase)) ?? SelectedRecording;
+        }
+
+        string name = Path.GetFileName(last);
+        _context.Status.Report(count > 1 ? $"録音一覧に「{name}」ほか {count - 1} 件を開きました" : $"録音一覧に「{name}」を開きました");
+    }
+
+    /// <summary>ファイルがそのフォルダの直下にあるか。</summary>
+    internal static bool IsInFolder(string path, string folder)
+    {
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        return directory is not null
+            && string.Equals(directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
+    }
+
     private void ChangeFolder()
     {
         string? folder = _context.Dialogs.PickFolder("録音フォルダを選ぶ");

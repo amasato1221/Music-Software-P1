@@ -98,14 +98,31 @@ public sealed class PlayerModeModule : IModeModule, IUndoableMode, IPlaylistSink
     string IFileOpenTarget.ModeId => Id;
 
     /// <inheritdoc />
-    public bool CanOpenFile(string path) => SupportedFormats.IsAudio(path);
+    public bool CanOpenFile(string path) => SupportedFormats.IsAudio(path) || SupportedFormats.IsPlaylist(path);
 
-    /// <summary>プレイリストに追加し、最初の曲をすぐ再生する。</summary>
+    /// <summary>
+    /// 曲だけならプレイリストに追加し、最初の曲をすぐ再生する。
+    /// プレイリスト（.m3u8・.m3u。DJ1 から渡されたものなど）があれば、最初のプレイリストで今の一覧を置き換え（再生はしない。Ctrl+Z で戻せる）、
+    /// ほかのファイルはその後ろに足す。
+    /// </summary>
     public bool OpenFiles(IReadOnlyList<string> paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        _viewModel.Enqueue(paths, playNow: true);
-        return paths.Count > 0;
+        int index = paths.ToList().FindIndex(SupportedFormats.IsPlaylist);
+        if (index < 0)
+        {
+            _viewModel.Enqueue(paths, playNow: true);
+            return paths.Count > 0;
+        }
+
+        bool opened = _viewModel.OpenRecentFile(paths[index]);
+        string[] rest = paths.Where((_, i) => i != index).ToArray();
+        if (rest.Length > 0 && _viewModel.AddFiles(rest, playNow: false) > 0)
+        {
+            opened = true;
+        }
+
+        return opened;
     }
 
     /// <inheritdoc />

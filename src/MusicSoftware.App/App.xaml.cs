@@ -59,8 +59,8 @@ public partial class App : Application
     /// <summary>自動保存の間隔を確かめる周期（実際の間隔は設定の分数。AutoSaveCoordinator.Tick）</summary>
     private static readonly TimeSpan AutoSaveCheckPeriod = TimeSpan.FromSeconds(15);
 
-    /// <summary>起動時に渡された開くファイル（ダブルクリックした曲など。Program が引数から取り出す）</summary>
-    internal IReadOnlyList<string> StartupFiles { get; init; } = Array.Empty<string>();
+    /// <summary>起動時に渡された開くファイルとモードの指定（ダブルクリックした曲、--mode など。Program が引数から取り出す）</summary>
+    internal LaunchRequest StartupRequest { get; init; } = LaunchRequest.Empty;
 
     /// <summary>2つ目に起動したアプリからファイルを受け取る待ち受け役（すでに別のアプリが待ち受けていれば null）</summary>
     internal SingleInstanceChannel? SingleInstance { get; init; }
@@ -317,10 +317,10 @@ public partial class App : Application
         // ダブルクリック・起動引数で渡されたファイルを拡張子に合うモードで開く。2つ目に起動したアプリから届いたファイルも同じ
         var fileOpener = new FileOpenRouter(factories.Select(f => f.Module).OfType<IFileOpenTarget>(), bridge, bridge);
         OpenStartupFiles(fileOpener, mainWindow);
-        SingleInstance?.StartListening(files => Dispatcher.BeginInvoke(() =>
+        SingleInstance?.StartListeningForRequests(request => Dispatcher.BeginInvoke(() =>
         {
             BringToFront(mainWindow);
-            fileOpener.Open(files);
+            fileOpener.OpenRequest(request);
         }));
         ShowWhatsNew(shell, mainWindow);
 
@@ -346,13 +346,14 @@ public partial class App : Application
     /// <summary>起動時に渡されたファイルを、メイン画面が出たあと（ようこそ画面などより先）に開く。</summary>
     private void OpenStartupFiles(FileOpenRouter fileOpener, Window owner)
     {
-        if (StartupFiles.Count == 0)
+        if (StartupRequest.Files.Count == 0)
         {
             return;
         }
 
-        _logger.Info($"起動時に渡されたファイルを開きます（{StartupFiles.Count} 件）");
-        owner.Dispatcher.BeginInvoke(() => fileOpener.Open(StartupFiles), DispatcherPriority.Loaded);
+        string mode = StartupRequest.ModeId is { } id ? $"、モード {id}" : string.Empty;
+        _logger.Info($"起動時に渡されたファイルを開きます（{StartupRequest.Files.Count} 件{mode}）");
+        owner.Dispatcher.BeginInvoke(() => fileOpener.OpenRequest(StartupRequest), DispatcherPriority.Loaded);
     }
 
     /// <summary>メイン画面を前に出す（最小化していれば元に戻す）。</summary>

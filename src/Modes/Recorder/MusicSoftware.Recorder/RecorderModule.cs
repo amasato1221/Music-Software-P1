@@ -1,8 +1,10 @@
 using MusicSoftware.Audio.Modes;
 using MusicSoftware.Core.Assets;
 using MusicSoftware.Core.Editing;
+using MusicSoftware.Core.FileOpen;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
+using MusicSoftware.Recorder.Library;
 using MusicSoftware.Recorder.Platform;
 using MusicSoftware.Recorder.ViewModels;
 
@@ -11,8 +13,9 @@ namespace MusicSoftware.Recorder;
 /// <summary>
 /// 録音・エフェクトモード（IModeModule の実装）。中身は RecorderViewModel に任せる。
 /// 素材ブラウザにエフェクトのプリセットを知らせ、素材ブラウザからプリセットを読み込める。
+/// 起動引数で「--mode recorder」と指定された WAV・MP3 を録音フォルダへ写して開く（DJ1 で録ったミックスを開くときなど）。
 /// </summary>
-public sealed class RecorderModule : IModeModule, IUndoableMode, IAssetProvider, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode
+public sealed class RecorderModule : IModeModule, IUndoableMode, IAssetProvider, IAssetLoadTarget, IAudioImportTarget, ISoundSourceMode, IRequestedFileOpenTarget
 {
     private readonly RecorderViewModel _viewModel;
 
@@ -67,6 +70,21 @@ public sealed class RecorderModule : IModeModule, IUndoableMode, IAssetProvider,
 
     /// <inheritdoc />
     string IAssetLoadTarget.ModeId => ModeIds.Recorder;
+
+    /// <inheritdoc />
+    string IFileOpenTarget.ModeId => ModeIds.Recorder;
+
+    /// <inheritdoc />
+    public bool CanOpenFile(string path) =>
+        !string.IsNullOrWhiteSpace(path) && RecordingLibrary.Extensions.Contains(Path.GetExtension(path).ToLowerInvariant());
+
+    /// <summary>録音フォルダへ写して一覧で選ぶ（写すのは裏で行い、終わったらステータスバーで知らせる）。</summary>
+    public bool OpenFiles(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        _ = _viewModel.OpenCopiesAsync(paths);
+        return paths.Count > 0;
+    }
 
     /// <inheritdoc />
     public IReadOnlyList<AssetReference> ListAssets() =>

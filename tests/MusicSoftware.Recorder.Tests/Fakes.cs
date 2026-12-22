@@ -105,6 +105,7 @@ public sealed class FakeFileSystem : IRecorderFileSystem
 
     public Exception? CreateError { get; set; }
     public Exception? MoveError { get; set; }
+    public Exception? CopyError { get; set; }
     public Exception? DeleteError { get; set; }
     public Exception? EnumerateError { get; set; }
     public Exception? WriteError { get; set; }
@@ -129,6 +130,16 @@ public sealed class FakeFileSystem : IRecorderFileSystem
         }
 
         _real.Move(source, destination);
+    }
+
+    public void Copy(string source, string destination)
+    {
+        if (CopyError is not null)
+        {
+            throw CopyError;
+        }
+
+        _real.Copy(source, destination);
     }
 
     public void Delete(string path)

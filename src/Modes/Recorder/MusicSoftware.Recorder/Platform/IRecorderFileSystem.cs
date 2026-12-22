@@ -20,6 +20,9 @@ public interface IRecorderFileSystem
     /// <summary>名前を変える／移動する（上書きしない）</summary>
     void Move(string source, string destination);
 
+    /// <summary>写す（上書きしない。元のファイルは残す）</summary>
+    void Copy(string source, string destination);
+
     /// <summary>完全に削除する（作りかけのファイルの後始末用。録音の削除はごみ箱を使う）</summary>
     void Delete(string path);
 
@@ -61,6 +64,9 @@ public sealed class PhysicalRecorderFileSystem : IRecorderFileSystem
 
     /// <inheritdoc />
     public void Move(string source, string destination) => File.Move(source, destination, overwrite: false);
+
+    /// <inheritdoc />
+    public void Copy(string source, string destination) => File.Copy(source, destination, overwrite: false);
 
     /// <inheritdoc />
     public void Delete(string path) => File.Delete(path);

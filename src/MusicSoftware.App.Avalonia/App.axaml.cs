@@ -39,6 +39,9 @@ public partial class App : Application
     /// <summary>画面の準備ができる前に届いた開くファイル（起動引数・Mac の「ファイルを開く」の知らせ）</summary>
     private readonly MusicSoftware.Core.FileOpen.FileOpenQueue _fileQueue = new();
 
+    /// <summary>起動引数の「--mode」で指定された開くモード（最初に開くファイルにだけ使う。Mac では起動中のアプリへは届かない）</summary>
+    private string? _startupModeId;
+
     /// <summary>アプリのバージョン（"0.1.0" など）</summary>
     public static string AppVersion
     {
@@ -64,7 +67,9 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            _fileQueue.Enqueue(MusicSoftware.Core.FileOpen.LaunchArguments.GetFiles(desktop.Args));
+            MusicSoftware.Core.FileOpen.LaunchRequest request = MusicSoftware.Core.FileOpen.LaunchArguments.Parse(desktop.Args);
+            _startupModeId = request.ModeId;
+            _fileQueue.Enqueue(request.Files);
             Startup(desktop);
         }
 
@@ -153,7 +158,9 @@ public partial class App : Application
             _fileQueue.Attach(files =>
             {
                 mainWindow.Activate();
-                host.FileOpener.Open(files);
+                string? modeId = _startupModeId;
+                _startupModeId = null;
+                host.FileOpener.Open(files, modeId);
             });
             await mainWindow.ShowWhatsNewAsync();
             await mainWindow.AskCrashReportConsentAsync();

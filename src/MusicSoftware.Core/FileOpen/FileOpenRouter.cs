@@ -12,6 +12,8 @@ public sealed record FileOpenResult(int Opened, int Missing, int Unsupported, st
 /// <summary>
 /// ダブルクリック・起動引数で渡されたファイルを、拡張子に合うモード（<see cref="IFileOpenTarget"/>）へ振り分けて開く。
 /// 開けたモードのうち最初のものへ画面を切り替える。見つからない・開けない種類のファイルはステータスバーで知らせる。
+/// 開くモードが指定されたとき（<see cref="LaunchRequest.ModeId"/>）は、そのモードで開ける種類のファイルをそのモードで開き、
+/// 開けない種類のファイルは指定がないときと同じ振り分けにする。<see cref="IRequestedFileOpenTarget"/> は指定されたときだけ選ぶ。
 /// UI スレッドから呼ぶ。
 /// </summary>
 public sealed class FileOpenRouter
@@ -38,9 +40,21 @@ public sealed class FileOpenRouter
     /// <summary>開き先の数</summary>
     public int TargetCount => _targets.Count;
 
+    /// <summary>ファイルを開く（モードの指定なし）。</summary>
+    /// <param name="paths">開くファイル（空なら何もしない）</param>
+    public FileOpenResult Open(IReadOnlyList<string> paths) => Open(paths, null);
+
+    /// <summary>「開く」頼み（ファイルとモードの指定）のとおりに開く。</summary>
+    public FileOpenResult OpenRequest(LaunchRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Open(request.Files, request.ModeId);
+    }
+
     /// <summary>ファイルを開く。</summary>
     /// <param name="paths">開くファイル（空なら何もしない）</param>
-    public FileOpenResult Open(IReadOnlyList<string> paths)
+    /// <param name="modeId">開くモードの指定（null なら拡張子だけで振り分ける。知らないモードIDも指定なしと同じ）</param>
+    public FileOpenResult Open(IReadOnlyList<string> paths, string? modeId)
     {
         ArgumentNullException.ThrowIfNull(paths);
         var groups = new List<(IFileOpenTarget Target, List<string> Paths)>();
@@ -54,7 +68,7 @@ public sealed class FileOpenRouter
                 continue;
             }
 
-            IFileOpenTarget? target = _targets.FirstOrDefault(t => t.CanOpenFile(path));
+            IFileOpenTarget? target = FindTarget(path, modeId);
             if (target is null)
             {
                 unsupported.Add(path);
@@ -73,7 +87,7 @@ public sealed class FileOpenRouter
         }
 
         int opened = 0;
-        string? modeId = null;
+        string? switchedTo = null;
         foreach ((IFileOpenTarget target, List<string> group) in groups)
         {
             if (!target.OpenFiles(group))
@@ -82,10 +96,10 @@ public sealed class FileOpenRouter
             }
 
             opened += group.Count;
-            if (modeId is null)
+            if (switchedTo is null)
             {
-                modeId = target.ModeId;
-                _navigator.SwitchTo(modeId);
+                switchedTo = target.ModeId;
+                _navigator.SwitchTo(switchedTo);
             }
         }
 
@@ -94,7 +108,21 @@ public sealed class FileOpenRouter
             _status.Report(message);
         }
 
-        return new FileOpenResult(opened, missing.Count, unsupported.Count, modeId);
+        return new FileOpenResult(opened, missing.Count, unsupported.Count, switchedTo);
+    }
+
+    /// <summary>
+    /// ファイルの開き先を選ぶ。指定されたモードで開ければそれを、開けなければ指定のときだけ選ぶモードを除いた先頭から探す。
+    /// </summary>
+    private IFileOpenTarget? FindTarget(string path, string? modeId)
+    {
+        if (modeId is not null
+            && _targets.FirstOrDefault(t => string.Equals(t.ModeId, modeId, StringComparison.OrdinalIgnoreCase) && t.CanOpenFile(path)) is { } requested)
+        {
+            return requested;
+        }
+
+        return _targets.FirstOrDefault(t => t is not IRequestedFileOpenTarget && t.CanOpenFile(path));
     }
 
     /// <summary>開けなかったファイルの説明（なければ null）。最初の1つの名前を出し、2つ以上なら数を添える。</summary>

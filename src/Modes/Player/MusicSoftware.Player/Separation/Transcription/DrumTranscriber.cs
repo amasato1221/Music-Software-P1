@@ -1,3 +1,4 @@
+
 namespace MusicSoftware.Player.Separation.Transcription;
 
 /// <summary>ドラムの音の種類（GM ドラムのノート番号）。</summary>

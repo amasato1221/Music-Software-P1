@@ -35,6 +35,7 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
     private long _publishedTick;
     private int _eventIndex;
     private double _nextBeatTick;
+    private bool _nextBeatIsDownbeat;
     private long _countInEnd;
     private volatile bool _playing;
 
@@ -231,7 +232,8 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
                 Render(buffer.Slice(done * 2, chunk * 2));
                 if (_playing)
                 {
-                    _position += chunk * _clock.TicksPerSample;
+                    // 1 つの区切りの中ではテンポは変わらない（Advance がテンポの変化点で区切る）
+                    _position += chunk * _clock.TicksPerSampleAt(_position);
                 }
 
                 done += chunk;
@@ -274,13 +276,13 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
 
         if (_position >= _nextBeatTick)
         {
-            long beat = TransportClock.FloorDiv((long)Math.Round(_nextBeatTick), _clock.TicksPerBeat);
             if (MetronomeEnabled || _nextBeatTick < _countInEnd)
             {
-                _click.Trigger(beat % _clock.Numerator == 0);
+                _click.Trigger(_nextBeatIsDownbeat);
             }
 
-            _nextBeatTick += _clock.TicksPerBeat;
+            // 拍子の変化点（Issue #164）があれば、次の拍はその小節の拍子で数える
+            (_nextBeatTick, _nextBeatIsDownbeat) = _clock.Timeline.NextBeat(_nextBeatTick + 1);
         }
 
         // 最後のノートを過ぎたら止める（ループ中・カウントイン中は止めない）
@@ -291,7 +293,8 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
             return int.MaxValue;
         }
 
-        double next = _nextBeatTick;
+        // テンポの変化点で区切り、区切りの中ではテンポを一定にする
+        double next = Math.Min(_nextBeatTick, _clock.TempoMap.NextChangeAfter(_position));
         if (_eventIndex < s.Events.Count)
         {
             next = Math.Min(next, s.Events[_eventIndex].Tick);
@@ -302,7 +305,7 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
             next = Math.Min(next, s.LoopEnd);
         }
 
-        double frames = Math.Ceiling((next - _position) / _clock.TicksPerSample);
+        double frames = Math.Ceiling((next - _position) / _clock.TicksPerSampleAt(_position));
         return (int)Math.Clamp(frames, 1, int.MaxValue);
     }
 
@@ -316,7 +319,7 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
 
         int frames = output.Length / 2;
         double startTick = _position;
-        double endTick = _position + (frames * _clock.TicksPerSample);
+        double endTick = _position + (frames * _clock.TicksPerSampleAt(_position));
         for (int t = 0; t < _snapshot.Tracks.Count; t++)
         {
             // 再生中はオートメーションの値を使う。区間の始めと終わりの値の間を直線でつなぎ、音のぷつぷつを防ぐ
@@ -335,6 +338,18 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
             foreach (PlaybackLane lane in track.OtherLanes)
             {
                 double value = AutomationCurve.ValueAt(lane.Points, startTick)!.Value;
+                if (lane.IsMidi)
+                {
+                    // ペダル・ピッチベンド・モジュレーションは楽器へ直接送る。値が変わったときだけ送る（Issue #165）
+                    if (value != lane.LastSent)
+                    {
+                        MidiControllerLanes.Apply(track.Synth, lane.ParameterId, value);
+                        lane.LastSent = value;
+                    }
+
+                    continue;
+                }
+
                 _mixer.SetNormalized(t, lane.ParameterId, value);
                 ParameterSink?.Invoke(t, lane.ParameterId, value);
             }
@@ -361,9 +376,11 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
         if (_playing)
         {
             double bufferSeconds = (double)(buffer.Length / 2) / _clock.SampleRate;
+            Model.TempoMap map = _clock.TempoMap;
             foreach (PlaybackClip clip in track.Clips)
             {
-                double offset = _clock.TicksToSeconds(_position - clip.StartTick);
+                // テンポの変化点があっても、クリップの頭からの秒数で読む位置を決める
+                double offset = map.SecondsBetween(clip.StartTick, _position);
                 if (offset < clip.LengthSeconds && offset + bufferSeconds > 0)
                 {
                     clip.Data.MixRegion(buffer, offset, _clock.SampleRate, clip.Envelope);
@@ -386,8 +403,7 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
     {
         _position = tick;
         _eventIndex = _snapshot.FindFirstIndex(tick);
-        long beatTicks = _clock.TicksPerBeat;
-        _nextBeatTick = Math.Ceiling(tick / beatTicks) * beatTicks;
+        (_nextBeatTick, _nextBeatIsDownbeat) = _clock.Timeline.NextBeat(tick);
         Interlocked.Exchange(ref _publishedTick, (long)Math.Floor(tick));
     }
 
@@ -396,6 +412,26 @@ public sealed class SequencePlayer : ISampleProvider, IMixerAutomationTarget, ID
         foreach (PlaybackTrack track in _snapshot.Tracks)
         {
             track.Synth.AllNotesOff();
+            ResetMidiLanes(track);
+        }
+    }
+
+    /// <summary>ペダル・ピッチベンドのレーンがあるトラックは、ペダルを離してピッチベンドを戻す（踏んだまま止まらないように）。</summary>
+    private static void ResetMidiLanes(PlaybackTrack track)
+    {
+        bool any = false;
+        foreach (PlaybackLane lane in track.OtherLanes)
+        {
+            if (lane.IsMidi)
+            {
+                any = true;
+                lane.LastSent = double.NaN;
+            }
+        }
+
+        if (any)
+        {
+            MidiControllerLanes.Reset(track.Synth);
         }
     }
 }

@@ -24,6 +24,9 @@ public sealed record RecordingFormat(int SampleRate, int BitDepth, int Channels)
     public bool IsSupported =>
         SampleRates.Contains(SampleRate) && BitDepths.Contains(BitDepth) && ChannelCounts.Contains(Channels);
 
+    /// <summary>1 秒の録音で増えるファイルのバイト数（空き容量の見積もりに使う）</summary>
+    public long BytesPerSecond => (long)SampleRate * Channels * Math.Max(1, BitDepth / 8);
+
     /// <summary>WAV ファイルの形式（PCM）</summary>
     public WaveFormat ToFileFormat() => new(SampleRate, BitDepth, Channels);
 

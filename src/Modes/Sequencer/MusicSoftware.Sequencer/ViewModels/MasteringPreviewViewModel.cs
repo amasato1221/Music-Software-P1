@@ -1,5 +1,6 @@
 using MusicSoftware.Core.ViewModels;
 using MusicSoftware.Sequencer.Export;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Sequencer.ViewModels;
 
@@ -352,7 +353,7 @@ public sealed class MasteringPreviewViewModel : ObservableObject, IDisposable
             _onError?.Invoke(ex);
             if (ReferenceEquals(_cts, cts))
             {
-                _error = $"解析できませんでした：{ex.Message}";
+                _error = FailureExplainer.Short("解析できませんでした", ex);
             }
         }
         finally

@@ -24,7 +24,7 @@
         <TextBlock Text="分離する曲" FontWeight="Bold" />
         <TextBlock Text="{Binding SourceName}" TextWrapping="Wrap" Margin="0,2,0,0" ToolTip.Tip="{Binding SourcePath}" />
         <WrapPanel>
-            <Button Content="曲を選ぶ…" Command="{Binding ChooseFileCommand}" />
+            <Button Content="曲を選ぶ…" Command="{Binding ChooseFileCommand}" ToolTip.Tip="複数の曲を選ぶと、選んだ順に1曲ずつ分離します（分離済みの曲は飛ばします）" />
             <Button x:Name="UseSelectedButton" Content="プレイヤーで選んだ曲にする" Click="OnUseSelectedTrack" />
         </WrapPanel>
 
@@ -71,10 +71,28 @@
         <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Margin="0,4,0,0" />
         <TextBlock Text="{Binding ModelStatusText}" Classes="dim" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
 
-        <!-- 2. パートごとに聞く -->
+        <!-- 2. 分離済みの曲（保存先の中から探す。選んで開くか、ダブルクリックで開く） -->
+        <Separator Margin="0,10" />
+        <TextBlock Text="分離済みの曲" FontWeight="Bold" />
+        <TextBlock x:Name="NoResultsHint" Text="まだありません。分離すると、ここから選ぶだけで開き直せます。" Classes="dim" TextWrapping="Wrap"
+                   IsVisible="{Binding !HasResults}" />
+        <ListBox x:Name="ResultList" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" MaxHeight="140" Margin="0,4,0,0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="OnResultDoubleTapped"
+                 AutomationProperties.Name="分離済みの曲" IsVisible="{Binding HasResults}">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="sep:StemResultItem">
+                    <TextBlock Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Folder}" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <WrapPanel>
+            <Button x:Name="OpenSelectedResultButton" Content="選んだ曲を開く" Command="{Binding OpenSelectedResultCommand}" ToolTip.Tip="一覧で選んだ曲の分離結果を読み込みます（ダブルクリックでも開けます）" />
+        </WrapPanel>
+
+        <!-- 3. パートごとに聞く -->
         <Separator Margin="0,10" />
         <DockPanel>
-            <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="分離したフォルダを開く…" Command="{Binding OpenResultCommand}" ToolTip.Tip="前に分離した結果（drums.wav などがあるフォルダ）を読み込みます" />
+            <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="分離したフォルダを開く…" Command="{Binding OpenResultCommand}" ToolTip.Tip="保存先以外にある分離結果（drums.wav などがあるフォルダ）を読み込みます" />
             <TextBlock Text="パートごとに聞く" FontWeight="Bold" VerticalAlignment="Center" />
         </DockPanel>
         <TextBlock x:Name="NoStemsHint" Text="分離するか、分離したフォルダを開くと、ここでパートごとに鳴らし分けられます。" Classes="dim" TextWrapping="Wrap"
@@ -100,11 +118,28 @@
                 <Slider Minimum="0" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds, Mode=TwoWay}"
                         VerticalAlignment="Center" ToolTip.Tip="シーク" />
             </DockPanel>
+            <!-- 練習用：速度・キー・A-B リピート（プレイヤーと同じ。速度・キーは書き出しには入らない） -->
+            <WrapPanel Margin="0,4,0,0">
+                <TextBlock Text="キー：" VerticalAlignment="Center" />
+                <Slider x:Name="StemPitchSlider" Width="120" Minimum="-12" Maximum="12" Value="{Binding PitchSemitones}" TickFrequency="1" IsSnapToTickEnabled="True"
+                        VerticalAlignment="Center" AutomationProperties.Name="キー" ToolTip.Tip="半音単位（テンポは変わりません）" />
+                <TextBlock Text="{Binding PitchText}" Width="32" Margin="4,0" VerticalAlignment="Center" />
+                <Button Content="元に戻す" Command="{Binding ResetPitchCommand}" AutomationProperties.Name="キーを元に戻す" />
+                <TextBlock Text="速度：" Margin="12,0,0,0" VerticalAlignment="Center" />
+                <Slider x:Name="StemSpeedSlider" Width="120" Minimum="0.5" Maximum="2" Value="{Binding Speed}" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                        VerticalAlignment="Center" AutomationProperties.Name="速度" ToolTip.Tip="0.5～2.0倍（キーは変わりません）" />
+                <TextBlock Text="{Binding SpeedText}" Width="52" Margin="4,0" VerticalAlignment="Center" />
+                <Button Content="元に戻す" Command="{Binding ResetSpeedCommand}" AutomationProperties.Name="速度を元に戻す" />
+            </WrapPanel>
+            <WrapPanel Margin="0,2,0,0">
+                <Button x:Name="StemABButton" Content="A-B" Command="{Binding ABRepeatCommand}" AutomationProperties.Name="A-B リピート" ToolTip.Tip="1回目：A 地点、2回目：B 地点、3回目：解除（B を過ぎると A へ戻ります）" />
+                <TextBlock Text="{Binding ABRepeatText}" VerticalAlignment="Center" Margin="6,0,0,0" TextWrapping="Wrap" />
+            </WrapPanel>
             <WrapPanel Margin="0,4,0,0">
                 <Button Command="{Binding PlayPauseCommand}" MinWidth="90"
                         Content="{Binding IsPlaying, Converter={x:Static conv:PlayerConverters.StemPlayPauseText}}" />
                 <Button Content="⏹ 停止" Command="{Binding StopCommand}" />
-                <Button Content="今の聞こえ方で書き出す…" Command="{Binding ExportMixCommand}" ToolTip.Tip="ミュート・ソロ・音量を反映して1つの WAV にし、プレイリストに追加します（カラオケ用の伴奏など）" />
+                <Button Content="今の聞こえ方で書き出す…" Command="{Binding ExportMixCommand}" ToolTip.Tip="ミュート・ソロ・音量を反映して1つの WAV にし、プレイリストに追加します（カラオケ用の伴奏など。速度・キーは反映しません）" />
                 <Button x:Name="ConvertButton" Content="トラックに変換…" Click="OnConvertToTracks" IsEnabled="{Binding CanConvertToTracks}"
                         ToolTip.Tip="パートを音符（MIDI）などにして、シーケンサーのトラックとして追加します" />
                 <Button x:Name="SliceButton" Content="音を切り出す…" Click="OnSliceSamples" IsEnabled="{Binding CanSliceSamples}"

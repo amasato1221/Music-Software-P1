@@ -22,8 +22,9 @@ internal sealed class Oscillator
     /// <summary>現在の位相（0～1）</summary>
     public double Phase => _phase;
 
-    /// <summary>位相を 0 に戻す。</summary>
-    public void Reset() => _phase = 0;
+    /// <summary>位相を戻す。</summary>
+    /// <param name="phase">始めの位相（0～1。範囲外は 0～1 に収める）</param>
+    public void Reset(double phase = 0) => _phase = phase - Math.Floor(phase);
 
     /// <summary>1サンプル分の値（-1～1）を求め、位相を進める。</summary>
     /// <param name="frequency">周波数 (Hz)。0 以下なら位相は進めない</param>

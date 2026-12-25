@@ -27,6 +27,22 @@ internal sealed class ShellFixture : IDisposable
         {
             Window.Show();
             Ui.Flush();
+            WaitForBrowserScan();
+        }
+    }
+
+    /// <summary>
+    /// 素材ブラウザの最初の一覧作り（別スレッド）が終わるまで待つ。
+    /// 終わったときの「素材を N 件見つけました」が、テストで確かめるステータス表示を後から上書きしないようにする。
+    /// </summary>
+    private void WaitForBrowserScan()
+    {
+        var browser = Shell.Modes.OfType<MusicSoftware.Browser.BrowserModeModule>().FirstOrDefault();
+        DateTime limit = DateTime.UtcNow.AddSeconds(30);
+        while (browser is not null && browser.BrowserViewModel.IsScanning && DateTime.UtcNow < limit)
+        {
+            Thread.Sleep(10);
+            Ui.Flush();
         }
     }
 

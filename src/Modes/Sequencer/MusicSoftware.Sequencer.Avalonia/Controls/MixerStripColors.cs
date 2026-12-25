@@ -20,6 +20,17 @@ public static class MixerStripColors
     /// <summary>名前の文字の色</summary>
     public static FuncValueConverter<MixerStripViewModel?, IBrush> NameForeground { get; } = new(NameForegroundFor);
 
+    /// <summary>
+    /// 名前の帯の色（帯と色の番号の2つを結びつけ、トラックの色を変えたときに描き直す。Issue #168）。
+    /// 1つ目が帯でなければ透明。
+    /// </summary>
+    public static FuncMultiValueConverter<object?, IBrush> NameBackgroundByColor { get; } =
+        new(values => NameBackgroundFor(values.FirstOrDefault() as MixerStripViewModel));
+
+    /// <summary>名前の文字の色（<see cref="NameBackgroundByColor"/> と同じく色の番号の変化で描き直す）。</summary>
+    public static FuncMultiValueConverter<object?, IBrush> NameForegroundByColor { get; } =
+        new(values => NameForegroundFor(values.FirstOrDefault() as MixerStripViewModel));
+
     /// <summary>帯の地の色（バスだけ少し明るい）。</summary>
     public static IBrush BackgroundFor(MixerStripViewModel? strip) =>
         strip is { IsBus: true } ? ThemeBrushes.SurfaceRaised : ThemeBrushes.Surface;
@@ -30,14 +41,14 @@ public static class MixerStripColors
         null => Brushes.Transparent,
         { IsBus: true } => ThemeBrushes.Bus,
         { IsMaster: true } => ThemeBrushes.Master,
-        _ => TrackColorConverter.BrushFor(strip.Index, TrackColorShade.Strip),
+        _ => TrackColorConverter.BrushFor(strip.ColorIndex, TrackColorShade.Strip),
     };
 
     /// <summary>名前の文字の色。帯がないときはふつうの文字色。</summary>
     public static IBrush NameForegroundFor(MixerStripViewModel? strip) => strip switch
     {
         null => ThemeBrushes.Text,
-        { IsTrack: true } => TrackColorConverter.BrushFor(strip.Index, TrackColorShade.Text),
+        { IsTrack: true } => TrackColorConverter.BrushFor(strip.ColorIndex, TrackColorShade.Text),
         _ => ThemeBrushes.TextOnLight,
     };
 }

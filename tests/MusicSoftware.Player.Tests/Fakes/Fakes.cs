@@ -18,6 +18,11 @@ public sealed class FakeTimeProvider : TimeProvider
 
     public override DateTimeOffset GetUtcNow() => Now;
 
+    /// <summary>日付の表示に使う時間帯（既定は UTC。テストの結果が PC の時間帯で変わらないように）</summary>
+    public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Utc;
+
+    public override TimeZoneInfo LocalTimeZone => Zone;
+
     public void Advance(TimeSpan span) => Now += span;
 }
 
@@ -61,7 +66,20 @@ public sealed class RecordingLogger : IAppLogger
 public sealed class RecordingStatus : IStatusReporter
 {
     public List<string> Messages { get; } = new();
+
+    /// <summary>種類つきで届いたお知らせ（文は <see cref="Messages"/> にも入る）</summary>
+    public List<StatusNotice> Notices { get; } = new();
+
     public void Report(string message) => Messages.Add(message);
+
+    public void Report(StatusNotice notice)
+    {
+        Notices.Add(notice);
+        Messages.Add(notice.Message);
+    }
+
+    /// <summary>文が一致するお知らせ</summary>
+    public StatusNotice Notice(string message) => Notices.Single(n => n.Message == message);
 }
 
 public sealed class MemorySettingsStore : ISettingsStore
@@ -231,7 +249,7 @@ public sealed class FakeEngine : IPlaybackEngine
         if (FailingPaths.Contains(path))
         {
             LoadedPath = null;
-            throw new InvalidOperationException("壊れたファイル");
+            throw new InvalidOperationException("broken file");
         }
 
         LoadedPath = path;
@@ -330,6 +348,8 @@ public sealed class PlayerFixture
     public MemorySettingsStore Settings { get; } = new();
     public RecordingLogger Logger { get; } = new();
     public RecordingStatus Status { get; } = new();
+    /// <summary>時間のかかる処理の一覧（Issue #181）</summary>
+    public MusicSoftware.Core.Services.BackgroundTaskList Tasks { get; } = new();
     public FakeEngine Engine { get; } = new();
     public FakeAudioOutput Output { get; } = new();
     public FakeTagReader Tags { get; } = new();
@@ -342,6 +362,9 @@ public sealed class PlayerFixture
     public Dictionary<string, string[]> Folders { get; } = new();
     public Exception? FolderError { get; set; }
 
+    /// <summary>曲ごとの記録の保存先（null なら設定の "player.songs" 区画）</summary>
+    public ISettingsStore? SongStore { get; set; }
+
     public ModeContext Context => new()
     {
         Dispatcher = Dispatcher,
@@ -349,6 +372,7 @@ public sealed class PlayerFixture
         Settings = Settings,
         Logger = Logger,
         Status = Status,
+        Tasks = Tasks,
         Navigator = null!,
         AudioOutput = Output,
         AudioInput = null!,
@@ -357,9 +381,17 @@ public sealed class PlayerFixture
         PlaylistSink = null!,
         ProblemReporter = Problems,
         AudioSend = AudioSend,
+        MediaSession = Media,
+        FreeSpace = FreeSpace,
     };
 
+    /// <summary>OS のメディア操作の窓口（偽物）</summary>
+    public FakeMediaSession Media { get; } = new();
+
     public RecordingProblemReporter Problems { get; } = new();
+
+    /// <summary>空き容量（既定は「分からない」＝確かめない）</summary>
+    public FakeFreeSpace FreeSpace { get; } = new();
 
     /// <summary>「送る ▾」の窓口（テストで送り先をつなぐ）</summary>
     public MusicSoftware.Core.Assets.AudioSendService AudioSend { get; } = new();
@@ -371,6 +403,7 @@ public sealed class PlayerFixture
         WaveformLoader = Waveform,
         ChordAnalyzer = Chords,
         FileStore = Files,
+        SongStore = SongStore,
         Time = Time,
         Random = new Random(1234),
         FileExists = p => AllFilesExist || ExistingFiles.Contains(p),
@@ -478,4 +511,32 @@ public sealed class RecordingProblemReporter : MusicSoftware.Core.Diagnostics.IP
     public List<MusicSoftware.Core.Diagnostics.ProblemReport> Reports { get; } = new();
 
     public void Report(MusicSoftware.Core.Diagnostics.ProblemReport report) => Reports.Add(report);
+}
+
+/// <summary>OS のメディア操作の窓口の偽物。知らせた曲を記録し、OS で押された操作を起こせる。</summary>
+public sealed class FakeMediaSession : MusicSoftware.Audio.Platform.IMediaSession
+{
+    public event EventHandler<MusicSoftware.Audio.Platform.MediaCommand>? CommandReceived;
+
+    public List<MusicSoftware.Audio.Platform.NowPlayingInfo> Updates { get; } = new();
+
+    public bool HasSubscribers => CommandReceived is not null;
+
+    public void Raise(MusicSoftware.Audio.Platform.MediaCommand command) => CommandReceived?.Invoke(this, command);
+
+    public void Update(MusicSoftware.Audio.Platform.NowPlayingInfo info) => Updates.Add(info);
+}
+
+/// <summary>空き容量を決めておける調べ方（聞かれた場所を覚える）。</summary>
+public sealed class FakeFreeSpace : MusicSoftware.Core.DataStorage.IFreeSpaceProbe
+{
+    public long? Free { get; set; }
+
+    public List<string> Paths { get; } = new();
+
+    public long? FreeBytes(string path)
+    {
+        Paths.Add(path);
+        return Free;
+    }
 }

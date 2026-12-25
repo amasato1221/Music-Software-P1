@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using MusicSoftware.Player.Separation;
 using MusicSoftware.Player.Separation.Slicing;
@@ -33,6 +34,7 @@ public partial class StemSeparationWindow : Window
         UpdateIdle();
         viewModel.PropertyChanged += OnViewModelChanged;
         viewModel.IsWindowOpen = true;
+        viewModel.RefreshResults();   // ほかの窓やファイル操作で増減していることがあるので、開くたびに探し直す
         Closed += (_, _) =>
         {
             viewModel.PropertyChanged -= OnViewModelChanged;
@@ -97,6 +99,17 @@ public partial class StemSeparationWindow : Window
             SlicerWindow = null;
         }
     }
+
+    /// <summary>一覧で選んだ分離済みの曲を開く（ダブルクリック）。選んでいない・処理中なら何もしない。</summary>
+    internal void OpenSelectedResult()
+    {
+        if (_viewModel?.OpenSelectedResultCommand.CanExecute(null) == true)
+        {
+            _viewModel.OpenSelectedResultCommand.Execute(null);
+        }
+    }
+
+    private void OnResultDoubleTapped(object? sender, TappedEventArgs e) => OpenSelectedResult();
 
     private void OnSliceSamples(object? sender, RoutedEventArgs e) => _ = SliceSamplesAsync();
 

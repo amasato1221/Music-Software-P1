@@ -83,8 +83,22 @@ public sealed class AudioMixer : ISampleProvider
         return handle;
     }
 
+    /// <summary>音声処理の負荷と音切れの目安（<see cref="Read"/> にかかった時間を数える）</summary>
+    public AudioLoadMeter Load { get; } = new();
+
+    /// <summary>今の時刻（刻み。テストで差し替える）</summary>
+    internal Func<long> Timestamp { get; set; } = System.Diagnostics.Stopwatch.GetTimestamp;
+
     /// <inheritdoc />
     public int Read(Span<float> buffer)
+    {
+        long start = Timestamp();
+        int read = ReadCore(buffer);
+        Load.Record(Timestamp() - start, read / Channels, SampleRate);
+        return read;
+    }
+
+    private int ReadCore(Span<float> buffer)
     {
         int read = _mixer.Read(buffer);
         float volume = _masterVolume;

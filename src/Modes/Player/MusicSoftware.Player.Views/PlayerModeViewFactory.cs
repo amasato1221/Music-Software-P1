@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Platform;
 using MusicSoftware.Player.Chords;
@@ -36,6 +37,8 @@ public sealed class PlayerModeViewFactory : IModeViewFactory
             ChordAnalyzer = new DecoderChordAnalyzer(decoders.Open),
             YouTube = CreateYouTubeDependencies(context),
             StemSeparation = CreateStemSeparationDependencies(context, decoders),
+            StemTrackConversion = CreateTrackConversion(context),
+            SongStore = Features.SongMemory.OpenFileStore(AppPaths.Current.RoamingData, context.Logger),
         };
         Module = PlayerMode.Create(context, deps);
         _viewModel = (PlayerViewModel)Module.ViewModel;
@@ -74,7 +77,6 @@ public sealed class PlayerModeViewFactory : IModeViewFactory
             AppContext.BaseDirectory,
             Environment.SystemDirectory,
             VcRuntimeLoader.LoadedPath(VcRuntimeCheck.DllName)),
-        TrackConversion = CreateTrackConversion(context),
     };
 
     /// <summary>

@@ -1,3 +1,4 @@
+
 namespace MusicSoftware.Player.Separation.Transcription;
 
 /// <summary>採譜した音符の後処理。</summary>

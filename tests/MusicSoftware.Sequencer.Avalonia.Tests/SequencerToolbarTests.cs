@@ -37,7 +37,7 @@ public sealed class SequencerToolbarTests
 
         Button file = view.FindControl<Button>("FileMenuButton")!;
         Assert.Equal(
-            new object?[] { vm.NewCommand, vm.OpenCommand, vm.SaveCommand, vm.SaveAsCommand, vm.CollectAndSaveCommand, vm.RelinkFilesCommand, vm.ImportMidiCommand, vm.ExportMidiCommand, vm.ExportAudioCommand },
+            new object?[] { vm.NewCommand, vm.OpenCommand, vm.SaveCommand, vm.SaveAsCommand, vm.CollectAndSaveCommand, vm.RelinkFilesCommand, vm.ImportMidiCommand, vm.ExportMidiCommand, vm.ImportMusicXmlCommand, vm.ExportMusicXmlCommand, vm.ExportAudioCommand },
             OpenCommands(file, w));
         Assert.Equal("sequencer.export", MusicSoftware.Shared.Avalonia.Controls.CoachMark.GetId(file));
     });
@@ -51,7 +51,7 @@ public sealed class SequencerToolbarTests
         w.Render();
 
         Assert.Equal(
-            new object?[] { vm.CutCommand, vm.CopyCommand, vm.PasteCommand, vm.SelectAllCommand, vm.DeleteCommand, vm.QuantizeCommand },
+            new object?[] { vm.CutCommand, vm.CopyCommand, vm.DuplicateCommand, vm.PasteCommand, vm.SelectAllCommand, vm.DeleteCommand, vm.QuantizeCommand, null }, // 最後は「小節」の子メニュー（Issue #163）
             OpenCommands(view.FindControl<Button>("EditMenuButton")!, w));
     });
 

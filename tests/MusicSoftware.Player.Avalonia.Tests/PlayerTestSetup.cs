@@ -39,6 +39,7 @@ internal sealed class PlayerTestSetup
                 RunInBackground = d.RunInBackground,
                 YouTube = YouTube?.Deps,
                 StemSeparation = Stems?.Deps,
+                StemTrackConversion = Stems?.TrackConversion,
             };
         }
     }

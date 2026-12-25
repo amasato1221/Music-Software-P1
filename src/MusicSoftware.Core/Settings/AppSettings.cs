@@ -34,7 +34,7 @@ public sealed class AppSettings
     /// <summary>音割れを防ぐか（出口のリミッター、Issue #246）。初期値 true。</summary>
     public bool OutputLimiter { get; set; } = true;
 
-    /// <summary>MIDI 入力デバイス名（null は最初のデバイス）</summary>
+    /// <summary>MIDI 入力デバイス名（null はつながっているすべての機器。名前はその機器だけ）</summary>
     public string? MidiInputDevice { get; set; }
 
     /// <summary>起動時に自動で更新を確認するか</summary>
@@ -78,6 +78,9 @@ public sealed class AppSettings
 
     /// <summary>保存していない作業を自動保存する間隔（分）。0 は自動保存しない（Recovery.AutoSaveIntervalChoice）</summary>
     public int AutoSaveMinutes { get; set; } = Recovery.AutoSaveIntervalChoice.DefaultMinutes;
+
+    /// <summary>時間のかかる処理が終わったとき、アプリが手前になければタスクバー（Mac は Dock）で知らせるか（Issue #181）</summary>
+    public bool NotifyWhenTaskFinished { get; set; } = true;
 
     /// <summary>バッファの選択肢（ミリ秒）</summary>
     public static IReadOnlyList<int> BufferChoices { get; } = new[] { 20, 30, 50, 80, 100, 150, 200 };

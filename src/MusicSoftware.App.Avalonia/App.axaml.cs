@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using MusicSoftware.App.Avalonia.Views;
 using MusicSoftware.App.Diagnostics;
 using MusicSoftware.App.Update;
+using MusicSoftware.Core.DataStorage;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Logging;
@@ -38,6 +39,9 @@ public partial class App : Application
     /// <summary>画面の準備ができる前に届いた開くファイル（起動引数・Mac の「ファイルを開く」の知らせ）</summary>
     private readonly MusicSoftware.Core.FileOpen.FileOpenQueue _fileQueue = new();
 
+    /// <summary>起動引数の「--mode」で指定された開くモード（最初に開くファイルにだけ使う。Mac では起動中のアプリへは届かない）</summary>
+    private string? _startupModeId;
+
     /// <summary>アプリのバージョン（"0.1.0" など）</summary>
     public static string AppVersion
     {
@@ -63,7 +67,9 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            _fileQueue.Enqueue(MusicSoftware.Core.FileOpen.LaunchArguments.GetFiles(desktop.Args));
+            MusicSoftware.Core.FileOpen.LaunchRequest request = MusicSoftware.Core.FileOpen.LaunchArguments.Parse(desktop.Args);
+            _startupModeId = request.ModeId;
+            _fileQueue.Enqueue(request.Files);
             Startup(desktop);
         }
 
@@ -97,6 +103,8 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             _logger.Error("想定外のエラーでアプリが終了します", args.ExceptionObject as Exception);
 
+        // 「設定を初期値に戻す」「設定を読み込む」の予約は、設定を読む前に反映する（Issue #183）
+        PendingSettingsResult pendingSettings = new PendingSettingsChange(AppPaths.Current.RoamingData, _logger).ApplyAtStartup(DateTime.Now);
         var settings = new JsonSettingsStore(Path.Combine(AppPaths.Current.RoamingData, "settings.json"), _logger);
         AppSettings startSettings = settings.Load<AppSettings>(ModeIds.App);
 
@@ -114,12 +122,15 @@ public partial class App : Application
             Settings = settings,
             Platform = PlatformFactory.Create(_logger),
             Dispatcher = AvaloniaUiDispatcher.UIThread,
-            Dialogs = new AvaloniaDialogService(() => mainWindow),
+            Dialogs = new AvaloniaDialogService(() => mainWindow, _logger),
             Problems = _crashReporter,
             // 更新して再起動するときは終了処理を通らないので、先に実行中の印を消す（失敗したら書き直す）
             CreateUpdateClient = channel => new CleanExitUpdateClient(new VelopackUpdateClient(_logger, channel), runMarker.EndCleanly, runMarker.Resume),
             AppVersion = AppVersion,
             Changelog = AppFiles.ReadEmbeddedChangelog(typeof(App).Assembly, _logger),
+            StartupMessage = pendingSettings.Message is string pendingMessage
+                ? new MusicSoftware.Core.Services.StatusNotice(pendingMessage, pendingSettings.Succeeded ? MusicSoftware.Core.Services.StatusKind.Info : MusicSoftware.Core.Services.StatusKind.Error)
+                : null,
             UserGuide = UserGuideResources.Read(typeof(App).Assembly, _logger),
             Feedback = new SentryFeedbackSender(_logger),
             ReadLog = () => AppFiles.ReadTodayLog(_logger),
@@ -147,7 +158,9 @@ public partial class App : Application
             _fileQueue.Attach(files =>
             {
                 mainWindow.Activate();
-                host.FileOpener.Open(files);
+                string? modeId = _startupModeId;
+                _startupModeId = null;
+                host.FileOpener.Open(files, modeId);
             });
             await mainWindow.ShowWhatsNewAsync();
             await mainWindow.AskCrashReportConsentAsync();

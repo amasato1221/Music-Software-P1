@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
              xmlns:c="using:MusicSoftware.Shared.Avalonia.Controls"
+             xmlns:h="using:MusicSoftware.Core.Help"
              xmlns:p="using:MusicSoftware.Core.Platform"
              xmlns:vm="using:MusicSoftware.Recorder.ViewModels"
              xmlns:local="using:MusicSoftware.Recorder.Avalonia"
@@ -155,27 +156,51 @@
                         <ToggleButton Margin="12,0" Padding="8,2" IsChecked="{Binding IsMonitorOn, Mode=OneWay}"
                                       Content="{Binding MonitorText}" Command="{Binding ToggleMonitorCommand}"
                                       ToolTip.Tip="入力をエフェクトつきで聞く（ヘッドホンを使ってください）" />
-                        <CheckBox Content="チューナー" IsChecked="{Binding TunerEnabled}" VerticalAlignment="Center" />
+                        <CheckBox Content="チューナー" IsChecked="{Binding TunerEnabled}" c:ShortcutHint.Text="チューナーのオン／オフ" c:ShortcutHint.Commands="Recorder.Tuner" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding TunerText}" Margin="8,0,0,0" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"
                                    IsVisible="{Binding TunerEnabled}" />
                     </WrapPanel>
-                    <Grid Margin="0,8,0,0" ColumnDefinitions="20,*,Auto" RowDefinitions="14,4,14">
+                    <Grid Margin="0,8,0,0" ColumnDefinitions="20,*,Auto" RowDefinitions="14,4,14" c:CoachMark.Id="recorder.meter">
                         <TextBlock Text="L" VerticalAlignment="Center" Classes="small" />
-                        <c:LevelMeterView Grid.Column="1" Level="{Binding LeftLevel}" />
+                        <!-- 細い線はピークの保持、右端の赤い印は音割れ（押すと消えます） -->
+                        <c:LevelMeterView Grid.Column="1" Level="{Binding LeftLevel}" PeakLevel="{Binding LeftPeakLevel}" IsClipped="{Binding LeftClipped}"
+                                          ToolTip.Tip="左の入力の大きさ。細い線はいちばん大きかった位置、右端が赤く点いたら音が割れています（押すと消えます）" />
                         <TextBlock Grid.Row="2" Text="R" VerticalAlignment="Center" Classes="small" />
-                        <c:LevelMeterView Grid.Row="2" Grid.Column="1" Level="{Binding RightLevel}" />
-                        <TextBlock Grid.Column="2" Grid.RowSpan="3" Text="{Binding LevelText}" Width="150" Margin="8,0" VerticalAlignment="Center" />
+                        <c:LevelMeterView Grid.Row="2" Grid.Column="1" Level="{Binding RightLevel}" PeakLevel="{Binding RightPeakLevel}" IsClipped="{Binding RightClipped}"
+                                          ToolTip.Tip="右の入力の大きさ。細い線はいちばん大きかった位置、右端が赤く点いたら音が割れています（押すと消えます）" />
+                        <TextBlock Grid.Column="2" Grid.RowSpan="3" Text="{Binding LevelText}" Width="240" Margin="8,0" VerticalAlignment="Center" />
                     </Grid>
+                    <!-- 録音前の入力の大きさの判定（録音していないあいだだけ） -->
+                    <TextBlock Margin="20,4,0,0" Text="{Binding InputCheckText}" TextWrapping="Wrap" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
                     <WrapPanel Margin="0,8,0,0" IsVisible="{Binding !IsTakeMode}">
-                        <Button Content="⏺ 録音" Width="80" Classes="transport" c:CoachMark.Id="recorder.record" Command="{Binding RecordCommand}"
+                        <Button Content="⏺ 録音" Width="80" c:ShortcutHint.Text="録音開始／停止" c:ShortcutHint.Commands="Recorder.RecordStop" Classes="transport" c:CoachMark.Id="recorder.record" Command="{Binding RecordCommand}"
                                 Foreground="{x:Static t:ThemeBrushes.Record}" FontWeight="Bold" />
-                        <Button Content="⏸ 一時停止" Width="80" Margin="4,2" Classes="transport" Command="{Binding PauseCommand}" />
+                        <Button Content="⏸ 一時停止" Width="80" c:ShortcutHint.Text="録音の一時停止／再開" c:ShortcutHint.Commands="Recorder.PauseResume" Margin="4,2" Classes="transport" Command="{Binding PauseCommand}" />
                         <Button Content="⏹ 停止" Width="80" Classes="transport" Command="{Binding StopCommand}" />
                         <!-- 録音時間（液晶風の表示） -->
                         <Border Classes="lcd" Margin="16,2,8,2">
                             <TextBlock Text="{Binding ElapsedText}" Classes="lcdText" FontSize="20" />
                         </Border>
                         <TextBlock Text="{Binding StateText}" VerticalAlignment="Center" Foreground="{x:Static t:ThemeBrushes.TextDim}" />
+                    </WrapPanel>
+                    <!-- 通常録音のメトロノーム・カウントイン（Issue #178）。音はスピーカーにだけ出し、録音ファイルには入れない -->
+                    <WrapPanel Margin="0,6,0,0" IsVisible="{Binding !IsTakeMode}">
+                        <WrapPanel DataContext="{Binding Click}" x:DataType="vm:RecordingClickViewModel" IsEnabled="{Binding CanEdit}">
+                            <CheckBox Content="メトロノーム" IsChecked="{Binding MetronomeEnabled}" VerticalAlignment="Center" Margin="0,0,10,0"
+                                      ToolTip.Tip="録音中もメトロノームを鳴らす（カウントインは常に鳴ります）。音は録音に入りませんが、マイクで録るときはヘッドホンを使ってください" />
+                            <TextBlock Text="カウントイン" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <ComboBox Width="60" ItemsSource="{Binding CountInOptions}" SelectedItem="{Binding CountInBars}"
+                                      ToolTip.Tip="録音の前に鳴らす小節数（0 でなし）。終わった瞬間から録音します" />
+                            <TextBlock Text="小節" VerticalAlignment="Center" Margin="2,0,10,0" />
+                            <TextBlock Text="テンポ" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <TextBox Width="52" Text="{Binding Bpm, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="BPM（40～240）" VerticalContentAlignment="Center" />
+                            <TextBlock Text="BPM" VerticalAlignment="Center" Margin="2,0,10,0" />
+                            <TextBlock Text="拍子" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <ComboBox Width="60" ItemsSource="{Binding BeatsPerBarOptions}" SelectedItem="{Binding BeatsPerBar}" ToolTip.Tip="1小節の拍数（4分音符）" />
+                            <TextBlock Text="/4" VerticalAlignment="Center" Margin="2,0,10,0" />
+                            <Button Content="曲のテンポに合わせる" Padding="6,0" Command="{Binding MatchSongTempoCommand}"
+                                    ToolTip.Tip="シーケンサーで開いている曲のテンポと拍子を取り込みます" />
+                        </WrapPanel>
                     </WrapPanel>
                 </StackPanel>
             </Border>
@@ -220,7 +245,7 @@
 
                 <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" ResizeDirection="Columns" IsVisible="{Binding !IsTakeMode}" />
 
-                <GroupBox x:Name="RecordingsGroup" Grid.Column="2" Padding="6" IsVisible="{Binding !IsTakeMode}">
+                <GroupBox x:Name="RecordingsGroup" c:CoachMark.Id="recorder.recordings" Grid.Column="2" Padding="6" IsVisible="{Binding !IsTakeMode}">
                     <GroupBox.Header>
                         <TextBlock>
                             <Run Text="録音一覧（フォルダ: " /><Run Text="{Binding RecordingFolder, Mode=OneWay}" /><Run Text="）" />
@@ -233,10 +258,12 @@
                                 <CheckBox Content="エフェクトをかけて試聴" IsChecked="{Binding PreviewWithEffects}" VerticalAlignment="Center" Margin="4,0"
                                           ToolTip.Tip="試聴の音に今のエフェクトをかけます（録音ファイルは変わりません。VST3 プラグインは除きます）" />
                                 <Button Content="削除" Padding="6,2" Margin="4,0" Command="{Binding DeleteRecordingCommand}" ToolTip.Tip="ごみ箱へ移動" />
+                                <Button Content="編集…" Padding="6,2" Margin="0,0,4,0" Command="{Binding EditRecordingCommand}"
+                                        ToolTip.Tip="選んでいる録音をオーディオ編集の「切り貼り」で開き、前後を切る・一部を消す・音量をそろえる（元の録音は変えません）" />
                                 <Button x:Name="SendButton" Content="送る ▾" Padding="6,2" Click="OnSendMenu"
                                         ToolTip.Tip="選んでいる録音をプレイヤー・シーケンサー・サンプラー・オーディオ編集へ送ります（一覧からドラッグしても渡せます）" />
                                 <!-- Mac は MP3 書き出しを外したため、押せない表示になる（IsMp3Available が false）。理由はツールチップで出す（Issue #124） -->
-                                <Button x:Name="Mp3Button" Content="MP3 に変換" Padding="6,2" Margin="4,0" Command="{Binding ConvertToMp3Command}"
+                                <Button x:Name="Mp3Button" Content="MP3 に変換" c:CoachMark.Id="recorder.convert" Padding="6,2" Margin="4,0" Command="{Binding ConvertToMp3Command}"
                                         IsEnabled="{Binding IsMp3Available}"
                                         ToolTip.Tip="{Binding IsMp3Available, Converter={x:Static c:UnavailableTip.Mp3Convert}}" ToolTip.ShowOnDisabled="True" />
                             </WrapPanel>
@@ -251,25 +278,32 @@
                             </WrapPanel>
                         </StackPanel>
                         <!-- 一覧の見出し（WPF 版の GridView の列と同じ。ファイル名の列が残りの幅を使う） -->
-                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,60,70,120" Margin="6,0,6,2">
+                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,60,70,120,60" Margin="6,0,6,2">
                             <TextBlock Text="ファイル名" FontWeight="Bold" />
                             <TextBlock Grid.Column="1" Text="長さ" FontWeight="Bold" />
                             <TextBlock Grid.Column="2" Text="大きさ" FontWeight="Bold" />
                             <TextBlock Grid.Column="3" Text="更新日時" FontWeight="Bold" />
+                            <TextBlock Grid.Column="4" Text="割れ" FontWeight="Bold" />
                         </Grid>
-                        <ListBox x:Name="RecordingList" ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:RecordingItemViewModel">
-                                    <Grid ColumnDefinitions="*,60,70,120">
-                                        <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="1" Text="{Binding DurationText}" />
-                                        <TextBlock Grid.Column="2" Text="{Binding SizeText}" />
-                                        <TextBlock Grid.Column="3" Text="{Binding ModifiedText}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+                        <!-- 録音一覧が空のときは、次にすることを重ねて出す（Issue #190） -->
+                        <Grid>
+                            <ListBox x:Name="RecordingList" ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:RecordingItemViewModel">
+                                        <Grid ColumnDefinitions="*,60,70,120,60">
+                                            <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Text="{Binding DurationText}" />
+                                            <TextBlock Grid.Column="2" Text="{Binding SizeText}" />
+                                            <TextBlock Grid.Column="3" Text="{Binding ModifiedText}" />
+                                            <!-- 録音中に音が割れた録音に「割れあり」 -->
+                                            <TextBlock Grid.Column="4" Text="{Binding ClipText}" Foreground="{x:Static t:ThemeBrushes.MeterHigh}" FontWeight="Bold" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <c:EmptyListHintView Items="{Binding Recordings}" Hint="{x:Static h:EmptyListHints.Recordings}" />
+                        </Grid>
                     </DockPanel>
                 </GroupBox>
 
@@ -279,13 +313,14 @@
             </Grid>
         </DockPanel>
 
-        <!-- D-05 エフェクト適用・MP3 変換の進捗（処理中は画面全体を覆って操作できないようにする） -->
+        <!-- D-05 エフェクト適用・MP3 変換の進捗（処理中はこのモードの画面を覆って操作できないようにする。ほかのモードは使える） -->
         <Grid x:Name="ProcessingOverlay" Background="{x:Static t:ThemeBrushes.Overlay}" IsVisible="{Binding IsProcessing}">
             <Border Background="{x:Static t:ThemeBrushes.SurfaceRaised}" Padding="16" Width="420"
                     HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="4">
                 <StackPanel>
                     <TextBlock Text="{Binding ProcessingText}" TextWrapping="Wrap" />
                     <ProgressBar Height="16" Margin="0,8" Minimum="0" Maximum="100" Value="{Binding ProcessingProgress, Mode=OneWay}" />
+                    <TextBlock Text="処理中も、ほかのモード（プレイヤーなど）は使えます。進み具合は下のステータスバーと Dock にも出ます。" TextWrapping="Wrap" Margin="0,0,0,8" Classes="dim" />
                     <Button Content="中止" Width="80" HorizontalAlignment="Right" Command="{Binding CancelProcessingCommand}" />
                 </StackPanel>
             </Border>

@@ -1,3 +1,5 @@
+using MusicSoftware.Audio.Abstractions;
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Player.Playback;
 using MusicSoftware.Player.Separation;
 using MusicSoftware.Player.Tests.Fakes;

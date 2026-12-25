@@ -85,6 +85,8 @@ public sealed class ShortcutCatalog
         list.Add(App("Edit.Undo", "元に戻す", new KeyChord("Z", Ctrl: true)));
         list.Add(new ShortcutCommand("Edit.Redo", ModeIds.App, "やり直し", new[] { new KeyChord("Y", Ctrl: true), new KeyChord("Z", Ctrl: true, Shift: true) }));
         list.Add(new ShortcutCommand("App.KeyAssign", ModeIds.App, "キー割り当てを開く", Array.Empty<KeyChord>()));
+        list.Add(new ShortcutCommand("App.KeyList", ModeIds.App, "キーの一覧を開く", Array.Empty<KeyChord>()));
+        list.Add(App("App.FindFeature", "機能を探す", new KeyChord("P", Ctrl: true, Shift: true)));
         list.Add(App("App.StopAllSound", "すべての音を止める", new KeyChord("OemPeriod", Ctrl: true)));
 
         string p = ModeIds.Player;
@@ -97,6 +99,12 @@ public sealed class ShortcutCatalog
         list.Add(Cmd(p, "Player.VolumeDown", "音量を下げる", K("Down")));
         list.Add(Cmd(p, "Player.Mute", "ミュート", K("M")));
         list.Add(Cmd(p, "Player.Remove", "選んだ曲を一覧から外す", K("Delete")));
+        list.Add(Cmd(p, "Player.PitchUp", "キーを半音上げる", new KeyChord("Up", Shift: true)));
+        list.Add(Cmd(p, "Player.PitchDown", "キーを半音下げる", new KeyChord("Down", Shift: true)));
+        list.Add(Cmd(p, "Player.PitchReset", "キーを元に戻す", new KeyChord("Home", Shift: true)));
+        list.Add(Cmd(p, "Player.SpeedUp", "速度を上げる（0.05 倍）", new KeyChord("Right", Shift: true)));
+        list.Add(Cmd(p, "Player.SpeedDown", "速度を下げる（0.05 倍）", new KeyChord("Left", Shift: true)));
+        list.Add(Cmd(p, "Player.SpeedReset", "速度を元に戻す", new KeyChord("End", Shift: true)));
 
         string s = ModeIds.Sequencer;
         list.Add(Cmd(s, "Sequencer.PlayStop", "再生／停止", K("Space")));
@@ -105,6 +113,7 @@ public sealed class ShortcutCatalog
         list.Add(Cmd(s, "Sequencer.Cut", "切り取り", C("X")));
         list.Add(Cmd(s, "Sequencer.Paste", "貼り付け", C("V")));
         list.Add(Cmd(s, "Sequencer.SelectAll", "すべて選択", C("A")));
+        list.Add(Cmd(s, "Sequencer.Duplicate", "選んだ音をすぐ後ろへ複製", C("D")));
         list.Add(Cmd(s, "Sequencer.Delete", "選んだ音を消す", K("Delete"), K("Back")));
         list.Add(Cmd(s, "Sequencer.Quantize", "クオンタイズ", K("Q")));
         list.Add(Cmd(s, "Sequencer.SplitClip", "音声クリップを再生位置で分割", C("T")));
@@ -116,6 +125,12 @@ public sealed class ShortcutCatalog
         list.Add(Cmd(s, "Sequencer.NudgeRight", "選んだ音を右へずらす", K("Right")));
         list.Add(Cmd(s, "Sequencer.ClearSelection", "選択を解除（全画面中で選んだ音がなければ全画面を終える）", K("Escape")));
         list.Add(Cmd(s, "Sequencer.FullScreen", "打ち込み欄の全画面表示の切り替え", K("F11")));
+
+        // ツールの切り替え。鍵盤に使う文字キー（A～P、Z/X）と重ならない数字キーにする（Issue #167）
+        list.Add(Cmd(s, "Sequencer.ToolSelect", "選択ツール", K("D1")));
+        list.Add(Cmd(s, "Sequencer.ToolPencil", "鉛筆ツール", K("D2")));
+        list.Add(Cmd(s, "Sequencer.ToolEraser", "消しゴムツール", K("D3")));
+        list.Add(Cmd(s, "Sequencer.ToolChord", "コードツール", K("D4")));
 
         list.Add(Cmd(AudioEditScope, "AudioEdit.PlayStop", "試聴／停止", K("Space")));
 

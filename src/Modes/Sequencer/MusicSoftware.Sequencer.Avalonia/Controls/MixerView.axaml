@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme"
              xmlns:w="using:MusicSoftware.Shared.Avalonia.Controls"
+             xmlns:h="using:MusicSoftware.Core.Help"
              xmlns:m="using:MusicSoftware.Sequencer.ViewModels.Mixer"
              xmlns:vm="using:MusicSoftware.Sequencer.ViewModels"
              xmlns:c="using:MusicSoftware.Sequencer.Avalonia.Controls"
@@ -23,6 +24,11 @@
     <Style Selector="TextBlock.small">
       <Setter Property="FontSize" Value="10" />
     </Style>
+    <!-- 0 dB を超えたピークの数値 -->
+    <Style Selector="TextBlock.clipped">
+      <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.MeterHigh}" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
   </UserControl.Styles>
 
   <UserControl.DataTemplates>
@@ -34,9 +40,22 @@
         <DockPanel>
           <!-- 名前の色帯（帯のいちばん下） -->
           <Border DockPanel.Dock="Bottom" CornerRadius="2" Padding="2,3" Margin="0,4,0,0" ToolTip.Tip="{Binding Title}"
-                  Background="{Binding Converter={x:Static c:MixerStripColors.NameBackground}}">
-            <TextBlock Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"
-                       Foreground="{Binding Converter={x:Static c:MixerStripColors.NameForeground}}" />
+                  ContextRequested="OnStripNameContextRequested">
+            <!-- 色はトラックの色の番号が変わったら描き直す（Issue #168） -->
+            <Border.Background>
+              <MultiBinding Converter="{x:Static c:MixerStripColors.NameBackgroundByColor}">
+                <Binding />
+                <Binding Path="ColorIndex" />
+              </MultiBinding>
+            </Border.Background>
+            <TextBlock Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center">
+              <TextBlock.Foreground>
+                <MultiBinding Converter="{x:Static c:MixerStripColors.NameForegroundByColor}">
+                  <Binding />
+                  <Binding Path="ColorIndex" />
+                </MultiBinding>
+              </TextBlock.Foreground>
+            </TextBlock>
           </Border>
 
           <!-- バスの名前（書き換えられる。確定はフォーカスが外れたとき） -->
@@ -66,6 +85,9 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <!-- エフェクトがないときの案内（Issue #190） -->
+            <w:EmptyListHintView Items="{Binding Inserts}" Hint="{x:Static h:EmptyListHints.Inserts}" Margin="0,1" HorizontalAlignment="Left"
+                                 TextElement.FontSize="10" />
             <Button Content="＋エフェクト" Click="OnAddInsertClick" IsEnabled="{Binding CanAddInsert}" HorizontalAlignment="Stretch"
                     ToolTip.Tip="エフェクトを追加（最大4つ、上から順にかかる）" />
           </StackPanel>
@@ -107,16 +129,33 @@
           <!-- バスの削除 -->
           <Button DockPanel.Dock="Bottom" Content="バスを削除" Command="{Binding RemoveBusCommand}" IsVisible="{Binding IsBus}"
                   HorizontalAlignment="Stretch" />
-          <!-- 音量の数値（液晶風） -->
-          <Border DockPanel.Dock="Bottom" Classes="lcd" Margin="0,2,0,0" Padding="4,0" HorizontalAlignment="Stretch">
-            <TextBlock Classes="lcdText" Text="{Binding VolumeText}" FontSize="12" HorizontalAlignment="Center" />
-          </Border>
+          <!-- マスターの再生中のラウドネス（直近 3 秒） -->
+          <TextBlock DockPanel.Dock="Bottom" Classes="small" Text="{Binding LufsText}" HorizontalAlignment="Center" Margin="0,2,0,0"
+                     ToolTip.Tip="再生中のマスターの音量感（ラウドネス、直近 3 秒）。配信の目安は -14 LUFS 前後" IsVisible="{Binding IsMaster}" />
+          <!-- 音量の数値（液晶風）。ダブルクリックで数値を入力（Enter で決定、Esc で取り消し） -->
+          <Panel DockPanel.Dock="Bottom" Margin="0,2,0,0">
+            <Border Classes="lcd" Padding="4,0" HorizontalAlignment="Stretch" DoubleTapped="OnVolumeDoubleTapped"
+                    ToolTip.Tip="音量。ダブルクリックで数値（dB）を入力">
+              <TextBlock Classes="lcdText" Text="{Binding VolumeText}" FontSize="12" HorizontalAlignment="Center" />
+            </Border>
+            <TextBox Text="{Binding VolumeInput}" HorizontalContentAlignment="Center" IsVisible="{Binding IsEditingVolume}"
+                     AutomationProperties.Name="音量（dB）" ToolTip.Tip="音量を dB で入力（例 -6、無音は -∞）。Enter で決定、Esc で取り消し"
+                     KeyDown="OnVolumeInputKeyDown" LostFocus="OnVolumeInputLostFocus" PropertyChanged="OnVolumeInputPropertyChanged" />
+          </Panel>
+          <!-- ピークの数値（0 dB を超えたら赤）。押すとピークと音割れの印を消す -->
+          <Button DockPanel.Dock="Bottom" Command="{Binding ClearPeakCommand}" Padding="0" Margin="0,2,0,0" MinWidth="0" HorizontalAlignment="Center"
+                  Background="Transparent" BorderThickness="0" ToolTip.Tip="いちばん大きかった音（dB）。押すとピークと音割れの印を消します">
+            <TextBlock Classes="small" Classes.clipped="{Binding IsClipped}">
+              <Run Text="最大 " /><Run Text="{Binding PeakText}" />
+            </TextBlock>
+          </Button>
 
           <!-- フェーダーとメーター（残りの高さいっぱい） -->
           <Grid MinHeight="80" Margin="0,4" ColumnDefinitions="*,10">
             <Slider Orientation="Vertical" Minimum="0" Maximum="1" Value="{Binding Fader}" HorizontalAlignment="Center"
                     SmallChange="0.01" LargeChange="0.1" ToolTip.Tip="音量（いちばん上が 0dB）" />
-            <w:LevelMeterView Grid.Column="1" Level="{Binding Meter}" Orientation="Vertical" />
+            <w:LevelMeterView Grid.Column="1" Level="{Binding Meter}" PeakLevel="{Binding PeakLevel}" IsClipped="{Binding IsClipped}" Orientation="Vertical"
+                              ToolTip.Tip="細い線はいちばん大きかった位置、上の端が赤く点いたら 0 dB を超えて音が割れています（押すと消えます）" />
           </Grid>
         </DockPanel>
       </Border>

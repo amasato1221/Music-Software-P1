@@ -1,3 +1,4 @@
+
 namespace MusicSoftware.Player.Separation.Transcription;
 
 /// <summary>採譜モデル1回分の計算（窓1つ）。</summary>

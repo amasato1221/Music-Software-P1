@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows.Input;
 using MusicSoftware.AudioEdit.Audio;
 using MusicSoftware.AudioEdit.Pages;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
@@ -77,6 +78,10 @@ public sealed class AudioEditViewModel : ObservableObject
         foreach (IAudioEditPage page in pages)
         {
             page.PropertyChanged += OnPagePropertyChanged;
+            if (page is IUndoableEditPage undoable)
+            {
+                undoable.History = History;
+            }
         }
 
         OpenCommand = Command(() => _ = OpenAsync(), () => !IsBusy);
@@ -92,6 +97,13 @@ public sealed class AudioEditViewModel : ObservableObject
 
     /// <summary>切替ページ</summary>
     public IReadOnlyList<IAudioEditPage> Pages { get; }
+
+    /// <summary>
+    /// 元に戻す・やり直しの履歴（Issue #171）。ページの操作と「編集を確定」「最初に戻す」を積む。
+    /// 確定前の音は大きいため直近1回分だけ持つ（確定・最初に戻すのたびに、それより前の履歴は消す）。
+    /// ファイルを開いた・保存したときも消す。
+    /// </summary>
+    public UndoHistory History { get; } = new();
 
     /// <summary>表示中のページ</summary>
     public IAudioEditPage SelectedPage
@@ -311,6 +323,7 @@ public sealed class AudioEditViewModel : ObservableObject
         _filePath = path;
         _original = clip;
         SetClip(clip);
+        History.Clear();
         OnPropertyChanged(nameof(FilePath));
         OnPropertyChanged(nameof(FileName));
         _status.Report(clip.IsTruncated
@@ -359,12 +372,16 @@ public sealed class AudioEditViewModel : ObservableObject
             return;
         }
 
+        // 確定の前の状態（音と各ページの写し）を取っておく
+        ClipSnapshot before = CaptureClipSnapshot();
+        string title = SelectedPage.Title;
         AudioClip? rendered = await RenderSelectedAsync().ConfigureAwait(true);
         if (rendered is not null)
         {
             Stop();
             SetClip(rendered);
-            _status.Report($"「{SelectedPage.Title}」の編集を確定しました");
+            RecordClipChange($"「{title}」の確定", before, rendered);
+            _status.Report($"「{title}」の編集を確定しました");
         }
     }
 
@@ -381,8 +398,10 @@ public sealed class AudioEditViewModel : ObservableObject
             return;
         }
 
+        ClipSnapshot before = CaptureClipSnapshot();
         Stop();
         SetClip(_original);
+        RecordClipChange("最初に戻す", before, _original);
         _status.Report("開いたときの音に戻しました");
     }
 
@@ -421,6 +440,7 @@ public sealed class AudioEditViewModel : ObservableObject
         _filePath = path;
         _original = saved;
         SetClip(saved);
+        History.Clear();   // 保存した音が新しい基準になる（保存の前には戻せない）
         OnPropertyChanged(nameof(FilePath));
         OnPropertyChanged(nameof(FileName));
         _status.Report($"保存しました：{FileName}");
@@ -530,14 +550,24 @@ public sealed class AudioEditViewModel : ObservableObject
         }
     }
 
-    private void SetClip(AudioClip clip)
+    private void SetClip(AudioClip clip) => SetClip(clip, null);
+
+    /// <summary>音を入れ替える。<paramref name="pageSnapshots"/> があるページはその写しに戻し、ないページは読み込み直す。</summary>
+    private void SetClip(AudioClip clip, IReadOnlyDictionary<IUndoableEditPage, object>? pageSnapshots)
     {
         _clip = clip;
         _startFrame = 0;
         Peaks = clip.ComputePeaks(PeakCount);
         foreach (IAudioEditPage page in Pages)
         {
-            page.Load(clip);
+            if (page is IUndoableEditPage undoable && pageSnapshots is not null && pageSnapshots.TryGetValue(undoable, out object? snapshot))
+            {
+                undoable.RestoreSnapshot(snapshot);
+            }
+            else
+            {
+                page.Load(clip);
+            }
         }
 
         UpdatePosition(0, clip);
@@ -547,6 +577,34 @@ public sealed class AudioEditViewModel : ObservableObject
         OnPropertyChanged(nameof(IsDirty));
         RaiseCommands();
     }
+
+    private ClipSnapshot CaptureClipSnapshot() => new(
+        _clip!,
+        Pages.OfType<IUndoableEditPage>().ToDictionary(p => p, p => p.CaptureSnapshot()));
+
+    /// <summary>
+    /// 音を入れ替えた操作（確定・最初に戻す）を積む。音のデータは大きいため、それより前の履歴は消して
+    /// 確定前の音を1つだけ持つ。元に戻すと、確定前の音と各ページの未確定の編集に戻る。
+    /// </summary>
+    private void RecordClipChange(string name, ClipSnapshot before, AudioClip after)
+    {
+        History.Clear();
+        History.Record(new DelegateEditCommand(
+            name,
+            execute: () =>
+            {
+                Stop();
+                SetClip(after);
+            },
+            undo: () =>
+            {
+                Stop();
+                SetClip(before.Clip, before.Pages);
+            }));
+    }
+
+    /// <summary>音を入れ替える前の状態（音と各ページの写し）</summary>
+    private sealed record ClipSnapshot(AudioClip Clip, IReadOnlyDictionary<IUndoableEditPage, object> Pages);
 
     private void StartPlayback(AudioClip clip, bool edited)
     {
@@ -596,6 +654,9 @@ public sealed class AudioEditViewModel : ObservableObject
     {
         BusyMessage = message;
         IsBusy = true;
+
+        // 計算の間は元に戻す・やり直しを止める（まとめている間の履歴は Undo/Redo が false を返す）
+        using IDisposable pause = History.BeginGroup(message);
         try
         {
             return await _runInBackground(work).ConfigureAwait(true);
@@ -603,7 +664,7 @@ public sealed class AudioEditViewModel : ObservableObject
         catch (Exception ex)
         {
             _logger.Error(errorMessage, ex);
-            _dialogs.ShowError("オーディオ編集", $"{errorMessage}。\n{ex.Message}");
+            _dialogs.ShowError("オーディオ編集", $"{errorMessage}。", ex);
             return null;
         }
         finally

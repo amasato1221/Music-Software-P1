@@ -36,6 +36,37 @@ public sealed class PlayerSettings
     /// <summary>コードを表示するか</summary>
     public bool ShowChords { get; set; } = true;
 
-    /// <summary>プレイリストの曲（ファイルのパス）</summary>
+    /// <summary>キーと速度を曲ごとに覚えるか（オフならアプリ全体で1つ）</summary>
+    public bool RememberPitchSpeedPerSong { get; set; }
+
+    /// <summary>長い曲（10分以上）は前回の続きから再生するか</summary>
+    public bool ResumeLongTracks { get; set; } = true;
+
+    /// <summary>A-B をくり返すたびに少しずつ速くするか</summary>
+    public bool SpeedRampEnabled { get; set; }
+
+    /// <summary>くり返すたびに上げる割合（%）</summary>
+    public int SpeedRampStepPercent { get; set; } = 5;
+
+    /// <summary>速くするときの上限（倍）</summary>
+    public double SpeedRampTarget { get; set; } = 1.0;
+
+    /// <summary>今のプレイリストの曲（ファイルのパス）。複数のプレイリストを持つ前の版との互換のため、今のプレイリストの曲も書く</summary>
     public List<string> Playlist { get; set; } = new();
+
+    /// <summary>名前を付けたプレイリスト（空なら <see cref="Playlist"/> を「プレイリスト 1」として読む）</summary>
+    public List<NamedPlaylist> Playlists { get; set; } = new();
+
+    /// <summary>今のプレイリストの名前</summary>
+    public string? CurrentPlaylist { get; set; }
+}
+
+/// <summary>名前を付けたプレイリスト</summary>
+public sealed class NamedPlaylist
+{
+    /// <summary>名前</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>曲（ファイルのパス）</summary>
+    public List<string> Paths { get; set; } = new();
 }

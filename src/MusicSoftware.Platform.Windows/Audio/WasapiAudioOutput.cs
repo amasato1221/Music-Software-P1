@@ -67,6 +67,9 @@ public sealed class WasapiAudioOutput : IAudioOutputDevice
     public string DeviceName { get; private set; } = "（未接続）";
 
     /// <inheritdoc />
+    public MusicSoftware.Audio.Mixing.AudioLoadMeter? Load => _mixer.Load;
+
+    /// <inheritdoc />
     public TimeSpan Latency => TimeSpan.FromMilliseconds(ActiveMode == AudioOutputMode.Asio ? _asio.OutputLatencyMs : _latencyMs);
 
     /// <inheritdoc />

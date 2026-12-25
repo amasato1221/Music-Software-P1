@@ -21,10 +21,14 @@
     <AvaloniaResource Include="..\MusicSoftware.App\Assets\app.ico" Link="Assets\app.ico" />
     <!-- 更新履歴（リポジトリ直下の CHANGELOG.md をそのまま埋め込む） -->
     <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CHANGELOG.md" Link="CHANGELOG.md" />
+    <!-- ライセンス一覧（リポジトリ直下の THIRD-PARTY-NOTICES.md をそのまま埋め込み、「バージョン情報 → ライセンス一覧…」で表示する。Issue #177） -->
+    <EmbeddedResource Include="..\..\THIRD-PARTY-NOTICES.md" LogicalName="THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" />
     <!-- 使い方の手引き（docs/使い方/*.md をそのまま埋め込み、「ヘルプ → 使い方」で表示する。WPF 版と同じ） -->
     <EmbeddedResource Include="..\..\docs\使い方\*.md" LogicalName="UserGuide/%(Filename)%(Extension)" Link="UserGuide\%(Filename)%(Extension)" />
     <!-- 生楽器の音源（GeneralUser GS、GM 音色）。WPF 版と同じく、アプリと同じフォルダの SoundFonts に置く -->
     <Content Include="..\MusicSoftware.App\Assets\SoundFonts\**\*" Link="SoundFonts\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- 素材ブラウザの内蔵ループ（自作の合成、CC0。tools/loops/make_loops.py で作る、Issue #176）。アプリと同じフォルダの Loops に置く -->
+    <Content Include="..\MusicSoftware.App\Assets\Loops\**\*" Link="Loops\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!--

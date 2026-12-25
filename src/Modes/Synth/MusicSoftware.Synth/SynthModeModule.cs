@@ -7,6 +7,7 @@ using MusicSoftware.Core.Modes;
 using MusicSoftware.Synth.Engine;
 using MusicSoftware.Synth.Presets;
 using MusicSoftware.Synth.ViewModels;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Synth;
 
@@ -48,7 +49,8 @@ public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFa
             context.Dispatcher,
             context.MidiInput,
             settings,
-            plugin);
+            plugin,
+            new SynthSendTargets(context.TrackImportSink, context.Navigator, context.AudioSend, SynthMode.RecordingDirectory));
 
         try
         {
@@ -58,7 +60,7 @@ public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFa
         {
             // 出力デバイスがなくても画面は使えるようにする
             context.Logger.Error("シンセの音を出力へつなげませんでした", ex);
-            context.Status.Report("シンセの音を出力へつなげませんでした");
+            context.Status.ReportError("シンセの音を出力へつなげませんでした");
         }
     }
 
@@ -96,6 +98,8 @@ public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFa
         if (!_midiSubscribed)
         {
             _context.MidiInput.MessageReceived += OnMidiMessage;
+            // 表示中に MIDI キーボードを抜き差ししても「MIDI: 接続中」の表示が合うようにする
+            _context.MidiInput.DevicesChanged += OnMidiDevicesChanged;
             _midiSubscribed = true;
         }
 
@@ -103,7 +107,7 @@ public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFa
         if (!SynthViewModel.IsMidiConnected && !_midiHintShown)
         {
             _midiHintShown = true;
-            _context.Status.Report("MIDI キーボードが選ばれていません。ツール → 設定 で選べます（PC キーボードと画面の鍵盤でも演奏できます）");
+            _context.Status.Report("MIDI キーボードがつながっていません。つなぐと自動で使えます（PC キーボードと画面の鍵盤でも演奏できます）");
         }
     }
 
@@ -181,6 +185,7 @@ public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFa
 
         _disposed = true;
         UnsubscribeMidi();
+        SynthViewModel.Capture.Dispose();
         SynthViewModel.Plugin?.Dispose();
         _output?.Dispose();
         _engine.Dispose();
@@ -188,11 +193,14 @@ public sealed class SynthModeModule : IModeModule, IUndoableMode, ISynthesizerFa
 
     private void OnMidiMessage(object? sender, MidiMessage message) => SynthViewModel.HandleMidi(message);
 
+    private void OnMidiDevicesChanged(object? sender, MidiDevicesChangedEventArgs e) => _context.Dispatcher.Post(SynthViewModel.UpdateMidiStatus);
+
     private void UnsubscribeMidi()
     {
         if (_midiSubscribed)
         {
             _context.MidiInput.MessageReceived -= OnMidiMessage;
+            _context.MidiInput.DevicesChanged -= OnMidiDevicesChanged;
             _midiSubscribed = false;
         }
     }

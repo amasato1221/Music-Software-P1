@@ -91,6 +91,8 @@
                 </GridView>
             </ListView.View>
         </ListView>
+        <!-- 一覧が空のときの案内（素材が 0 件・絞り込みで 0 件・探している最中、Issue #190） -->
+        <c:EmptyListHintView Grid.Row="2" Hint="{Binding EmptyHint}" Command="{Binding EmptyHintCommand}" />
 
         <!-- 選んだ素材 -->
         <GroupBox Grid.Row="3" Header="選んだ素材" Margin="0,6,0,0">

@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="NAudio.Midi" />
+    <!-- 書き出したファイルへ曲名・作者名を書き込む（Issue #179。プレイヤーと同じ版） -->
+    <PackageReference Include="TagLibSharp" />
     <ProjectReference Include="..\..\..\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
   </ItemGroup>
   <ItemGroup>

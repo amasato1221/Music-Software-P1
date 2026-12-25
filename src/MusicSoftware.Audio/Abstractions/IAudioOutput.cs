@@ -47,6 +47,11 @@ public interface IAudioOutput
     bool IsDeviceOpen => true;
 
     /// <summary>
+    /// 音声処理の負荷と音切れの目安（ステータスバーの「負荷」用、Issue #189）。測らない実装では null。
+    /// </summary>
+    Mixing.AudioLoadMeter? Load => null;
+
+    /// <summary>
     /// 音を追加する。形式が違う場合は自動で変換する（リサンプリング・モノラル→ステレオ）。
     /// 戻り値を Dispose するとミキサーから外れる。
     /// </summary>

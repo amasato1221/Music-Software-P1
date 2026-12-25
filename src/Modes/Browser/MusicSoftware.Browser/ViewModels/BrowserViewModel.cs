@@ -5,7 +5,9 @@ using MusicSoftware.Audio.Modes;
 using MusicSoftware.Browser.Preview;
 using MusicSoftware.Browser.Search;
 using MusicSoftware.Core.Assets;
+using MusicSoftware.Core.Help;
 using MusicSoftware.Core.ViewModels;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Browser.ViewModels;
 
@@ -60,6 +62,7 @@ public sealed class BrowserViewModel : ObservableObject
         ToggleFavoriteCommand = new RelayCommand(ToggleFavorite, () => _selectedItem is not null);
         ApplyTagsCommand = new RelayCommand(ApplyTags, () => _selectedItem is not null);
         ClearFiltersCommand = new RelayCommand(ClearFilters);
+        EmptyHintCommand = new RelayCommand(RunEmptyHintAction);
     }
 
     // ───────────── 一覧と絞り込み ─────────────
@@ -116,6 +119,18 @@ public sealed class BrowserViewModel : ObservableObject
         private set => SetProperty(ref _countText, value);
     }
 
+    /// <summary>
+    /// 一覧が空のときの案内（Issue #190。一覧に 1 件以上あれば null）。
+    /// 探している最中（まだ一度も探していないときを含む）・素材が 0 件（フォルダを追加）・絞り込みで 0 件（絞り込みを外す）を <see cref="EmptyListHints.ForAssets"/> で決める。
+    /// </summary>
+    public EmptyListHint? EmptyHint => EmptyListHints.ForAssets(_all.Count, Items.Count, IsFiltered, _isScanning || !_scannedOnce);
+
+    /// <summary>案内のボタン（素材が 0 件ならフォルダを追加、そうでなければ絞り込みを外す）</summary>
+    public RelayCommand EmptyHintCommand { get; }
+
+    /// <summary>絞り込みの条件があるか（検索語・種類・タグ・お気に入りのどれか）</summary>
+    public bool IsFiltered => EmptyListHints.IsAssetFilterActive(_searchText, _kindFilter.Kind is not null, TagFilters.Count(t => t.IsChecked), _favoritesOnly);
+
     /// <summary>一覧を作っている最中か</summary>
     public bool IsScanning
     {
@@ -128,6 +143,7 @@ public sealed class BrowserViewModel : ObservableObject
             RescanCommand.RaiseCanExecuteChanged();
             AddFolderCommand.RaiseCanExecuteChanged();
             RemoveFolderCommand.RaiseCanExecuteChanged();
+            OnPropertyChanged(nameof(EmptyHint));
         }
     }
 
@@ -305,7 +321,7 @@ public sealed class BrowserViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             _services.Logger.Error("素材の一覧を作れませんでした", ex);
-            _services.Status.Report("素材の一覧を作れませんでした（ログを確認してください）");
+            _services.Status.ReportError("素材の一覧を作れませんでした（ログを確認してください）");
         }
         finally
         {
@@ -378,6 +394,7 @@ public sealed class BrowserViewModel : ObservableObject
         // 絞り込み後も残っていれば選んだままにする
         SelectedItem = keepKey is null ? null : Items.FirstOrDefault(i => string.Equals(i.Item.Key, keepKey, StringComparison.OrdinalIgnoreCase));
         CountText = $"{Items.Count} / {_all.Count} 件";
+        OnPropertyChanged(nameof(EmptyHint));
     }
 
     private void RebuildTagFilters()
@@ -459,7 +476,7 @@ public sealed class BrowserViewModel : ObservableObject
             or ArgumentException or NotSupportedException or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
             _services.Logger.Warn($"「{item.Name}」を試聴できませんでした", ex);
-            _services.Status.Report($"「{item.Name}」を試聴できませんでした（{ex.Message}）");
+            _services.Status.ReportError(FailureExplainer.Short($"「{item.Name}」を試聴できませんでした", ex), FailureExplainer.TechnicalDetail(ex));
         }
     }
 
@@ -503,6 +520,19 @@ public sealed class BrowserViewModel : ObservableObject
         ApplyFilter();
     }
 
+    private void RunEmptyHintAction()
+    {
+        // 案内のボタンは「フォルダを追加…」か「絞り込みを外す」のどちらか（EmptyListHints.ForAssets と同じ分け方）
+        if (_all.Count == 0)
+        {
+            AddFolder();
+        }
+        else
+        {
+            ClearFilters();
+        }
+    }
+
     private void AddFolder()
     {
         string? folder = _services.Dialogs.PickFolder("素材を探すフォルダを選んでください（下のフォルダも探します）");
@@ -543,7 +573,7 @@ public sealed class BrowserViewModel : ObservableObject
     {
         if (_services.Library.LastSaveFailed)
         {
-            _services.Status.Report("素材ブラウザのデータを保存できませんでした（ログを確認してください）");
+            _services.Status.ReportError("素材ブラウザのデータを保存できませんでした（ログを確認してください）");
         }
     }
 }

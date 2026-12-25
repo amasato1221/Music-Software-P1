@@ -15,10 +15,14 @@ public enum ABRepeatState
 
 /// <summary>
 /// A-B リピート。ボタンを押すたびに「A 設定 → B 設定 → 解除」と進む。
+/// 波形のドラッグや保存した区間からは <see cref="Set"/> で A と B をまとめて決める。
 /// 再生位置が B を超えたら A へ戻す。
 /// </summary>
 public sealed class ABRepeat
 {
+    /// <summary>区間のいちばん短い長さ（これより短い区間は受け付けない）</summary>
+    public static readonly TimeSpan MinLength = TimeSpan.FromMilliseconds(100);
+
     /// <summary>状態</summary>
     public ABRepeatState State { get; private set; }
 
@@ -52,6 +56,28 @@ public sealed class ABRepeat
                 Clear();
                 return true;
         }
+    }
+
+    /// <summary>A と B をまとめて決めて、繰り返しを始める。</summary>
+    /// <param name="pointA">A 地点（0 未満は 0 にする）</param>
+    /// <param name="pointB">B 地点</param>
+    /// <returns>受け付けた場合 true（B が A より <see cref="MinLength"/> 以上後ろでなければ false で、状態は変えない）</returns>
+    public bool Set(TimeSpan pointA, TimeSpan pointB)
+    {
+        if (pointA < TimeSpan.Zero)
+        {
+            pointA = TimeSpan.Zero;
+        }
+
+        if (pointB - pointA < MinLength)
+        {
+            return false;
+        }
+
+        PointA = pointA;
+        PointB = pointB;
+        State = ABRepeatState.Active;
+        return true;
     }
 
     /// <summary>解除する。</summary>

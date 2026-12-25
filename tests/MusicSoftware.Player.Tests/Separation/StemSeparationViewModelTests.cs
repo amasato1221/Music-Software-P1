@@ -1,4 +1,6 @@
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Player.Separation;
+using MusicSoftware.Core.Services;
 
 namespace MusicSoftware.Player.Tests.Separation;
 
@@ -192,6 +194,7 @@ public class StemSeparationViewModelTests
         var f = new SeparationFixture { Http = new FakeHttpHandler((_, _) => FakeHttpHandler.Ok(new byte[StemModelInfo.MinBytes])) };
         f.AddSong(SeparationFixture.Song, 100);
         using var vm = f.CreateViewModel();
+        var log = new TaskLog(f.Tasks);
         vm.SetSource(SeparationFixture.Song);
 
         await vm.SeparateAsync();
@@ -201,6 +204,8 @@ public class StemSeparationViewModelTests
         Assert.Contains("取得済み", vm.ModelStatusText);
         Assert.False(vm.DownloadModelCommand.CanExecute(null));
         Assert.True(vm.HasStems);
+        Assert.Equal(new[] { "AI モデルの取得", "パート分離" }, log.Completed);   // ステータスバー・タスクバーに出して、終わりを知らせる（Issue #181）
+        Assert.Empty(f.Tasks.Running);
     }
 
     [Fact]
@@ -240,15 +245,20 @@ public class StemSeparationViewModelTests
     public async Task 分離に失敗したら知らせる()
     {
         var f = Ready();
-        f.OpenDecoderThrows = new FileNotFoundException("曲がありません");
+        f.OpenDecoderThrows = new FileNotFoundException("Could not find the song");
         using var vm = f.CreateViewModel();
+        var log = new TaskLog(f.Tasks);
         vm.SetSource(SeparationFixture.Song);
 
         await vm.SeparateAsync();
 
         Assert.Equal("分離できませんでした。", vm.StatusText);
-        Assert.Contains("曲がありません", f.Dialogs.Errors.Single());
+        Assert.Contains("原因：ファイルまたはフォルダが見つかりません。", f.Dialogs.Errors.Single());
+        Assert.DoesNotContain("Could not find the song", f.Dialogs.Errors.Single());   // 元の文はログと詳しい内容だけ
         Assert.False(vm.IsBusy);
+        Assert.True(log.Showed("パート分離…"));
+        Assert.Empty(log.Completed);   // 失敗では終わりを知らせない
+        Assert.Empty(f.Tasks.Running);
     }
 
     [Fact]
@@ -258,6 +268,7 @@ public class StemSeparationViewModelTests
         StemSeparationViewModel? vm = null;
         f.ModelFactory = _ => new FakeStemModel { OnRun = _ => vm!.CancelCommand.Execute(null) };
         vm = f.CreateViewModel();
+        var log = new TaskLog(f.Tasks);
         vm.SetSource(SeparationFixture.Song);
 
         await vm.SeparateAsync();
@@ -266,6 +277,8 @@ public class StemSeparationViewModelTests
         Assert.Empty(f.Dialogs.Errors);
         Assert.False(vm.HasStems);
         vm.Dispose();
+        Assert.Empty(log.Completed);   // 中止では終わりを知らせない
+        Assert.Empty(f.Tasks.Running);
     }
 
     [Fact]
@@ -302,6 +315,7 @@ public class StemSeparationViewModelTests
     {
         var f = new SeparationFixture { Http = new FakeHttpHandler((_, _) => FakeHttpHandler.Ok(new byte[StemModelInfo.MinBytes])) };
         using var vm = f.CreateViewModel();
+        var log = new TaskLog(f.Tasks);
         var texts = new List<string>();
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.StatusText)) texts.Add(vm.StatusText); };
 
@@ -309,6 +323,8 @@ public class StemSeparationViewModelTests
 
         Assert.Contains(texts, t => t.EndsWith("/ 10 MB", StringComparison.Ordinal));
         Assert.Equal("AI モデルを取得しました。", vm.StatusText);
+        Assert.Contains(log.Texts, t => t.StartsWith("AI モデルの取得 ", StringComparison.Ordinal) && t.EndsWith('%'));
+        Assert.Equal(new[] { "AI モデルの取得" }, log.Completed);
     }
 
     [Fact]
@@ -316,6 +332,7 @@ public class StemSeparationViewModelTests
     {
         var f = new SeparationFixture { Http = new FakeHttpHandler((_, _) => FakeHttpHandler.Ok(new byte[StemModelInfo.MinBytes], withLength: false)) };
         using var vm = f.CreateViewModel();
+        var log = new TaskLog(f.Tasks);
         var texts = new List<string>();
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.StatusText)) texts.Add(vm.StatusText); };
 
@@ -323,6 +340,8 @@ public class StemSeparationViewModelTests
 
         Assert.Contains(texts, t => t == "AI モデルを取得しています… 10 MB");
         Assert.True(vm.IsIndeterminate is false);
+        Assert.DoesNotContain(log.Texts, t => t.EndsWith('%'));   // 大きさが分からなければ進み具合は「…」のまま
+        Assert.Equal(new[] { "AI モデルの取得" }, log.Completed);
     }
 
     [Fact]
@@ -330,11 +349,14 @@ public class StemSeparationViewModelTests
     {
         var f = new SeparationFixture { Http = new FakeHttpHandler((_, _) => new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError)) };
         using var vm = f.CreateViewModel();
+        var log = new TaskLog(f.Tasks);
 
         Assert.False(await vm.DownloadModelAsync());
 
         Assert.Equal("モデルを取得できませんでした。", vm.StatusText);
         Assert.Contains("インターネット", f.Dialogs.Errors.Single());
+        Assert.Empty(log.Completed);
+        Assert.Empty(f.Tasks.Running);
     }
 
     [Fact]
@@ -351,12 +373,15 @@ public class StemSeparationViewModelTests
             }),
         };
         vm = f.CreateViewModel();
+        var log = new TaskLog(f.Tasks);
 
         Assert.False(await vm.DownloadModelAsync());
 
         Assert.Equal("モデルの取得を中止しました。", vm.StatusText);
         Assert.Empty(f.Dialogs.Errors);
         vm.Dispose();
+        Assert.Empty(log.Completed);
+        Assert.Empty(f.Tasks.Running);
     }
 
     [Fact]
@@ -502,6 +527,7 @@ public class StemSeparationViewModelTests
         var added = new List<IReadOnlyList<string>>();
         var (f, vm) = await Separated(added: added);
         using var _ = vm;
+        var log = new TaskLog(f.Tasks);
         vm.Stems[3].IsMuted = true;       // ボーカルなし（カラオケ）
         string output = Path.Combine(SeparationFixture.Root, "伴奏.wav");
         f.Dialogs.SaveResult = output;
@@ -514,6 +540,7 @@ public class StemSeparationViewModelTests
         float[] mixed = SeparationFixture.ReadWav(f.Files[output]);
         float[] song = SeparationFixture.MakeStereo(10);
         Assert.Equal(song[8] * (1 + 2 + 3), mixed[8], 4);   // ドラム+ベース+その他
+        Assert.Equal(new[] { "パートの書き出し" }, log.Completed);   // ステータスバー・タスクバーに出して終わりを知らせる（Issue #181）
     }
 
     [Fact]
@@ -584,13 +611,17 @@ public class StemSeparationViewModelTests
     {
         var (f, vm) = await Separated();
         using var _ = vm;
+        var log = new TaskLog(f.Tasks);
         f.Dialogs.SaveResult = Path.Combine(SeparationFixture.Root, "x.wav");
         f.OpenWriteThrows = p => p.EndsWith("x.wav", StringComparison.Ordinal);
 
         await vm.ExportMixAsync();
 
         Assert.Equal("書き出せませんでした。", vm.StatusText);
-        Assert.Contains("書けません", f.Dialogs.Errors.Single());
+        Assert.StartsWith("書き出せませんでした。\n\n原因：", f.Dialogs.Errors.Single());
+        Assert.True(log.Showed("パートの書き出し…"));
+        Assert.Empty(log.Completed);
+        Assert.Empty(f.Tasks.Running);
     }
 
     [Fact]
@@ -598,6 +629,7 @@ public class StemSeparationViewModelTests
     {
         var (f, vm) = await Separated();
         using var _ = vm;
+        var log = new TaskLog(f.Tasks);
         f.Dialogs.SaveResult = Path.Combine(SeparationFixture.Root, "x.wav");
         f.OpenWriteThrows = p =>
         {
@@ -608,6 +640,8 @@ public class StemSeparationViewModelTests
         await vm.ExportMixAsync();
 
         Assert.Equal("書き出しを中止しました。", vm.StatusText);
+        Assert.Empty(log.Completed);
+        Assert.Empty(f.Tasks.Running);
     }
 
     [Fact]

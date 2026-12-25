@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.ViewModels;
 
@@ -266,7 +267,7 @@ public sealed class SampleSlicerViewModel : ObservableObject, IDisposable
         {
             _context.Logger.Error("切り出す音を検出できませんでした", ex);
             End("音を検出できませんでした。");
-            _context.Dialogs.ShowError(DialogTitle, "パートの音を読めませんでした。\n" + ex.Message);
+            _context.Dialogs.ShowError(DialogTitle, "パートの音を読めませんでした。", ex);
             return false;
         }
 
@@ -434,7 +435,7 @@ public sealed class SampleSlicerViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (IsFileError(ex) || ex is ArgumentException)
         {
             _context.Logger.Error("切り出した音を試聴できませんでした", ex);
-            StatusText = "試聴できませんでした。" + ex.Message;
+            StatusText = FailureExplainer.Short("試聴できませんでした", ex);
         }
     }
 
@@ -542,7 +543,7 @@ public sealed class SampleSlicerViewModel : ObservableObject, IDisposable
         {
             _context.Logger.Error("切り出した音を保存できませんでした", ex);
             End("保存できませんでした。");
-            _context.Dialogs.ShowError(DialogTitle, "切り出した音を保存できませんでした。\n" + ex.Message);
+            _context.Dialogs.ShowError(DialogTitle, "切り出した音を保存できませんでした。", ex);
             return null;
         }
 

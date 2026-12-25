@@ -1,4 +1,5 @@
 using MusicSoftware.Audio.Modes;
+using MusicSoftware.Core.Editing;
 using MusicSoftware.Core.FileOpen;
 using MusicSoftware.Core.Modes;
 using MusicSoftware.Core.Services;
@@ -9,7 +10,7 @@ namespace MusicSoftware.Player;
 /// プレイヤーモードの本体。IPlaylistSink も実装しているので、シェルが自動でほかのモードからの曲の追加先につなぐ。
 /// IFileOpenTarget は、音声ファイルを起動引数・「プログラムから開く」で渡されたときの受け口。
 /// </summary>
-public sealed class PlayerModeModule : IModeModule, IPlaylistSink, ISoundSourceMode, IFileOpenTarget, IFileCommandMode
+public sealed class PlayerModeModule : IModeModule, IUndoableMode, IPlaylistSink, ISoundSourceMode, IFileOpenTarget, IFileCommandMode
 {
     private readonly PlayerViewModel _viewModel;
 
@@ -69,6 +70,9 @@ public sealed class PlayerModeModule : IModeModule, IPlaylistSink, ISoundSourceM
     /// <inheritdoc />
     public object ViewModel => _viewModel;
 
+    /// <inheritdoc />
+    public UndoHistory History => _viewModel.History;   // プレイリストの操作（Issue #171）
+
     /// <summary>表示中か</summary>
     public bool IsActive { get; private set; }
 
@@ -94,14 +98,31 @@ public sealed class PlayerModeModule : IModeModule, IPlaylistSink, ISoundSourceM
     string IFileOpenTarget.ModeId => Id;
 
     /// <inheritdoc />
-    public bool CanOpenFile(string path) => SupportedFormats.IsAudio(path);
+    public bool CanOpenFile(string path) => SupportedFormats.IsAudio(path) || SupportedFormats.IsPlaylist(path);
 
-    /// <summary>プレイリストに追加し、最初の曲をすぐ再生する。</summary>
+    /// <summary>
+    /// 曲だけならプレイリストに追加し、最初の曲をすぐ再生する。
+    /// プレイリスト（.m3u8・.m3u。DJ1 から渡されたものなど）があれば、最初のプレイリストで今の一覧を置き換え（再生はしない。Ctrl+Z で戻せる）、
+    /// ほかのファイルはその後ろに足す。
+    /// </summary>
     public bool OpenFiles(IReadOnlyList<string> paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        _viewModel.Enqueue(paths, playNow: true);
-        return paths.Count > 0;
+        int index = paths.ToList().FindIndex(SupportedFormats.IsPlaylist);
+        if (index < 0)
+        {
+            _viewModel.Enqueue(paths, playNow: true);
+            return paths.Count > 0;
+        }
+
+        bool opened = _viewModel.OpenRecentFile(paths[index]);
+        string[] rest = paths.Where((_, i) => i != index).ToArray();
+        if (rest.Length > 0 && _viewModel.AddFiles(rest, playNow: false) > 0)
+        {
+            opened = true;
+        }
+
+        return opened;
     }
 
     /// <inheritdoc />

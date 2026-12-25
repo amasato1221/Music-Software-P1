@@ -8,8 +8,10 @@
              xmlns:tv="clr-namespace:MusicSoftware.AudioEdit.Views.Timing"
              xmlns:pitch="clr-namespace:MusicSoftware.AudioEdit.Pitch;assembly=MusicSoftware.AudioEdit"
              xmlns:pitchViews="clr-namespace:MusicSoftware.AudioEdit.Views.Pitch"
+             xmlns:cut="clr-namespace:MusicSoftware.AudioEdit.Cut;assembly=MusicSoftware.AudioEdit"
+             xmlns:cv="clr-namespace:MusicSoftware.AudioEdit.Views.Cut"
              Focusable="True">
-    <!-- オーディオ編集画面（画面遷移図 M-06）。上：ファイル・保存、中：波形と試聴、下：切替ページ（タイミング／音程） -->
+    <!-- オーディオ編集画面（画面遷移図 M-06）。上：ファイル・保存、中：波形と試聴、下：切替ページ（タイミング／音程／切り貼り） -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <Style x:Key="Label" TargetType="TextBlock">
@@ -103,6 +105,41 @@
         <DataTemplate DataType="{x:Type pitch:PitchEditPage}">
             <pitchViews:PitchEditView />
         </DataTemplate>
+        <!-- ページ「切り貼り」（範囲を選んで残す・消す・無音・フェード・音量をそろえる・前後の無音を切る、Issue #170） -->
+        <DataTemplate DataType="{x:Type cut:CutPageViewModel}">
+            <Grid Margin="4">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" MinHeight="120" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <WrapPanel Grid.Row="0" Margin="0,2">
+                    <TextBlock Text="範囲" Style="{StaticResource Group}" />
+                    <TextBlock Text="{Binding SelectionText}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <Button Content="全体を選ぶ" Command="{Binding SelectAllCommand}" />
+                    <Button Content="範囲だけ残す" Command="{Binding KeepCommand}" ToolTip="選んだ範囲の前後を切る" />
+                    <Button Content="範囲を消して詰める" Command="{Binding DeleteCommand}" ToolTip="選んだ範囲を消し、後ろを前に詰める（Delete キーでも）" />
+                    <Button Content="範囲を無音に" Command="{Binding SilenceCommand}" ToolTip="長さは変えずに、選んだ範囲を無音にする" />
+                </WrapPanel>
+                <WrapPanel Grid.Row="1" Margin="0,2">
+                    <TextBlock Text="音量" Style="{StaticResource Group}" />
+                    <Button Content="フェードイン" Command="{Binding FadeInCommand}" ToolTip="選んだ範囲でだんだん大きくする" />
+                    <Button Content="フェードアウト" Command="{Binding FadeOutCommand}" ToolTip="選んだ範囲でだんだん小さくする" />
+                    <Button Content="音量をそろえる" Command="{Binding NormalizeCommand}" ToolTip="一番大きい所が -1 dB になるよう音量を上げ下げする（範囲を選んでいなければ全体）" />
+                    <Button Content="前後の無音を切る" Command="{Binding TrimSilenceCommand}" ToolTip="-50 dB より小さい前後の部分を、50ms の余白を残して切る" />
+                    <TextBlock Text="長さ" Style="{StaticResource Label}" />
+                    <TextBlock Text="{Binding ResultDurationText}" VerticalAlignment="Center" />
+                    <Button Content="すべて元に戻す" Command="{Binding ResetAllCommand}" Margin="8,0,0,0" ToolTip="まだ確定していない切り貼りをすべて取り消す" />
+                </WrapPanel>
+                <cv:CutEditorView Grid.Row="2" Margin="0,4,0,0" Page="{Binding}" />
+                <WrapPanel Grid.Row="3" Margin="0,4,0,0">
+                    <Button Content="全体を表示" Command="{Binding ShowAllCommand}" />
+                    <TextBlock Foreground="{x:Static t:ThemeBrushes.TextDim}" VerticalAlignment="Center" Margin="8,0" TextWrapping="Wrap"
+                               Text="波形をドラッグで範囲を選ぶ・クリックで選択を外す・ホイールで拡大・Shift+ホイールで移動・Delete で範囲を消して詰める" />
+                </WrapPanel>
+            </Grid>
+        </DataTemplate>
     </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
@@ -134,7 +171,7 @@
 
         <!-- 試聴と確定 -->
         <WrapPanel Grid.Row="2" Margin="8,6">
-            <Button Content="▶ 試聴（編集後）" Command="{Binding PlayCommand}" ToolTip="今のページの編集をかけた音を鳴らす（Space）" />
+            <Button Content="▶ 試聴（編集後）" Command="{Binding PlayCommand}" c:ShortcutHint.Text="今のページの編集をかけた音を鳴らす" c:ShortcutHint.Commands="AudioEdit.PlayStop" />
             <Button Content="▶ 試聴（編集前）" Command="{Binding PlayOriginalCommand}" ToolTip="編集をかける前の音を鳴らす" />
             <Button Content="■ 停止" Command="{Binding StopCommand}" />
             <TextBlock Text="{Binding PositionText}" VerticalAlignment="Center" Margin="8,0,0,0" />

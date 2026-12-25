@@ -20,11 +20,14 @@ public static class MacPlatform
         {
             AudioOutput = new PortAudioOutput(logger),
             AudioInput = new PortAudioInput(logger),
-            MidiInput = new CoreMidiInput(logger),
+            // 複数の MIDI 機器を同時に使い、抜き差しを見張れるよう、1台用の部品を機器ごとに作って束ねる
+            MidiInput = new MusicSoftware.Audio.Midi.MidiInputHub(() => new CoreMidiInput(logger), logger),
             AudioFiles = new MacAudioFileReaders(afconvert, tempFolder),
             Mp3Encoder = UnsupportedMp3FileEncoder.Instance,
             DesktopShell = new MacDesktopShell(ProcessCommandRunner.Instance),
             WavConverter = new AfconvertWavConverter(afconvert),
+            MediaSession = (IMediaSession?)MacMediaSession.TryCreate(logger) ?? UnsupportedMediaSession.Instance,
+            AppIcon = new MacDockProgress(logger),
         };
     }
 }

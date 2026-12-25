@@ -42,7 +42,7 @@
         <Border Grid.Row="0" Style="{StaticResource Theme.ToolbarBand}" Padding="8,6">
         <WrapPanel>
             <TextBlock Text="プリセット" VerticalAlignment="Center" Margin="0,0,6,0" />
-            <ComboBox ItemsSource="{Binding PresetNames}" SelectedItem="{Binding SelectedPreset}" Width="180" c:CoachMark.Id="synth.preset" />
+            <ComboBox ItemsSource="{Binding PresetNames}" c:ShortcutHint.Text="プリセット（前・次へ切り替え）" c:ShortcutHint.Commands="Synth.PreviousPreset,Synth.NextPreset" SelectedItem="{Binding SelectedPreset}" Width="180" c:CoachMark.Id="synth.preset" />
             <TextBlock Text="＊編集中" Foreground="{x:Static t:ThemeBrushes.Warning}" VerticalAlignment="Center" Margin="6,0,0,0">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
@@ -61,6 +61,15 @@
             <Button Content="−" AutomationProperties.Name="オクターブを下げる" Command="{Binding OctaveDownCommand}" Width="24" ToolTip="オクターブを下げる（Z）" />
             <TextBlock Text="{Binding Octave}" VerticalAlignment="Center" Width="20" TextAlignment="Center" />
             <Button Content="+" AutomationProperties.Name="オクターブを上げる" Command="{Binding OctaveUpCommand}" Width="24" ToolTip="オクターブを上げる（X）" />
+            <!-- いま弾いた演奏を残す・音を録る（Issue #187） -->
+            <StackPanel x:Name="CapturePanel" Orientation="Horizontal" Margin="24,0,0,0" DataContext="{Binding Capture}" c:CoachMark.Id="synth.capture">
+                <Button Content="演奏を残す" Command="{Binding KeepPhraseCommand}" Padding="8,2"
+                        ToolTip="いま弾いた演奏（4秒以上あけるまでのひと続き、最大5分）を、同じ音色の新しいトラックとしてシーケンサーへ送ります" />
+                <Button Content="{Binding RecordButtonText}" Command="{Binding RecordCommand}" Margin="4,0,0,0" Padding="8,2"
+                        ToolTip="シンセの音（エフェクト込み）を WAV に録ります。弾き始めたところから録ります" />
+                <Button x:Name="SendButton" Content="送る ▾" Click="OnSendMenu" IsEnabled="{Binding HasRecording}" Margin="4,0,0,0" Padding="8,2"
+                        ToolTip="最後に録った音をサンプラーのパッドや録音の一覧などへ送ります" />
+            </StackPanel>
             <CheckBox Content="コード演奏" IsChecked="{Binding ChordEnabled}" VerticalAlignment="Center" Margin="24,0,6,0"
                       ToolTip="オンにすると、押した鍵盤をルートにして選んだコードが鳴ります" />
             <ComboBox ItemsSource="{x:Static vm:SynthViewModel.ChordTypeChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
@@ -93,7 +102,7 @@
         </Border>
 
         <!-- 中段：音作りのパラメーター（横幅に収まらないときは切替ボタンでページを切り替える。横スクロールはしない） -->
-        <c:SectionPager Grid.Row="1">
+        <c:SectionPager c:CoachMark.Id="synth.sections" Grid.Row="1">
         <GroupBox Header="オシレーター" Margin="4">
             <StackPanel>
                 <TextBlock Text="OSC1 波形" Style="{StaticResource ComboLabel}" />
@@ -115,6 +124,27 @@
                         <TextBlock Text="ミックス" Style="{StaticResource KnobLabel}" />
                         <c:KnobControl AutomationProperties.Name="ミックス" Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding OscMix, Mode=TwoWay}" />
                         <TextBlock Text="{Binding OscMix, StringFormat='{}{0:P0}'}" Style="{StaticResource KnobValue}" />
+                    </StackPanel>
+                </WrapPanel>
+            </StackPanel>
+        </GroupBox>
+        <GroupBox Header="ユニゾン" Margin="4">
+            <StackPanel>
+                <WrapPanel>
+                    <StackPanel Style="{StaticResource KnobBox}">
+                        <TextBlock Text="重ねる数" Style="{StaticResource KnobLabel}" />
+                        <c:KnobControl AutomationProperties.Name="ユニゾンの重ねる数" Minimum="1" Maximum="8" DefaultValue="1" SmallChange="1" Value="{Binding UnisonVoices, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding UnisonVoices, StringFormat='{}{0} 音'}" Style="{StaticResource KnobValue}" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource KnobBox}">
+                        <TextBlock Text="デチューン" Style="{StaticResource KnobLabel}" />
+                        <c:KnobControl AutomationProperties.Name="ユニゾンのデチューン" Minimum="0" Maximum="100" DefaultValue="20" Value="{Binding UnisonDetune, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding UnisonDetune, StringFormat='{}{0:0} セント'}" Style="{StaticResource KnobValue}" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource KnobBox}">
+                        <TextBlock Text="広がり" Style="{StaticResource KnobLabel}" />
+                        <c:KnobControl AutomationProperties.Name="ユニゾンの広がり" Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding UnisonSpread, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding UnisonSpread, StringFormat='{}{0:P0}'}" Style="{StaticResource KnobValue}" />
                     </StackPanel>
                 </WrapPanel>
             </StackPanel>
@@ -247,6 +277,64 @@
                         <TextBlock Text="ゲート" Style="{StaticResource KnobLabel}" />
                         <c:KnobControl AutomationProperties.Name="ゲート" Minimum="0.1" Maximum="1" DefaultValue="0.5" Value="{Binding ArpGate, Mode=TwoWay}" />
                         <TextBlock Text="{Binding ArpGate, StringFormat='{}{0:P0}'}" Style="{StaticResource KnobValue}" />
+                    </StackPanel>
+                </WrapPanel>
+            </StackPanel>
+        </GroupBox>
+        <GroupBox Header="エフェクト" Margin="4">
+            <StackPanel>
+                <CheckBox Content="コーラス" IsChecked="{Binding ChorusEnabled}" Margin="0,4,0,0" />
+                <WrapPanel IsEnabled="{Binding ChorusEnabled}">
+                    <StackPanel Style="{StaticResource KnobBox}">
+                        <TextBlock Text="速さ" Style="{StaticResource KnobLabel}" />
+                        <c:KnobControl AutomationProperties.Name="コーラスの速さ" Minimum="0.1" Maximum="5" DefaultValue="1" Value="{Binding ChorusRate, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding ChorusRate, StringFormat='{}{0:0.0} Hz'}" Style="{StaticResource KnobValue}" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource KnobBox}">
+                        <TextBlock Text="深さ" Style="{StaticResource KnobLabel}" />
+                        <c:KnobControl AutomationProperties.Name="コーラスの深さ" Minimum="0" Maximum="10" DefaultValue="3" Value="{Binding ChorusDepth, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding ChorusDepth, StringFormat='{}{0:0.0} ms'}" Style="{StaticResource KnobValue}" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource KnobBox}">
+                        <TextBlock Text="ミックス" Style="{StaticResource KnobLabel}" />
+                        <c:KnobControl AutomationProperties.Name="コーラスのミックス" Minimum="0" Maximum="100" DefaultValue="50" Value="{Binding ChorusMix, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding ChorusMix, StringFormat='{}{0:0} %'}" Style="{StaticResource KnobValue}" />
+                    </StackPanel>
+                </WrapPanel>
+                <CheckBox Content="ディレイ" IsChecked="{Binding DelayEnabled}" Margin="0,4,0,0" />
+                <WrapPanel IsEnabled="{Binding DelayEnabled}">
+                    <StackPanel Style="{StaticResource KnobBox}">
+                        <TextBlock Text="時間" Style="{StaticResource KnobLabel}" />
+                        <c:KnobControl AutomationProperties.Name="ディレイの時間" Minimum="1" Maximum="2000" DefaultValue="350" Value="{Binding DelayTime, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding DelayTime, StringFormat='{}{0:0} ms'}" Style="{StaticResource KnobValue}" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource KnobBox}">
+                        <TextBlock Text="フィードバック" Style="{StaticResource KnobLabel}" />
+                        <c:KnobControl AutomationProperties.Name="ディレイのフィードバック" Minimum="0" Maximum="95" DefaultValue="35" Value="{Binding DelayFeedback, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding DelayFeedback, StringFormat='{}{0:0} %'}" Style="{StaticResource KnobValue}" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource KnobBox}">
+                        <TextBlock Text="ミックス" Style="{StaticResource KnobLabel}" />
+                        <c:KnobControl AutomationProperties.Name="ディレイのミックス" Minimum="0" Maximum="100" DefaultValue="30" Value="{Binding DelayMix, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding DelayMix, StringFormat='{}{0:0} %'}" Style="{StaticResource KnobValue}" />
+                    </StackPanel>
+                </WrapPanel>
+                <CheckBox Content="リバーブ" IsChecked="{Binding ReverbEnabled}" Margin="0,4,0,0" />
+                <WrapPanel IsEnabled="{Binding ReverbEnabled}">
+                    <StackPanel Style="{StaticResource KnobBox}">
+                        <TextBlock Text="大きさ" Style="{StaticResource KnobLabel}" />
+                        <c:KnobControl AutomationProperties.Name="リバーブの部屋の大きさ" Minimum="0" Maximum="100" DefaultValue="50" Value="{Binding ReverbSize, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding ReverbSize, StringFormat='{}{0:0} %'}" Style="{StaticResource KnobValue}" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource KnobBox}">
+                        <TextBlock Text="残響時間" Style="{StaticResource KnobLabel}" />
+                        <c:KnobControl AutomationProperties.Name="リバーブの残響時間" Minimum="0.1" Maximum="10" DefaultValue="1.5" Value="{Binding ReverbDecay, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding ReverbDecay, StringFormat='{}{0:0.0} 秒'}" Style="{StaticResource KnobValue}" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource KnobBox}">
+                        <TextBlock Text="ミックス" Style="{StaticResource KnobLabel}" />
+                        <c:KnobControl AutomationProperties.Name="リバーブのミックス" Minimum="0" Maximum="100" DefaultValue="25" Value="{Binding ReverbMix, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding ReverbMix, StringFormat='{}{0:0} %'}" Style="{StaticResource KnobValue}" />
                     </StackPanel>
                 </WrapPanel>
             </StackPanel>

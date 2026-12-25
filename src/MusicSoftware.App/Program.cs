@@ -15,7 +15,7 @@ public static class Program
     /// 最初に Velopack の処理（インストール・更新・アンインストール時のフック）を実行し、
     /// その後に WPF アプリを起動する。Velopack が処理を終えた場合はここで終了することがある。
     /// インストール・更新のときは .msproj を関連付け、アンインストールのときは外す。
-    /// すでにアプリが起動していれば、開くファイル（ダブルクリックした曲など）をそちらへ渡して終了する。
+    /// すでにアプリが起動していれば、開くファイル（ダブルクリックした曲など）とモードの指定（--mode）をそちらへ渡して終了する。
     /// </summary>
     [STAThread]
     public static void Main(string[] args)
@@ -27,14 +27,14 @@ public static class Program
             .SetArgs(args)
             .Run();
 
-        IReadOnlyList<string> files = LaunchArguments.GetFiles(args);
+        LaunchRequest request = LaunchArguments.Parse(args);
         string name = SingleInstanceChannel.NameFor(AppContext.BaseDirectory, Environment.UserName);
         SingleInstanceChannel? channel = SingleInstanceChannel.TryCreate(name);
         if (channel is null)
         {
             // 先のアプリが自分の画面を前に出せるようにしてから渡す（渡せなければ、このまま2つ目として起動する）
             AllowSetForegroundWindow(AsfwAny);
-            if (SingleInstanceChannel.TrySend(name, files, SendTimeout))
+            if (SingleInstanceChannel.TrySendRequest(name, request, SendTimeout))
             {
                 return;
             }
@@ -42,7 +42,7 @@ public static class Program
 
         try
         {
-            var app = new App { StartupFiles = files, SingleInstance = channel };
+            var app = new App { StartupRequest = request, SingleInstance = channel };
             app.InitializeComponent();
             app.Run();
         }

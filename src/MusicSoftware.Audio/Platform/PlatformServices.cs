@@ -86,4 +86,10 @@ public sealed class PlatformServices
 
     /// <summary>スマホから受け取った m4a などを WAV に変える</summary>
     public required IAudioFileConverter WavConverter { get; init; }
+
+    /// <summary>OS のメディア操作（メディアキー・再生中の表示）。指定しなければ使えない扱い</summary>
+    public IMediaSession MediaSession { get; init; } = UnsupportedMediaSession.Instance;
+
+    /// <summary>アプリのアイコン（Mac の Dock）の進み具合と知らせ（Issue #181）。指定しなければ出さない</summary>
+    public MusicSoftware.Core.Services.IAppIconProgress AppIcon { get; init; } = MusicSoftware.Core.Services.UnsupportedAppIconProgress.Instance;
 }

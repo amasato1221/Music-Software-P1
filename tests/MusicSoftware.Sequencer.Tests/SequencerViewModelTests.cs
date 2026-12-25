@@ -470,6 +470,7 @@ public sealed class SequencerViewModelTests : IDisposable
     [InlineData(false)]
     public async Task WAV_書き出し_終わったらプレイヤーで開くか尋ねる(bool open)
     {
+        var log = new TaskLog(_env.Tasks);
         string path = _dir.File("a.wav");
         AddNote();
         Dialog = d =>
@@ -492,21 +493,30 @@ public sealed class SequencerViewModelTests : IDisposable
             Assert.Equal(new[] { path }, _env.Playlist.Calls[0].Files);
             Assert.True(_env.Playlist.Calls[0].PlayNow);
         }
+        Assert.Contains(log.Texts, t => t.StartsWith("書き出し ", StringComparison.Ordinal) && t.EndsWith('%'));   // ステータスバー・タスクバーに出す（Issue #181）
+        Assert.Equal(new[] { "書き出し" }, log.Completed);
+        Assert.Empty(_env.Tasks.Running);
     }
 
     [Fact]
     public async Task WAV_保存先を選ばなければ何もしない()
     {
+        var log = new TaskLog(_env.Tasks);
         Assert.False(await Vm.ExportAudioAsync());
         Assert.False(Vm.IsExporting);
+        Assert.Empty(log.Texts);   // 始めないので出さない
     }
 
     [Fact]
     public async Task WAV_書けない場所はエラー()
     {
+        var log = new TaskLog(_env.Tasks);
         _env.Dialogs.SaveResults.Enqueue(Path.Combine(_dir.Path, "ない", "a.wav"));
         Assert.False(await Vm.ExportAudioAsync());
         Assert.Contains("書き出せませんでした。", _env.Dialogs.Errors[^1]);
+        Assert.True(log.Showed("書き出し"));
+        Assert.Empty(log.Completed);   // 失敗では終わりを知らせない
+        Assert.Empty(_env.Tasks.Running);
     }
 
     [Fact]
@@ -523,6 +533,7 @@ public sealed class SequencerViewModelTests : IDisposable
             Settings = context.Settings,
             Logger = context.Logger,
             Status = context.Status,
+            Tasks = env.Tasks,
             Navigator = context.Navigator,
             AudioOutput = context.AudioOutput,
             AudioInput = context.AudioInput,
@@ -531,6 +542,7 @@ public sealed class SequencerViewModelTests : IDisposable
             PlaylistSink = context.PlaylistSink,
         });
         vm.ExportDialogHandler = _ => true;
+        var log = new TaskLog(env.Tasks);
         string path = _dir.File("c.wav");
         env.Dialogs.SaveResults.Enqueue(path);
         factory.Block = true;
@@ -544,6 +556,9 @@ public sealed class SequencerViewModelTests : IDisposable
         Assert.Contains("中止しました", env.Status.Messages[^1]);
         Assert.False(File.Exists(path));
         Assert.True(vm.ExportAudioCommand.CanExecute(null));
+        Assert.True(log.Showed("書き出し"));
+        Assert.Empty(log.Completed);   // 中止では終わりを知らせない
+        Assert.Empty(env.Tasks.Running);
     }
 
     [Fact]
@@ -638,6 +653,7 @@ public sealed class SequencerViewModelTests : IDisposable
     [Fact]
     public async Task 書き出し_ステムはフォルダを選ぶ_選ばなければ何もしない()
     {
+        var log = new TaskLog(_env.Tasks);
         AddNote();
         Dialog = d =>
         {
@@ -651,6 +667,7 @@ public sealed class SequencerViewModelTests : IDisposable
         Assert.Contains("ステムを 1 個書き出しました", _env.Status.Messages[^1]);
         Assert.Equal(1, Vm.ExportProgress);
         Assert.Empty(_env.Dialogs.Confirms);
+        Assert.Equal(new[] { "書き出し" }, log.Completed);
     }
 
     [Fact]

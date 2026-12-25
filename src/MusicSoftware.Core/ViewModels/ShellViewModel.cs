@@ -19,9 +19,6 @@ namespace MusicSoftware.Core.ViewModels;
 /// </summary>
 public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, IModeNavigator
 {
-    /// <summary>ステータスメッセージを表示しておく時間</summary>
-    public static readonly TimeSpan StatusDuration = TimeSpan.FromSeconds(5);
-
     private readonly ISettingsStore _settings;
     private readonly UpdateCoordinator _updater;
     private readonly IUiDispatcher _dispatcher;
@@ -30,9 +27,9 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
     private AppSettings _appSettings = new();
     private IReadOnlyList<WhatsNewTourItem> _pendingWhatsNewTour = Array.Empty<WhatsNewTourItem>();
     private int _selectedIndex = -1;
-    private string _statusMessage = string.Empty;
-    private DateTimeOffset _statusExpiry;
     private string _outputDeviceName = string.Empty;
+    private readonly MidiActivityLamp _midiLamp = new();
+    private IReadOnlyList<string> _midiDevices = Array.Empty<string>();
     private string _updateStatus = string.Empty;
     private bool _canApplyUpdate;
     private bool _hasReleaseNotes;
@@ -116,6 +113,9 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
         ShowSoundingModeCommand = new RelayCommand(() => ShowSoundingMode(), () => HasSoundingMode);
         RefreshSounding();
         InitializeFileCommands();
+        InitializeShortcutHelpCommands();
+        InitializeStatusCommands();
+        InitializeTasks();
     }
 
     /// <summary>パネル（素材ブラウザなど）を表示して前に出す要求。引数はモードID。</summary>
@@ -286,6 +286,12 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
     /// <summary>割り当てられるコマンドの一覧</summary>
     public ShortcutCatalog ShortcutCatalog { get; }
 
+    /// <summary>
+    /// 画面のツールチップ等にキーを出すための表記元（Issue #182）。割り当てを読んだとき・変えたときに知らせる。
+    /// 既定はアプリ全体の <see cref="ShortcutHints.Default"/>（試験では別のものに差し替える）。
+    /// </summary>
+    public ShortcutHints ShortcutHints { get; init; } = ShortcutHints.Default;
+
     /// <summary>今のキー・MIDI の割り当て（変えるときは複製して <see cref="ApplyShortcuts"/> で戻す）</summary>
     public ShortcutBindings Shortcuts => _shortcuts;
 
@@ -375,19 +381,24 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
     /// <inheritdoc />
     public string CurrentModeId => SelectedMode.Id;
 
-    /// <summary>ステータスバーのメッセージ</summary>
-    public string StatusMessage
-    {
-        get => _statusMessage;
-        private set => SetProperty(ref _statusMessage, value);
-    }
-
     /// <summary>出力デバイス名（ステータスバー表示用）</summary>
     public string OutputDeviceName
     {
         get => _outputDeviceName;
         set => SetProperty(ref _outputDeviceName, value);
     }
+
+    /// <summary>使っている MIDI 機器（ステータスバー表示用）</summary>
+    public IReadOnlyList<string> MidiDevices => _midiDevices;
+
+    /// <summary>ステータスバーの MIDI 表示（「MIDI: 未接続」「MIDI: 機器名」など）</summary>
+    public string MidiStatusText => MidiDeviceMenu.StatusText(_midiDevices);
+
+    /// <summary>ステータスバーの MIDI ボタンのヒント</summary>
+    public string MidiToolTip => MidiDeviceMenu.ToolTip(_midiDevices);
+
+    /// <summary>MIDI の信号が来たとき（UI スレッドで、間引いて起こす）。画面は印を光らせる。</summary>
+    public event EventHandler? MidiActivity;
 
     /// <summary>すべての音を止める（Ctrl+.、ステータスバー・メニュー用）</summary>
     public RelayCommand StopAllSoundCommand { get; }
@@ -505,22 +516,6 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
                 SelectedIndex = i;
                 return;
             }
-        }
-    }
-
-    /// <inheritdoc />
-    public void Report(string message)
-    {
-        StatusMessage = message ?? string.Empty;
-        _statusExpiry = _time.GetUtcNow() + StatusDuration;
-    }
-
-    /// <summary>一定間隔（画面のタイマー）で呼び、表示時間を過ぎたメッセージを消す。</summary>
-    public void ClearExpiredStatus()
-    {
-        if (StatusMessage.Length > 0 && _time.GetUtcNow() >= _statusExpiry)
-        {
-            StatusMessage = string.Empty;
         }
     }
 
@@ -642,6 +637,7 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
     {
         _shortcuts = bindings;
         _router = new ShortcutRouter(bindings);
+        ShortcutHints.Update(bindings);
         OnPropertyChanged(nameof(StopAllSoundToolTip));
         ShortcutsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -742,6 +738,12 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
                 return Redo();
             case "App.KeyAssign":
                 KeyAssignRequested?.Invoke(this, EventArgs.Empty);
+                return true;
+            case KeyListId:
+                KeyListRequested?.Invoke(this, EventArgs.Empty);
+                return true;
+            case FeatureSearch.CommandId:
+                FeatureSearchRequested?.Invoke(this, EventArgs.Empty);
                 return true;
             case StopAllSoundId:
                 return StopAllSound();
@@ -996,6 +998,53 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
         return true;
     }
 
+    /// <summary>
+    /// 使う MIDI 機器だけを変えて保存する（ステータスバーからの切り替え用）。今と同じなら何もしない。
+    /// </summary>
+    /// <param name="deviceName">デバイス名（null はすべての機器）</param>
+    /// <returns>変更した（MIDI 入力を開き直す必要がある）場合 true</returns>
+    public bool ChangeMidiInputDevice(string? deviceName)
+    {
+        if (deviceName == _appSettings.MidiInputDevice)
+        {
+            return false;
+        }
+
+        _appSettings.MidiInputDevice = deviceName;
+        _settings.Save(ModeIds.App, _appSettings);
+        _settings.Flush();
+        Report(deviceName is null ? "つないだ MIDI 機器をすべて使います" : $"MIDI 機器を切り替えました: {deviceName}");
+        return true;
+    }
+
+    /// <summary>
+    /// 使っている MIDI 機器の表示を更新する（UI スレッドで呼ぶ）。つないだ・外れた機器があればステータスバーで知らせる。
+    /// </summary>
+    /// <param name="openDevices">いま開いている機器</param>
+    /// <param name="added">新しく開いた機器</param>
+    /// <param name="removed">外れた機器</param>
+    public void UpdateMidiDevices(IReadOnlyList<string> openDevices, IReadOnlyList<string> added, IReadOnlyList<string> removed)
+    {
+        ArgumentNullException.ThrowIfNull(openDevices);
+        _midiDevices = openDevices.ToList();
+        OnPropertyChanged(nameof(MidiDevices));
+        OnPropertyChanged(nameof(MidiStatusText));
+        OnPropertyChanged(nameof(MidiToolTip));
+        if (MidiDeviceMenu.ChangeMessage(added, removed) is { } message)
+        {
+            Report(message);
+        }
+    }
+
+    /// <summary>MIDI の信号が来たことを記録する（MIDI のスレッドから呼ぶ）。間引いて UI スレッドで <see cref="MidiActivity"/> を起こす。</summary>
+    public void PulseMidiActivity()
+    {
+        if (_midiLamp.Pulse(_time.GetUtcNow().ToUnixTimeMilliseconds()))
+        {
+            _dispatcher.Post(() => MidiActivity?.Invoke(this, EventArgs.Empty));
+        }
+    }
+
     /// <summary>すべてのモードに終了してよいかを確認する。</summary>
     public Task<bool> CanCloseAsync() => CanCloseAsync(null);
 
@@ -1057,6 +1106,28 @@ public sealed partial class ShellViewModel : ObservableObject, IStatusReporter, 
         // 押せるのは更新の準備ができているときだけ（ApplyUpdateCommand の CanExecute が CanApplyUpdate）
         RestartAfterExit = true;
         _dispatcher.Post(() => ExitRequested?.Invoke(this, EventArgs.Empty));
+    }
+
+    /// <summary>
+    /// 各モードの設定とアプリ全体の設定を、今の状態で settings.json へ書き出す（設定のまとめを書き出す前に呼ぶ。Issue #183）。
+    /// 終了処理（<see cref="Shutdown"/>）と違い、ウィンドウの位置・画面の配置は書き換えず、モードも閉じない。
+    /// </summary>
+    public void SaveSettingsNow()
+    {
+        foreach (IModeModule mode in Modes)
+        {
+            try
+            {
+                mode.SaveState();
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"モード「{mode.DisplayName}」の設定を保存できませんでした", ex);
+            }
+        }
+
+        _settings.Save(ModeIds.App, _appSettings);
+        _settings.Flush();
     }
 
     /// <summary>

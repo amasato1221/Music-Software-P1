@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using MusicSoftware.App.Avalonia.Views;
 using MusicSoftware.Core.Changelog;
 using MusicSoftware.Core.Help;
@@ -44,6 +45,29 @@ public class DialogTests
         ShellFixture.Click(f.Dialog<SettingsWindow>(), "OkButton");
         Assert.True(task.IsCompleted);
         Assert.Equal(started, f.Rig.Output.Started.Count);
+    });
+
+    [Fact]
+    public void 設定のデータと容量_設定画面の上に開き_種類ごとの行を出す() => Ui.Run(() =>
+    {
+        using var f = new ShellFixture();
+        Task task = f.Window.OpenSettingsAsync();
+        SettingsWindow settings = f.Dialog<SettingsWindow>();
+        var vm = (SettingsViewModel)settings.DataContext!;
+        Assert.True(vm.OpenDataStorageCommand.CanExecute(null));
+        Assert.NotNull(settings.FindControl<Button>("DataStorageButton"));
+
+        vm.OpenDataStorageCommand.Execute(null);
+        Ui.Flush();
+        DataStorageWindow data = settings.OwnedWindows.OfType<DataStorageWindow>().Single();
+        var dataVm = (DataStorageViewModel)data.DataContext!;
+        Assert.Equal(8, dataVm.Rows.Count);
+        Assert.Equal(8, data.FindControl<ItemsControl>("RowList")!.ItemCount);
+        ShellFixture.Click(data, "CloseButton");
+        Assert.Empty(settings.OwnedWindows.OfType<DataStorageWindow>());
+
+        ShellFixture.Click(settings, "CancelButton");
+        Assert.True(task.IsCompleted);
     });
 
     [Fact]
@@ -94,6 +118,45 @@ public class DialogTests
     });
 
     [Fact]
+    public void MIDI機器を一覧から選ぶ_信号で丸が光り_しばらくで消える() => Ui.Run(() =>
+    {
+        using var f = new ShellFixture();
+        Assert.Equal("MIDI: 未接続 ▾", f.Window.MidiDeviceText.Text);
+        f.Window.MidiDeviceButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Ui.Flush();
+        ContextMenu menu = f.Window.MidiDeviceMenu!;
+        Assert.Equal(new object?[] { "すべての機器（自動）", "キーボード" }, menu.Items.OfType<MenuItem>().Select(m => m.Header));
+        Assert.True(((MenuItem)menu.Items[0]!).IsChecked);
+        ((MenuItem)menu.Items[1]!).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Ui.Flush();
+        Assert.Equal("キーボード", f.Rig.Midi.Opened[^1]);
+        Assert.Equal("キーボード", f.Shell.AppSettings.MidiInputDevice);
+        menu.Close();
+
+        // 一覧を読めなくても「すべての機器」と案内は出す
+        f.Rig.Midi.ListError = new InvalidOperationException("一覧なし");
+        f.Window.OpenMidiDeviceMenu();
+        MenuItem[] items = f.Window.MidiDeviceMenu!.Items.OfType<MenuItem>().ToArray();
+        Assert.Equal(3, items.Length);
+        Assert.False(items[^1].IsEnabled);
+        Assert.Contains("W MIDI 機器の一覧を取得できませんでした", f.Rig.Logger.Lines);
+        f.Window.MidiDeviceMenu.Close();
+
+        // つないだ機器の表示
+        f.Shell.UpdateMidiDevices(new[] { "キーボード", "パッド" }, new[] { "パッド" }, Array.Empty<string>());
+        Ui.Flush();
+        Assert.Equal("MIDI: キーボード ほか1台 ▾", f.Window.MidiDeviceText.Text);
+
+        // 信号の丸
+        IBrush? off = f.Window.MidiLamp.Fill;
+        f.Shell.PulseMidiActivity();
+        Ui.Flush();
+        Assert.NotEqual(off, f.Window.MidiLamp.Fill);
+        f.Window.TurnOffMidiLamp();
+        Assert.Equal(off, f.Window.MidiLamp.Fill);
+    });
+
+    [Fact]
     public void キー割り当てでOKなら反映しキーを登録できる() => Ui.Run(() =>
     {
         using var f = new ShellFixture(os: OsKind.MacOS);
@@ -129,6 +192,16 @@ public class DialogTests
         AboutWindow about = f.Dialog<AboutWindow>();
         Assert.Equal(AboutWindow.RepositoryUrl, about.FindControl<Button>("LinkButton")!.Content);
         ShellFixture.Click(about, "LinkButton");
+
+        // ライセンス一覧（埋め込んだ THIRD-PARTY-NOTICES.md、Issue #177）
+        ShellFixture.Click(about, "LicenseButton");
+        Ui.Flush();
+        LicenseWindow licenses = about.OwnedWindows.OfType<LicenseWindow>().Single();
+        Assert.Equal(ThirdPartyNotices.Title, licenses.FindControl<TextBlock>("PageTitle")!.Text);
+        Assert.Contains("GeneralUser GS", licenses.FindControl<TextBlock>("PageBody")!.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("<!--", licenses.FindControl<TextBlock>("PageBody")!.Text, StringComparison.Ordinal);
+        ShellFixture.Click(licenses, "CloseButton");
+        Assert.Empty(about.OwnedWindows);
         ShellFixture.Click(about, "CloseButton");
 
         f.Shell.ShowChangelogCommand.Execute(null);
@@ -175,13 +248,17 @@ public class DialogTests
     {
         Assert.Equal("設定", new SettingsWindow().Title);
         Assert.Equal(KeyAssignWindow.Note.Length > 0, new KeyAssignWindow().FindControl<TextBlock>("NoteText")!.Text!.StartsWith(KeyAssignWindow.Note, StringComparison.Ordinal));
-        Assert.Equal(AboutWindow.Libraries, new AboutWindow().FindControl<TextBlock>("LibrariesText")!.Text);
+        Assert.Equal(AboutWindow.RepositoryUrl, new AboutWindow().FindControl<Button>("LinkButton")!.Content);
+        Assert.Equal(ThirdPartyNotices.MissingBody, new LicenseWindow().FindControl<TextBlock>("PageBody")!.Text);
+        Assert.Throws<ArgumentNullException>(() => new LicenseWindow(null!));
         Assert.True(new ChangelogWindow().FindControl<TextBlock>("EmptyText")!.IsVisible);
         Assert.Equal("更新内容", new ReleaseNotesWindow().Title);
         Assert.Empty(new UsageNoticesWindow().FindControl<ItemsControl>("NoticeList")!.Items);
         Assert.Equal(FeedbackWindow.Privacy, new FeedbackWindow().FindControl<TextBlock>("PrivacyText")!.Text);
         Assert.NotEmpty(new PhoneImportWindow().FindControl<ItemsControl>("StepsList")!.Items);
         Assert.Throws<ArgumentNullException>(() => new SettingsWindow(null!));
+        Assert.Equal("データと容量", new DataStorageWindow().Title);
+        Assert.Throws<ArgumentNullException>(() => new DataStorageWindow(null!));
         Assert.Throws<ArgumentNullException>(() => new AboutWindow(null!));
         Assert.Throws<ArgumentNullException>(() => new ChangelogWindow("x", null!));
         Assert.Throws<ArgumentNullException>(() => new ReleaseNotesWindow(null!));
